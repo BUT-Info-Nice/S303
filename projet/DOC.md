@@ -542,6 +542,14 @@ curl -s -b cookies.txt -c cookies.txt -X POST http://localhost/api/auth/login \
 curl -s -b cookies.txt http://localhost/api/dashboard
 ```
 
+La suite automatique de contrats et de sécurité de l’API se lance avec :
+
+```bash
+php projet/back/tests/run-api.php
+```
+
+Elle couvre notamment les codes HTTP, le JSON/UTF-8, le CSRF, l’IDOR, les injections, les en-têtes, CORS, les cookies, la recherche, les types hostiles, le mass assignment, la limitation de tentatives et la concurrence.
+
 ### 7.3 Erreurs courantes
 
 | Erreur | Cause |

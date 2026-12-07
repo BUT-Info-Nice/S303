@@ -1,0 +1,591 @@
+# Plan de tests manuels — DataMining
+
+**Projet :** SAE S3.01 — Société de Data Mining  
+**Version du plan :** 1.1  
+**Date :** 2026-12-07  
+**Statut :** prêt à exécuter  
+**Suite associée :** [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
+
+> Ce plan couvre l’application présente dans `projet/` ainsi que les exigences du cahier des charges. Il n’a pas été exécuté manuellement lors de sa rédaction. Tous les cas sont donc initialement au statut **Non exécuté**. Les modules prévus par le cahier des charges mais absents du code actuel sont signalés comme **Non livré** et ne doivent jamais être marqués « Réussi » sans implémentation préalable. Les anciens cas manuels `API-01` à `API-20` sont remplacés par la suite automatique [`ApiContractTest.php`](../back/tests/ApiContractTest.php).
+
+---
+
+## 1. Objet et périmètre
+
+L’objectif est de fournir une suite de tests manuels reproductible permettant de valider :
+
+- le site vitrine et sa navigation ;
+- le catalogue, les tarifs et la recherche ;
+- la vérification des noms de domaine ;
+- l’authentification, les sessions et la sécurité ;
+- le panier, la commande, le paiement simulé et le provisionnement ;
+- l’espace client, les services et les factures ;
+- la génération et le téléchargement des factures PDF ;
+- les exigences d’administration, de comptabilité, de messagerie, de sauvegarde et d’infrastructure ;
+- les contrats de l’API REST ;
+- la compatibilité navigateur, le responsive, l’accessibilité et les performances.
+
+### 1.1 Hors périmètre de cette version
+
+- paiement bancaire réel ;
+- enregistrement réel auprès d’un registre de noms de domaine ;
+- envoi réel de campagnes vers des destinataires externes ;
+- services d’analyse de données proprement dits.
+
+Ces éléments sont explicitement hors périmètre dans le cahier des charges.
+
+---
+
+## 2. Références
+
+| Référence | Utilisation |
+|---|---|
+| `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` | Exigences fonctionnelles, techniques et critères d’acceptation |
+| `projet/README.md` | Installation, structure et compte de démonstration |
+| `projet/DOC.md` | Contrat de l’API REST |
+| `projet/SECURITE_CYBERSECURITE.md` | Menaces et contrôles de sécurité attendus |
+| `projet/back/config/database.sql` | Schéma et données de référence |
+| `projet/front/` | Pages et interactions à recetter |
+| `uploads/IDV-F-2024_046_exemplefacture_projetcompta.pdf` | Modèle de facture de référence |
+
+---
+
+## 3. Stratégie de test
+
+La recette est organisée en vagues :
+
+1. **Vague 0 — installation et smoke tests** : vérifier que l’application démarre et que les dépendances sont disponibles.
+2. **Vague 1 — parcours critiques** : connexion → panier → commande → provisionnement → facture → PDF.
+3. **Vague 2 — parcours fonctionnels** : catalogue, domaines, espace client, administration.
+4. **Vague 3 — sécurité et contrats API** : authentification, CSRF, IDOR, injections, en-têtes, erreurs.
+5. **Vague 4 — infrastructure et services** : DNS, mail, quotas, SFTP, sauvegardes.
+6. **Vague 5 — non fonctionnel** : navigateurs, mobile, accessibilité, performances.
+7. **Vague 6 — régression et acceptation** : rejouer les parcours critiques après correction.
+
+Chaque cas possède un identifiant stable. Les identifiants doivent être utilisés dans les anomalies, les captures et le rapport final.
+
+---
+
+## 4. Critères d’entrée
+
+Avant de commencer la campagne :
+
+- [ ] Le code de la branche à recetter est déployé sur l’environnement cible.
+- [ ] Le front-end est accessible et l’API répond sur `/api`.
+- [ ] La base MariaDB/MySQL a été importée depuis `projet/back/config/database.sql`.
+- [ ] Le compte de démonstration `client@webclient.fr` / `sae2026` fonctionne.
+- [ ] Un second client de test est disponible pour les tests d’isolation.
+- [ ] Un compte client inactif est disponible pour les tests de blocage.
+- [ ] TCPDF est installé pour les tests de factures PDF.
+- [ ] Les journaux Apache/PHP et les outils développeur du navigateur sont accessibles.
+- [ ] L’environnement peut être réinitialisé entre les campagnes.
+- [ ] Les modules d’administration et d’infrastructure à tester sont identifiés comme disponibles ou non.
+
+Si un prérequis manque, les cas dépendants sont marqués **Bloqué**, et non **Réussi**.
+
+---
+
+## 5. Critères de sortie
+
+La campagne est acceptée lorsque :
+
+- [ ] 100 % des cas **P0** et **P1** ont été exécutés.
+- [ ] Aucune anomalie critique ou haute reste ouverte.
+- [ ] Tous les cas bloqués ont une justification et un responsable.
+- [ ] Les cas **Non livré** sont documentés comme écarts au cahier des charges.
+- [ ] Le parcours complet commande → paiement simulé → provisionnement → facture → PDF est réussi.
+- [ ] Les tests d’isolation entre clients et les tests de sécurité critiques sont réussis.
+- [ ] Le rapport de campagne est signé par le responsable qualité.
+
+Priorités :
+
+| Priorité | Définition |
+|---|---|
+| **P0** | Bloquant : installation, sécurité critique, perte de données, parcours de commande |
+| **P1** | Majeur : fonctionnalité principale du site ou de l’API |
+| **P2** | Standard : confort, cas limites, compatibilité |
+| **P3** | Mineur : cosmétique ou amélioration |
+
+Statuts autorisés dans la matrice d’exécution :
+
+- `Non exécuté`
+- `Réussi`
+- `Échoué`
+- `Bloqué`
+- `Non applicable`
+- `Non livré`
+
+Gravités d’anomalie :
+
+- **Critique** : faille majeure, perte de données, application inutilisable.
+- **Haute** : parcours principal impossible ou sécurité sérieuse.
+- **Moyenne** : fonctionnalité dégradée avec contournement.
+- **Faible** : défaut cosmétique ou mineur.
+
+---
+
+## 6. Environnement et données de test
+
+### 6.1 Environnements
+
+| Élément | Valeur à renseigner |
+|---|---|
+| URL du site | `À renseigner` |
+| URL de l’API | `À renseigner/api` |
+| Version / commit testé | `À renseigner` |
+| Navigateur principal | Chrome ou Firefox récent |
+| Navigateurs secondaires | Firefox, Safari ou Edge selon disponibilité |
+| Résolutions | Desktop 1440×900, tablette 768×1024, mobile 375×812 |
+| Base de données | MariaDB/MySQL + phpMyAdmin |
+| Outils | Navigateur, DevTools, curl ou Postman, client mail, client SFTP |
+
+### 6.2 Comptes et données
+
+| Donnée | Valeur / principe |
+|---|---|
+| Client A | `client@webclient.fr` / `sae2026` |
+| Client B | `client2@webclient.fr` / `Secret123`, à créer si absent |
+| Client inactif | `bloque@webclient.fr` / `Secret123`, avec `est_actif = 0` |
+| Administrateur | Compte prévu par le cahier des charges, à créer si le module existe |
+| Domaine disponible | `test-dispo-<horodatage>.fr` |
+| Domaine pris | `google.fr` |
+| Domaine invalide | `test.invalid` |
+| Offre HW-S | `hw-s`, 5,00 € HT/mois |
+| Offre M | `m`, 20,00 € HT/mois |
+| Offre XXL | `xxl`, 100,00 € HT/mois |
+| Serveur SD-S | `sd-s`, 200,00 € HT/mois |
+| Base de données | `base`, 10,00 € HT/mois |
+| Domaine | `domaine`, 10,00 € HT/an |
+| Lot de mails | `mail-lot`, 5,00 € HT |
+
+### 6.3 Conventions de remise à zéro
+
+Avant chaque campagne ou scénario destructeur :
+
+1. Supprimer les commandes, factures, services et domaines créés par les tests.
+2. Vider les sessions et cookies du navigateur.
+3. Réinitialiser les compteurs de limitation de connexion.
+4. Restaurer une copie propre de la base si nécessaire.
+5. Noter l’heure de début et l’identifiant du jeu de données.
+
+---
+
+## 7. Suite de tests
+
+### 7.1 Installation, déploiement et smoke tests — DEP
+
+**Préconditions :** environnement de recette disponible, accès aux journaux.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| DEP-01 | P0 | Accès à la page d’accueil | Ouvrir l’URL du site dans un navigateur. | La page répond en HTTP 200, sans page blanche ni erreur PHP. |
+| DEP-02 | P0 | Disponibilité de l’API | Appeler `GET /api/csrf`. | HTTP 200, JSON contenant `csrfToken` non vide. |
+| DEP-03 | P0 | Import de la base | Importer `database.sql`, puis ouvrir phpMyAdmin. | Les tables et les données de démonstration existent sans erreur. |
+| DEP-04 | P0 | Routage des pages statiques | Ouvrir toutes les pages du front, y compris `client/login.html`. | Chaque URL charge la bonne page et les ressources CSS/JS. |
+| DEP-05 | P0 | Dépendance TCPDF | Vérifier la présence de TCPDF, puis générer une facture PDF. | Le PDF est généré sans exception et reste stocké dans `INVOICE_DIR`. |
+| DEP-06 | P1 | En-têtes de sécurité | Inspecter les en-têtes d’une réponse API. | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` et `Permissions-Policy` sont présents. |
+| DEP-07 | P1 | Transport HTTPS | Ouvrir le site depuis la VM client en HTTPS. | La connexion est sécurisée ou l’environnement de démonstration documente clairement l’exception. |
+| DEP-08 | P1 | Journaux d’exécution | Parcourir le site et appeler les principales routes API. | Aucune erreur fatale, warning bloquant ou stack trace n’apparaît. |
+| DEP-09 | P1 | CORS et origine | Tester l’API en même origine puis en origine croisée depuis un navigateur. | Le même origine fonctionne ; le scénario croisé respecte la configuration déclarée. |
+| DEP-10 | P2 | Réinitialisation de campagne | Réimporter ou restaurer la base, puis rejouer DEP-01 à DEP-03. | L’environnement revient à un état connu et reproductible. |
+
+### 7.2 Site vitrine, navigation et interactions — WEB
+
+**Préconditions :** site accessible, JavaScript activé.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| WEB-01 | P1 | Contenu de l’accueil | Ouvrir `index.html`. | Le titre, les offres, l’architecture, les statistiques et les appels à l’action sont présents. |
+| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien ouvre la page attendue, sans lien mort. |
+| WEB-03 | P2 | Thème clair/sombre | Basculer le thème, recharger la page, changer de page. | Le thème change, l’icône se synchronise et le choix est conservé. |
+| WEB-04 | P1 | Recherche globale positive | Saisir « domaine », « serveur » ou « facture ». | Des résultats pertinents apparaissent, limités à 9, et un clic ouvre la bonne cible. |
+| WEB-05 | P2 | Recherche sans résultat | Saisir une chaîne inexistante. | Un message « Aucun résultat » clair s’affiche. |
+| WEB-06 | P2 | Recherche au clavier | Focus dans la recherche, flèche bas, Entrée, clic extérieur. | La navigation clavier fonctionne et la liste se ferme au clic extérieur. |
+| WEB-07 | P2 | Documentation et ancres | Ouvrir `docs.html`, cliquer sur chaque ancre, faire défiler. | Les sections s’ouvrent et la navigation latérale devient active. |
+| WEB-08 | P1 | Formulaire de contact requis | Soumettre le formulaire vide ou avec un courriel invalide. | Le navigateur bloque l’envoi et signale les champs requis. |
+| WEB-09 | P2 | Formulaire de contact valide | Saisir un nom, un courriel, un objet et un message, puis envoyer. | Une confirmation apparaît et le formulaire est réinitialisé ; si l’envoi réel est attendu, vérifier sa réception. |
+| WEB-10 | P1 | Affichage mobile | Ouvrir toutes les pages en 375×812. | Aucun contenu essentiel n’est coupé ; les grilles passent en une colonne. |
+| WEB-11 | P2 | Affichage tablette | Ouvrir toutes les pages en 768×1024. | La mise en page reste lisible sans chevauchement. |
+| WEB-12 | P2 | Débordement horizontal | Parcourir les pages au mobile et au desktop. | Aucun débordement anormal, sauf tableaux explicitement défilables. |
+| WEB-13 | P1 | Console navigateur | Ouvrir la console et parcourir toutes les pages. | Aucune erreur JavaScript non gérée ni ressource 404. |
+| WEB-14 | P1 | Libellés et focus | Parcourir les formulaires et boutons au clavier. | Les champs ont un libellé, le focus est visible et l’ordre est cohérent. |
+| WEB-15 | P2 | Page inexistante | Ouvrir une page front inexistante. | Une erreur 404 est affichée sans fuite de chemin serveur. |
+
+### 7.3 Catalogue, offres et tarifs — CAT
+
+**Préconditions :** base contenant les offres de démonstration, API disponible.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| CAT-01 | P0 | Liste API des offres | Appeler `GET /api/offers`. | HTTP 200 ; seules les offres actives sont retournées avec leurs champs attendus. |
+| CAT-02 | P0 | Cartes d’offres de l’accueil avec API | Ouvrir l’accueil avec l’API disponible. | Les cartes affichent correctement nom, prix, unité et caractéristiques, sans `undefined`. |
+| CAT-03 | P0 | Cartes d’offres de la page Tarification | Ouvrir `offres.html` avec l’API disponible. | Les cartes sont rendues correctement à partir des données API. |
+| CAT-04 | P1 | Tableau comparatif | Comparer le tableau aux données de référence. | HW-S, M, XXL, SD-S et SD-X affichent les bons prix et ressources. |
+| CAT-05 | P1 | Détail d’une offre | Appeler `GET /api/offers/hw-s`. | HTTP 200 et offre `hw-s` complète. |
+| CAT-06 | P1 | Offre inexistante | Appeler `GET /api/offers/inconnue`. | HTTP 404 avec message JSON générique. |
+| CAT-07 | P1 | Offre inactive | Désactiver une offre en base, puis lister le catalogue. | L’offre inactive n’apparaît pas dans la liste publique. |
+| CAT-08 | P1 | Mention HT et TVA | Vérifier les pages Offres et Tarifs. | Les prix sont présentés HT et la TVA 20 % est clairement indiquée. |
+| CAT-09 | P1 | Appels à l’action | Cliquer sur Choisir, Configurer et Voir les offres. | L’utilisateur est dirigé vers la connexion ou la page de configuration attendue. |
+| CAT-10 | P1 | Indisponibilité de l’API | Couper l’API puis recharger l’accueil et Tarifs. | Un fallback lisible s’affiche, sans carte vide ni erreur bloquante. |
+| CAT-11 | P1 | Cohérence des serveurs | Comparer SD-S, SD-L et SD-X entre page Serveurs, base et documentation. | CPU, RAM, stockage et prix sont cohérents avec la référence validée. |
+| CAT-12 | P1 | Cohérence globale du catalogue | Comparer API, pages, README, DOC et cahier des charges. | Les références, prix, périodicités et caractéristiques ne se contredisent pas. |
+
+### 7.4 Noms de domaine — DOM
+
+**Préconditions :** API disponible, base accessible.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| DOM-01 | P0 | Domaine disponible | Vérifier `test-dispo-123.fr` via l’interface et l’API. | `available: true`, nom normalisé, prix 10,00 €, période `an`. |
+| DOM-02 | P0 | Domaine pris | Vérifier `google.fr`. | `available: false` et message « Pris ou invalide ». |
+| DOM-03 | P1 | Normalisation | Saisir `  MON-SITE.FR  `. | Le nom est converti en minuscules et les espaces sont retirés. |
+| DOM-04 | P1 | Extension invalide | Vérifier `monsite.invalid`. | HTTP 400 et message « Extension de domaine invalide ». |
+| DOM-05 | P0 | Injection et path traversal | Tester `monsite.fr;rm -rf /`, `../etc/passwd` et une charge SQL. | L’entrée est neutralisée ; aucune commande ni requête arbitraire n’est exécutée. |
+| DOM-06 | P1 | Nom vide ou trop court | Vérifier une chaîne vide, `a.fr` et des caractères seuls. | Le domaine est déclaré indisponible ou invalide, sans erreur serveur. |
+| DOM-07 | P1 | Domaine multi-labels | Vérifier `blog.monsite.fr`. | Le comportement est explicite et conforme à la règle métier retenue. |
+| DOM-08 | P1 | Vérification dynamique | Saisir progressivement un domaine dans le champ. | Une seule requête utile par changement significatif et un résultat stable s’affichent. |
+| DOM-09 | P1 | API indisponible | Couper l’API puis vérifier un domaine. | L’interface indique que la vérification est impossible ; elle ne doit pas afficher une disponibilité certaine. |
+| DOM-10 | P0 | Domaine dans une commande | Ajouter l’offre `domaine` avec option `extension`, commander. | Le service et le domaine sont enregistrés avec le bon nom, la bonne extension et le bon renouvellement annuel. |
+| DOM-11 | P1 | Redisponibilité après enregistrement | Après enregistrement d’un domaine, le vérifier à nouveau. | Il est considéré comme pris pour le client et pour les autres clients. |
+
+### 7.5 Authentification, sessions et accès — AUTH
+
+**Préconditions :** comptes Client A, Client B et client inactif disponibles.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| AUTH-01 | P0 | Connexion valide | Se connecter avec Client A. | HTTP 200, session créée, redirection vers le tableau de bord. |
+| AUTH-02 | P1 | Courriel invalide | Tenter une connexion avec `abc`. | HTTP 401 ou validation bloquante, sans révéler l’existence d’un compte. |
+| AUTH-03 | P0 | Mauvais mot de passe | Tenter une connexion avec un mot de passe incorrect. | HTTP 401 et message générique. |
+| AUTH-04 | P1 | Compte inexistant | Tenter une connexion avec un courriel inconnu. | Même comportement qu’un mauvais mot de passe. |
+| AUTH-05 | P1 | Champs vides | Soumettre le formulaire sans courriel ou sans mot de passe. | L’envoi est bloqué et les champs sont signalés. |
+| AUTH-06 | P0 | Limitation de force brute | Effectuer 5 échecs puis un 6ème avec le même courriel. | Les 5 premières tentatives sont traitées, la 6ème renvoie HTTP 429. |
+| AUTH-07 | P1 | Réinitialisation après succès | Après plusieurs échecs, se connecter correctement. | Le compteur est réinitialisé et une nouvelle erreur ultérieure n’est pas bloquée immédiatement. |
+| AUTH-08 | P0 | Déconnexion | Se connecter, appeler la déconnexion, puis réessayer une route protégée. | La session est détruite et la route protégée renvoie HTTP 401. |
+| AUTH-09 | P0 | Route protégée anonyme | Appeler `/api/auth/me`, `/api/dashboard`, `/api/cart` sans session. | Les routes prévues authentifiées renvoient HTTP 401. |
+| AUTH-10 | P1 | Persistance de session | Se connecter, recharger et ouvrir un nouvel onglet. | La session reste valide selon la configuration prévue. |
+| AUTH-11 | P0 | Accès direct au dashboard | Ouvrir `client/dashboard.html` sans être connecté. | Redirection vers la connexion ou refus explicite ; aucune donnée client n’est affichée. |
+| AUTH-12 | P0 | Compte inactif | Tenter de connecter le compte `est_actif = 0`. | La connexion est refusée avec un message générique. |
+| AUTH-13 | P0 | CSRF absent à la connexion | Envoyer `POST /api/auth/login` sans token. | HTTP 403. |
+| AUTH-14 | P0 | CSRF invalide | Envoyer un token modifié. | HTTP 403. |
+| AUTH-15 | P0 | Absence du mot de passe dans les réponses | Examiner `/api/auth/me` et `/api/dashboard`. | Aucun champ `mot_de_passe` ou hachage n’est retourné. |
+| AUTH-16 | P0 | Régénération de session | Comparer l’identifiant de session avant et après connexion. | L’identifiant change après authentification. |
+| AUTH-17 | P2 | Se souvenir de moi | Cocher l’option, fermer le navigateur, revenir. | Le comportement correspond à l’option ; si non implémenté, l’option doit être retirée. |
+| AUTH-18 | P2 | Mot de passe oublié | Cliquer sur le lien et suivre le parcours. | Un parcours fonctionnel existe ou le lien n’est pas présenté comme actif. |
+| AUTH-19 | P0 | Inscription client | Créer un nouveau compte depuis le site. | Le compte est créé, connecté et peut passer commande ; sinon cas marqué `Non livré`. |
+| AUTH-20 | P0 | Déconnexion depuis le dashboard | Cliquer sur Déconnexion dans l’espace client. | L’API de déconnexion est appelée et la session est invalidée. |
+
+### 7.6 Panier — CART
+
+**Préconditions :** Client A connecté, token CSRF disponible.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| CART-01 | P0 | Ajout d’une offre | Ajouter `hw-s` au panier. | La ligne contient `offre_id`, quantité 1, prix serveur et options. |
+| CART-02 | P1 | Ajout répété | Ajouter deux fois `hw-s` avec les mêmes options. | Une seule ligne est présente et la quantité passe à 2. |
+| CART-03 | P1 | Options distinctes | Ajouter deux domaines avec extensions différentes. | Deux lignes distinctes sont créées. |
+| CART-04 | P1 | Offre inexistante | Ajouter une offre inconnue. | HTTP 404, aucune ligne créée. |
+| CART-05 | P0 | Ajout anonyme | Tenter l’ajout sans session. | HTTP 401. |
+| CART-06 | P0 | CSRF absent | Tenter l’ajout sans token CSRF. | HTTP 403. |
+| CART-07 | P1 | Retrait d’une ligne | Ajouter une ligne puis la supprimer avec sa clé. | La ligne disparaît du panier. |
+| CART-08 | P2 | Retrait idempotent | Supprimer deux fois la même clé. | Aucune erreur bloquante ; le panier reste cohérent. |
+| CART-09 | P1 | Vidage du panier | Ajouter plusieurs lignes puis vider le panier. | Le panier est vide. |
+| CART-10 | P1 | Persistance du panier | Ajouter une offre, recharger la page, revenir. | Le panier reste disponible dans la session. |
+| CART-11 | P0 | Isolation entre clients | Ajouter une offre avec Client A, puis ouvrir une session Client B. | Client B ne voit pas le panier de Client A. |
+| CART-12 | P0 | Prix non falsifiable | Modifier le prix dans la requête d’ajout. | Le prix enregistré provient de l’offre serveur, pas du client. |
+| CART-13 | P1 | Validation des options | Envoyer des options contenant des caractères hostiles ou un mauvais type. | Les options sont validées/encodées sans erreur serveur ni injection. |
+| CART-14 | P0 | Commande avec panier vide | Appeler `POST /api/orders` sans ligne. | HTTP 400 « Le panier est vide ». |
+
+### 7.7 Commande, paiement simulé et provisionnement — ORD
+
+**Préconditions :** Client A connecté, panier préparé, API et base disponibles.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| ORD-01 | P0 | Commande simple | Ajouter `hw-s`, puis créer la commande. | Une commande est créée, payée, provisionnée et le panier est vidé. |
+| ORD-02 | P0 | Statuts retournés | Examiner la réponse de création. | La commande finale est `provisionnee`, la facture `payee`, les services `actif`. |
+| ORD-03 | P0 | Calcul HT/TTC | Commander une offre à 5,00 € HT. | Total HT 5,00 €, TVA 1,00 €, total TTC 6,00 €. |
+| ORD-04 | P0 | Quantités et totaux | Mettre deux fois `hw-s` au panier puis commander. | Total HT 10,00 € et TTC 12,00 € ; deux unités sont provisionnées ou la règle est explicitement documentée. |
+| ORD-05 | P0 | Provisionnement espace web | Commander `hw-s`. | Un service actif contient 10 Mo, 3 courriels et les ressources attendues. |
+| ORD-06 | P0 | Provisionnement serveur | Commander `sd-s`. | Le service contient CPU, RAM, stockage et accès root conformes à l’offre. |
+| ORD-07 | P0 | Provisionnement base de données | Commander `base`. | Un service de base actif est créé avec un identifiant unique. |
+| ORD-08 | P0 | Provisionnement domaine | Commander `domaine` avec une extension. | Le service et l’enregistrement de domaine sont créés avec renouvellement annuel. |
+| ORD-09 | P1 | Provisionnement mailing | Commander `mail-lot` avec un lot. | Le service de mailing contient le lot demandé. |
+| ORD-10 | P0 | Commande multi-services | Ajouter espace, base, domaine et serveur, puis commander. | Tous les services sont créés sans intervention manuelle. |
+| ORD-11 | P0 | Double soumission | Double-cliquer ou envoyer deux requêtes de commande rapprochées. | Une seule commande est créée, ou la seconde est explicitement refusée sans doublon. |
+| ORD-12 | P0 | Vidage après succès | Vérifier le panier après une commande réussie. | Le panier est vide. |
+| ORD-13 | P0 | Panier après échec | Forcer un échec de provisionnement. | La commande n’est pas présentée comme réussie et le panier reste récupérable. |
+| ORD-14 | P0 | Liste des commandes | Appeler `GET /api/orders`. | Seules les commandes du client connecté sont retournées. |
+| ORD-15 | P1 | Détail d’une commande | Appeler `GET /api/orders/{id}` pour une commande du client. | HTTP 200 avec les bonnes données. |
+| ORD-16 | P0 | IDOR sur commande | Utiliser l’identifiant d’une commande Client A depuis Client B. | HTTP 404, aucune fuite de données. |
+| ORD-17 | P0 | Commande anonyme | Tenter une commande sans session. | HTTP 401. |
+| ORD-18 | P0 | Commande sans CSRF | Tenter une commande avec un token absent ou invalide. | HTTP 403. |
+| ORD-19 | P1 | Confirmation de paiement simulé | Vérifier le message et l’écran de confirmation. | Le client comprend que le paiement est simulé et que les services sont actifs. |
+| ORD-20 | P0 | Atomicité en cas d’échec | Provoquer une erreur entre création, provisioning et facturation. | Aucun état partiel incohérent ne reste ; la transaction est annulée ou compensée. |
+| ORD-21 | P1 | Référence unique | Créer plusieurs commandes. | Chaque référence est unique et respecte le format `DM-XXXXXXXX`. |
+| ORD-22 | P1 | Périodicité de renouvellement | Commander un service mensuel et un domaine annuel. | Les dates de renouvellement correspondent respectivement à +1 mois et +1 an. |
+| ORD-23 | P1 | Génération d’un devis | Préparer un panier et demander un devis. | Un devis récapitulatif est généré avant la commande ; sinon `Non livré`. |
+| ORD-24 | P1 | Écran de confirmation | Terminer une commande depuis l’interface. | Un récapitulatif affiche référence, montants, services et facture ; sinon `Non livré`. |
+| ORD-25 | P0 | Visibilité des services | Après commande, ouvrir l’espace client. | Les nouveaux services apparaissent avec le bon statut. |
+
+### 7.8 Espace client et tableau de bord — CLI
+
+**Préconditions :** Client A connecté, données de démonstration et commandes de test disponibles.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| CLI-01 | P0 | API du tableau de bord | Appeler `GET /api/dashboard`. | Le client, les statistiques, les services et les factures du client sont retournés. |
+| CLI-02 | P0 | Données réelles du dashboard | Ouvrir le dashboard après connexion. | Les chiffres et tableaux proviennent de l’API, pas de valeurs statiques. |
+| CLI-03 | P0 | Onglets du dashboard | Cliquer sur Overview, Services, Factures et Paramètres. | Le panneau correspondant s’affiche et les autres sont masqués. |
+| CLI-04 | P1 | Navigation latérale | Cliquer sur chaque lien de la sidebar. | La section attendue s’ouvre et le lien actif est visuel. |
+| CLI-05 | P1 | Tableau des services | Comparer les lignes affichées à `/api/services`. | Nom, forfait, statut et renouvellement sont exacts. |
+| CLI-06 | P0 | Ajout depuis l’espace client | Choisir un service et cliquer sur Ajouter au panier. | Le service est ajouté au panier avec un retour visible. |
+| CLI-07 | P1 | Tableau des factures | Comparer les factures affichées à `/api/invoices`. | Numéro, dates, montant et statut sont exacts. |
+| CLI-08 | P0 | Lien PDF | Cliquer sur PDF depuis une facture. | Le bon fichier PDF s’ouvre ou se télécharge. |
+| CLI-09 | P1 | Enregistrement des paramètres | Modifier nom, courriel et préférences, puis enregistrer. | Les changements sont persistés et retrouvés après reconnexion. |
+| CLI-10 | P0 | Déconnexion | Cliquer sur Déconnexion. | La session est fermée et l’utilisateur revient à la connexion. |
+| CLI-11 | P2 | Pagination des services | Utiliser première, précédent, suivant, dernière et saut de page. | La page change réellement et les données affichées correspondent. |
+| CLI-12 | P2 | Filtrage du dashboard | Rechercher un service depuis le champ global. | Seules les lignes correspondantes restent visibles. |
+| CLI-13 | P1 | État vide | Ouvrir le dashboard d’un nouveau client sans service. | Un état vide explicite remplace les données de démonstration. |
+| CLI-14 | P1 | Calcul des quotas | Commander plusieurs espaces et comparer les totaux. | Espace et courriels utilisés/totaux sont cohérents avec les services. |
+| CLI-15 | P1 | Alerte factures impayées | Créer une facture impayée puis ouvrir le dashboard. | Le compteur et l’alerte correspondent au nombre réel de factures impayées. |
+| CLI-16 | P0 | Protection du dashboard | Ouvrir le dashboard sans session ou avec une session expirée. | Redirection ou HTTP 401, sans affichage de données client. |
+
+### 7.9 Factures, PDF et relances — FACT
+
+**Préconditions :** Client A et Client B disponibles, TCPDF installé.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| FACT-01 | P0 | Création après commande | Terminer une commande. | Une facture rattachée au client et à la commande est créée. |
+| FACT-02 | P0 | Numérotation unique | Créer une facture pour Client A puis une pour Client B. | Les numéros sont uniques globalement et suivent le format `F-ANNEE-XXXX`. |
+| FACT-03 | P0 | Cohérence financière | Vérifier HT, TVA et TTC sur une facture. | HT + TVA 20 % = TTC, avec deux décimales. |
+| FACT-04 | P1 | Échéance | Vérifier la date d’échéance d’une facture émise aujourd’hui. | L’échéance correspond à J+30 jours. |
+| FACT-05 | P0 | Liste des factures | Appeler `GET /api/invoices`. | Seules les factures du client connecté sont retournées. |
+| FACT-06 | P1 | Détail d’une facture | Appeler `GET /api/invoices/{id}`. | HTTP 200 avec les données complètes. |
+| FACT-07 | P0 | IDOR sur facture | Demander la facture de Client A depuis Client B. | HTTP 404. |
+| FACT-08 | P0 | Téléchargement PDF | Appeler `/api/invoices/{id}/pdf`. | HTTP 200, `Content-Type: application/pdf`, fichier lisible. |
+| FACT-09 | P0 | Conformité du PDF | Comparer le PDF au modèle de l’annexe A. | Logo, coordonnées, client, dates, référence, colonnes, HT, TVA et TTC sont présents. |
+| FACT-10 | P1 | Régénération à la demande | Supprimer le fichier PDF puis redemander la facture. | Le PDF est régénéré et la référence en base est mise à jour. |
+| FACT-11 | P1 | TCPDF absent | Retirer ou masquer TCPDF, puis créer une commande. | La facture reste en base, l’échec PDF est explicite et aucune fausse confirmation n’est affichée. |
+| FACT-12 | P0 | Path traversal PDF | Forcer un `pdf_path` hors de `INVOICE_DIR`. | HTTP 403 et aucun fichier externe n’est lu. |
+| FACT-13 | P1 | Envoi de la facture | Émettre une facture avec une adresse mail valide. | Le PDF est envoyé ou la notification est enregistrée ; sinon `Non livré`. |
+| FACT-14 | P0 | Relances et suspension | Faire passer une facture par trois relances. | Les relances sont tracées et le service est suspendu à la troisième ; sinon `Non livré`. |
+| FACT-15 | P1 | Statut de paiement | Marquer une facture payée puis la reconsulter. | Le statut est mis à jour dans l’API, le dashboard et le PDF. |
+| FACT-16 | P1 | Types de factures | Générer une facture mensuelle, ponctuelle et annuelle. | Le type et la période sont correctement enregistrés et affichés. |
+| FACT-17 | P1 | Avoir | Émettre un avoir depuis l’administration. | L’avoir est lié à la facture et comptabilisé ; sinon `Non livré`. |
+| FACT-18 | P0 | Réponse de création à jour | Examiner la réponse JSON après création. | Le statut `payee` et le chemin PDF sont présents, sans valeurs périmées. |
+
+### 7.10 Administration, comptabilité et supervision — ADMIN
+
+**Préconditions :** module administrateur disponible. Sinon, marquer les cas `Non livré`.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| ADMIN-01 | P0 | Connexion administrateur | Se connecter avec un compte admin. | L’espace admin est accessible et le rôle est reconnu. |
+| ADMIN-02 | P0 | Isolation des rôles | Tenter d’accéder à l’admin avec un compte client. | Accès refusé, sans fuite de données. |
+| ADMIN-03 | P1 | Chiffre d’affaires mensuel | Consulter le CA du mois courant. | Le total correspond aux factures payées du mois. |
+| ADMIN-04 | P1 | Chiffre d’affaires annuel | Consulter le CA de l’année. | Le total correspond aux factures payées de l’année. |
+| ADMIN-05 | P1 | Factures impayées par tranche | Filtrer les impayés de 0–30, 31–60 et plus de 60 jours. | Chaque facture apparaît dans la bonne tranche. |
+| ADMIN-06 | P1 | Clients dans le rouge | Identifier les clients avec impayés ou blocage. | La liste et le statut sont exacts. |
+| ADMIN-07 | P0 | Blocage/déblocage client | Bloquer un client, tenter une connexion, puis le débloquer. | Le compte bloqué ne peut pas se connecter ; le déblocage rétablit l’accès. |
+| ADMIN-08 | P1 | Blocage site ou mail | Bloquer un service ciblé. | Le service concerné est suspendu sans affecter les autres. |
+| ADMIN-09 | P1 | Suppression d’un espace client | Supprimer un compte de test. | Les données liées sont supprimées ou archivées selon la règle prévue. |
+| ADMIN-10 | P1 | Gestion du catalogue | Ajouter, modifier et désactiver une offre. | Les changements sont répercutés dans le catalogue public. |
+| ADMIN-11 | P1 | Consultation des paiements | Filtrer les factures payées, en attente et impayées. | Les résultats sont exacts et le détail est accessible. |
+| ADMIN-12 | P1 | Émission d’un avoir | Créer un avoir pour une facture. | L’avoir est numéroté, lié et comptabilisé. |
+| ADMIN-13 | P1 | Notification client | Envoyer une notification depuis l’admin. | Le message est enregistré et le destinataire le reçoit. |
+| ADMIN-14 | P1 | Contrôle du mailing de masse | Signaler ou bloquer une campagne. | L’administrateur est alerté et peut bloquer l’envoi. |
+| ADMIN-15 | P1 | Supervision des bases | Consulter les bases clients et leur état. | Les informations affichées correspondent aux bases réelles. |
+| ADMIN-16 | P2 | Traçabilité des actions | Effectuer une action administrative sensible. | Un journal horodaté identifie l’action et son auteur. |
+
+### 7.11 Services, quotas, mail, DNS et sauvegardes — INFRA
+
+**Préconditions :** VM serveur et VM client disponibles, droits d’administration.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| INFRA-01 | P0 | Création du compte client | Commander un hébergement. | Le compte système et l’espace sont créés automatiquement. |
+| INFRA-02 | P0 | Accès SFTP | Se connecter au compte créé et déposer un fichier. | La connexion réussit et le fichier est visible dans l’espace web. |
+| INFRA-03 | P1 | Quota d’espace | Dépasser le quota de l’offre souscrite. | L’écriture est refusée avec un message explicite. |
+| INFRA-04 | P1 | Accès phpMyAdmin | Se connecter avec les identifiants de la base client. | L’utilisateur accède uniquement à ses bases autorisées. |
+| INFRA-05 | P0 | Privilèges de base | Tenter d’accéder à la base d’un autre client. | L’accès est refusé. |
+| INFRA-06 | P0 | VirtualHost Apache | Commander un domaine puis ouvrir le site associé. | Le vhost est créé et sert le bon répertoire. |
+| INFRA-07 | P0 | Résolution DNS | Interroger le domaine créé depuis la VM client. | Le nom résout vers le serveur attendu. |
+| INFRA-08 | P1 | DNSSEC | Vérifier la configuration DNSSEC de la zone. | Les enregistrements attendus sont présents et valides. |
+| INFRA-09 | P0 | Création de boîte mail | Créer une boîte depuis le parcours prévu. | La boîte est créée et accessible en IMAP/POP3. |
+| INFRA-10 | P1 | Envoi et réception | Envoyer un message depuis et vers la boîte. | Le message arrive avec le bon expéditeur et destinataire. |
+| INFRA-11 | P0 | Limite de 5 Mo | Envoyer un message de 5 Mo + 1 octet. | L’envoi est refusé ou nettement signalé. |
+| INFRA-12 | P0 | Quota boîte de 1 Go | Remplir la boîte au-delà de 1 Go. | Le quota est appliqué sans affecter les autres boîtes. |
+| INFRA-13 | P1 | Envoi par lots | Lancer un lot de 1000 mails simulés. | Le lot est comptabilisé et le contrôle admin est déclenché si nécessaire. |
+| INFRA-14 | P0 | Sauvegarde quotidienne | Attendre le prochain cycle et vérifier les journaux. | Une sauvegarde rsync est créée chaque jour. |
+| INFRA-15 | P0 | Rétention de 6 mois | Vérifier les archives datant de moins et de plus de 6 mois. | Les sauvegardes de moins de 6 mois sont présentes, les plus anciennes purgées. |
+| INFRA-16 | P0 | Restauration | Restaurer une sauvegarde dans un environnement de test. | Les fichiers restaurés sont intacts et exploitables. |
+| INFRA-17 | P1 | Accès client au backup | Ouvrir l’espace de sauvegarde depuis le compte client. | Le client peut consulter/restaurer selon ses droits, sans accès aux autres comptes. |
+| INFRA-18 | P1 | Suspension et réactivation | Suspendre un service impayé puis le réactiver après paiement. | Le service est indisponible pendant la suspension et redevient actif après paiement. |
+| INFRA-19 | P1 | Observabilité | Consulter les journaux Apache, PHP, DNS, mail et backup. | Les événements critiques sont horodatés et exploitables. |
+| INFRA-20 | P0 | Durcissement SSH | Tester la connexion SSH depuis la VM client. | Le SSH fonctionne avec les comptes autorisés, sans root direct ni FTP en clair. |
+
+### 7.12 Non fonctionnel, navigateurs et accessibilité — NF
+
+**Préconditions :** environnements et navigateurs disponibles.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| NF-01 | P1 | Chrome récent | Exécuter les parcours critiques sur Chrome. | Aucun défaut bloquant. |
+| NF-02 | P1 | Firefox récent | Exécuter les parcours critiques sur Firefox. | Aucun défaut bloquant. |
+| NF-03 | P2 | Safari ou Edge | Exécuter les parcours principaux. | Aucun défaut majeur de rendu ou de compatibilité. |
+| NF-04 | P1 | Navigation clavier | Parcourir les pages sans souris. | Toutes les actions essentielles sont accessibles au clavier. |
+| NF-05 | P1 | Contraste | Vérifier textes, boutons et alertes en thème clair et sombre. | Le contraste respecte WCAG AA pour les textes essentiels. |
+| NF-06 | P2 | Lecteur d’écran | Vérifier les landmarks, titres, libellés et messages d’erreur. | La structure et les messages sont compréhensibles. |
+| NF-07 | P1 | Temps de chargement | Charger les pages principales avec le réseau du navigateur limité. | Le contenu essentiel reste utilisable et les états de chargement disparaissent. |
+| NF-08 | P1 | Temps de réponse API | Mesurer les principales routes avec `curl` ou les DevTools. | Les temps restent sous le seuil convenu, par exemple 2 s hors traitement lourd. |
+| NF-09 | P2 | Charge modérée | Simuler 20 à 50 utilisateurs simultanés sur catalogue et connexion. | Aucune erreur 5xx généralisée ni corruption de données. |
+| NF-10 | P2 | Grandes listes | Créer plusieurs dizaines de commandes/factures. | La pagination et les performances restent correctes. |
+| NF-11 | P1 | Dates et fuseaux | Vérifier émission, échéance et renouvellement près d’un changement de mois. | Les dates sont cohérentes avec le fuseau configuré. |
+| NF-12 | P1 | Accents et UTF-8 | Saisir des noms et messages accentués. | Les données sont conservées sans corruption. |
+| NF-13 | P2 | Impression du PDF | Ouvrir et imprimer une facture. | Le document tient sur une page lisible et sans élément coupé. |
+| NF-14 | P2 | Dégradation sans JavaScript | Désactiver JavaScript et ouvrir le site. | Les informations essentielles restent accessibles ou un message explique la limitation. |
+
+### 7.13 Régression et acceptation finale — REG
+
+**Préconditions :** campagne précédente terminée, anomalies corrigées, environnement réinitialisé.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| REG-01 | P0 | Parcours heureux complet | Connexion → offre → panier → commande → service → facture → PDF. | Le parcours réussit de bout en bout sans action manuelle. |
+| REG-02 | P0 | Parcours d’échec | Panier vide, mauvais identifiants, CSRF absent, IDOR. | Chaque erreur est contrôlée et ne corrompt pas l’état. |
+| REG-03 | P0 | Régression sécurité | Exécuter `php back/tests/run-api.php` et rejouer AUTH-06/AUTH-16. | Tous les contrôles critiques restent efficaces. |
+| REG-04 | P0 | Isolation des clients | Rejouer CART-11, ORD-16 et FACT-07. | Aucune donnée d’un client n’est accessible à un autre. |
+| REG-05 | P0 | Installation neuve | Déployer sur une base vide et importer le schéma. | L’application démarre et le compte de démonstration fonctionne. |
+| REG-06 | P1 | Mise à jour de version | Déployer le correctif sur une base contenant des données de test. | Les données sont conservées et les migrations nécessaires sont documentées. |
+| REG-07 | P0 | Critères d’acceptation CDC | Vérifier chaque case de la matrice de traçabilité. | Chaque exigence est `Réussi`, `Non applicable` justifié ou `Non livré` déclaré. |
+
+### 7.14 Tests API automatisés — API
+
+Les cas `API-01` à `API-20` ne sont plus exécutés manuellement. Ils sont couverts par la suite automatique `projet/back/tests/ApiContractTest.php`.
+
+**Commande :**
+
+```bash
+php projet/back/tests/run-api.php
+```
+
+La suite démarre automatiquement un serveur PHP de test, crée ses données, exécute les vérifications, nettoie les fixtures et arrête le serveur. Une URL d’API existante peut aussi être fournie via `DATAMINING_TEST_API_URL`.
+
+| Ancien ID | Test automatique |
+|---|---|
+| API-01 | `testApi01JsonAndUtf8` |
+| API-02 | `testApi02DocumentedHttpStatuses` |
+| API-03 | `testApi03MalformedJson` |
+| API-04 | `testApi04UnsupportedMethod` |
+| API-05 | `testApi05UnknownRoute` |
+| API-06 | `testApi06SqlInjection` |
+| API-07 | `testApi07XssPayloads` |
+| API-08 | `testApi08CsrfOnMutations` |
+| API-09 | `testApi09IdorOnOrdersAndInvoices` |
+| API-10 | `testApi10SecurityHeaders` |
+| API-11 | `testApi11ErrorDisclosure` |
+| API-12 | `testApi12CorsPreflight` |
+| API-13 | `testApi13SessionCookieAttributes` |
+| API-14 | `testApi14Search` |
+| API-15 | `testApi15DomainsRequireAuthentication` |
+| API-16 | `testApi16CartRequiresAuthentication` |
+| API-17 | `testApi17HostileInputTypes` |
+| API-18 | `testApi18MassAssignment` |
+| API-19 | `testApi19RateLimitAcrossSessions` |
+| API-20 | `testApi20ConcurrentOrders` |
+
+---
+
+## 8. Matrice de traçabilité exigences → tests
+
+| Exigence / source | Tests principaux |
+|---|---|
+| Catalogue et tarifs HT — CDC 4.1 | CAT-01 à CAT-12 |
+| Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
+| Devis et commande — CDC 4.2 | ORD-01 à ORD-25 |
+| Paiement simulé — CDC 3.2 | ORD-01, ORD-02, ORD-19 |
+| Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10, INFRA-01 à INFRA-09 |
+| Factures PDF — CDC 4.4 | FACT-01 à FACT-12 |
+| Relances et suspension — CDC 4.4 | FACT-14, INFRA-18 |
+| Comptabilité et CA — CDC 4.5 | ADMIN-03 à ADMIN-06 |
+| Espace administrateur — CDC 4.6 | ADMIN-01 à ADMIN-16 |
+| Quotas — CDC 4.7 | INFRA-03, INFRA-11, INFRA-12 |
+| Sauvegarde quotidienne et 6 mois — CDC 4.7 | INFRA-14 à INFRA-17 |
+| MVC sans framework — CDC 5 | DEP-01 à DEP-10, REG-05 |
+| HTTPS — CDC 5 | DEP-07 |
+| API REST — DOC.md | Suite automatique `back/tests/ApiContractTest.php` |
+| Sécurité — SECURITE_CYBERSECURITE.md | AUTH-06/AUTH-13/AUTH-14/AUTH-16, `ApiContractTest`, DOM-05, FACT-12 |
+| Espace client — CDC 4.2 | CLI-01 à CLI-16 |
+| Accessibilité et responsive — DA | WEB-10 à WEB-14, NF-04 à NF-06 |
+
+---
+
+## 9. Écarts et risques identifiés lors de la revue statique
+
+Ces points sont des **alertes de recette**, pas des résultats de tests manuels. Ils doivent être confirmés pendant l’exécution.
+
+| Risque / écart potentiel | Tests concernés |
+|---|---|
+| Le JS d’accueil attend des champs anglais (`name`, `price`, `features`) alors que l’API renvoie des champs français (`nom`, `prix_ht`, etc.). | CAT-02, CAT-03, WEB-13 |
+| Le dashboard affiche des données statiques et n’est pas protégé côté page. | CLI-02, CLI-16, AUTH-11 |
+| Les onglets du dashboard ne retirent pas l’attribut `hidden` des panneaux. | CLI-03 |
+| Les liens Déconnexion, PDF, Ajouter au service et Enregistrer les paramètres ne sont pas entièrement branchés sur l’API. | CLI-06, CLI-08, CLI-09, AUTH-20 |
+| Le total de commande ne semble pas multiplier le prix unitaire par la quantité. | ORD-04 |
+| La réponse de création peut contenir des statuts et chemins PDF périmés. | ORD-02, FACT-18 |
+| La numérotation des factures semble calculée par client alors que l’unicité est globale en base. | FACT-02 |
+| Le provisionnement de domaine ne semble pas créer d’enregistrement dans la table `domaines`. | DOM-10, ORD-08 |
+| Les caractéristiques des serveurs peuvent différer entre le cahier des charges, le front et la base. | CAT-11, CAT-12 |
+| L’inscription, le devis, l’administration, les relances, le CA et les sauvegardes ne sont pas présents dans le code actuel. | AUTH-19, ORD-23, ADMIN-01 à ADMIN-16, FACT-13/FACT-14, INFRA-14 à INFRA-17 |
+| La configuration CORS n’autorise pas explicitement `X-CSRF-Token`. | `testApi12CorsPreflight` |
+| Le contrat documente des cookies `HttpOnly`/`SameSite` et des routes authentifiées dont la configuration effective doit être vérifiée. | `testApi13SessionCookieAttributes`, `testApi15DomainsRequireAuthentication`, `testApi16CartRequiresAuthentication` |
+| Le chargement TCPDF via `vendor/autoload.php` doit être vérifié : le générateur peut ne pas retourner la classe TCPDF après chargement. | DEP-05, FACT-08, FACT-10, FACT-11 |
+
+---
+
+## 10. Rapport de campagne
+
+### 10.1 Renseignement de la campagne
+
+| Champ | Valeur |
+|---|---|
+| Date de début | |
+| Date de fin | |
+| Environnement / URL | |
+| Commit / version | |
+| Navigateur(s) | |
+| Testeur(s) | |
+| Responsable qualité | |
+
+### 10.2 Synthèse
+
+| Indicateur | Valeur |
+|---|---|
+| Cas totaux | |
+| Réussis | |
+| Échoués | |
+| Bloqués | |
+| Non applicables | |
+| Non livrés | |
+| Anomalies critiques ouvertes | |
+| Anomalies hautes ouvertes | |
+| Taux de réussite des cas exécutables | |
+
+### 10.3 Anomalies
+
+| ID anomalie | Cas lié | Gravité | Description | Preuve / capture | Statut | Responsable |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+### 10.4 Décision de recette
+
+- [ ] Acceptée
+- [ ] Acceptée avec réserves
+- [ ] Refusée
+
+**Justification :**
+
+---
+
+**Fin du plan de tests manuels — DataMining, version 1.1.**

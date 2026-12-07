@@ -69,6 +69,15 @@ Le front communique avec le back via **fetch** sur `/api/*` (défini dans `asset
 
 ## Déploiement
 
+### VM VirtualBox automatisée
+
+Le serveur Debian 12 peut être installé et configuré automatiquement avec
+[`cahier-des-charges/docs/PRESEED_SERVER.md`](../cahier-des-charges/docs/PRESEED_SERVER.md) :
+Apache/PHP, MariaDB, BIND9, Postfix/Dovecot, sauvegardes, quotas et pare-feu.
+Le code source reste à déployer par SFTP/rsync après le premier démarrage.
+
+### Déploiement manuel
+
 1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL.
 2. **Back** : pointer le docroot d'Apache sur `back/public/`. Le fichier `.htaccess` redirige tout vers `index.php`.
 3. **TCPDF** (factures PDF) : `composer require tecnickcom/tcpdf` dans `back/` (la génération de PDF est dégradée sans lui, la facture reste en base).
@@ -80,3 +89,52 @@ Le front communique avec le back via **fetch** sur `/api/*` (défini dans `asset
 - Mot de passe : `sae2026`
 
 (voir données de démo dans `database.sql`)
+
+## Réseau privé entre les PC et les VM
+
+Le guide complet [`TAILSCALE.md`](TAILSCALE.md) explique comment connecter `sae-client` et `sae-server` dans un Tailnet privé lorsque le réseau de l’IUT bloque les communications directes. Il couvre l’installation, MagicDNS, SSH/SFTP, HTTPS, MariaDB, BIND9, la messagerie, rsync, les règles d’accès et le dépannage.
+
+## Tests manuels
+
+Le plan de recette complet et la matrice d’exécution sont disponibles dans :
+
+- [`tests-manuels/PLAN_TESTS_MANUELS.md`](tests-manuels/PLAN_TESTS_MANUELS.md)
+- [`tests-manuels/MATRICE_EXECUTION.csv`](tests-manuels/MATRICE_EXECUTION.csv)
+
+Ils couvrent le site, l’API, la sécurité, les commandes, le provisionnement, les factures, l’espace client, l’administration et l’infrastructure. Les modules prévus par le cahier des charges mais encore absents sont à marquer `Non livré`, et non `Réussi`.
+
+## Tous les tests automatiques
+
+Le script racine `test_all.sh` exécute le lint PHP, les tests unitaires/d’intégration et les tests API. Il continue même si une étape échoue et retourne un code non nul en cas d’échec :
+
+```bash
+./test_all.sh
+```
+
+Pour réimporter la base avant la recette :
+
+```bash
+./test_all.sh --init-db
+```
+
+Pour utiliser une API déjà démarrée :
+
+```bash
+./test_all.sh --api-url http://localhost:8080/api
+```
+
+## Tests automatiques de l’API
+
+Les contrats et la sécurité de l’API sont vérifiés automatiquement par `back/tests/ApiContractTest.php` :
+
+```bash
+php projet/back/tests/run-api.php
+```
+
+Prérequis : PHP 8+, PDO MySQL, l’extension cURL et la base importée. Le lanceur démarre et arrête un serveur PHP de test, crée ses fixtures, exécute les 20 scénarios API, puis nettoie les données.
+
+Pour tester une API déjà démarrée :
+
+```bash
+DATAMINING_TEST_API_URL="http://localhost:8080/api" php projet/back/tests/run-api.php
+```

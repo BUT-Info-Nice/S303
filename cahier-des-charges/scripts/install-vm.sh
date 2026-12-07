@@ -6,8 +6,9 @@
 #
 # Prérequis (machine hôte Linux/macOS) :
 #   - VirtualBox >= 7.0        (VBoxManage, VBoxHeadless)
-#   - xorriso                  (recompilation de l'ISO préseedée)
+#   - xorriso                  (recompilation de l'ISO préseedée ; extraction locale possible)
 #   - wget                     (téléchargement de l'ISO Debian si absente)
+# Voir cahier-des-charges/docs/PRESEED_SERVER.md pour l'installation sans root.
 #
 # Usage :
 #   ./install-vm.sh            # installe client + server
@@ -17,11 +18,32 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PRESEED="${PRESEED:-$SCRIPT_DIR/preseed.cfg}"
+# PRESEED reste disponible pour forcer un fichier unique sur les deux rôles.
+PRESEED="${PRESEED:-}"
+PRESEED_SERVER="${PRESEED_SERVER:-$SCRIPT_DIR/preseed-server.cfg}"
+PRESEED_CLIENT="${PRESEED_CLIENT:-$SCRIPT_DIR/preseed.cfg}"
+SETUP_SERVER="${SETUP_SERVER:-$SCRIPT_DIR/setup-server.sh}"
+DB_SCHEMA="${DB_SCHEMA:-$SCRIPT_DIR/../../projet/back/config/database.sql}"
 BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build}"
 VM_DIR="${VM_DIR:-$SCRIPT_DIR/vms}"
 ISO="${ISO:-$SCRIPT_DIR/debian-12-netinst-amd64.iso}"
 ISO_URL="${ISO_URL:-https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-12.9.0-amd64-netinst.iso}"
+
+# Outils pouvant être extraits localement, sans droits root (voir PRESEED_SERVER.md).
+USER_TOOLS="${SAE_VM_TOOLS:-$HOME/.local/share/sae-vm-tools/root}"
+if [[ -z "${XORRISO_BIN:-}" ]]; then
+  if [[ -x "$USER_TOOLS/usr/bin/xorriso" ]]; then
+    XORRISO_BIN="$USER_TOOLS/usr/bin/xorriso"
+  else
+    XORRISO_BIN="xorriso"
+  fi
+fi
+if [[ -z "${ISOHDPFX_BIN:-}" && -f "$USER_TOOLS/usr/lib/ISOLINUX/isohdpfx.bin" ]]; then
+  ISOHDPFX_BIN="$USER_TOOLS/usr/lib/ISOLINUX/isohdpfx.bin"
+fi
+if [[ "$XORRISO_BIN" == "$USER_TOOLS/"* ]]; then
+  export LD_LIBRARY_PATH="$USER_TOOLS/usr/lib/x86_64-linux-gnu:$USER_TOOLS/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 
 HOST_NET="vboxnet0"
 HOST_NET_IP="192.168.56.1"
@@ -32,12 +54,13 @@ declare -A CPUS=(  [server]=2    [client]=2 )
 declare -A DISK=(  [server]=20480 [client]=30720 )   # Mo
 declare -A SSHFWD=( [server]=2222 [client]=2232 )    # TCP 127.0.0.1:<port>
 
-log() { printf '\033[1;34m[install]\033[0m %s\n' "$*"; }
+log() { printf '\033[1;34m[install]\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31m[erreur]\033[0m %s\n' "$*" >&2; exit 1; }
 
 check_deps() {
   command -v VBoxManage >/dev/null 2>&1 || die "VBoxManage introuvable (installez VirtualBox)."
-  command -v xorriso    >/dev/null 2>&1 || die "xorriso introuvable (apt install xorriso)."
+  command -v "$XORRISO_BIN" >/dev/null 2>&1 || die "xorriso introuvable. Utilisez 'sudo apt install xorriso' ou l'installation locale sans root décrite dans cahier-des-charges/docs/PRESEED_SERVER.md."
+  "$XORRISO_BIN" -version >/dev/null 2>&1 || die "xorriso est présent mais ne démarre pas. Vérifiez ses bibliothèques avec : ldd \"$XORRISO_BIN\"."
 }
 
 download_iso() {
@@ -55,27 +78,95 @@ setup_hostnet() {
   fi
 }
 
+# Insère les arguments avant le séparateur "---" : les paramètres placés après
+# celui-ci sont destinés au système installé, pas au noyau de l'installeur.
+inject_boot_args() {
+  local file="$1" pattern="$2" args="$3" tmp
+  tmp="$(mktemp)"
+  awk -v pattern="$pattern" -v args="$args" '
+    $0 ~ pattern {
+      if (match($0, /[[:space:]]+---/)) {
+        print substr($0, 1, RSTART - 1) " " args " " substr($0, RSTART + 1)
+      } else {
+        print $0 " " args
+      }
+      next
+    }
+    { print }
+  ' "$file" > "$tmp"
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+}
+
 # Compile une ISO Debian préseedée pour un rôle donné.
 build_seed_iso() {
-  local role="$1" work="$BUILD_DIR/iso_$role" out="$BUILD_DIR/debian-12-preseed-$role.iso"
-  [[ -f "$out" ]] && { log "ISO préseedée existe déjà : $out"; echo "$out"; return; }
+  local role="$1"
+  local work="$BUILD_DIR/iso_$role" out="$BUILD_DIR/debian-12-preseed-$role.iso"
+  local preseed="$PRESEED"
+
+  if [[ -z "$preseed" ]]; then
+    case "$role" in
+      server) preseed="$PRESEED_SERVER" ;;
+      client) preseed="$PRESEED_CLIENT" ;;
+    esac
+  fi
+
+  [[ -f "$preseed" ]] || die "Preseed introuvable pour $role : $preseed"
+
+  local rebuild=0
+  [[ ! -f "$out" ]] && rebuild=1
+  [[ "$preseed" -nt "$out" ]] && rebuild=1
+  [[ "$ISO" -nt "$out" ]] && rebuild=1
+  [[ "${BASH_SOURCE[0]}" -nt "$out" ]] && rebuild=1
+  if [[ "$role" == "server" ]]; then
+    [[ -f "$SETUP_SERVER" ]] || die "Script serveur introuvable : $SETUP_SERVER"
+    [[ -f "$DB_SCHEMA" ]] || die "Schéma SQL introuvable : $DB_SCHEMA"
+    [[ "$SETUP_SERVER" -nt "$out" ]] && rebuild=1
+    [[ "$DB_SCHEMA" -nt "$out" ]] && rebuild=1
+  fi
+
+  if [[ "$rebuild" -eq 0 ]]; then
+    log "ISO préseedée à jour : $out"
+    echo "$out"
+    return
+  fi
+
   log "Compilation de l'ISO préseedée ($role)…"
   rm -rf "$work"; mkdir -p "$work"
-  xorriso -osirrox on -indev "$ISO" -extract / "$work" >/dev/null 2>&1
-  cp "$PRESEED" "$work/preseed.cfg"
-  # BIOS (isolinux) : ajout des paramètres au noyau de l'entrée install
+  "$XORRISO_BIN" -osirrox on -indev "$ISO" -extract / "$work" >/dev/null 2>&1
+  cp "$preseed" "$work/preseed.cfg"
+
+  if [[ "$role" == "server" ]]; then
+    cp "$SETUP_SERVER" "$work/setup-server.sh"
+    cp "$DB_SCHEMA" "$work/database.sql"
+  fi
+  # BIOS (isolinux) puis UEFI (GRUB) : mêmes paramètres d'installation.
+  local boot_args="auto=true priority=critical preseed/file=/cdrom/preseed.cfg netcfg/get_hostname=sae-$role"
+  local domain="local"
+  [[ "$role" == "server" ]] && domain="webclient.fr"
+  boot_args="$boot_args netcfg/get_domain=$domain"
+
   if [[ -f "$work/isolinux/txt.cfg" ]]; then
-    sed -i -E "s|^(append .*)|\1 auto=true priority=critical preseed/file=/cdrom/preseed.cfg netcfg/get_hostname=$role|" "$work/isolinux/txt.cfg"
-    sed -i -E 's/^default .*/default install/' "$work/isolinux/isolinux.cfg" 2>/dev/null || true
+    inject_boot_args "$work/isolinux/txt.cfg" '^[[:space:]]*append ' "$boot_args"
+    if [[ -f "$work/isolinux/isolinux.cfg" ]]; then
+      sed -i -E 's/^default .*/default install/; s/^timeout .*/timeout 0/' "$work/isolinux/isolinux.cfg"
+      grep -q '^timeout ' "$work/isolinux/isolinux.cfg" || printf '\ntimeout 0\n' >> "$work/isolinux/isolinux.cfg"
+    fi
   fi
-  # UEFI (grub) : même injection
   if [[ -f "$work/boot/grub/grub.cfg" ]]; then
-    sed -i -E "s|(linux .*)|\1 auto=true priority=critical preseed/file=/cdrom/preseed.cfg netcfg/get_hostname=$role|" "$work/boot/grub/grub.cfg"
+    inject_boot_args "$work/boot/grub/grub.cfg" '^[[:space:]]*linux ' "$boot_args"
+    if grep -q '^set timeout=' "$work/boot/grub/grub.cfg"; then
+      sed -i -E 's/^set timeout=.*/set timeout=0/' "$work/boot/grub/grub.cfg"
+    else
+      sed -i '1i set timeout=0' "$work/boot/grub/grub.cfg"
+    fi
   fi
-  local mbr=/usr/lib/ISOLINUX/isohdpfx.bin
-  [[ -f "$mbr" ]] || mbr=/usr/lib/syslinux/mbr/isohdpfx.bin
-  [[ -f "$mbr" ]] || die "isohdpfx.bin introuvable (paquet isolinux/syslinux)."
-  xorriso -as mkisofs -o "$out" \
+  local mbr="${ISOHDPFX_BIN:-/usr/lib/ISOLINUX/isohdpfx.bin}"
+  if [[ -z "${ISOHDPFX_BIN:-}" && ! -f "$mbr" ]]; then
+    mbr=/usr/lib/syslinux/mbr/isohdpfx.bin
+  fi
+  [[ -f "$mbr" ]] || die "isohdpfx.bin introuvable. Installez isolinux/syslinux ou extrayez-le localement (voir PRESEED_SERVER.md)."
+  "$XORRISO_BIN" -as mkisofs -o "$out" \
     -isohybrid-mbr "$mbr" -c isolinux/boot.cat \
     -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
     -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat \
@@ -85,7 +176,8 @@ build_seed_iso() {
 }
 
 create_vm() {
-  local role="$1" name="sae-$role"
+  local role="$1"
+  local name="sae-$role"
   local ram=${RAM[$role]} cpus=${CPUS[$role]} disk=${DISK[$role]} sshport=${SSHFWD[$role]}
   local seed_iso; seed_iso="$(build_seed_iso "$role")"
 
@@ -126,7 +218,7 @@ main() {
     [[ "$r" == server || "$r" == client ]] || die "Rôle inconnu : $r (attendu: server|client)"
     create_vm "$r"
   done
-  log "Terminé. Configurez ensuite : ./config-vm.sh <server|client|all>"
+  log "Terminé. Le serveur est configuré par le preseed ; pour le poste client : ./config-vm.sh client"
 }
 
 main "$@"

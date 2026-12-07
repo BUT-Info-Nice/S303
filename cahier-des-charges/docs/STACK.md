@@ -15,7 +15,7 @@ Pour le **« comment il est structuré »**, voir [`ARCHITECTURE.md`](./ARCHITEC
 | Principe | Application dans le projet |
 | --- | --- |
 | **Simplicité** | Pas de framework ; MVC écrit « à la main » (contrainte du sujet). |
-| **Reproductibilité** | Infrastructure décrite en scripts (`install-vm.sh`, `config-vm.sh`) + `preseed.cfg`. |
+| **Reproductibilité** | Infrastructure décrite en scripts (`install-vm.sh`, `config-vm.sh`) + preseed spécifiques au serveur et au client. |
 | **Automatisation** | Provisioning des services déclenché par une commande payée, sans action manuelle. |
 | **Déclaratif & versionné** | Toute la config (DNS, Apache, BDD, mail) est sous Git. |
 | **Sécurité dès la conception** | SSH/SFTP, quotas, mots de passe par boîte, suspension à la 3ᵉ relance. |
@@ -136,4 +136,5 @@ Pour le **« comment il est structuré »**, voir [`ARCHITECTURE.md`](./ARCHITEC
 - Sujet SAé S3.01 — IUT de Nice, BUT Informatique S3, 2026-2027.
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — structure du système.
 - [`../scripts/install-vm.sh`](../scripts/install-vm.sh), [`../scripts/config-vm.sh`](../scripts/config-vm.sh), [`../scripts/preseed.cfg`](../scripts/preseed.cfg) — infrastructure.
+- [`PRESEED_SERVER.md`](./PRESEED_SERVER.md) — installation automatisée du serveur Debian 12 et de la pile DataMining.
 - Cahier des charges : [`../Cahier_des_charges_SAE_S3.01_DataMining.md`](../Cahier_des_charges_SAE_S3.01_DataMining.md).
