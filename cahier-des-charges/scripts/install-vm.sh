@@ -178,11 +178,16 @@ build_seed_iso() {
   [[ -f "$work/boot/grub/efi.img" ]] || die "ISO source incomplète : boot/grub/efi.img est absent."
   [[ -f "$work/boot/grub/grub.cfg" ]] || die "ISO source incomplète : boot/grub/grub.cfg est absent."
 
-  cp "$preseed" "$work/preseed.cfg"
+  # Les fichiers restaurés depuis l'ISO conservent leurs permissions en
+  # lecture seule. Il faut rendre l'arborescence modifiable avant l'injection.
+  chmod -R u+w "$work"
+
+  # install remplace proprement un fichier existant et fixe ses permissions.
+  install -m 0644 "$preseed" "$work/preseed.cfg"
 
   if [[ "$role" == "server" ]]; then
-    cp "$SETUP_SERVER" "$work/setup-server.sh"
-    cp "$DB_SCHEMA" "$work/database.sql"
+    install -m 0755 "$SETUP_SERVER" "$work/setup-server.sh"
+    install -m 0644 "$DB_SCHEMA" "$work/database.sql"
   fi
   # BIOS (isolinux) puis UEFI (GRUB) : mêmes paramètres d'installation.
   local boot_args="auto=true priority=critical preseed/file=/cdrom/preseed.cfg netcfg/get_hostname=sae-$role"
