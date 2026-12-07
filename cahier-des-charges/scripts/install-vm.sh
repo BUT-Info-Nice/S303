@@ -27,7 +27,7 @@ DB_SCHEMA="${DB_SCHEMA:-$SCRIPT_DIR/../../projet/back/config/database.sql}"
 BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build}"
 VM_DIR="${VM_DIR:-$SCRIPT_DIR/vms}"
 ISO="${ISO:-$SCRIPT_DIR/debian-12-netinst-amd64.iso}"
-ISO_URL="${ISO_URL:-https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-12.9.0-amd64-netinst.iso}"
+ISO_URL="${ISO_URL:-https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-cd/debian-12.15.0-amd64-netinst.iso}"
 
 # Outils pouvant être extraits localement, sans droits root (voir PRESEED_SERVER.md).
 USER_TOOLS="${SAE_VM_TOOLS:-$HOME/.local/share/sae-vm-tools/root}"
@@ -64,10 +64,29 @@ check_deps() {
 }
 
 download_iso() {
-  [[ -f "$ISO" ]] && { log "ISO déjà présente : $ISO"; return; }
+  if [[ -f "$ISO" ]] && "$XORRISO_BIN" -indev "$ISO" -report_el_torito plain >/dev/null 2>&1; then
+    log "ISO déjà présente et valide : $ISO"
+    return
+  fi
+
+  if [[ -f "$ISO" ]]; then
+    log "ISO absente, incomplète ou invalide : téléchargement relancé."
+    rm -f "$ISO"
+  fi
+
   command -v wget >/dev/null 2>&1 || die "wget introuvable pour télécharger l'ISO."
-  log "Téléchargement de l'ISO Debian 12…"
-  wget -q --show-progress -O "$ISO" "$ISO_URL"
+  log "Téléchargement de l'ISO Debian 12 (environ 677 Mo)…"
+  local tmp="$ISO.part"
+  rm -f "$tmp"
+  if ! wget --show-progress -O "$tmp" "$ISO_URL"; then
+    rm -f "$tmp"
+    die "Échec du téléchargement de l'ISO Debian depuis $ISO_URL"
+  fi
+  if ! "$XORRISO_BIN" -indev "$tmp" -report_el_torito plain >/dev/null 2>&1; then
+    rm -f "$tmp"
+    die "L'ISO téléchargée est invalide ou incomplète."
+  fi
+  mv "$tmp" "$ISO"
 }
 
 setup_hostnet() {

@@ -1,0 +1,5 @@
+# Artefacts générés par l'installation des VM VirtualBox
+/cahier-des-charges/scripts/build/
+/cahier-des-charges/scripts/vms/
+/cahier-des-charges/scripts/debian-*.iso
+/cahier-des-charges/scripts/*.iso.part

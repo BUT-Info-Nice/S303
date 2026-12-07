@@ -100,7 +100,9 @@ Sans argument, le script installe les deux VM. Il ne modifie pas une VM déjà
 présente. L'ISO préseedée est mise en cache dans
 `cahier-des-charges/scripts/build/debian-12-preseed-server.iso` ; elle est
 recompilée si le preseed, le script serveur, le schéma SQL, le script
-d'installation ou l'ISO Debian source ont changé.
+d'installation ou l'ISO Debian source ont changé. L'ISO source par défaut est
+Debian 12.15.0 ; une ISO locale absente, incomplète ou invalide est téléchargée
+à nouveau.
 
 Le client n'a pas besoin de `config-vm.sh server` : le serveur est configuré par
 le late command du preseed. La commande `config-vm.sh server` vérifie seulement
