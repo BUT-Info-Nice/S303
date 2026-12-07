@@ -244,6 +244,30 @@ build_seed_iso() {
   SEED_ISO="$out"
 }
 
+start_vm() {
+  local name="$1" sshport="$2"
+  local marker="$VM_DIR/$name/.sae-vm-started"
+  local state
+
+  state="$(VBoxManage showvminfo "$name" --machinereadable 2>/dev/null \
+    | awk -F= '$1 == "VMState" { gsub(/"/, "", $2); print $2; exit }' || true)"
+
+  mkdir -p "$VM_DIR/$name"
+  if [[ "$state" == "running" ]]; then
+    touch "$marker"
+    log "VM $name déjà en cours d'exécution."
+  else
+    log "Démarrage (headless) de $name — installation automatique en cours…"
+    if ! VBoxManage startvm "$name" --type headless; then
+      die "Échec du démarrage de $name. Si l'erreur mentionne VT-x/VMX root, un autre hyperviseur (KVM/QEMU, VMware, Hyper-V ou WSL2) utilise la virtualisation matérielle. Arrêtez-le puis relancez ce script : la VM sera conservée."
+    fi
+    touch "$marker"
+  fi
+
+  log "VM $name démarrée. Installation terminée sans intervention."
+  log "  → SSH : ssh -p $sshport sae@127.0.0.1   (mot de passe : sae2026)"
+}
+
 create_vm() {
   local role="$1"
   local name="sae-$role"
@@ -252,15 +276,21 @@ create_vm() {
   local seed_iso="$SEED_ISO"
 
   if VBoxManage list vms | grep -q "\"$name\""; then
-    log "VM $name déjà présente — ignorée."
+    if [[ -f "$VM_DIR/$name/.sae-vm-started" ]]; then
+      log "VM $name déjà créée et démarrée — ignorée."
+      return
+    fi
+    log "VM $name présente mais non démarrée — reprise sans la recréer."
+    start_vm "$name" "$sshport"
     return
   fi
+
   log "Création de la VM $name…"
   VBoxManage createvm --name "$name" --ostype Debian_64 --register --basefolder "$VM_DIR"
   VBoxManage modifyvm "$name" --memory "$ram" --cpus "$cpus" --vram 16 \
     --graphicscontroller vboxvga --firmware bios --boot1 dvd --boot2 disk --boot3 none \
     --nic1 nat --nic2 hostonly --hostonlyadapter2 "$HOST_NET" \
-    --audio none --usb off
+    --audio-driver none --usb off
   # Redirection SSH (NAT) vers 127.0.0.1:<sshport>
   VBoxManage modifyvm "$name" --natpf1 "ssh-$role,tcp,127.0.0.1,$sshport,,22"
   # Disque dur
@@ -273,10 +303,7 @@ create_vm() {
   VBoxManage storageattach "$name" --storagectl "IDE" --port 0 --device 0 --type dvddrive \
     --medium "$seed_iso"
 
-  log "Démarrage (headless) de $name — installation automatique en cours…"
-  VBoxManage startvm "$name" --type headless
-  log "VM $name démarrée. Installation terminée sans intervention."
-  log "  → SSH : ssh -p $sshport sae@127.0.0.1   (mot de passe : sae2026)"
+  start_vm "$name" "$sshport"
 }
 
 main() {

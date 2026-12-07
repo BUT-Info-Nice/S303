@@ -207,6 +207,53 @@ sudo mysql -uroot < /usr/local/share/sae/database.sql
 TCPDF n'est pas installé par le preseed ; suivre la procédure Composer du
 [README projet](../../projet/README.md) si la génération PDF est nécessaire.
 
+## Démarrage bloqué par VT-x
+
+L'erreur `VT-x is being used by another hypervisor` signifie qu'un autre
+hyperviseur utilise déjà la virtualisation matérielle : KVM/QEMU, VMware,
+Hyper-V, WSL2 ou une autre VM. Le script conserve la VM et la reprend au
+lancement suivant ; il n'est pas nécessaire de la supprimer.
+
+Diagnostic sur l'hôte Linux :
+
+```bash
+lsmod | grep -E 'kvm_intel|kvm_amd'
+pgrep -af 'qemu-system|vmware-vmx|prl_vm'
+```
+
+La présence des modules KVM ne suffit pas à prouver un conflit : il faut arrêter
+la machine virtuelle ou le service concurrent qui utilise VT-x. Sans droits
+administrateur sur l'hôte, faire intervenir l'administrateur de la machine.
+Après libération de VT-x :
+
+```bash
+./cahier-des-charges/scripts/install-vm.sh server
+```
+
+## SSH et Tailscale
+
+SSH est déjà installé et configuré par le preseed. Une fois la VM démarrée et
+l'installation terminée :
+
+```bash
+ssh -p 2222 sae@127.0.0.1
+```
+
+Le mot de passe de démonstration est `sae2026`. Tailscale n'est pas installé
+automatiquement car son authentification dépend du Tailnet. Depuis la VM :
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --hostname=sae-server
+tailscale status
+tailscale ip -4
+```
+
+Suivre l'URL d'authentification affichée. Pour la VM cliente, utiliser
+`--hostname=sae-client`. Le pare-feu du serveur autorise déjà les flux Tailscale
+nécessaires ; les détails et les ACL sont dans
+[`../../projet/TAILSCALE.md`](../../projet/TAILSCALE.md).
+
 ## Contrôles après installation
 
 ```bash
