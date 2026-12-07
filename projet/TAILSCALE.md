@@ -888,6 +888,13 @@ scp fichier sae-server-vbox:/tmp/
 rsync -av -e 'ssh sae-server-vbox' dossier/ sae-server-vbox:/tmp/
 ```
 
+Si la clé est également chargée dans l'agent SSH de la session, la forme directe
+fonctionne aussi :
+
+```bash
+scp -P 2222 fichier sae@127.0.0.1:/tmp/
+```
+
 Pour installer Tailscale en plus, créer une auth key réutilisable dans la
 console Tailscale, autorisée pour les tags `tag:sae-server` et
 `tag:sae-client`, puis lancer :

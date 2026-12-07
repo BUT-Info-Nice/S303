@@ -42,6 +42,12 @@ chmod 0600 "$KEY"
 [[ -f "$KEY.pub" ]] || die "Clé publique absente : $KEY.pub"
 PUBKEY="$(cat "$KEY.pub")"
 
+# Si un agent SSH est déjà actif, y charger la clé permet aussi d'utiliser
+# directement scp -P 2222 ... sae@127.0.0.1 sans option -i.
+if [[ -n "${SSH_AUTH_SOCK:-}" ]] && command -v ssh-add >/dev/null 2>&1; then
+  ssh-add "$KEY" >/dev/null 2>&1 || true
+fi
+
 ssh_options=(-i "$KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5)
 
 deploy_key() {
@@ -107,6 +113,7 @@ Host sae-server-vbox
     User $REMOTE_USER
     IdentityFile "$KEY"
     IdentitiesOnly yes
+    AddKeysToAgent yes
     PasswordAuthentication no
 
 Host sae-client-vbox
@@ -115,6 +122,7 @@ Host sae-client-vbox
     User $REMOTE_USER
     IdentityFile "$KEY"
     IdentitiesOnly yes
+    AddKeysToAgent yes
     PasswordAuthentication no
 
 Host sae-server-ts
@@ -164,9 +172,11 @@ if [[ "$FAILED" -ne 0 ]]; then
   exit 1
 fi
 
-log "Terminé. Les connexions SSH locales ne demandent plus de mot de passe."
+log "Terminé. Les connexions SSH et SCP locales ne demandent plus de mot de passe."
 log "  ssh sae-server-vbox"
+log "  scp fichier sae-server-vbox:/tmp/"
 log "  ssh sae-client-vbox"
+log "  scp fichier sae-client-vbox:/tmp/"
 if [[ "$WITH_TAILSCALE" == "1" ]]; then
   log "Tailscale : ssh sae-server-ts / ssh sae-client-ts (si MagicDNS et les ACL sont configurés)."
 fi
