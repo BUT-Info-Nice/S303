@@ -163,9 +163,22 @@ fi
 # -----------------------------------------------------------------------------
 log "Initialisation de la base et démarrage des services"
 
-systemctl enable --now mariadb apache2 named postfix dovecot ssh ufw fail2ban chrony rsyslog
+enable_now_service() {
+  local service="$1"
+  if ! systemctl is-enabled --quiet "$service"; then
+    systemctl enable "$service"
+  fi
+  if ! systemctl is-active --quiet "$service"; then
+    systemctl start "$service"
+  fi
+}
+
+for service in mariadb apache2 named postfix dovecot ssh ufw fail2ban chrony rsyslog; do
+  enable_now_service "$service"
+done
+
 /usr/local/sbin/sae-init-db.sh
-systemctl restart apache2 mariadb named postfix dovecot
+log "Services déjà activés et démarrés — aucun redémarrage supplémentaire."
 
 # -----------------------------------------------------------------------------
 # 7. Vérifications

@@ -104,7 +104,8 @@ section_done() {
         && [[ -f /etc/logrotate.d/sae ]]
       ;;
     ufw)
-      ufw status verbose 2>/dev/null | grep -q '100\.64\.0\.0/10'
+      # Les règles sont déjà écrites dans /etc/ufw même si le pare-feu est inactif.
+      grep -Rqs '100\.64\.0\.0/10' /etc/ufw
       ;;
     security)
       [[ -f /etc/fail2ban/jail.d/sae-ssh.local ]] \

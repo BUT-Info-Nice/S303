@@ -149,7 +149,7 @@ INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `esp
   ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 0, 0, 0, 0);
 
 INSERT IGNORE INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
-  ('Formules d'espace web', 'hébergement espace web offert tarification', '/offres.html'),
+  ('Formules d\'espace web', 'hébergement espace web offert tarification', '/offres.html'),
   ('Serveurs dédiés', 'dédié sds sd-l sdx serveur', '/serveurs.html'),
   ('Noms de domaine', 'domaine fr com eu dd', '/domaines.html'),
   ('Bases de données', 'mysql postgresql sgbd base', '/offres.html'),
