@@ -244,6 +244,35 @@ build_seed_iso() {
   SEED_ISO="$out"
 }
 
+wait_for_ssh() {
+  local name="$1" sshport="$2"
+  local timeout="${SAE_VM_SSH_TIMEOUT:-2700}"
+  local elapsed=0
+  local ready=0
+  local state
+
+  [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || die "SAE_VM_SSH_TIMEOUT doit être un nombre de secondes positif."
+  command -v ssh >/dev/null 2>&1 || die "ssh introuvable pour attendre la disponibilité du serveur."
+
+  log "Attente de SSH sur $name (127.0.0.1:$sshport), jusqu'à $timeout secondes…"
+  while (( elapsed < timeout )); do
+    if ssh -p "$sshport" -o BatchMode=yes -o ConnectTimeout=5 \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      sae@127.0.0.1 true 2>/dev/null; then
+      ready=1
+      break
+    fi
+    state="$(VBoxManage showvminfo "$name" --machinereadable 2>/dev/null \
+      | awk -F= '$1 == "VMState" { gsub(/"/, "", $2); print $2; exit }' || true)"
+    [[ "$state" == "running" ]] || die "La VM $name n'est plus en cours d'exécution (état : ${state:-inconnu}). Contrôlez sa console VirtualBox."
+    sleep 5
+    (( elapsed += 5 ))
+  done
+
+  (( ready == 1 )) || die "SSH n'est pas disponible après $timeout secondes. La VM reste allumée ; contrôlez sa console VirtualBox."
+  log "SSH disponible : ssh -p $sshport sae@127.0.0.1"
+}
+
 start_vm() {
   local name="$1" sshport="$2"
   local marker="$VM_DIR/$name/.sae-vm-started"
@@ -264,8 +293,9 @@ start_vm() {
     touch "$marker"
   fi
 
-  log "VM $name démarrée. Installation terminée sans intervention."
+  log "VM $name lancée. Le preseed termine l'installation en arrière-plan ; cela peut prendre plusieurs dizaines de minutes."
   log "  → SSH : ssh -p $sshport sae@127.0.0.1   (mot de passe : sae2026)"
+  log "  → Attente de SSH : SAE_VM_SSH_WAIT=1 ./install-vm.sh ${name#sae-}"
 }
 
 create_vm() {
@@ -277,11 +307,19 @@ create_vm() {
 
   if VBoxManage list vms | grep -q "\"$name\""; then
     if [[ -f "$VM_DIR/$name/.sae-vm-started" ]]; then
-      log "VM $name déjà créée et démarrée — ignorée."
-      return
+      if [[ "${SAE_VM_SSH_WAIT:-0}" == "1" ]]; then
+        log "VM $name déjà créée et démarrée — contrôle de SSH uniquement."
+      else
+        log "VM $name déjà créée et démarrée — ignorée."
+        return
+      fi
+    else
+      log "VM $name présente mais non démarrée — reprise sans la recréer."
+      start_vm "$name" "$sshport"
     fi
-    log "VM $name présente mais non démarrée — reprise sans la recréer."
-    start_vm "$name" "$sshport"
+    if [[ "${SAE_VM_SSH_WAIT:-0}" == "1" ]]; then
+      wait_for_ssh "$name" "$sshport"
+    fi
     return
   fi
 
@@ -304,6 +342,9 @@ create_vm() {
     --medium "$seed_iso"
 
   start_vm "$name" "$sshport"
+  if [[ "${SAE_VM_SSH_WAIT:-0}" == "1" ]]; then
+    wait_for_ssh "$name" "$sshport"
+  fi
 }
 
 main() {

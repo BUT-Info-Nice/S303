@@ -230,6 +230,29 @@ Après libération de VT-x :
 ./cahier-des-charges/scripts/install-vm.sh server
 ```
 
+## Attendre la fin de l'installation
+
+Le démarrage de la VM ne signifie pas que l'installation est terminée. Pendant
+le preseed, `ssh -p 2222 sae@127.0.0.1` peut répondre
+`kex_exchange_identification: read: Connection reset by peer` ou refuser la
+connexion : le serveur SSH n'est pas encore disponible. C'est normal au début.
+
+Pour attendre automatiquement SSH (jusqu'à 45 minutes par défaut) :
+
+```bash
+SAE_VM_SSH_WAIT=1 ./cahier-des-charges/scripts/install-vm.sh server
+```
+
+La VM reste allumée et l'outil attend sans la recréer. Pour modifier le délai :
+
+```bash
+SAE_VM_SSH_WAIT=1 SAE_VM_SSH_TIMEOUT=3600 \
+  ./cahier-des-charges/scripts/install-vm.sh server
+```
+
+Si le délai expire, contrôler la console de la VM dans VirtualBox. Le journal
+d'installation se trouve dans `/var/log/installer/syslog` sur la console.
+
 ## SSH et Tailscale
 
 SSH est déjà installé et configuré par le preseed. Une fois la VM démarrée et
