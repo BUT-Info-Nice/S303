@@ -267,6 +267,7 @@ wait_for_ssh() {
     [[ "$state" == "running" ]] || die "La VM $name n'est plus en cours d'exécution (état : ${state:-inconnu}). Contrôlez sa console VirtualBox."
     sleep 5
     (( elapsed += 5 ))
+    log "SSH pas encore disponible sur $name — ${elapsed}s écoulées, VM toujours active."
   done
 
   (( ready == 1 )) || die "SSH n'est pas disponible après $timeout secondes. La VM reste allumée ; contrôlez sa console VirtualBox."
