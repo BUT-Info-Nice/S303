@@ -161,6 +161,18 @@ else
   log "Tous les paquets requis sont déjà installés — aucune réinstallation."
 fi
 
+# Le schéma doit être synchronisé même si la section MariaDB est déjà terminée :
+# une correction SQL ne modifie pas nécessairement le script d'initialisation.
+if [[ -n "${SAE_DB_SCHEMA:-}" && -f "$SAE_DB_SCHEMA" ]]; then
+  install -d -m 0755 /usr/local/share/sae
+  if ! cmp -s "$SAE_DB_SCHEMA" /usr/local/share/sae/database.sql; then
+    install -m 0640 "$SAE_DB_SCHEMA" /usr/local/share/sae/database.sql
+    log "Schéma MariaDB mis à jour depuis $SAE_DB_SCHEMA."
+  else
+    log "Schéma MariaDB déjà à jour."
+  fi
+fi
+
 # -----------------------------------------------------------------------------
 # 2. Nom d'hôte et réseau host-only
 # -----------------------------------------------------------------------------
@@ -379,11 +391,6 @@ local-infile = 0
 character-set-server = utf8mb4
 collation-server = utf8mb4_unicode_ci
 EOF
-
-if [[ -n "${SAE_DB_SCHEMA:-}" && -f "$SAE_DB_SCHEMA" ]]; then
-  install -d -m 0755 /usr/local/share/sae
-  install -m 0640 "$SAE_DB_SCHEMA" /usr/local/share/sae/database.sql
-fi
 
 systemctl enable mariadb
 
