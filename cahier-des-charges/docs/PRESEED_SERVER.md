@@ -220,6 +220,13 @@ scp -P 2222 cahier-des-charges/scripts/install_server.sh sae@127.0.0.1:/tmp/
 ssh -t -p 2222 sae@127.0.0.1 'sudo bash /tmp/install_server.sh'
 ```
 
+Après configuration de la clé SSH, les mêmes commandes sans mot de passe sont :
+
+```bash
+scp cahier-des-charges/scripts/install_server.sh sae-server-vbox:/tmp/
+ssh -t sae-server-vbox 'sudo bash /tmp/install_server.sh'
+```
+
 Le script est réexécutable : il met à jour le dépôt, relance la configuration et
 redéploie les fichiers. La branche et le dossier sont configurables :
 
@@ -283,8 +290,16 @@ l'installation terminée :
 ssh -p 2222 sae@127.0.0.1
 ```
 
-Le mot de passe de démonstration est `sae2026`. Tailscale n'est pas installé
-automatiquement car son authentification dépend du Tailnet. Depuis la VM :
+Le mot de passe de démonstration est `sae2026`. Pour supprimer les demandes de
+mot de passe SSH, utiliser depuis l'hôte
+[`../scripts/configure-passwordless.sh`](../scripts/configure-passwordless.sh) :
+la clé n'est installée qu'une fois, puis `ssh sae-server-vbox` fonctionne sans
+mot de passe.
+
+Tailscale n'est pas installé automatiquement car son authentification dépend du
+Tailnet. Le script [`../scripts/setup-tailscale.sh`](../scripts/setup-tailscale.sh)
+utilise une auth key et les tags `tag:sae-server` / `tag:sae-client` pour éviter
+l'invitation navigateur. Depuis la VM :
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh

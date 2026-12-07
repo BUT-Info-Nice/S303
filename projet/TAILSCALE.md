@@ -865,6 +865,58 @@ Règles :
 - révoquer la clé après utilisation si possible ;
 - ne pas désactiver l’expiration des clés sans justification.
 
+### 17.1 Scripts sans mot de passe
+
+Deux scripts automatisent SSH par clé et l’authentification Tailscale :
+
+- [`../cahier-des-charges/scripts/configure-passwordless.sh`](../cahier-des-charges/scripts/configure-passwordless.sh)
+  s’exécute sur l’hôte, crée une clé Ed25519 et l’installe dans les VM ;
+- [`../cahier-des-charges/scripts/setup-tailscale.sh`](../cahier-des-charges/scripts/setup-tailscale.sh)
+  s’exécute dans une VM, installe Tailscale et utilise une auth key.
+
+Depuis l’hôte, pour configurer le serveur uniquement :
+
+```bash
+./cahier-des-charges/scripts/configure-passwordless.sh server
+```
+
+Le mot de passe n’est demandé qu’une seule fois pour installer la clé. Ensuite :
+
+```bash
+ssh sae-server-vbox
+scp fichier sae-server-vbox:/tmp/
+rsync -av -e 'ssh sae-server-vbox' dossier/ sae-server-vbox:/tmp/
+```
+
+Pour installer Tailscale en plus, créer une auth key réutilisable dans la
+console Tailscale, autorisée pour les tags `tag:sae-server` et
+`tag:sae-client`, puis lancer :
+
+```bash
+SAE_WITH_TAILSCALE=1 ./cahier-des-charges/scripts/configure-passwordless.sh server
+```
+
+Le script demande la clé dans la VM sans l’afficher ni l’enregistrer. Une auth
+key évite l’invitation navigateur ; le tag seul ne supprime pas cette étape.
+
+Après activation de MagicDNS et des ACL, les alias Tailscale sont :
+
+```bash
+ssh sae-server-ts
+ssh sae-client-ts
+```
+
+Tailscale SSH est activé par défaut. Pour conserver OpenSSH classique avec la
+clé, utiliser dans la VM :
+
+```bash
+sudo TAILSCALE_SSH=0 bash /tmp/setup-tailscale.sh server
+```
+
+Les mots de passe des comptes restent actifs comme secours : ce mode ajoute des
+authentifications sans mot de passe, il ne désactive pas la connexion par mot de
+passe.
+
 ---
 
 ## 18. Pare-feu Linux
