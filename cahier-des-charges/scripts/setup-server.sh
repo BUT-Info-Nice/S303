@@ -36,8 +36,15 @@ log() {
 }
 
 STATE_DIR="/var/lib/sae-server-setup"
+SETUP_VERSION="2026-12-07.2"
 FORCE_SETUP="${SAE_SETUP_FORCE:-0}"
 mkdir -p "$STATE_DIR"
+
+# Invalide les anciens marqueurs lorsque la logique de setup évolue.
+if [[ ! -f "$STATE_DIR/.version" ]] || [[ "$(cat "$STATE_DIR/.version" 2>/dev/null)" != "$SETUP_VERSION" ]]; then
+  rm -f "$STATE_DIR"/*
+  printf '%s\n' "$SETUP_VERSION" > "$STATE_DIR/.version"
+fi
 
 mark_done() {
   touch "$STATE_DIR/$1"
@@ -66,6 +73,9 @@ section_done() {
     mariadb)
       [[ -f /etc/mysql/mariadb.conf.d/99-sae-server.cnf ]] \
         && [[ -f /usr/local/sbin/sae-init-db.sh ]] \
+        && grep -q 'CLIENT_COUNT' /usr/local/sbin/sae-init-db.sh \
+        && [[ -f /usr/local/share/sae/database.sql ]] \
+        && ! grep -q 'password_hash(' /usr/local/share/sae/database.sql \
         && [[ -f /etc/systemd/system/sae-init-db.service ]]
       ;;
     bind)
@@ -258,7 +268,7 @@ fi
 
 # Le code du projet attend back/storage/invoices ; ce lien conserve ce chemin
 # tout en centralisant les données dans /var/www/sae/storage.
-if [[ ! -e /var/www/sae/back/storage ]]; then
+if [[ ! -e /var/www/sae/back/storage && ! -L /var/www/sae/back/storage ]]; then
   ln -s ../storage /var/www/sae/back/storage
 fi
 
@@ -414,7 +424,11 @@ SQL
 SCHEMA="/usr/local/share/sae/database.sql"
 if [[ -f "$SCHEMA" ]]; then
   TABLE_COUNT="$(mysql -uroot -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='datamining';")"
-  if [[ "$TABLE_COUNT" -eq 0 ]]; then
+  CLIENT_COUNT="$(mysql -uroot -N -e "SELECT COUNT(*) FROM datamining.clients;" 2>/dev/null || echo 0)"
+  PAGE_COUNT="$(mysql -uroot -N -e "SELECT COUNT(*) FROM datamining.pages_recherche;" 2>/dev/null || echo 0)"
+  # Une importation précédente peut avoir créé les tables avant d'échouer sur
+  # les données de démonstration. On réimporte aussi si elles sont incomplètes.
+  if [[ "$TABLE_COUNT" -eq 0 || "$CLIENT_COUNT" -eq 0 || "$PAGE_COUNT" -eq 0 ]]; then
     mysql -uroot < "$SCHEMA"
   fi
 else

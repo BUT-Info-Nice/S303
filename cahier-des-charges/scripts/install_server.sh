@@ -64,8 +64,12 @@ while IFS= read -r -d '' source_file; do
   sed -i -E 's/^([[:space:]]*deb(-src)?[[:space:]]+cdrom:)/# SAE CD-ROM désactivé : \1/' "$source_file"
 done < <(find /etc/apt -maxdepth 2 -type f \( -name '*.list' -o -name '*.sources' \) -print0)
 
-apt-get update -y
-apt-get install -y git ca-certificates
+if command -v git >/dev/null 2>&1; then
+  log "Git est déjà installé — étape APT ignorée."
+else
+  apt-get update -y
+  apt-get install -y git ca-certificates
+fi
 
 systemctl enable --now ssh
 
@@ -114,15 +118,28 @@ env SAE_DB_SCHEMA="$SCHEMA_FILE" bash "$SETUP_SCRIPT"
 log "Installation de TCPDF"
 
 PROJECT_OWNER="$(stat -c '%U' "$PROJECT_DIR")"
-if [[ "$PROJECT_OWNER" == "root" ]]; then
-  (
-    cd "$PROJECT_DIR/projet/back"
-    COMPOSER_ALLOW_SUPERUSER=1 composer require --no-interaction tecnickcom/tcpdf
-  )
+if [[ -f "$PROJECT_DIR/projet/back/vendor/tecnickcom/tcpdf/tcpdf.php" ]]; then
+  log "TCPDF est déjà installé — étape Composer ignorée."
 else
-  runuser -u "$PROJECT_OWNER" -- bash -c \
-    'cd "$1/projet/back" && composer require --no-interaction tecnickcom/tcpdf' \
-    bash "$PROJECT_DIR"
+  if [[ "$PROJECT_OWNER" == "root" ]]; then
+    (
+      cd "$PROJECT_DIR/projet/back"
+      if [[ -f composer.json ]]; then
+        COMPOSER_ALLOW_SUPERUSER=1 composer install --no-interaction
+      else
+        COMPOSER_ALLOW_SUPERUSER=1 composer require --no-interaction tecnickcom/tcpdf
+      fi
+    )
+  else
+    runuser -u "$PROJECT_OWNER" -- bash -c '
+      cd "$1/projet/back"
+      if [[ -f composer.json ]]; then
+        composer install --no-interaction
+      else
+        composer require --no-interaction tecnickcom/tcpdf
+      fi
+    ' bash "$PROJECT_DIR"
+  fi
 fi
 
 # -----------------------------------------------------------------------------
@@ -137,7 +154,7 @@ rsync -a --chown=root:root --exclude=tests/ \
   "$PROJECT_DIR/projet/back/" /var/www/sae/back/
 
 # Le lien attendu par l'application doit exister après le déploiement.
-if [[ ! -e /var/www/sae/back/storage ]]; then
+if [[ ! -e /var/www/sae/back/storage && ! -L /var/www/sae/back/storage ]]; then
   ln -s ../storage /var/www/sae/back/storage
 fi
 
