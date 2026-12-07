@@ -146,16 +146,16 @@ fi
 # -----------------------------------------------------------------------------
 log "Initialisation de la base et démarrage des services"
 
-systemctl enable --now mariadb apache2 bind9 postfix dovecot ssh ufw fail2ban chrony rsyslog
+systemctl enable --now mariadb apache2 named postfix dovecot ssh ufw fail2ban chrony rsyslog
 /usr/local/sbin/sae-init-db.sh
-systemctl restart apache2 mariadb bind9 postfix dovecot
+systemctl restart apache2 mariadb named postfix dovecot
 
 # -----------------------------------------------------------------------------
 # 7. Vérifications
 # -----------------------------------------------------------------------------
 log "Vérification des services"
 
-for service in apache2 mariadb bind9 postfix dovecot ssh ufw fail2ban chrony rsyslog; do
+for service in apache2 mariadb named postfix dovecot ssh ufw fail2ban chrony rsyslog; do
   systemctl is-active --quiet "$service" || die "Le service $service n'est pas actif."
 done
 

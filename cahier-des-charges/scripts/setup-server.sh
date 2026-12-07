@@ -383,7 +383,8 @@ EOF
 
 named-checkconf
 named-checkzone webclient.fr /etc/bind/db.webclient.fr
-systemctl enable bind9
+# Sur Debian 12, bind9.service est un alias vers named.service.
+systemctl enable named
 
 # -----------------------------------------------------------------------------
 # 7. Postfix
@@ -629,7 +630,7 @@ systemctl enable apt-daily.timer apt-daily-upgrade.timer
 
 # Lors d'une relance manuelle, applique immédiatement les fichiers modifiés.
 # Pendant le preseed, les services ne sont pas encore démarrés : aucune action.
-for service in apache2 mariadb bind9 postfix dovecot; do
+for service in apache2 mariadb named postfix dovecot; do
   if systemctl is-active --quiet "$service"; then
     systemctl restart "$service"
   fi

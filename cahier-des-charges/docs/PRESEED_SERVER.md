@@ -303,7 +303,7 @@ nécessaires ; les détails et les ACL sont dans
 ```bash
 ssh -p 2222 sae@127.0.0.1
 
-sudo systemctl status apache2 mariadb sae-init-db bind9 postfix dovecot ufw fail2ban
+sudo systemctl status apache2 mariadb sae-init-db named postfix dovecot ufw fail2ban
 sudo journalctl -u sae-init-db -b
 sudo tail -n 100 /var/log/sae-server-setup.log
 sudo ufw status verbose
