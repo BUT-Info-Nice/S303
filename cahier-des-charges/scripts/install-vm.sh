@@ -58,6 +58,14 @@ declare -A SSHFWD=( [server]=2222 [client]=2232 )    # TCP 127.0.0.1:<port>
 log() { printf '\033[1;34m[install]\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31m[erreur]\033[0m %s\n' "$*" >&2; exit 1; }
 
+# Les arborescences extraites d'une ISO peuvent être en lecture seule.
+remove_tree() {
+  local path="$1"
+  [[ -e "$path" ]] || return 0
+  chmod -R u+rwX "$path" 2>/dev/null || true
+  rm -rf "$path"
+}
+
 check_deps() {
   command -v VBoxManage >/dev/null 2>&1 || die "VBoxManage introuvable (installez VirtualBox)."
   command -v "$XORRISO_BIN" >/dev/null 2>&1 || die "xorriso introuvable. Utilisez 'sudo apt install xorriso' ou l'installation locale sans root décrite dans cahier-des-charges/docs/PRESEED_SERVER.md."
@@ -168,9 +176,9 @@ build_seed_iso() {
   fi
 
   log "Compilation de l'ISO préseedée ($role)…"
-  rm -rf "$work"
+  remove_tree "$work"
   if ! "$XORRISO_BIN" -return_with SORRY 32 -indev "$ISO" -osirrox on -extract / "$work" >/dev/null; then
-    rm -rf "$work"
+    remove_tree "$work"
     die "Échec de l'extraction de l'ISO Debian source."
   fi
   [[ -f "$work/isolinux/isolinux.bin" ]] || die "ISO source incomplète : isolinux/isolinux.bin est absent."
@@ -223,16 +231,16 @@ build_seed_iso() {
     -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat \
     "$work"; then
     rm -f "$tmp"
-    rm -rf "$work"
+    remove_tree "$work"
     die "Échec de la construction de l'ISO préseedée."
   fi
   if ! iso_is_debian_netinst "$tmp"; then
     rm -f "$tmp"
-    rm -rf "$work"
+    remove_tree "$work"
     die "L'ISO préseedée générée est invalide."
   fi
   mv "$tmp" "$out"
-  rm -rf "$work"
+  remove_tree "$work"
   SEED_ISO="$out"
 }
 
