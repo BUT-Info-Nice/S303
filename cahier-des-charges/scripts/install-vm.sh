@@ -24,6 +24,7 @@ PRESEED_SERVER="${PRESEED_SERVER:-$SCRIPT_DIR/preseed-server.cfg}"
 PRESEED_CLIENT="${PRESEED_CLIENT:-$SCRIPT_DIR/preseed.cfg}"
 SETUP_SERVER="${SETUP_SERVER:-$SCRIPT_DIR/setup-server.sh}"
 DB_SCHEMA="${DB_SCHEMA:-$SCRIPT_DIR/../../projet/back/config/database.sql}"
+SEED_ISO=""
 BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build}"
 VM_DIR="${VM_DIR:-$SCRIPT_DIR/vms}"
 ISO="${ISO:-$SCRIPT_DIR/debian-12-netinst-amd64.iso}"
@@ -146,13 +147,21 @@ build_seed_iso() {
 
   if [[ "$rebuild" -eq 0 ]]; then
     log "ISO préseedée à jour : $out"
-    echo "$out"
+    SEED_ISO="$out"
     return
   fi
 
   log "Compilation de l'ISO préseedée ($role)…"
-  rm -rf "$work"; mkdir -p "$work"
-  "$XORRISO_BIN" -osirrox on -indev "$ISO" -extract / "$work" >/dev/null 2>&1
+  rm -rf "$work"
+  if ! "$XORRISO_BIN" -indev "$ISO" -osirrox on -extract / "$work" >/dev/null; then
+    rm -rf "$work"
+    die "Échec de l'extraction de l'ISO Debian source."
+  fi
+  [[ -f "$work/isolinux/isolinux.bin" ]] || die "ISO source incomplète : isolinux/isolinux.bin est absent."
+  [[ -f "$work/isolinux/txt.cfg" ]] || die "ISO source incomplète : isolinux/txt.cfg est absent."
+  [[ -f "$work/boot/grub/efi.img" ]] || die "ISO source incomplète : boot/grub/efi.img est absent."
+  [[ -f "$work/boot/grub/grub.cfg" ]] || die "ISO source incomplète : boot/grub/grub.cfg est absent."
+
   cp "$preseed" "$work/preseed.cfg"
 
   if [[ "$role" == "server" ]]; then
@@ -185,20 +194,33 @@ build_seed_iso() {
     mbr=/usr/lib/syslinux/mbr/isohdpfx.bin
   fi
   [[ -f "$mbr" ]] || die "isohdpfx.bin introuvable. Installez isolinux/syslinux ou extrayez-le localement (voir PRESEED_SERVER.md)."
-  "$XORRISO_BIN" -as mkisofs -o "$out" \
+  local tmp="$out.part"
+  rm -f "$tmp"
+  if ! "$XORRISO_BIN" -as mkisofs -o "$tmp" \
     -isohybrid-mbr "$mbr" -c isolinux/boot.cat \
     -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
     -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat \
-    "$work"
+    "$work"; then
+    rm -f "$tmp"
+    rm -rf "$work"
+    die "Échec de la construction de l'ISO préseedée."
+  fi
+  if ! "$XORRISO_BIN" -indev "$tmp" -report_el_torito plain >/dev/null 2>&1; then
+    rm -f "$tmp"
+    rm -rf "$work"
+    die "L'ISO préseedée générée est invalide."
+  fi
+  mv "$tmp" "$out"
   rm -rf "$work"
-  echo "$out"
+  SEED_ISO="$out"
 }
 
 create_vm() {
   local role="$1"
   local name="sae-$role"
   local ram=${RAM[$role]} cpus=${CPUS[$role]} disk=${DISK[$role]} sshport=${SSHFWD[$role]}
-  local seed_iso; seed_iso="$(build_seed_iso "$role")"
+  build_seed_iso "$role"
+  local seed_iso="$SEED_ISO"
 
   if VBoxManage list vms | grep -q "\"$name\""; then
     log "VM $name déjà présente — ignorée."
