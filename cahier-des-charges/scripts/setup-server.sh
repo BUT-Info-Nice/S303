@@ -12,6 +12,7 @@
 # Variables facultatives :
 #   SAE_DB_SCHEMA   chemin du schéma database.sql à installer
 #                   (défaut : /usr/local/share/sae/database.sql)
+#   SAE_SETUP_FORCE=1 pour réappliquer toutes les sections malgré les vérifications
 # =============================================================================
 
 set -euo pipefail
@@ -34,6 +35,81 @@ log() {
   printf '\n[sae-server] %s\n' "$*"
 }
 
+STATE_DIR="/var/lib/sae-server-setup"
+FORCE_SETUP="${SAE_SETUP_FORCE:-0}"
+mkdir -p "$STATE_DIR"
+
+mark_done() {
+  touch "$STATE_DIR/$1"
+}
+
+# Vérifie les marqueurs et, pour les installations partielles déjà présentes,
+# reconnaît les configurations terminées à partir de leurs fichiers.
+section_done() {
+  local section="$1"
+  [[ "$FORCE_SETUP" == "1" ]] && return 1
+  [[ -f "$STATE_DIR/$section" ]] && return 0
+
+  case "$section" in
+    network)
+      [[ "$(cat /etc/hostname 2>/dev/null)" == "sae-server" ]] \
+        && grep -q '192\.168\.56\.10' /etc/network/interfaces 2>/dev/null
+      ;;
+    ssh)
+      [[ -f /etc/ssh/sshd_config.d/99-sae-server.conf ]] && sshd -t >/dev/null 2>&1
+      ;;
+    apache)
+      [[ -f /etc/apache2/sites-available/sae.conf ]] \
+        && [[ -f /etc/apache2/conf-available/sae-security.conf ]] \
+        && apache2ctl configtest >/dev/null 2>&1
+      ;;
+    mariadb)
+      [[ -f /etc/mysql/mariadb.conf.d/99-sae-server.cnf ]] \
+        && [[ -f /usr/local/sbin/sae-init-db.sh ]] \
+        && [[ -f /etc/systemd/system/sae-init-db.service ]]
+      ;;
+    bind)
+      [[ -f /etc/bind/named.conf.local ]] \
+        && [[ -f /etc/bind/db.webclient.fr ]] \
+        && named-checkconf >/dev/null 2>&1 \
+        && named-checkzone webclient.fr /etc/bind/db.webclient.fr >/dev/null 2>&1
+      ;;
+    postfix)
+      [[ -f /etc/postfix/main.cf ]] \
+        && [[ -f /etc/postfix/master.cf ]] \
+        && [[ "$(postconf -h myhostname 2>/dev/null)" == "webclient.fr" ]] \
+        && postconf -h mynetworks 2>/dev/null | grep -q '100\.64\.0\.0/10' \
+        && postfix check >/dev/null 2>&1
+      ;;
+    dovecot)
+      [[ -f /etc/dovecot/conf.d/99-sae-server.conf ]] && doveconf -n >/dev/null 2>&1
+      ;;
+    quotas)
+      [[ -f /etc/systemd/system/sae-quota.service ]] \
+        || ! findmnt -n -o FSTYPE / | grep -qx ext4
+      ;;
+    backups)
+      [[ -f /usr/local/sbin/sae-backup.sh ]] \
+        && [[ -f /etc/cron.d/sae-backup ]] \
+        && [[ -f /etc/logrotate.d/sae ]]
+      ;;
+    ufw)
+      ufw status verbose 2>/dev/null | grep -q '100\.64\.0\.0/10'
+      ;;
+    security)
+      [[ -f /etc/fail2ban/jail.d/sae-ssh.local ]] \
+        && [[ -f /etc/apt/apt.conf.d/20auto-upgrades ]]
+      ;;
+    *) return 1 ;;
+  esac
+
+  if [[ $? -eq 0 ]]; then
+    mark_done "$section"
+    return 0
+  fi
+  return 1
+}
+
 log "Début de la configuration de sae-server"
 
 # -----------------------------------------------------------------------------
@@ -47,21 +123,37 @@ while IFS= read -r -d '' source_file; do
   sed -i -E 's/^([[:space:]]*deb(-src)?[[:space:]]+cdrom:)/# SAE CD-ROM désactivé : \1/' "$source_file"
 done < <(find /etc/apt -maxdepth 2 -type f \( -name '*.list' -o -name '*.sources' \) -print0)
 
-apt-get update -y
-apt-get install -y \
-  openssh-server sudo curl wget gnupg ca-certificates \
-  ifupdown iproute2 net-tools dnsutils bind9-utils \
-  apache2 libapache2-mod-php php php-cli php-mysql php-pgsql \
-  php-gd php-mbstring php-xml php-curl php-zip php-intl \
-  mariadb-server mariadb-client phpmyadmin \
-  bind9 postfix dovecot-core dovecot-imapd dovecot-pop3d \
-  mailutils rsync quota ssl-cert \
-  git unzip composer chrony ufw fail2ban unattended-upgrades python3-systemd \
+PACKAGES=(
+  openssh-server sudo curl wget gnupg ca-certificates
+  ifupdown iproute2 net-tools dnsutils bind9-utils
+  apache2 libapache2-mod-php php php-cli php-mysql php-pgsql
+  php-gd php-mbstring php-xml php-curl php-zip php-intl
+  mariadb-server mariadb-client phpmyadmin
+  bind9 postfix dovecot-core dovecot-imapd dovecot-pop3d
+  mailutils rsync quota ssl-cert
+  git unzip composer chrony ufw fail2ban unattended-upgrades python3-systemd
   rsyslog procps htop vim-tiny
+)
+
+MISSING_PACKAGES=()
+for package in "${PACKAGES[@]}"; do
+  if [[ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]]; then
+    MISSING_PACKAGES+=("$package")
+  fi
+done
+
+if [[ ${#MISSING_PACKAGES[@]} -gt 0 ]]; then
+  log "Installation des paquets manquants : ${MISSING_PACKAGES[*]}"
+  apt-get update -y
+  apt-get install -y "${MISSING_PACKAGES[@]}"
+else
+  log "Tous les paquets requis sont déjà installés — aucune réinstallation."
+fi
 
 # -----------------------------------------------------------------------------
 # 2. Nom d'hôte et réseau host-only
 # -----------------------------------------------------------------------------
+if ! section_done network; then
 log "Configuration du nom d'hôte et du réseau"
 
 printf 'sae-server\n' > /etc/hostname
@@ -107,10 +199,15 @@ EOF
 
 mkdir -p /etc/network/interfaces.d
 systemctl enable networking
+mark_done network
+else
+  log "Nom d'hôte et réseau déjà configurés — ignorés."
+fi
 
 # -----------------------------------------------------------------------------
 # 3. SSH / SFTP
 # -----------------------------------------------------------------------------
+if ! section_done ssh; then
 log "Configuration de SSH"
 
 mkdir -p /etc/ssh/sshd_config.d
@@ -125,10 +222,15 @@ EOF
 install -d -m 0755 /run/sshd
 sshd -t
 systemctl enable ssh
+mark_done ssh
+else
+  log "SSH déjà configuré — ignoré."
+fi
 
 # -----------------------------------------------------------------------------
 # 4. Apache / PHP / phpMyAdmin
 # -----------------------------------------------------------------------------
+if ! section_done apache; then
 log "Configuration d'Apache, PHP et phpMyAdmin"
 
 a2enmod rewrite headers ssl >/dev/null
@@ -247,10 +349,15 @@ find /var/www/sae -type d -exec chmod 0755 {} \;
 find /var/www/sae -type f -exec chmod 0644 {} \;
 chmod 0770 /var/www/sae/storage
 chmod 0770 /var/www/sae/storage/invoices
+mark_done apache
+else
+  log "Apache, PHP et phpMyAdmin déjà configurés — ignorés."
+fi
 
 # -----------------------------------------------------------------------------
 # 5. MariaDB
 # -----------------------------------------------------------------------------
+if ! section_done mariadb; then
 log "Configuration de MariaDB"
 
 cat > /etc/mysql/mariadb.conf.d/99-sae-server.cnf <<'EOF'
@@ -333,10 +440,15 @@ WantedBy=multi-user.target
 EOF
 
 systemctl enable sae-init-db.service
+mark_done mariadb
+else
+  log "MariaDB et l'initialisation de la base déjà configurés — ignorés."
+fi
 
 # -----------------------------------------------------------------------------
 # 6. BIND9
 # -----------------------------------------------------------------------------
+if ! section_done bind; then
 log "Configuration de BIND9"
 
 cat > /etc/bind/named.conf.options <<'EOF'
@@ -385,11 +497,28 @@ named-checkconf
 named-checkzone webclient.fr /etc/bind/db.webclient.fr
 # Sur Debian 12, bind9.service est un alias vers named.service.
 systemctl enable named
+mark_done bind
+else
+  log "BIND9 déjà configuré — ignoré."
+fi
 
 # -----------------------------------------------------------------------------
 # 7. Postfix
 # -----------------------------------------------------------------------------
+if ! section_done postfix; then
 log "Configuration de Postfix"
+
+# Le preseed "No configuration" installe le paquet sans créer main.cf.
+if [[ ! -f /etc/postfix/main.cf ]]; then
+  log "Initialisation de la configuration Postfix manquante."
+  install -d -m 0755 /etc/postfix
+  [[ -f /usr/share/postfix/main.cf.debian ]] \
+    || { log "Modèle Debian introuvable : /usr/share/postfix/main.cf.debian"; exit 1; }
+  install -m 0644 /usr/share/postfix/main.cf.debian /etc/postfix/main.cf
+fi
+if [[ ! -f /etc/postfix/master.cf && -f /usr/share/postfix/master.cf.debian ]]; then
+  install -m 0644 /usr/share/postfix/master.cf.debian /etc/postfix/master.cf
+fi
 
 printf 'webclient.fr\n' > /etc/mailname
 
@@ -420,12 +549,18 @@ postconf -P 'submission/inet/smtpd_tls_auth_only = yes'
 postconf -P 'submission/inet/smtpd_relay_restrictions = permit_sasl_authenticated,reject'
 postconf -P 'submission/inet/milter_macro_daemon_name = ORIGINATING'
 
+newaliases
 postfix check
 systemctl enable postfix
+mark_done postfix
+else
+  log "Postfix déjà configuré — ignoré."
+fi
 
 # -----------------------------------------------------------------------------
 # 8. Dovecot
 # -----------------------------------------------------------------------------
+if ! section_done dovecot; then
 log "Configuration de Dovecot"
 
 cat > /etc/dovecot/conf.d/99-sae-server.conf <<'EOF'
@@ -461,10 +596,15 @@ EOF
 
 doveconf -n >/dev/null
 systemctl enable dovecot
+mark_done dovecot
+else
+  log "Dovecot déjà configuré — ignoré."
+fi
 
 # -----------------------------------------------------------------------------
 # 9. Quotas disque
 # -----------------------------------------------------------------------------
+if ! section_done quotas; then
 log "Configuration des quotas disque"
 
 # Les quotas nécessitent ext4 et les options de montage usrquota/grpquota.
@@ -510,10 +650,15 @@ EOF
 else
   log "Système de fichiers racine non ext4 : quotas disque non configurés automatiquement."
 fi
+mark_done quotas
+else
+  log "Quotas déjà configurés ou non applicables — ignorés."
+fi
 
 # -----------------------------------------------------------------------------
 # 10. Sauvegardes rsync + base MariaDB
 # -----------------------------------------------------------------------------
+if ! section_done backups; then
 log "Configuration des sauvegardes rsync"
 
 install -d -m 0700 /var/backups/sae
@@ -573,10 +718,15 @@ cat > /etc/logrotate.d/sae <<'EOF'
     notifempty
 }
 EOF
+mark_done backups
+else
+  log "Sauvegardes déjà configurées — ignorées."
+fi
 
 # -----------------------------------------------------------------------------
 # 11. Pare-feu UFW
 # -----------------------------------------------------------------------------
+if ! section_done ufw; then
 log "Configuration du pare-feu"
 
 ufw --force default deny incoming
@@ -603,10 +753,15 @@ done
 
 # Le service UFW sera activé au premier démarrage.
 systemctl enable ufw
+mark_done ufw
+else
+  log "Pare-feu déjà configuré — ignoré."
+fi
 
 # -----------------------------------------------------------------------------
 # 12. Services de sécurité et maintenance
 # -----------------------------------------------------------------------------
+if ! section_done security; then
 log "Activation des services de sécurité et de maintenance"
 
 cat > /etc/fail2ban/jail.d/sae-ssh.local <<'EOF'
@@ -627,6 +782,10 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
 systemctl enable apt-daily.timer apt-daily-upgrade.timer
+mark_done security
+else
+  log "Services de sécurité et maintenance déjà configurés — ignorés."
+fi
 
 # Lors d'une relance manuelle, applique immédiatement les fichiers modifiés.
 # Pendant le preseed, les services ne sont pas encore démarrés : aucune action.
@@ -639,6 +798,11 @@ done
 # -----------------------------------------------------------------------------
 # 13. Marqueur de fin
 # -----------------------------------------------------------------------------
+FORCE_SETUP=0
+for section in network ssh apache mariadb bind postfix dovecot quotas backups ufw security; do
+  section_done "$section" || { log "Section non validée : $section"; exit 1; }
+done
+
 touch /var/lib/sae-server-configured
 
 log "Configuration terminée"

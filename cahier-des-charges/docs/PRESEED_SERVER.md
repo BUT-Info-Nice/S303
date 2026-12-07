@@ -227,8 +227,16 @@ scp cahier-des-charges/scripts/install_server.sh sae-server-vbox:/tmp/
 ssh -t sae-server-vbox 'sudo bash /tmp/install_server.sh'
 ```
 
-Le script est réexécutable : il met à jour le dépôt, relance la configuration et
-redéploie les fichiers. La branche et le dossier sont configurables :
+Le script est réexécutable : il met à jour le dépôt, vérifie les paquets et les
+sections déjà configurées, puis ne corrige que ce qui manque. Les marqueurs de
+sections sont conservés dans `/var/lib/sae-server-setup/`. Pour tout réappliquer
+malgré les vérifications :
+
+```bash
+sudo SAE_SETUP_FORCE=1 bash /tmp/setup-server.sh
+```
+
+La branche et le dossier sont configurables :
 
 ```bash
 sudo SAE_REPO_BRANCH=main SAE_PROJECT_DIR=/home/sae/S303 \
