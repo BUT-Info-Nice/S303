@@ -64,8 +64,21 @@ check_deps() {
   "$XORRISO_BIN" -version >/dev/null 2>&1 || die "xorriso est présent mais ne démarre pas. Vérifiez ses bibliothèques avec : ldd \"$XORRISO_BIN\"."
 }
 
+# Une simple vérification El Torito ne suffit pas : xorriso peut retourner 0
+# même sur un fichier sans système de fichiers ISO9660.
+iso_is_debian_netinst() {
+  local iso="$1"
+  [[ -f "$iso" ]] || return 1
+  "$XORRISO_BIN" -indev "$iso" \
+    -lsl /isolinux/isolinux.bin \
+    -lsl /isolinux/txt.cfg \
+    -lsl /boot/grub/efi.img \
+    -lsl /boot/grub/grub.cfg \
+    -report_el_torito plain >/dev/null 2>&1
+}
+
 download_iso() {
-  if [[ -f "$ISO" ]] && "$XORRISO_BIN" -indev "$ISO" -report_el_torito plain >/dev/null 2>&1; then
+  if iso_is_debian_netinst "$ISO"; then
     log "ISO déjà présente et valide : $ISO"
     return
   fi
@@ -83,7 +96,7 @@ download_iso() {
     rm -f "$tmp"
     die "Échec du téléchargement de l'ISO Debian depuis $ISO_URL"
   fi
-  if ! "$XORRISO_BIN" -indev "$tmp" -report_el_torito plain >/dev/null 2>&1; then
+  if ! iso_is_debian_netinst "$tmp"; then
     rm -f "$tmp"
     die "L'ISO téléchargée est invalide ou incomplète."
   fi
@@ -133,8 +146,10 @@ build_seed_iso() {
 
   [[ -f "$preseed" ]] || die "Preseed introuvable pour $role : $preseed"
 
-  local rebuild=0
-  [[ ! -f "$out" ]] && rebuild=1
+  local rebuild=1
+  if iso_is_debian_netinst "$out"; then
+    rebuild=0
+  fi
   [[ "$preseed" -nt "$out" ]] && rebuild=1
   [[ "$ISO" -nt "$out" ]] && rebuild=1
   [[ "${BASH_SOURCE[0]}" -nt "$out" ]] && rebuild=1
