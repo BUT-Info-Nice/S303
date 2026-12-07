@@ -65,11 +65,12 @@ check_deps() {
 }
 
 # Une simple vérification El Torito ne suffit pas : xorriso peut retourner 0
-# même sur un fichier sans système de fichiers ISO9660.
+# même sur un fichier sans système de fichiers ISO9660. -return_with force un
+# code non nul dès qu'une commande rencontre une erreur.
 iso_is_debian_netinst() {
   local iso="$1"
   [[ -f "$iso" ]] || return 1
-  "$XORRISO_BIN" -indev "$iso" \
+  "$XORRISO_BIN" -return_with SORRY 32 -indev "$iso" \
     -lsl /isolinux/isolinux.bin \
     -lsl /isolinux/txt.cfg \
     -lsl /boot/grub/efi.img \
@@ -168,7 +169,7 @@ build_seed_iso() {
 
   log "Compilation de l'ISO préseedée ($role)…"
   rm -rf "$work"
-  if ! "$XORRISO_BIN" -indev "$ISO" -osirrox on -extract / "$work" >/dev/null; then
+  if ! "$XORRISO_BIN" -return_with SORRY 32 -indev "$ISO" -osirrox on -extract / "$work" >/dev/null; then
     rm -rf "$work"
     die "Échec de l'extraction de l'ISO Debian source."
   fi
@@ -220,7 +221,7 @@ build_seed_iso() {
     rm -rf "$work"
     die "Échec de la construction de l'ISO préseedée."
   fi
-  if ! "$XORRISO_BIN" -indev "$tmp" -report_el_torito plain >/dev/null 2>&1; then
+  if ! iso_is_debian_netinst "$tmp"; then
     rm -f "$tmp"
     rm -rf "$work"
     die "L'ISO préseedée générée est invalide."
