@@ -41,6 +41,12 @@ log "Début de la configuration de sae-server"
 # -----------------------------------------------------------------------------
 # Le preseed installe déjà les paquets. Cette liste garantit la cohérence si le
 # script est relancé sur une machine partiellement configurée.
+# L'ISO d'installation n'a pas de fichier Release : les dépôts cdrom ajoutés par
+# d-i font échouer apt-get update. Seuls les dépôts réseau restent utilisés.
+while IFS= read -r -d '' source_file; do
+  sed -i -E 's/^([[:space:]]*deb(-src)?[[:space:]]+cdrom:)/# SAE CD-ROM désactivé : \1/' "$source_file"
+done < <(find /etc/apt -maxdepth 2 -type f \( -name '*.list' -o -name '*.sources' \) -print0)
+
 apt-get update -y
 apt-get install -y \
   openssh-server sudo curl wget gnupg ca-certificates \
