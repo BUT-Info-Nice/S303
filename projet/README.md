@@ -76,6 +76,10 @@ Le serveur Debian 12 peut être installé et configuré automatiquement avec
 Apache/PHP, MariaDB, BIND9, Postfix/Dovecot, sauvegardes, quotas et pare-feu.
 Le code source reste à déployer par SFTP/rsync après le premier démarrage.
 
+Pour une installation complète et guidée dans la VM (Git, clone du projet,
+pile serveur, déploiement, base, TCPDF et services), utiliser
+[`cahier-des-charges/scripts/install_server.sh`](../cahier-des-charges/scripts/install_server.sh).
+
 ### Déploiement manuel
 
 1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL.

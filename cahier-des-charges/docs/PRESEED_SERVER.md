@@ -207,6 +207,27 @@ sudo mysql -uroot < /usr/local/share/sae/database.sql
 TCPDF n'est pas installé par le preseed ; suivre la procédure Composer du
 [README projet](../../projet/README.md) si la génération PDF est nécessaire.
 
+## Installation complète guidée
+
+Le script [`../scripts/install_server.sh`](../scripts/install_server.sh) installe
+Git, récupère le projet, installe la pile serveur, déploie l'application,
+initialise MariaDB, ajoute TCPDF puis démarre les services.
+
+Depuis l'hôte, sans avoir Git installé dans la VM :
+
+```bash
+scp -P 2222 cahier-des-charges/scripts/install_server.sh sae@127.0.0.1:/tmp/
+ssh -t -p 2222 sae@127.0.0.1 'sudo bash /tmp/install_server.sh'
+```
+
+Le script est réexécutable : il met à jour le dépôt, relance la configuration et
+redéploie les fichiers. La branche et le dossier sont configurables :
+
+```bash
+sudo SAE_REPO_BRANCH=main SAE_PROJECT_DIR=/home/sae/S303 \
+  bash /tmp/install_server.sh
+```
+
 ## Démarrage bloqué par VT-x
 
 L'erreur `VT-x is being used by another hypervisor` signifie qu'un autre
