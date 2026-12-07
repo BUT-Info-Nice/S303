@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Documentation — DataMining</title>
+<link rel="stylesheet" href="assets/css/design-system.css">
+<link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="docs.html">Docs</a>
+      <a class="btn btn-ghost btn-sm" href="contact.html">Contact</a>
+      <label class="top-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="global-search" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        <div class="search-results" id="search-results" hidden></div>
+      </label>
+      <a class="btn btn-primary btn-sm" href="client/login.html">Espace client</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <div class="breadcrumb"><a href="index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Documentation</span></div>
+
+  <div class="docs-layout">
+    <nav class="docs-side">
+      <a class="active" href="#doc-offers">Offres & espace web</a>
+      <a href="#doc-domaines">Noms de domaine</a>
+      <a href="#doc-mail">Courriels & campaigns</a>
+      <a href="#doc-bases">Bases de données</a>
+      <a href="#doc-backup">Sauvegarde</a>
+      <a href="#doc-factures">Factures</a>
+      <a href="#doc-tech">Architecture technique</a>
+    </nav>
+
+    <div class="docs-content">
+      <h2>Documentation</h2>
+      <p class="lead">Guide complet des services de la Société de Data Mining.</p>
+
+      <h3 id="doc-offers">Offres & espace web</h3>
+      <p>Les formules d'espace web vont de HW-S (10 Mo, 3 courriels, 5 € HT/mois) à XXL (1000 Mo, 200 courriels, 100 € HT/mois). Le site est développé en MVC, sans framework, en HTML5, CSS3 et JS (jQuery).</p>
+      <pre><code>Les services sont provisionnés automatiquement sur le serveur dès la validation du paiement.</code></pre>
+
+      <h3 id="doc-domaines">Noms de domaine</h3>
+      <p>Enregistrez un nom de domaine <code>.fr</code>, <code>.com</code> ou <code>.eu</code> à 10 € HT/an. La résolution DNS est gérée par BIND9 avec DNSSEC. Vérifiez la disponibilité via la page Domaines.</p>
+
+      <h3 id="doc-mail">Courriels & campagnes</h3>
+      <p>Les boîtes aux lettres sont créées via un formulaire dédié (ex. <code>prenom.nom@webclient.fr</code>). Quota : ≤ 1 Go par boîte, ≤ 5 Mo par envoi de campagne. L'envoi de mails par lots se fait par blocs de 1000.</p>
+
+      <h3 id="doc-bases">Bases de données</h3>
+      <p>MySQL ou PostgreSQL disponibles à 10 € HT/mois. Une base incluse selon la formule, extensions possibles. L'accès se fait via phpMyAdmin ou votre application.</p>
+
+      <h3 id="doc-backup">Sauvegarde</h3>
+      <p>Une sauvegarde quotidienne est réalisée via <code>rsync</code> entre le compte client et le compte backup. Les données sont conservées pendant <strong>6 mois</strong>.</p>
+      <pre><code>rsync -avz --delete /var/www/client/ /backup/client/</code></pre>
+
+      <h3 id="doc-factures">Factures</h3>
+      <p>Les factures sont générées au format PDF (mensuelles, ponctuelles ou annuelles), avec TVA 20 %. En cas d'impayé, un rappel est envoyé au 3e retard, suivi de la suspension du service.</p>
+
+      <h3 id="doc-tech">Architecture technique</h3>
+      <p>Serveur : Apache + PHP 8, DNS BIND9, MTA Postfix/Dovecot, bases MariaDB/PostgreSQL. Deux machines virtuelles : une côté client, une côté serveur.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+
+<script>
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  window.DATAMINING = window.DATAMINING || {};
+  window.DATAMINING.searchData = [
+    { label:'Offres & espace web', keywords:'formule espace web hébergement', href:'#doc-offers' },
+    { label:'Noms de domaine', keywords:'domaine fr com eu dns', href:'#doc-domaines' },
+    { label:'Courriels', keywords:'mail boîte campagne quota', href:'#doc-mail' },
+    { label:'Sauvegarde', keywords:'backup rsync 6 mois', href:'#doc-backup' },
+    { label:'Factures', keywords:'facture tva impayé rappel', href:'#doc-factures' }
+  ];
+  // navigation latérale active au scroll
+  document.addEventListener('DOMContentLoaded', function(){
+    var links = Array.prototype.slice.call(document.querySelectorAll('.docs-side a'));
+    var secs = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+    window.addEventListener('scroll', function(){
+      var cur = links[0];
+      secs.forEach(function(s, i){ if(s && window.scrollY + 140 >= s.offsetTop) cur = links[i]; });
+      links.forEach(function(l){ l.classList.toggle('active', l === cur); });
+    });
+  });
+</script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contact & support — DataMining</title>
+<link rel="stylesheet" href="assets/css/design-system.css">
+<link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="docs.html">Docs</a>
+      <a class="btn btn-ghost btn-sm" href="contact.html">Contact</a>
+      <label class="top-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="global-search" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        <div class="search-results" id="search-results" hidden></div>
+      </label>
+      <a class="btn btn-primary btn-sm" href="client/login.html">Espace client</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <div class="breadcrumb"><a href="index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Contact</span></div>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">1</span> Contact & support</div>
+    <div class="sec-sub">Une question sur vos services ? Écrivez-nous, nous répondons sous 24 h ouvrées.</div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="c-head"><b>Envoyer un message</b></div>
+        <div class="c-body">
+          <div id="contact-alert" class="alert alert-success hide" role="status"></div>
+          <form id="contact-form">
+            <div class="field"><label class="label" for="c-name">Nom</label><input class="input" id="c-name" required></div>
+            <div class="field"><label class="label" for="c-email">Courriel</label><input class="input" type="email" id="c-email" required></div>
+            <div class="field"><label class="label" for="c-subject">Objet</label>
+              <select class="select" id="c-subject">
+                <option>Information sur une offre</option>
+                <option>Problème technique</option>
+                <option>Facture & paiement</option>
+                <option>Autre</option>
+              </select>
+            </div>
+            <div class="field"><label class="label" for="c-message">Message</label><textarea class="textarea" id="c-message" required placeholder="Décrivez votre demande…"></textarea></div>
+            <button class="btn btn-primary btn-md" type="submit">Envoyer le message</button>
+          </form>
+        </div>
+      </div>
+
+      <div>
+        <div class="card mb-4">
+          <div class="c-head"><b>Coordonnées</b></div>
+          <div class="c-body">
+            <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></div><div class="si-body"><b>Courriel</b><small>support@datamining.fr</small></div></div>
+            <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div class="si-body"><b>Horaires</b><small>Lun–Ven · 9 h – 18 h</small></div></div>
+            <div class="service-item" style="border-bottom:0"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.37 1.9.72 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.35 1.85.59 2.81.72A2 2 0 0 1 22 16.92z"/></svg></div><div class="si-body"><b>Téléphone</b><small>04 00 00 00 00</small></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="c-head"><b>Temps de réponse</b></div>
+          <div class="c-body"><p class="muted">Les demandes techniques sont traitées sous 24 h ouvrées. En cas d'urgence (service suspendu), le support prioritaire est disponible pour les clients.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+
+<script>
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  (function(){
+    var form = document.getElementById('contact-form');
+    var alertBox = document.getElementById('contact-alert');
+    if(form){
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        alertBox.classList.remove('hide');
+        alertBox.textContent = 'Merci ! Votre message a bien été envoyé. Nous vous répondons sous 24 h ouvrées.';
+        form.reset();
+        if(window.DATAMINING) DATAMINING.toast('Message envoyé', 'success');
+      });
+    }
+  })();
+</script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

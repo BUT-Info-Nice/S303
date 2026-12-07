@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Espace client — Connexion — DataMining</title>
+<link rel="stylesheet" href="../assets/css/design-system.css">
+<link rel="stylesheet" href="../assets/css/pages.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="../index.html">Accueil</a>
+      <a class="btn btn-ghost btn-sm" href="../offres.html">Offres</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <div class="breadcrumb"><a href="../index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Espace client</span></div>
+
+  <section class="section">
+    <div class="card auth-card">
+      <div class="c-head"><b>Connexion à l'espace client</b></div>
+      <div class="c-body">
+        <div id="login-alert" class="alert alert-danger hide" role="alert"></div>
+        <form id="login-form">
+          <div class="field">
+            <label class="label" for="email">Adresse courriel</label>
+            <input class="input" type="email" id="email" name="email" placeholder="vous@webclient.fr" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label class="label" for="password">Mot de passe</label>
+            <input class="input" type="password" id="password" name="password" required autocomplete="current-password">
+          </div>
+          <div class="row" style="justify-content:space-between;margin-bottom:16px">
+            <label class="check"><input type="checkbox" id="remember"> Se souvenir de moi</label>
+            <a href="#" style="font-size:13px">Mot de passe oublié ?</a>
+          </div>
+          <button class="btn btn-primary btn-md btn-block" type="submit">Se connecter</button>
+        </form>
+        <div class="divider"></div>
+        <p class="muted center" style="font-size:13px">Pas encore client ? <a href="../offres.html">Choisissez une offre</a>.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+
+<script>
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  (function(){
+    var form = document.getElementById('login-form');
+    var alertBox = document.getElementById('login-alert');
+    function showAlert(msg){ alertBox.textContent = msg; alertBox.classList.remove('hide'); }
+    if(form){
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        var email = document.getElementById('email').value.trim();
+        var password = document.getElementById('password').value;
+        alertBox.classList.add('hide');
+        if(window.API && window.API.auth){
+          window.API.auth.login(email, password).then(function(d){
+            DATAMINING.toast('Connexion réussie', 'success');
+            setTimeout(function(){ window.location.href = 'dashboard.html'; }, 600);
+          }).catch(function(err){
+            showAlert(err.message || 'Identifiants invalides.');
+          });
+        } else {
+          // fallback : simulation locale
+          DATAMINING.toast('Connexion réussie (mode démo)', 'success');
+          setTimeout(function(){ window.location.href = 'dashboard.html'; }, 600);
+        }
+      });
+    }
+  })();
+</script>
+<script src="../assets/js/api.js"></script>
+<script src="../assets/js/app.js"></script>
+</body>
+</html>

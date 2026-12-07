@@ -1,0 +1,564 @@
+# DOC.md — Documentation de l'API
+
+**Projet :** Société de Data Mining (SAE S3.01, IUT de Nice, 2026-2027)
+**Back-end :** PHP MVC maison (sans framework) — `back/`
+**Point d'entrée :** `back/public/index.php` — base URL : **`/api`**
+**Format :** JSON (`Content-Type: application/json`), encodage UTF-8
+**Authentification :** cookie de session (httpOnly) + **token CSRF** pour les mutations
+
+---
+
+## 1. Vue d'ensemble
+
+L'API est un REST JSON servi par le back-end PHP MVC maison. Le front-end (`front/assets/js/api.js`) y accède via `fetch` sur `/api/*`. Elle couvre l'authentification, le catalogue d'offres, les services & domaines, le panier, les commandes (avec provisionnement automatique), le tableau de bord client et les factures (dont PDF).
+
+### 1.1 Configuration de la base URL
+
+Le client JS lit `window.DATAMINING_CONFIG.apiBase` (défaut **`/api`**) :
+
+```html
+<script>
+  window.DATAMINING_CONFIG = { apiBase: 'http://localhost:8080/api' };
+</script>
+```
+
+En production (Apache sur `sae-server`), l'API est sur le même host : `/api`.
+
+### 1.2 Endpoints principaux
+
+| Méthode | Route | Action | Auth | CSRF |
+|---|---|---|---|---|
+| GET | `/api/csrf` | Obtenir un token CSRF | — | — |
+| POST | `/api/auth/login` | Connexion client | — | ✅ |
+| GET | `/api/auth/me` | Client connecté | ✅ | — |
+| POST | `/api/auth/logout` | Déconnexion | ✅ | ✅ |
+| GET | `/api/offers` | Catalogue offres | — | — |
+| GET | `/api/offers/{id}` | Détail offre | — | — |
+| GET | `/api/services` | Services & domaines du client | ✅ | — |
+| GET | `/api/services/domains` | Liste tous les domaines | ✅ | — |
+| GET | `/api/services/domains/check?name=` | Vérifier la disponibilité | — | — |
+| GET | `/api/cart` | Voir le panier | ✅ | — |
+| POST | `/api/cart` | Ajouter au panier | ✅ | ✅ |
+| DELETE | `/api/cart/{id}` | Retirer un article | ✅ | ✅ |
+| DELETE | `/api/cart` | Vider le panier | ✅ | ✅ |
+| POST | `/api/orders` | Créer une commande (provisionnement) | ✅ | ✅ |
+| GET | `/api/orders` | Commandes du client | ✅ | — |
+| GET | `/api/orders/{id}` | Détail commande | ✅ | — |
+| GET | `/api/dashboard` | Synthèse espace client | ✅ | — |
+| GET | `/api/invoices` | Factures du client | ✅ | — |
+| GET | `/api/invoices/{id}` | Détail facture | ✅ | — |
+| GET | `/api/invoices/{id}/pdf` | Télécharger le PDF | ✅ | — |
+| GET | `/api/search?q=` | Recherche globale | — | — |
+
+---
+
+## 2. Conventions
+
+### 2.1 En-têtes de requête
+
+| En-tête | Obligatoire | Description |
+|---|---|---|
+| `Accept` | recommandé | `application/json` |
+| `Content-Type` | pour POST/PUT | `application/json` |
+| `X-CSRF-Token` | **obligatoire pour les mutations** | Token obtenu via `GET /api/csrf` |
+| `credentials` | côté client | `same-origin` (envoi des cookies de session) |
+
+### 2.2 Codes de statut HTTP
+
+| Statut | Signification |
+|---|---|
+| `200` | Succès |
+| `201` | Ressource créée (commande/facture) |
+| `400` | Paramètre invalide |
+| `401` | Non authentifié (session absente/expiree) |
+| `403` | CSRF invalide ou accès refusé (path traversal) |
+| `404` | Ressource introuvable ou rattachée à un autre client (IDOR) |
+| `429` | Trop de tentatives (brute-force) |
+| `500` | Erreur serveur (message générique, pas de détails) |
+
+### 2.3 Format de réponse
+
+**Succès :**
+```json
+{
+  "data": "...",
+  "message": "optional"
+}
+```
+
+**Erreur :**
+```json
+{
+  "error": "Message d'erreur générique"
+}
+```
+
+Les erreurs serveur **n'exposent jamais** les détails (SQLSTATE, chemins, stack traces) en production.
+
+---
+
+## 3. Sécurité
+
+### 3.1 Authentification (cookie de session)
+
+La connexion crée une session serveur (cookie `PHPSESSID`, httpOnly, SameSite=Lax). Les requêtes authentifiées doivent envoyer ce cookie (`credentials: 'same-origin'` côté client).
+
+- **Fixation de session :** l'ID de session est **régénéré** à la connexion (`session_regenerate_id(true)`).
+- **Hachage :** les mots de passe sont hachés avec `password_hash` (bcrypt/argon2).
+
+### 3.2 CSRF (Cross-Site Request Forgery)
+
+**Toute action qui modifie l'état (POST/PUT/DELETE) exige un token CSRF.**
+
+1. Récupérez le token : `GET /api/csrf` → `{ "csrfToken": "..." }`
+2. Envoyez-le dans l'en-tête `X-CSRF-Token` de vos mutations.
+
+```bash
+curl -X POST http://localhost/api/auth/login \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <TOKEN>" \
+  -d '{"email":"client@webclient.fr","password":"sae2026"}'
+```
+
+### 3.3 Brute-force
+
+La connexion est limitée à **5 tentatives** par e-mail (fenêtre 10 min). Au-delà, réponse `429`. Le compteur se reset après une connexion réussie.
+
+### 3.4 En-têtes de sécurité
+
+Le back-end répond avec : `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `X-XSS-Protection: 1; mode=block`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: ...`.
+
+> Pour le détail complet des tests de cybersécurité : **`SECURITE_CYBERSECURITE.md`**.
+
+---
+
+## 4. Endpoints détaillés
+
+### 4.1 CSRF — `GET /api/csrf`
+
+Retourne un token CSRF valide pour la session courante.
+
+**Réponse :**
+```json
+{ "csrfToken": "9f2c...32 hex" }
+```
+
+---
+
+### 4.2 Authentification
+
+#### `POST /api/auth/login`
+
+Authentifie un client. **CSRF obligatoire.**
+
+**Corps :**
+```json
+{ "email": "client@webclient.fr", "password": "sae2026" }
+```
+
+**Réponse (200) :**
+```json
+{
+  "client": {
+    "id": 1,
+    "nom": "Client Alpha",
+    "email": "client@webclient.fr",
+    "telephone": "0600000000",
+    "est_actif": 1,
+    "created_at": "2026-01-01 00:00:00"
+  },
+  "message": "Connexion réussie"
+}
+```
+
+**Erreurs :** `401` (identifiants invalides / e-mail non valide), `429` (brute-force), `403` (CSRF invalide).
+
+#### `GET /api/auth/me`
+
+Retourne le client connecté (le mot de passe est **toujours retiré**).
+
+**Réponse (200) :**
+```json
+{ "client": { "id": 1, "nom": "Client Alpha", "email": "client@webclient.fr", ... } }
+```
+
+**Erreur :** `401` si non connecté.
+
+#### `POST /api/auth/logout`
+
+Déconnecte le client. **CSRF obligatoire.**
+
+**Réponse (200) :** `{ "message": "Déconnexion effectuée" }`
+
+---
+
+### 4.3 Offres — catalogue
+
+#### `GET /api/offers`
+
+Liste toutes les offres actives du catalogue.
+
+**Réponse (200) :**
+```json
+{
+  "offers": [
+    {
+      "id": "hw-s",
+      "type": "espace",
+      "nom": "HW-S",
+      "description": "Espace web de base",
+      "prix_ht": "5.00",
+      "periode": "mensuel",
+      "espace_mo": 10,
+      "courriels": 3,
+      "bases": 0,
+      "cpus": null,
+      "ram_go": null,
+      "stockage_go": null,
+      "featured": 0,
+      "actif": 1
+    }
+  ]
+}
+```
+
+#### `GET /api/offers/{id}`
+
+Détail d'une offre (ex. `hw-s`, `xxl`, `sd-s`).
+
+**Réponse (200) :** `{ "offer": { ... } }`
+**Erreur :** `404` si introuvable.
+
+---
+
+### 4.4 Services & domaines
+
+#### `GET /api/services`
+
+Services provisionnés et domaines du client connecté.
+
+**Réponse (200) :**
+```json
+{
+  "services": [
+    {
+      "id": 1,
+      "client_id": 1,
+      "offre_id": "hw-s",
+      "nom": "Espace web HW-S",
+      "ressource": "{\"espace_mo\":10,\"courriels\":3}",
+      "statut": "actif",
+      "renouvellement": "2026-12-03",
+      "created_at": "2026-12-03 00:00:00"
+    }
+  ],
+  "domains": [ { "id": 1, "nom": "exemple", "extension": "fr", "statut": "enregistre" } ]
+}
+```
+
+#### `GET /api/services/domains`
+
+Liste tous les domaines.
+
+#### `GET /api/services/domains/check?name=`
+
+Vérifie la disponibilité d'un nom de domaine. Le nom est **nettoyé et validé** (injection/path traversal neutralisés).
+
+**Exemple :** `GET /api/services/domains/check?name=mondomaine.fr`
+
+**Réponse (200) :**
+```json
+{ "name": "mondomaine.fr", "available": true, "price": 10.0, "period": "an" }
+```
+
+**Erreur :** `400` si l'extension est invalide.
+
+---
+
+### 4.5 Panier (en session)
+
+Le panier est stocké côté serveur dans la session du client.
+
+#### `GET /api/cart`
+
+**Réponse (200) :**
+```json
+{
+  "cart": {
+    "hw-s_": {
+      "offre_id": "hw-s",
+      "qte": 1,
+      "prix_ht": 5.0,
+      "options": []
+    }
+  }
+}
+```
+
+#### `POST /api/cart`
+
+Ajoute une offre au panier. **CSRF obligatoire.**
+
+**Corps :**
+```json
+{ "offreId": "hw-s", "options": { "extension": "fr" } }
+```
+
+**Réponse (200) :** `{ "cart": { ... }, "message": "Ajouté au panier" }`
+**Erreur :** `404` (offre introuvable), `403` (CSRF).
+
+#### `DELETE /api/cart/{id}`
+
+Retire un article du panier (clé de l'article). **CSRF obligatoire.**
+
+#### `DELETE /api/cart`
+
+Vide le panier. **CSRF obligatoire.**
+
+---
+
+### 4.6 Commandes & provisionnement automatique
+
+#### `POST /api/orders`
+
+Crée une commande à partir du panier, **provisionne automatiquement** tous les services, et génère la facture PDF. **CSRF obligatoire.**
+
+**Comportement :**
+1. Crée la commande (statut `en_attente`) + ses lignes.
+2. Simule le paiement → statut `payee`.
+3. **Provisionne automatiquement** chaque ligne (espace, serveur, base, domaine, mail) sans intervention manuelle.
+4. Génère la facture PDF (TCPDF, TVA 20 %), rattachée à la commande.
+5. Vide le panier.
+
+**Réponse (200) :**
+```json
+{
+  "order": {
+    "id": 1,
+    "client_id": 1,
+    "total_ht": "10.00",
+    "total_ttc": "12.00",
+    "statut": "payee",
+    "reference": "DM-A1B2C3D4",
+    "created_at": "2026-12-03 00:00:00"
+  },
+  "services": [ { "id": 1, "nom": "Espace web HW-S", "statut": "actif" } ],
+  "invoice": { "id": 1, "numero": "F-2026-0001", "montant_ttc": "12.00", "statut": "payee" },
+  "message": "Commande payée et services provisionnés automatiquement."
+}
+```
+
+**Erreurs :** `401` (non connecté), `400` (panier vide), `403` (CSRF).
+
+#### `GET /api/orders`
+
+Liste les commandes du client connecté.
+
+#### `GET /api/orders/{id}`
+
+Détail d'une commande. **Erreur `404` si rattachée à un autre client (IDOR protégé).**
+
+---
+
+### 4.7 Tableau de bord — `GET /api/dashboard`
+
+Synthèse de l'espace client : stats de quota, services, factures.
+
+**Réponse (200) :**
+```json
+{
+  "client": { "id": 1, "nom": "Client Alpha", "email": "client@webclient.fr" },
+  "stats": {
+    "espace_utilise": 1,
+    "espace_total": 10,
+    "courriels_utilises": 1,
+    "courriels_total": 3,
+    "factures_impayees": 0
+  },
+  "services": [ ... ],
+  "invoices": [ ... ]
+}
+```
+
+---
+
+### 4.8 Factures
+
+#### `GET /api/invoices`
+
+Liste les factures du client connecté.
+
+**Réponse (200) :**
+```json
+{
+  "invoices": [
+    {
+      "id": 1,
+      "numero": "F-2026-0001",
+      "montant_ht": "10.00",
+      "montant_ttc": "12.00",
+      "type": "ponctuelle",
+      "statut": "payee",
+      "date_emission": "2026-12-03",
+      "echeance": "2026-12-33",
+      "rappel_count": 0,
+      "pdf_path": "/.../storage/invoices/F-2026-0001.pdf"
+    }
+  ]
+}
+```
+
+#### `GET /api/invoices/{id}`
+
+Détail d'une facture. **Erreur `404` si rattachée à un autre client.**
+
+#### `GET /api/invoices/{id}/pdf`
+
+Renvoie le **PDF** de la facture (`Content-Type: application/pdf`). **Protection path traversal** : le fichier est vérifié pour rester dans `INVOICE_DIR`. Si le PDF n'existe pas encore, il est généré à la demande (TCPDF).
+
+**Réponse :** binaire PDF (ou `404` / `403`).
+
+---
+
+### 4.9 Recherche globale — `GET /api/search?q=`
+
+Recherche dans l'index des pages du site (recherche du front).
+
+**Exemple :** `GET /api/search?q=domaine`
+
+**Réponse (200) :**
+```json
+{
+  "results": [
+    { "label": "Noms de domaine", "keywords": "domaine fr com eu dd", "href": "/domaines.html" }
+  ]
+}
+```
+
+---
+
+## 5. Client JS — `front/assets/js/api.js`
+
+Le client expose un objet `window.API` avec des sous-objets. Il gère **automatiquement** la récupération du token CSRF sur les mutations et la gestion du `401` (appel `DATAMINING.onUnauthorized`).
+
+### 5.1 Structure
+
+```js
+window.API = {
+  base: '/api',
+  auth:      { login, me, logout },
+  offers:    { list, get },
+  services:  { list, domains, checkDomain },
+  cart:      { get, add, remove, clear },
+  orders:    { create, list, get },
+  dashboard: { get },
+  invoices:  { list, get, pdfUrl }
+};
+```
+
+### 5.2 Exemples d'usage
+
+```js
+// Connexion (CSRF géré automatiquement)
+API.auth.login('client@webclient.fr', 'sae2026')
+  .then(() => location.href = '/client/dashboard.html');
+
+// Catalogue offres
+API.offers.list().then(data => console.log(data.offers));
+
+// Vérifier un domaine
+API.services.checkDomain('mondomaine.fr')
+  .then(r => console.log(r.available ? 'disponible' : 'pris'));
+
+// Panier → commande (provisionnement automatique)
+API.cart.add('hw-s').then(() => API.orders.create()
+  .then(d => console.log('Commande', d.order.reference, '— services provisionnés')));
+
+// URL du PDF d'une facture
+API.invoices.pdfUrl(1); // '/api/invoices/1/pdf'
+```
+
+### 5.3 Gestion des erreurs
+
+```js
+API.auth.login(email, pass).catch(err => {
+  console.error(err.status, err.message); // err.status = 401/403/429...
+});
+```
+
+---
+
+## 6. Données de référence
+
+### 6.1 Offres du catalogue
+
+| ID | Type | Nom | Prix HT | Ressources |
+|---|---|---|---|---|
+| `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 courriels |
+| `m` | espace | M | 20 €/mois | 100 Mo, 20 courriels, 1 base |
+| `xxl` | espace | XXL | 100 €/mois | 1000 Mo, 200 courriels, 5 bases |
+| `sd-s` | serveur | SD-S | 200 €/mois | 2c / 8 Go |
+| `sd-l` | serveur | SD-L | 300 €/mois | 4c / 16 Go |
+| `sd-x` | serveur | SD-X | 400 €/mois | 8c / 64 Go |
+| `base` | base | Base de données | 10 €/mois | MySQL/PostgreSQL |
+| `domaine` | domaine | Nom de domaine | 10 €/an | .fr / .com / .eu |
+| `mail-lot` | mail | Envoi mails par lots | 5 € | par 1000 |
+
+### 6.2 Statuts
+
+- **Commande :** `en_attente`, `payee`, `provisionnee`, `annulee`
+- **Service :** `actif`, `suspendu`, `en_attente`
+- **Domaine :** `disponible`, `enregistre`, `expire`
+- **Facture :** `payee`, `impayee`, `en_attente`
+
+### 6.3 Compte de démo
+
+- **E-mail :** `client@webclient.fr`
+- **Mot de passe :** `sae2026`
+
+---
+
+## 7. Déploiement & dépannage
+
+### 7.1 Prérequis
+
+- PHP 8+ avec PDO MySQL
+- Base MariaDB/MySQL — importer `back/config/database.sql`
+- Apache pointant le docroot sur `back/public/` (le `.htaccess` redirige tout vers `index.php`)
+- **TCPDF** pour les PDF de factures : `composer require tecnickcom/tcpdf` (sinon la facture reste en base sans PDF)
+
+### 7.2 Tester l'API en ligne de commande
+
+```bash
+# 1. Obtenir un token CSRF
+TOKEN=$(curl -s -c cookies.txt http://localhost/api/csrf | grep -o '"csrfToken":"[^"]*"' | cut -d'"' -f4)
+
+# 2. Se connecter (le cookie est sauvegardé)
+curl -s -b cookies.txt -c cookies.txt -X POST http://localhost/api/auth/login \
+  -H "Content-Type: application/json" -H "X-CSRF-Token: $TOKEN" \
+  -d '{"email":"client@webclient.fr","password":"sae2026"}'
+
+# 3. Accéder au dashboard (cookie authentifié)
+curl -s -b cookies.txt http://localhost/api/dashboard
+```
+
+### 7.3 Erreurs courantes
+
+| Erreur | Cause |
+|---|---|
+| `403 CSRF` | Token `X-CSRF-Token` manquant/obsolète → récupérer un nouveau via `/api/csrf` |
+| `401` | Session absente/expiree → se reconnecter |
+| `429` | Trop de tentatives de connexion → attendre la fin de la fenêtre |
+| `404` sur `/api/orders/{id}` | Commande rattachée à un autre client (IDOR protégé) |
+| PDF vide / erreur 500 | TCPDF non installé → `composer require tecnickcom/tcpdf` |
+
+---
+
+## 8. Références
+
+- **Sujet du projet :** `uploads/ProjetSocieteDataMining-2026-2027.pdf`
+- **Sécurité :** `SECURITE_CYBERSECURITE.md` (tests + durcissement)
+- **Architecture :** `cahier-des-charges/docs/ARCHITECTURE.md`
+- **Stack :** `cahier-des-charges/docs/STACK.md`
+- **Code source back :** `back/public/index.php` (routage), `back/app/Controllers/*` (contrôleurs)
+- **Client JS :** `front/assets/js/api.js`

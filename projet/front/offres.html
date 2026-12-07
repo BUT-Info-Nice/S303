@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tarification — DataMining</title>
+<link rel="stylesheet" href="assets/css/design-system.css">
+<link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="docs.html">Docs</a>
+      <a class="btn btn-ghost btn-sm" href="contact.html">Contact</a>
+      <label class="top-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="global-search" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        <div class="search-results" id="search-results" hidden></div>
+      </label>
+      <a class="btn btn-primary btn-sm" href="client/login.html">Espace client</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <div class="breadcrumb"><a href="index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Tarification</span></div>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">1</span> Tarification</div>
+    <div class="sec-sub">Formules d'espace web, serveurs dédiés et bases de données. Tous les prix sont HT, TVA 20 % en sus.</div>
+
+    <div class="grid3 mb-5" id="offers-grid">
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+    </div>
+
+    <h3 class="mb-3">Tableau comparatif</h3>
+    <div class="card">
+      <div style="overflow-x:auto">
+        <table class="table" id="tariff-table">
+          <thead>
+            <tr><th>Formule</th><th>Espace</th><th class="num-col">Courriels</th><th class="num-col">Bases</th><th class="num-col">Prix HT/mois</th><th class="center">Action</th></tr>
+          </thead>
+          <tbody id="tariff-body">
+            <tr><td><b>HW-S</b></td><td>10 Mo</td><td class="num-col">3</td><td class="num-col">—</td><td class="num-col">5 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="client/login.html">Choisir</a></td></tr>
+            <tr><td><b>M</b></td><td>100 Mo</td><td class="num-col">20</td><td class="num-col">1</td><td class="num-col">20 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="client/login.html">Choisir</a></td></tr>
+            <tr class="current"><td><b>XXL</b> <span class="badge badge-primary">Recommandée</span></td><td>1000 Mo</td><td class="num-col">200</td><td class="num-col">5</td><td class="num-col">100 €</td><td class="center"><a class="btn btn-primary btn-sm" href="client/login.html">Choisir</a></td></tr>
+            <tr><td><b>SD-S</b></td><td>Serveur dédié</td><td class="num-col">∞</td><td class="num-col">∞</td><td class="num-col">200 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="serveurs.html">Configurer</a></td></tr>
+            <tr><td><b>SD-X</b></td><td>Serveur dédié</td><td class="num-col">∞</td><td class="num-col">∞</td><td class="num-col">400 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="serveurs.html">Configurer</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">2</span> Services inclus</div>
+    <div class="grid2">
+      <div class="card"><div class="c-head"><b>Bases de données</b><span class="badge badge-info">10 €/mois</span></div><div class="c-body"><p class="muted">MySQL ou PostgreSQL. 1 base incluse selon la formule, extensions disponibles.</p></div></div>
+      <div class="card"><div class="c-head"><b>Noms de domaine</b><span class="badge badge-info">10 €/an</span></div><div class="c-body"><p class="muted">Enregistrement .fr / .com / .eu. Résolution DNS via BIND9.</p></div></div>
+      <div class="card"><div class="c-head"><b>Envoi de mails par lots</b><span class="badge badge-info">Par 1000</span></div><div class="c-body"><p class="muted">Envoi par blocs de 1000, quota ≤ 5 Mo par message, liste validée.</p></div></div>
+      <div class="card"><div class="c-head"><b>Sauvegarde</b><span class="badge badge-success"><span class="dot"></span>Incluse</span></div><div class="c-body"><p class="muted">rsync quotidien, conservation 6 mois. Espace backup dédié.</p></div></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+
+<script>
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  window.DATAMINING = window.DATAMINING || {};
+  window.DATAMINING.searchData = [
+    { label:'Formules d\'espace web', keywords:'hébergement espace web tarification', href:'offres.html' },
+    { label:'Serveurs dédiés', keywords:'dédié serveur sds sdx', href:'serveurs.html' },
+    { label:'Bases de données', keywords:'mysql postgresql base', href:'offres.html' },
+    { label:'Espace client', keywords:'connexion panier commande', href:'client/login.html' }
+  ];
+</script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/pages/home.js"></script>
+</body>
+</html>

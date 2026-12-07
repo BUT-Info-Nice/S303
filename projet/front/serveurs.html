@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Serveurs dédiés — DataMining</title>
+<link rel="stylesheet" href="assets/css/design-system.css">
+<link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="docs.html">Docs</a>
+      <a class="btn btn-ghost btn-sm" href="contact.html">Contact</a>
+      <label class="top-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="global-search" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        <div class="search-results" id="search-results" hidden></div>
+      </label>
+      <a class="btn btn-primary btn-sm" href="client/login.html">Espace client</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <div class="breadcrumb"><a href="index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Serveurs dédiés</span></div>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">1</span> Serveurs dédiés</div>
+    <div class="sec-sub">Une machine dédiée, root complet, bases et mail inclus. Provisionnée automatiquement dès le paiement.</div>
+
+    <div class="grid3">
+      <div class="card offer-card">
+        <div class="c-body">
+          <div class="tier">Serveur</div>
+          <div class="name">SD-S</div>
+          <div class="price num">200 <small>€ HT/mois</small></div>
+          <div class="server-spec" style="margin:16px 0">
+            <div><span>Cœurs</span><span class="num">2</span></div>
+            <div><span>RAM</span><span class="num">8 Go</span></div>
+            <div><span>Stockage</span><span class="num">100 Go SSD</span></div>
+            <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
+          </div>
+        </div>
+        <div class="c-foot"><a class="btn btn-secondary btn-md" href="client/login.html">Configurer</a></div>
+      </div>
+      <div class="card offer-card featured">
+        <div class="reco"><span class="badge badge-primary"><span class="dot"></span>Le plus courant</span></div>
+        <div class="c-body">
+          <div class="tier">Serveur</div>
+          <div class="name">SD-L</div>
+          <div class="price num">300 <small>€ HT/mois</small></div>
+          <div class="server-spec" style="margin:16px 0">
+            <div><span>Cœurs</span><span class="num">4</span></div>
+            <div><span>RAM</span><span class="num">16 Go</span></div>
+            <div><span>Stockage</span><span class="num">250 Go SSD</span></div>
+            <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
+          </div>
+        </div>
+        <div class="c-foot"><a class="btn btn-primary btn-md" href="client/login.html">Configurer</a></div>
+      </div>
+      <div class="card offer-card">
+        <div class="c-body">
+          <div class="tier">Serveur</div>
+          <div class="name">SD-X</div>
+          <div class="price num">400 <small>€ HT/mois</small></div>
+          <div class="server-spec" style="margin:16px 0">
+            <div><span>Cœurs</span><span class="num">8</span></div>
+            <div><span>RAM</span><span class="num">64 Go</span></div>
+            <div><span>Stockage</span><span class="num">500 Go SSD</span></div>
+            <div><span>Bande passante</span><span class="num">2 Gbps</span></div>
+          </div>
+        </div>
+        <div class="c-foot"><a class="btn btn-secondary btn-md" href="client/login.html">Configurer</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">2</span> Ce qui est inclus</div>
+    <div class="grid2">
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Accès root</b></div><p class="muted">Contrôle total du serveur, installez ce que vous voulez (sans framework imposé).</p></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Bases & mail</b></div><p class="muted">MySQL/PostgreSQL et Postfix/Dovecot préinstallés et configurés.</p></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Sauvegarde rsync</b></div><p class="muted">Sauvegarde quotidienne vers le compte backup, conservation 6 mois.</p></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Provisionnement automatique</b></div><p class="muted">Le serveur est prêt dès la validation du paiement — aucune intervention manuelle.</p></div></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+
+<script>
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  window.DATAMINING = window.DATAMINING || {};
+  window.DATAMINING.searchData = [
+    { label:'Serveurs dédiés', keywords:'dédié serveur sds sd-l sdx root', href:'serveurs.html' },
+    { label:'Tarification', keywords:'prix hors taxe formule', href:'offres.html' },
+    { label:'Espace client', keywords:'configurer commander', href:'client/login.html' }
+  ];
+</script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

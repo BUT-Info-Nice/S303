@@ -1,0 +1,156 @@
+-- =====================================================================
+-- database.sql — Schéma de la base de données DataMining (MariaDB/MySQL)
+-- =====================================================================
+
+CREATE DATABASE IF NOT EXISTS `datamining`
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `datamining`;
+
+-- ---------------------------------------------------------------------
+-- Clients (comptes)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `clients` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `nom` VARCHAR(120) NOT NULL,
+  `email` VARCHAR(160) NOT NULL UNIQUE,
+  `mot_de_passe` VARCHAR(255) NOT NULL,
+  `telephone` VARCHAR(30) DEFAULT NULL,
+  `adresse` TEXT DEFAULT NULL,
+  `est_actif` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Offertes (catalogue)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `offres` (
+  `id` VARCHAR(30) PRIMARY KEY,
+  `type` ENUM('espace','serveur','base','domaine','mail') NOT NULL,
+  `nom` VARCHAR(60) NOT NULL,
+  `description` TEXT DEFAULT NULL,
+  `prix_ht` DECIMAL(10,2) NOT NULL,
+  `periode` ENUM('mensuel','annuel') NOT NULL DEFAULT 'mensuel',
+  `espace_mo` INT DEFAULT 0,
+  `courriels` INT DEFAULT 0,
+  `bases` INT DEFAULT 0,
+  `cpus` INT DEFAULT NULL,
+  `ram_go` INT DEFAULT NULL,
+  `stockage_go` INT DEFAULT NULL,
+  `featured` TINYINT(1) NOT NULL DEFAULT 0,
+  `actif` TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Commandes (panier finalisé)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `commandes` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `client_id` INT NOT NULL,
+  `total_ht` DECIMAL(10,2) NOT NULL,
+  `total_ttc` DECIMAL(10,2) NOT NULL,
+  `statut` ENUM('en_attente','payee','provisionnee','annulee') NOT NULL DEFAULT 'en_attente',
+  `reference` VARCHAR(40) NOT NULL UNIQUE,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_commande_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Lignes de commande
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `commande_lignes` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `commande_id` INT NOT NULL,
+  `offre_id` VARCHAR(30) NOT NULL,
+  `qte` INT NOT NULL DEFAULT 1,
+  `prix_ht` DECIMAL(10,2) NOT NULL,
+  `options` TEXT DEFAULT NULL,
+  CONSTRAINT fk_ligne_commande FOREIGN KEY (commande_id) REFERENCES commandes(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Services provisionnés (résultat d'une commande payée)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `services` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `client_id` INT NOT NULL,
+  `offre_id` VARCHAR(30) NOT NULL,
+  `nom` VARCHAR(120) NOT NULL,
+  `ressource` JSON DEFAULT NULL,
+  `statut` ENUM('actif','suspendu','en_attente') NOT NULL DEFAULT 'en_attente',
+  `renouvellement` DATE DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_service_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Noms de domaine (DD)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `domaines` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `client_id` INT NOT NULL,
+  `nom` VARCHAR(160) NOT NULL,
+  `extension` VARCHAR(10) NOT NULL,
+  `statut` ENUM('disponible','enregistre','expire') NOT NULL DEFAULT 'disponible',
+  `renouvellement` DATE DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_domaine (nom, extension),
+  CONSTRAINT fk_domaine_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Factures
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `factures` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `commande_id` INT DEFAULT NULL,
+  `client_id` INT NOT NULL,
+  `numero` VARCHAR(40) NOT NULL UNIQUE,
+  `montant_ht` DECIMAL(10,2) NOT NULL,
+  `montant_ttc` DECIMAL(10,2) NOT NULL,
+  `type` ENUM('mensuelle','ponctuelle','annuelle') NOT NULL DEFAULT 'ponctuelle',
+  `statut` ENUM('payee','impayee','en_attente') NOT NULL DEFAULT 'en_attente',
+  `date_emission` DATE NOT NULL,
+  `echeance` DATE NOT NULL,
+  `rappel_count` INT NOT NULL DEFAULT 0,
+  `pdf_path` VARCHAR(255) DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_facture_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Contenu de recherche (index pour la recherche globale du front)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `pages_recherche` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `label` VARCHAR(120) NOT NULL,
+  `keywords` TEXT DEFAULT NULL,
+  `href` VARCHAR(255) NOT NULL,
+  `actif` TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------
+-- Données de démonstration (pour la démo / le dev local)
+-- ---------------------------------------------------------------------
+INSERT INTO `clients` (`nom`, `email`, `mot_de_passe`, `telephone`) VALUES
+  ('Client Alpha', 'client@webclient.fr', password_hash('sae2026', PASSWORD_DEFAULT), '0600000000');
+
+INSERT INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
+  ('hw-s', 'espace', 'HW-S', 'Espace web de base', 5.00, 10, 3, 0, 0),
+  ('m', 'espace', 'M', 'Espace web intermédiaire', 20.00, 100, 20, 1, 0),
+  ('xxl', 'espace', 'XXL', 'Espace web haute capacité', 100.00, 1000, 200, 5, 1),
+  ('sd-s', 'serveur', 'SD-S', 'Serveur dédié petit', 200.00, 0, 0, 0, 0),
+  ('sd-l', 'serveur', 'SD-L', 'Serveur dédié moyen', 300.00, 0, 0, 0, 1),
+  ('sd-x', 'serveur', 'SD-X', 'Serveur dédié puissant', 400.00, 0, 0, 0, 0),
+  ('base', 'base', 'Base de données', 'MySQL ou PostgreSQL', 10.00, 0, 0, 1, 0),
+  ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 0, 0, 0, 0),
+  ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 0, 0, 0, 0);
+
+INSERT INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
+  ('Formules d'espace web', 'hébergement espace web offert tarification', '/offres.html'),
+  ('Serveurs dédiés', 'dédié sds sd-l sdx serveur', '/serveurs.html'),
+  ('Noms de domaine', 'domaine fr com eu dd', '/domaines.html'),
+  ('Bases de données', 'mysql postgresql sgbd base', '/offres.html'),
+  ('Envoi de mails par lots', 'mail campagne lot 1000', '/domaines.html'),
+  ('Espace client', 'connexion dashboard compte', '/client/login.html'),
+  ('Documentation', 'docs guide aide', '/docs.html'),
+  ('Contact & support', 'contact assistance', '/contact.html');

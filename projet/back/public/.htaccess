@@ -1,0 +1,25 @@
+# .htaccess — Apache : sécurité + redirection vers index.php
+
+# En-têtes de sécurité
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set X-XSS-Protection "1; mode=block"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+# Protège les fichiers sensibles
+<FilesMatch "(^|/)\.(env|git|htaccess|sql)$">
+    Require all denied
+</FilesMatch>
+
+# Bloque l'accès direct aux répertoires application et config
+RedirectMatch 403 ^/(app|config|storage)/
+
+RewriteEngine On
+
+# Ne pas réécrire les fichiers statiques
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Tout le reste va à index.php (back-end API)
+RewriteRule ^ index.php [QSA,L]

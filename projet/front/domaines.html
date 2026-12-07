@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Domaines & mail — DataMining</title>
+<link rel="stylesheet" href="assets/css/design-system.css">
+<link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="docs.html">Docs</a>
+      <a class="btn btn-ghost btn-sm" href="contact.html">Contact</a>
+      <label class="top-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="global-search" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        <div class="search-results" id="search-results" hidden></div>
+      </label>
+      <a class="btn btn-primary btn-sm" href="client/login.html">Espace client</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <div class="breadcrumb"><a href="index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Domaines & mail</span></div>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">1</span> Noms de domaine</div>
+    <div class="sec-sub">Enregistrez votre nom de domaine .fr / .com / .eu — 10 € HT/an. Vérifiez sa disponibilité.</div>
+
+    <div class="card mb-5">
+      <div class="c-body">
+        <form class="form-inline" id="domain-form">
+          <div class="field" style="flex:1;min-width:240px">
+            <label class="label" for="domain-input">Vérifier un domaine</label>
+            <input class="input" id="domain-input" placeholder="monsite.fr" autocomplete="off">
+            <div class="field-hint" id="domain-result"></div>
+          </div>
+          <button class="btn btn-primary btn-md" type="submit">Vérifier</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <div class="card"><div class="c-head"><b>.fr</b><span class="badge badge-info">10 € HT/an</span></div><div class="c-body"><p class="muted">Pour les entreprises et organisations françaises.</p></div></div>
+      <div class="card"><div class="c-head"><b>.com</b><span class="badge badge-info">10 € HT/an</span></div><div class="c-body"><p class="muted">Extension internationale, reconnue mondialement.</p></div></div>
+      <div class="card"><div class="c-head"><b>.eu</b><span class="badge badge-info">10 € HT/an</span></div><div class="c-body"><p class="muted">Pour l'Europe, présence crédible au niveau européen.</p></div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="sec-title"><span class="idx">2</span> Courriels & campaigns</div>
+    <div class="grid2">
+      <div class="card"><div class="c-head"><b>Boîtes aux lettres</b><span class="badge badge-success"><span class="dot"></span>Postfix/Dovecot</span></div><div class="c-body">
+        <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></div><div class="si-body"><b>Création automatique</b><small>Formulaire dédié, ex. prenom.nom@webclient.fr</small></div></div>
+        <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></div><div class="si-body"><b>Quota : ≤ 1 Go / boîte</b><small>Espace maximal dédié à une boîte mail</small></div></div>
+      </div></div>
+      <div class="card"><div class="c-head"><b>Envoi par lots</b><span class="badge badge-info">Par 1000</span></div><div class="c-body">
+        <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></div><div class="si-body"><b>Quota : ≤ 5 Mo / envoi</b><small>Taille maximale d'un message de campagne</small></div></div>
+        <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></div><div class="si-body"><b>Liste validée</b><small>Liste de départ contrôlée avant envoi</small></div></div>
+      </div></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+
+<script>
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  window.DATAMINING = window.DATAMINING || {};
+  window.DATAMINING.searchData = [
+    { label:'Noms de domaine', keywords:'domaine fr com eu vérifier dd', href:'domaines.html' },
+    { label:'Envoi de mails', keywords:'mail campagne lot 1000 quota', href:'domaines.html' },
+    { label:'Espace client', keywords:'créer boîte mail', href:'client/login.html' }
+  ];
+
+  // Vérificateur de domaine
+  (function(){
+    var form = document.getElementById('domain-form');
+    var input = document.getElementById('domain-input');
+    var result = document.getElementById('domain-result');
+    function check(name){
+      result.innerHTML = '<span class="muted">Vérification…</span>';
+      // appel API, fallback simulation
+      if(window.API && window.API.services){
+        window.API.services.checkDomain(name).then(function(d){
+          var avail = (d && d.available) !== false;
+          result.innerHTML = avail
+            ? '<span class="badge badge-success"><span class="dot"></span>Disponible — 10 € HT/an</span>'
+            : '<span class="badge badge-danger"><span class="dot"></span>Pris ou invalide</span>';
+        }).catch(function(){ simulate(name); });
+      } else { simulate(name); }
+    }
+    function simulate(name){
+      // simulation simple : dispo si longueur > 3 et pas un mot courant
+      var taken = ['google','apple','microsoft','orange','free','web'];
+      var base = name.split('.')[0].toLowerCase();
+      var avail = base.length > 2 && taken.indexOf(base) === -1;
+      result.innerHTML = avail
+        ? '<span class="badge badge-success"><span class="dot"></span>Disponible — 10 € HT/an</span>'
+        : '<span class="badge badge-danger"><span class="dot"></span>Pris ou invalide</span>';
+    }
+    if(form){ form.addEventListener('submit', function(e){ e.preventDefault(); check(input.value.trim()); }); }
+    if(input){ input.addEventListener('input', function(){ if(input.value.trim().length>2) check(input.value.trim()); }); }
+  })();
+</script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

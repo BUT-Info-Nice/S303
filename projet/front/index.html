@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataMining — Hébergement web, serveurs dédiés & noms de domaine</title>
+<meta name="description" content="Société de Data Mining : espaces web, bases de données, serveurs dédiés, noms de domaine et envoi de mails par lots.">
+<link rel="stylesheet" href="assets/css/design-system.css">
+<link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body>
+
+<!-- ===================== TOP BAR ===================== -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <div class="mono">DM</div>
+      <div><b>DataMining</b><br><span>Société de Data Mining</span></div>
+    </a>
+    <div class="top-actions">
+      <a class="btn btn-ghost btn-sm" href="docs.html">Docs</a>
+      <a class="btn btn-ghost btn-sm" href="contact.html">Contact</a>
+      <label class="top-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="global-search" placeholder="Rechercher un service…" aria-label="Rechercher un service">
+        <div class="search-results" id="search-results" hidden></div>
+      </label>
+      <a class="btn btn-primary btn-sm" href="client/login.html">Espace client</a>
+      <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- ===== HERO ===== -->
+  <section class="section">
+    <div class="hero">
+      <span class="badge badge-info"><span class="dot"></span>Disponibilité 24/7 · sauvegarde quotidienne</span>
+      <h1 style="margin-top:16px">L'hébergement web, les bases de données et les serveurs dédiés, en toute confiance.</h1>
+      <p>Des espaces web, des bases MySQL/PostgreSQL, des serveurs dédiés, des noms de domaine et l'envoi de mails par lots — provisionnés automatiquement dès le paiement.</p>
+      <div class="row">
+        <a class="btn btn-primary btn-lg" href="offres.html">Voir les offres</a>
+        <a class="btn btn-secondary btn-lg" href="serveurs.html">Serveurs dédiés</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== OFFRES PHARE ===== -->
+  <section class="section">
+    <div class="sec-title"><span class="idx">1</span> Offres</div>
+    <div class="sec-sub">Choisissez la formule adaptée à vos besoins. Toutes incluent la sauvegarde quotidienne (rsync).</div>
+    <div class="grid3" id="offers-grid">
+      <!-- rempli par JS depuis l'API, avec skeletons en attendant -->
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+    </div>
+  </section>
+
+  <!-- ===== ARCHITECTURE ===== -->
+  <section class="section">
+    <div class="sec-title"><span class="idx">2</span> Architecture & fiabilité</div>
+    <div class="sec-sub">Une infrastructure maîtrisée, du DNS au stockage.</div>
+    <div class="grid2">
+      <div class="card"><div class="c-body">
+        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg><b>Serveurs Apache + PHP 8</b></div>
+        <p class="muted">Hébergement web MVC, phpMyAdmin inclus, bases MySQL/PostgreSQL. Performance optimisée (PHP 8.3).</p>
+      </div></div>
+      <div class="card"><div class="c-body">
+        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg><b>Sauvegarde quotidienne</b></div>
+        <p class="muted">rsync quotidien entre le compte client et le compte backup, conservation des données pendant 6 mois.</p>
+      </div></div>
+      <div class="card"><div class="c-body">
+        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--indigo)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 12h8"/></svg><b>DNS & noms de domaine</b></div>
+        <p class="muted">BIND9 avec DNSSEC, enregistrement de .fr/.com/.eu, résolution de noms.</p>
+      </div></div>
+      <div class="card"><div class="c-body">
+        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--amber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><b>Mail & campagnes</b></div>
+        <p class="muted">Postfix/Dovecot, boîtes aux lettres, envoi de mails par lots (par 1000).</p>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ===== STATS ===== -->
+  <section class="section">
+    <div class="sec-title"><span class="idx">3</span> En chiffres</div>
+    <div class="grid3">
+      <div class="stat"><div class="k">Formules d'espace web</div><div class="v num">5</div><div class="sub">De 10 Mo à 1000 Mo</div></div>
+      <div class="stat"><div class="k">Serveurs dédiés</div><div class="v num">3</div><div class="sub">SD-S · SD-L · SD-X</div></div>
+      <div class="stat"><div class="k">Conservation sauvegarde</div><div class="v num">6 mois</div><div class="sub">rsync quotidien</div></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site">
+  <b>DataMining · Société de Data Mining</b> — Hébergement web professionnel. TVA 20 %. <br>
+  Projet SAE S3.01 — IUT de Nice · 2026-2027
+</footer>
+
+<script>
+  // données de recherche globales
+  window.DATAMINING_CONFIG = { apiBase: '/api' };
+  window.DATAMINING = window.DATAMINING || {};
+  window.DATAMINING.searchData = [
+    { label:'Formules d\'espace web', keywords:'hébergement espace web offert tarification', href:'offres.html' },
+    { label:'Serveurs dédiés', keywords:'dédié sds sd-l sdx serveur', href:'serveurs.html' },
+    { label:'Noms de domaine', keywords:'domaine fr com eu dd', href:'domaines.html' },
+    { label:'Bases de données', keywords:'mysql postgresql sgbd base', href:'offres.html' },
+    { label:'Envoi de mails par lots', keywords:'mail campagne lot 1000', href:'domaines.html' },
+    { label:'Espace client', keywords:'connexion dashboard compte', href:'client/login.html' },
+    { label:'Documentation', keywords:'docs guide aide', href:'docs.html' },
+    { label:'Contact & support', keywords:'contact assistance', href:'contact.html' }
+  ];
+</script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/pages/home.js"></script>
+</body>
+</html>
