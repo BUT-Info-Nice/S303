@@ -144,11 +144,25 @@ final class ApiContractTest extends TestCase
             'json' => ['email' => 'client@example.test', 'password' => 'Secret123'],
         ]);
         $responses['404'] = $this->request('GET', '/route-inconnue', ['session' => 'anon']);
-        $responses['429'] = $this->makeRateLimitedAttempts('api02-' . bin2hex(random_bytes(4)), 6)['responses'][5];
+        $rateSession = 'api02-' . bin2hex(random_bytes(4));
+        $rateResponses = $this->makeRateLimitedAttempts(
+            'api02-' . bin2hex(random_bytes(4)) . '@example.test',
+            6,
+            $rateSession
+        )['responses'];
+        $rateSequence = implode(' | ', array_map(
+            fn (array $response): string => $response['status'] . ' ' . $this->snippet($response['body']),
+            $rateResponses
+        ));
+        $responses['429'] = $rateResponses[5];
         $responses['500'] = $this->request('GET', '/offers', ['base' => $this->faultApiBase]);
 
         foreach ($responses as $expected => $response) {
-            $this->assertStatus($response, (int) $expected, 'API-02: statut HTTP ' . $expected);
+            $message = 'API-02: statut HTTP ' . $expected;
+            if ($expected === '429') {
+                $message .= ' — séquence des six tentatives : ' . $rateSequence;
+            }
+            $this->assertStatus($response, (int) $expected, $message);
             $this->assertJsonResponse($response, 'API-02: la réponse ' . $expected . ' doit respecter le format JSON documenté');
         }
     }
