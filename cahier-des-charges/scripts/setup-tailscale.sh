@@ -67,7 +67,9 @@ else
     printf '\n'
   fi
 
-  args=(up --hostname="$HOSTNAME")
+  # Une tentative précédente peut avoir échoué après avoir enregistré certains
+  # réglages. --reset efface notamment les anciens tags avant la reconnexion.
+  args=(up --reset --hostname="$HOSTNAME")
   if [[ -n "$TAGS" ]]; then
     args+=(--advertise-tags="$TAGS")
   fi
@@ -95,7 +97,11 @@ printf 'Adresse IPv4 : '
 tailscale ip -4
 
 if [[ "$ENABLE_SSH" == "1" ]]; then
-  log "Tailscale SSH est activé. La politique du Tailnet doit autoriser le tag $TAGS."
+  if [[ -n "$TAGS" ]]; then
+    log "Tailscale SSH est activé. La politique du Tailnet doit autoriser le tag $TAGS."
+  else
+    log "Tailscale SSH est activé pour cet appareil utilisateur."
+  fi
 else
   log "Tailscale SSH est désactivé : OpenSSH classique avec clé reste utilisé."
 fi
