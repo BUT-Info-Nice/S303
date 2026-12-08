@@ -32,7 +32,7 @@ ROLE="${1:-}"
   || die "Usage : sudo bash setup-tailscale.sh server|client"
 
 HOSTNAME="sae-$ROLE"
-TAGS="${TAILSCALE_TAGS:-tag:sae-$ROLE}"
+TAGS="${TAILSCALE_TAGS-tag:sae-$ROLE}"
 ENABLE_SSH="${TAILSCALE_SSH:-1}"
 
 log "Installation de Tailscale pour $HOSTNAME"
@@ -50,7 +50,11 @@ systemctl enable --now tailscaled
 
 if tailscale ip -4 >/dev/null 2>&1; then
   log "Tailscale est déjà connecté : mise à jour des paramètres."
-  tailscale set --hostname="$HOSTNAME" --advertise-tags="$TAGS"
+  tailscale_args=(set --hostname="$HOSTNAME")
+  if [[ -n "$TAGS" ]]; then
+    tailscale_args+=(--advertise-tags="$TAGS")
+  fi
+  tailscale "${tailscale_args[@]}"
   if [[ "$ENABLE_SSH" == "1" ]]; then
     tailscale set --ssh
   else
@@ -63,7 +67,10 @@ else
     printf '\n'
   fi
 
-  args=(up --hostname="$HOSTNAME" --advertise-tags="$TAGS")
+  args=(up --hostname="$HOSTNAME")
+  if [[ -n "$TAGS" ]]; then
+    args+=(--advertise-tags="$TAGS")
+  fi
   if [[ -n "${TAILSCALE_AUTHKEY:-}" ]]; then
     args+=(--authkey="$TAILSCALE_AUTHKEY")
   fi

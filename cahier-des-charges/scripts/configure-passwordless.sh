@@ -87,7 +87,7 @@ configure_tailscale() {
     "$REMOTE_USER@127.0.0.1:/tmp/setup-tailscale.sh" || return 1
 
   ssh -t "${ssh_options[@]}" -p "$port" "$REMOTE_USER@127.0.0.1" \
-    "sudo bash /tmp/setup-tailscale.sh $role"
+    "sudo TAILSCALE_TAGS='${TAILSCALE_TAGS:-}' bash /tmp/setup-tailscale.sh $role"
 }
 
 write_ssh_config() {
