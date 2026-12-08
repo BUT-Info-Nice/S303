@@ -682,13 +682,16 @@ final class ApiContractTest extends TestCase
             CURLOPT_TIMEOUT => 30,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_HEADERFUNCTION => function ($curl, string $line) use (&$headers): int {
+                // cURL exige que le callback retourne le nombre exact d'octets
+                // reçus, même si la ligne est ensuite nettoyée pour l'analyse.
+                $receivedLength = strlen($line);
                 $line = trim($line);
                 if ($line === '' || !str_contains($line, ':')) {
-                    return strlen($line);
+                    return $receivedLength;
                 }
                 [$name, $value] = explode(':', $line, 2);
                 $headers[strtolower(trim($name))][] = trim($value);
-                return strlen($line);
+                return $receivedLength;
             },
         ]);
 

@@ -21,7 +21,8 @@ class Request
         }
         $this->uri = rtrim($uri, '/') ?: '/';
         $this->query = $_GET;
-        $this->headers = getallheaders() ?: [];
+        // getallheaders() n'est pas disponible dans tous les contextes CLI.
+        $this->headers = function_exists('getallheaders') ? (getallheaders() ?: []) : [];
         $this->body = $this->parseBody();
     }
 

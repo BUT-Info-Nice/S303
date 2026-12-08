@@ -77,7 +77,18 @@ class Security
     /** Cast entier strict (type juggling / injection d'entiers). */
     public static function toInt($value): int
     {
-        return (int) preg_replace('/[^0-9-]/', '', (string) $value);
+        if (!is_scalar($value) && $value !== null) {
+            return 0;
+        }
+
+        $value = trim((string) $value);
+        // Seuls un signe éventuel, des chiffres puis d'éventuelles lettres
+        // sont tolérés. Toute ponctuation ou espace rend la valeur invalide.
+        if (!preg_match('/^([+-]?\d+)[a-z]*$/i', $value, $matches)) {
+            return 0;
+        }
+
+        return (int) $matches[1];
     }
 
     /** Validate un e-mail (RFC simplifié). */
@@ -93,6 +104,9 @@ class Security
     public static function sanitizeDomain(string $name): string
     {
         $name = strtolower(trim($name));
+        // Coupe avant tout séparateur de commande ou espace, puis retire les
+        // caractères non autorisés restants (par exemple « ! »).
+        $name = preg_replace('/[\s;&|`$<>\\\\].*$/', '', $name);
         $name = preg_replace('/[^a-z0-9.-]/', '', $name);
         return $name;
     }

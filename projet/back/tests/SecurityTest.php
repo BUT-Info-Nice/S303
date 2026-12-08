@@ -7,7 +7,7 @@
  *   brute-force, IDOR, divulgation d'erreurs, type juggling, désérialisation,
  *   hachage des mots de passe, paramétrage des en-têtes de sécurité.
  */
-require __DIR__ . '/TestCase.php';
+require_once __DIR__ . '/TestCase.php';
 
 class SecurityTest extends TestCase
 {
