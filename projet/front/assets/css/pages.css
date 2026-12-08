@@ -4,6 +4,8 @@
    ===================================================================== */
 
 /* Offres (carte tarifaire dynamique) */
+.offer-card{display:flex;flex-direction:column;height:100%}
+.offer-card .c-body{flex:1}
 .offer-card .reco{display:flex;justify-content:center;padding:16px 20px 0}
 .offer-card .tier{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:600}
 .offer-card .name{font-size:18px;font-weight:600;margin:4px 0 2px}
@@ -13,7 +15,7 @@
 /* aucune puce (pointillets) ; liste descendue */
 .offer-card ul{list-style:none;padding-left:0;margin:28px 0 16px;padding-top:16px;padding-bottom:16px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:12px}
 .offer-card ul li{display:flex;gap:10px;align-items:center;font-size:14px;list-style:none}
-.offer-card .c-foot{padding:16px 20px;display:flex}
+.offer-card .c-foot{padding:16px 20px;display:flex;margin-top:auto}
 .offer-card .c-foot .btn{flex:1}
 .offer-card.featured{border-color:var(--accent);box-shadow:0 8px 24px rgba(37,99,235,.15)}
 
