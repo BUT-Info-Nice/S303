@@ -13,7 +13,7 @@
 #
 # Usage :
 #   ./config-vm.sh server     # vérifie la configuration automatique du serveur
-#   ./config-vm.sh client     # configure le poste client (XFCE + Thunderbird + FileZilla)
+#   ./config-vm.sh client     # XFCE, Brave, Kitty, Neovim/NVChad, Thunderbird, FileZilla
 #   ./config-vm.sh all        # vérifie le serveur puis configure le client
 #
 set -euo pipefail
@@ -72,12 +72,87 @@ config_client() {
   wait_ssh client
   log "Configuration du CLIENT (poste de travail)…"
   ssh_vm client 'sudo bash -s' <<'EOF'
-set -e
+set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+
 apt-get update -y
-apt-get install -y xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client
+apt-get install -y \
+  xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client \
+  neovim kitty git curl ca-certificates ripgrep
+
+# Brave n'est pas disponible dans les dépôts Debian standard.
+if ! command -v brave-browser >/dev/null 2>&1; then
+  curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+  curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser.sources
+  chmod 0644 \
+    /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+    /etc/apt/sources.list.d/brave-browser-release.sources
+  apt-get update -y
+  apt-get install -y brave-browser
+fi
+
 systemctl set-default graphical.target
-echo "[config] Client prêt : environnement XFCE, Thunderbird, FileZilla, SSH."
+echo "[config] Applications système installées : XFCE, Brave, Kitty, Thunderbird, FileZilla."
+EOF
+
+# Neovim récent et NVChad sont installés pour l'utilisateur sae, jamais pour root.
+ssh_vm client 'sudo runuser -u sae -- env HOME=/home/sae bash -s' <<'EOF'
+set -euo pipefail
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+nvim_is_recent() {
+  local version
+  version="$(nvim --version 2>/dev/null | awk '/^NVIM v/ { print $2; exit }' || true)"
+  [[ -n "$version" ]] || return 1
+  awk -v version="${version#v}" 'BEGIN {
+    split(version, parts, ".")
+    exit !(parts[1] > 0 || parts[2] >= 11)
+  }'
+}
+
+if ! nvim_is_recent; then
+  echo "[config] Installation d'une version récente de Neovim pour sae…"
+  case "$(uname -m)" in
+    x86_64) nvim_arch=x86_64 ;;
+    aarch64|arm64) nvim_arch=aarch64 ;;
+    *) echo "[config][ERREUR] Architecture Neovim non prise en charge." >&2; exit 1 ;;
+  esac
+
+  nvim_version="$(curl -fsSL https://api.github.com/repos/neovim/neovim/releases/latest \
+    | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' \
+    | head -n 1)"
+  [[ -n "$nvim_version" ]] || { echo "Version Neovim introuvable." >&2; exit 1; }
+
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' EXIT
+  curl -fsSL \
+    "https://github.com/neovim/neovim/releases/download/$nvim_version/nvim-linux-$nvim_arch.tar.gz" \
+    -o "$tmpdir/neovim.tar.gz"
+  tar -xzf "$tmpdir/neovim.tar.gz" -C "$tmpdir"
+
+  install -d "$HOME/.local/lib/neovim/$nvim_version"
+  cp -a "$tmpdir/nvim-linux-$nvim_arch/." "$HOME/.local/lib/neovim/$nvim_version/"
+  ln -sfn "$HOME/.local/lib/neovim/$nvim_version/bin/nvim" "$HOME/.local/bin/nvim"
+  rm -rf "$tmpdir"
+  trap - EXIT
+fi
+
+if [[ ! -f "$HOME/.config/nvim/init.lua" ]]; then
+  # Ne jamais écraser une configuration Neovim déjà personnalisée.
+  if [[ -d "$HOME/.config/nvim" ]] && [[ -n "$(ls -A "$HOME/.config/nvim")" ]]; then
+    backup="$HOME/.config/nvim.backup.$(date +%Y%m%d%H%M%S)"
+    echo "[config] Configuration Neovim existante conservée : $backup"
+    mv "$HOME/.config/nvim" "$backup"
+  fi
+  git clone --depth 1 https://github.com/NvChad/starter "$HOME/.config/nvim"
+else
+  echo "[config] Configuration Neovim existante conservée."
+fi
+
+nvim --version | head -n 1
+echo "[config] Neovim/NVChad prêts. Les plugins se téléchargent au premier lancement de nvim."
 EOF
 }
 

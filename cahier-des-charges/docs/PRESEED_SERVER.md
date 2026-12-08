@@ -48,7 +48,7 @@ mkdir -p "$TOOLS/debs" "$TOOLS/root"
   for pkg in \
     libisoburn1t64 libisofs6t64 libburn4t64 libjte2 libreadline8t64 \
     libisoburn1 libisofs6 libburn4 libreadline8; do
-    if apt-cache show "$pkg" >/dev/null 2>&1; then
+    if apt-cache show "$pkg" 2>/dev/null | grep -q '^Package:'; then
       apt download "$pkg"
     fi
   done
@@ -107,6 +107,14 @@ Debian 12.15.0 ; une ISO locale absente, incomplète ou invalide est télécharg
 Le client n'a pas besoin de `config-vm.sh server` : le serveur est configuré par
 le late command du preseed. La commande `config-vm.sh server` vérifie seulement
 que le marqueur `/var/lib/sae-server-configured` existe.
+
+`config-vm.sh client` installe XFCE, Firefox ESR, Thunderbird, FileZilla, Kitty,
+Brave, Git, ripgrep et Neovim. Comme Debian 12 fournit Neovim 0.7, une version
+stable récente (0.11 minimum pour NVChad) est également installée dans
+`~/.local` de `sae`. La configuration [NVChad starter](https://nvchad.com/docs/quickstart/install)
+est clonée dans `~/.config/nvim` ; une configuration existante est sauvegardée,
+jamais écrasée. Les plugins NVChad se téléchargent au premier lancement de
+`nvim`. Le script peut être relancé sans réinstaller les applications présentes.
 
 ## Réseau et accès
 
