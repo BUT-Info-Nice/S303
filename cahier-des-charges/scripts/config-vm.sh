@@ -158,8 +158,27 @@ if ! command -v brave-browser >/dev/null 2>&1; then
   apt-get install -y brave-browser
 fi
 
+# VSCodium est distribué hors des dépôts Debian standards.
+if ! command -v codium >/dev/null 2>&1; then
+  curl -fsSL https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg \
+    | gpg --dearmor --yes -o /usr/share/keyrings/vscodium-archive-keyring.gpg
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: https://download.vscodium.com/debs' \
+    'Suites: vscodium' \
+    'Components: main' \
+    'Architectures: amd64 arm64' \
+    'Signed-By: /usr/share/keyrings/vscodium-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/vscodium.sources
+  chmod 0644 \
+    /usr/share/keyrings/vscodium-archive-keyring.gpg \
+    /etc/apt/sources.list.d/vscodium.sources
+  apt-get update -y
+  apt-get install -y codium
+fi
+
 systemctl set-default graphical.target
-echo "[config] Applications système installées : XFCE, Brave, Kitty, Thunderbird, FileZilla."
+echo "[config] Applications système installées : XFCE, Brave, Codium, Kitty, Thunderbird, FileZilla."
 EOF
 
 # Neovim récent et NVChad sont installés pour l'utilisateur sae, jamais pour root.

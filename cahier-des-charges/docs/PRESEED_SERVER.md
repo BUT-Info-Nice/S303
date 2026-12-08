@@ -110,10 +110,10 @@ que le marqueur `/var/lib/sae-server-configured` existe.
 
 Le preseed client installe l'environnement XFCE, Firefox ESR, Thunderbird,
 FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm, PHP CLI, les clients
-MariaDB/PostgreSQL et les outils de test DNS/mail. Brave et Tailscale sont
-ajoutés depuis leurs dépôts officiels pendant le `late_command`, et le starter
-NVChad est cloné pour `sae`. phpMyAdmin reste hébergé sur le serveur : il est
-utilisé depuis le navigateur du client, conformément au schéma de l'énoncé.
+MariaDB/PostgreSQL et les outils de test DNS/mail. Brave, Codium et Tailscale
+sont ajoutés depuis leurs dépôts officiels pendant le `late_command`, et le
+starter NVChad est cloné pour `sae`. phpMyAdmin reste hébergé sur le serveur : il
+est utilisé depuis le navigateur du client, conformément au schéma de l'énoncé.
 
 `config-vm.sh client` complète cette base et peut être relancé sans réinstaller
 les applications présentes. Comme Debian 12 fournit Neovim 0.7, une version

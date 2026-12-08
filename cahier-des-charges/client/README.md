@@ -1,8 +1,9 @@
 # Configuration NVChad du poste client
 
-Cette couche est copiée dans `~/.config/nvim` de `sae` par
-`scripts/config-vm.sh`. Elle conserve le starter NVChad et ne modifie pas les
-fichiers internes de NvChad/NvChad.
+Le poste client dispose aussi de **VSCodium** comme éditeur graphique, installé
+depuis le dépôt officiel VSCodium. Cette couche NVChad est copiée dans
+`~/.config/nvim` de `sae` par `scripts/config-vm.sh`. Elle conserve le starter
+NVChad et ne modifie pas les fichiers internes de NvChad/NvChad.
 
 ## Langages du SAE
 
@@ -46,3 +47,4 @@ chaque poste.
 - [Mason — catalogue](https://mason-registry.dev/registry/list) : noms exacts des
   paquets, différents des noms de serveurs LSP.
 - [Brave — installation Linux](https://brave.com/linux/) : dépôt APT officiel.
+- [VSCodium — installation Linux](https://vscodium.com/) : dépôt APT officiel.
