@@ -14,7 +14,8 @@ class ServiceController extends Controller
 
     public function domains(Request $request, array $params): void
     {
-        $this->json(['domains' => (new Domaine())->all()]);
+        $client = $this->requireAuth();
+        $this->json(['domains' => (new Domaine())->byClient($client['id'])]);
     }
 
     public function checkDomain(Request $request, array $params): void

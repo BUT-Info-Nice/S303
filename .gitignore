@@ -1,3 +1,6 @@
+# Données runtime du back-end (compteurs de limitation, factures, etc.)
+/projet/back/storage/
+
 # Artefacts générés par l'installation des VM VirtualBox
 /cahier-des-charges/scripts/build/
 /cahier-des-charges/scripts/vms/

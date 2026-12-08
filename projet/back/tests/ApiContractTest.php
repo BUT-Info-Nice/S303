@@ -591,7 +591,15 @@ final class ApiContractTest extends TestCase
         $stmt->execute([$this->clients['a']['id']]);
         $after = (int) $stmt->fetchColumn();
 
-        $this->assertSame(1, $successes, 'API-20: une seule des deux commandes concurrentes doit réussir');
+        $details = [];
+        foreach ($responses as $response) {
+            $details[] = $response['status'] . ' ' . $this->snippet($response['body']);
+            if (isset($response['curl_error']) && $response['curl_error'] !== '') {
+                $details[] = 'cURL : ' . $response['curl_error'];
+            }
+        }
+
+        $this->assertSame(1, $successes, 'API-20: une seule des deux commandes concurrentes doit réussir — réponses : ' . implode(' | ', $details));
         $this->assertSame($before + 1, $after, 'API-20: une seule commande doit être créée en base');
     }
 
@@ -626,21 +634,26 @@ final class ApiContractTest extends TestCase
         foreach ($requests as $index => $request) {
             $headerBags[$index] = [];
             $ch = $this->createCurlHandle($request['method'], $request['path'], $request['options'] ?? [], $headerBags[$index]);
+            curl_multi_add_handle($multi, $ch);
             $handles[$index] = $ch;
         }
 
         do {
             $status = curl_multi_exec($multi, $active);
-            if ($active) {
-                curl_multi_select($multi, 1.0);
+            if ($status !== CURLM_OK) {
+                throw new RuntimeException('Erreur cURL multi : ' . curl_multi_strerror($status));
             }
-        } while ($active && $status === CURLM_OK);
+            if ($active && curl_multi_select($multi, 1.0) === -1) {
+                usleep(10000);
+            }
+        } while ($active);
 
         $responses = [];
         foreach ($handles as $index => $ch) {
             $body = curl_multi_getcontent($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $error = curl_error($ch);
+            curl_multi_remove_handle($multi, $ch);
             curl_close($ch);
             $responses[$index] = $this->buildResponse($code, $headerBags[$index], $body === false ? '' : (string) $body);
 

@@ -150,7 +150,7 @@ log "Déploiement du frontend et du backend"
 rsync -a --chown=root:root \
   "$PROJECT_DIR/projet/front/" /var/www/sae/front/
 
-rsync -a --chown=root:root --exclude=tests/ \
+rsync -a --chown=root:root --exclude=tests/ --exclude=storage/ \
   "$PROJECT_DIR/projet/back/" /var/www/sae/back/
 
 # Le lien attendu par l'application doit exister après le déploiement.

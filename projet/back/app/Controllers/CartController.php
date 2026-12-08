@@ -18,6 +18,7 @@ class CartController extends Controller
 
     public function get(Request $request, array $params): void
     {
+        $this->requireAuth();
         $this->json(['cart' => $this->panier()]);
     }
 

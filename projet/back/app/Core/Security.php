@@ -151,26 +151,95 @@ class Security
     }
 
     /**
-     * Limiteur de brute-force : bloque un identifiant après N tentatives.
-     * Stocké en session (sur un serveur réel : Redis / base partagée).
+     * Limiteur de brute-force partagé entre toutes les sessions.
+     *
+     * Le compteur est conservé hors de la session, dans le stockage privé du
+     * back-end. Un verrou fichier rend la lecture/incrémentation atomique entre
+     * les processus du serveur web. La clé est hachée pour ne jamais écrire
+     * l'adresse e-mail (ou toute autre donnée sensible) dans un nom de fichier.
      */
     public static function rateLimit(string $key, int $max = 5, int $window = 600): bool
     {
-        Auth::start();
-        $now = time();
-        $attempts = $_SESSION['ratelimit'][$key] ?? ['count' => 0, 'start' => $now];
-        if ($now - $attempts['start'] > $window) {
-            $attempts = ['count' => 0, 'start' => $now];
+        $file = self::rateLimitFile($key);
+        $handle = fopen($file, 'c+');
+        if ($handle === false) {
+            throw new RuntimeException('Impossible d’ouvrir le compteur de limitation.');
         }
-        $attempts['count']++;
-        $_SESSION['ratelimit'][$key] = $attempts;
-        return $attempts['count'] <= $max;
+
+        $locked = false;
+        try {
+            if (!flock($handle, LOCK_EX)) {
+                throw new RuntimeException('Impossible de verrouiller le compteur de limitation.');
+            }
+            $locked = true;
+
+            $now = time();
+            $raw = stream_get_contents($handle);
+            $attempts = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($attempts)
+                || !isset($attempts['count'], $attempts['start'])
+                || !is_int($attempts['count'])
+                || !is_int($attempts['start'])
+                || $now - $attempts['start'] >= $window
+            ) {
+                $attempts = ['count' => 0, 'start' => $now];
+            }
+
+            $attempts['count']++;
+            $payload = json_encode($attempts, JSON_THROW_ON_ERROR);
+            rewind($handle);
+            if (!ftruncate($handle, 0) || fwrite($handle, $payload) !== strlen($payload) || !fflush($handle)) {
+                throw new RuntimeException('Impossible d’enregistrer le compteur de limitation.');
+            }
+
+            return $attempts['count'] <= $max;
+        } finally {
+            if ($locked) {
+                flock($handle, LOCK_UN);
+            }
+            fclose($handle);
+        }
     }
 
     /** Réinitialise le compteur de brute-force (après succès). */
     public static function resetRateLimit(string $key): void
     {
-        Auth::start();
-        unset($_SESSION['ratelimit'][$key]);
+        $file = self::rateLimitFile($key);
+        $handle = fopen($file, 'c+');
+        if ($handle === false) {
+            throw new RuntimeException('Impossible d’ouvrir le compteur de limitation.');
+        }
+
+        $locked = false;
+        try {
+            if (!flock($handle, LOCK_EX)) {
+                throw new RuntimeException('Impossible de verrouiller le compteur de limitation.');
+            }
+            $locked = true;
+
+            // Le fichier n'est pas supprimé : d'autres processus peuvent déjà
+            // attendre son verrou et doivent réinitialiser le même compteur.
+            $payload = json_encode(['count' => 0, 'start' => time()], JSON_THROW_ON_ERROR);
+            rewind($handle);
+            if (!ftruncate($handle, 0) || fwrite($handle, $payload) !== strlen($payload) || !fflush($handle)) {
+                throw new RuntimeException('Impossible de réinitialiser le compteur de limitation.');
+            }
+        } finally {
+            if ($locked) {
+                flock($handle, LOCK_UN);
+            }
+            fclose($handle);
+        }
+    }
+
+    /** Retourne le chemin privé du compteur pour une clé donnée. */
+    private static function rateLimitFile(string $key): string
+    {
+        $directory = __DIR__ . '/../../storage/rate-limits';
+        if (!is_dir($directory) && !mkdir($directory, 0770, true) && !is_dir($directory)) {
+            throw new RuntimeException('Impossible de créer le stockage de limitation.');
+        }
+
+        return $directory . '/' . hash('sha256', strtolower(trim($key))) . '.json';
     }
 }
