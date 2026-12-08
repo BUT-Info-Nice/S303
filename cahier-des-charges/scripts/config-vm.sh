@@ -18,6 +18,10 @@
 #
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+NVIM_OVERLAY="$SCRIPT_DIR/../client/nvim"
+NVIM_CONFIG_VERSION="2026-12-07.1"
+
 USER="sae"; PASS="sae2026"; HOST="127.0.0.1"
 declare -A PORT=( [server]=2222 [client]=2232 )
 
@@ -37,6 +41,20 @@ ssh_vm() {
     command -v sshpass >/dev/null 2>&1 \
       || die "Clé SSH absente et sshpass indisponible. Lancez d'abord configure-passwordless.sh."
     sshpass -p "$PASS" ssh "${SSH_OPTS[@]}" -p "$port" "$USER@$HOST" "$@"
+  fi
+}
+
+scp_vm() {
+  local role="$1"
+  shift
+  local port="${PORT[$role]}"
+
+  if ssh "${SSH_OPTS[@]}" -o BatchMode=yes -p "$port" "$USER@$HOST" true 2>/dev/null; then
+    scp "${SSH_OPTS[@]}" -P "$port" "$@"
+  else
+    command -v sshpass >/dev/null 2>&1 \
+      || die "Clé SSH absente et sshpass indisponible. Lancez d'abord configure-passwordless.sh."
+    sshpass -p "$PASS" scp "${SSH_OPTS[@]}" -P "$port" "$@"
   fi
 }
 
@@ -68,6 +86,52 @@ config_server() {
 }
 
 # ---------------------------------------------------------------------------
+install_nvim_languages() {
+  [[ -d "$NVIM_OVERLAY" ]] || { log "Configuration NVChad absente : $NVIM_OVERLAY"; return 1; }
+
+  local archive
+  archive="$(mktemp)"
+  if ! tar -czf "$archive" -C "$NVIM_OVERLAY" .; then
+    rm -f "$archive"
+    return 1
+  fi
+
+  if ! scp_vm client "$archive" "$USER@$HOST:/tmp/sae-nvim-overlay.tgz"; then
+    rm -f "$archive"
+    return 1
+  fi
+  rm -f "$archive"
+
+  if ! ssh_vm client 'sudo bash -s' <<EOF
+set -euo pipefail
+config=/home/sae/.config/nvim
+
+# Ne pas appliquer une configuration NVChad à un éditeur personnalisé non NVChad.
+if ! grep -q 'NvChad/NvChad' "\$config/init.lua" 2>/dev/null; then
+  echo "[config] Configuration NVChad non détectée — couche linguistique non appliquée."
+  rm -f /tmp/sae-nvim-overlay.tgz
+  exit 0
+fi
+
+if [[ "\$(cat "\$config/.sae-nvim-version" 2>/dev/null || true)" != "$NVIM_CONFIG_VERSION" ]]; then
+  backup="\$config.backup.\$(date +%Y%m%d%H%M%S)"
+  cp -a "\$config" "\$backup"
+  echo "[config] Sauvegarde de la configuration NVChad : \$backup"
+fi
+
+tar -xzf /tmp/sae-nvim-overlay.tgz -C "\$config"
+printf '%s\\n' "$NVIM_CONFIG_VERSION" > "\$config/.sae-nvim-version"
+chown -R sae:sae "\$config"
+rm -f /tmp/sae-nvim-overlay.tgz
+echo "[config] LSP, formateurs et parsers du SAE configurés."
+EOF
+  then
+    ssh_vm client 'rm -f /tmp/sae-nvim-overlay.tgz' >/dev/null 2>&1 || true
+    return 1
+  fi
+}
+
+# ---------------------------------------------------------------------------
 config_client() {
   wait_ssh client
   log "Configuration du CLIENT (poste de travail)…"
@@ -77,8 +141,9 @@ export DEBIAN_FRONTEND=noninteractive
 
 apt-get update -y
 apt-get install -y \
-  xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client \
-  neovim kitty git curl ca-certificates ripgrep
+  xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client openssh-server \
+  neovim kitty git curl ca-certificates ripgrep unzip \
+  nodejs npm php-cli php-mbstring php-xml
 
 # Brave n'est pas disponible dans les dépôts Debian standard.
 if ! command -v brave-browser >/dev/null 2>&1; then
@@ -154,6 +219,8 @@ fi
 nvim --version | head -n 1
 echo "[config] Neovim/NVChad prêts. Les plugins se téléchargent au premier lancement de nvim."
 EOF
+
+  install_nvim_languages
 }
 
 # ---------------------------------------------------------------------------

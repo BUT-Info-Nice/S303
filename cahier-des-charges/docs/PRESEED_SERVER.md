@@ -108,13 +108,38 @@ Le client n'a pas besoin de `config-vm.sh server` : le serveur est configuré pa
 le late command du preseed. La commande `config-vm.sh server` vérifie seulement
 que le marqueur `/var/lib/sae-server-configured` existe.
 
-`config-vm.sh client` installe XFCE, Firefox ESR, Thunderbird, FileZilla, Kitty,
-Brave, Git, ripgrep et Neovim. Comme Debian 12 fournit Neovim 0.7, une version
+Le preseed client installe l'environnement XFCE, Firefox ESR, Thunderbird,
+FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm, PHP CLI, les clients
+MariaDB/PostgreSQL et les outils de test DNS/mail. Brave et Tailscale sont
+ajoutés depuis leurs dépôts officiels pendant le `late_command`, et le starter
+NVChad est cloné pour `sae`. phpMyAdmin reste hébergé sur le serveur : il est
+utilisé depuis le navigateur du client, conformément au schéma de l'énoncé.
+
+`config-vm.sh client` complète cette base et peut être relancé sans réinstaller
+les applications présentes. Comme Debian 12 fournit Neovim 0.7, une version
 stable récente (0.11 minimum pour NVChad) est également installée dans
-`~/.local` de `sae`. La configuration [NVChad starter](https://nvchad.com/docs/quickstart/install)
-est clonée dans `~/.config/nvim` ; une configuration existante est sauvegardée,
-jamais écrasée. Les plugins NVChad se téléchargent au premier lancement de
+`~/.local` de `sae`. La configuration
+[NVChad starter](https://nvchad.com/docs/quickstart/install) est clonée dans
+`~/.config/nvim` ; une configuration existante est sauvegardée, jamais écrasée.
+La couche [`../client/nvim`](../client/nvim) ajoute les LSP, formateurs et
+parseurs Tree-sitter pour PHP, JavaScript/jQuery, HTML/CSS, JSON/YAML, SQL, Bash
+et Lua. Les plugins et outils Mason se téléchargent au premier lancement de
 `nvim`. Le script peut être relancé sans réinstaller les applications présentes.
+
+Pour configurer SSH et Tailscale sur les deux VM, puis l'accès SSH du client vers
+le serveur :
+
+```bash
+SAE_WITH_TAILSCALE=1 ./cahier-des-charges/scripts/configure-passwordless.sh server client
+```
+
+Depuis la VM cliente, les alias suivants utilisent une clé Ed25519 dédiée et une
+entrée `known_hosts` vérifiée :
+
+```bash
+ssh sae-server-vbox   # 192.168.56.10
+ssh sae-server-ts     # adresse Tailscale du serveur, si disponible
+```
 
 ## Réseau et accès
 

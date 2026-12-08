@@ -6,7 +6,10 @@
 #   ./configure-passwordless.sh                 # serveur + client
 #   ./configure-passwordless.sh server          # serveur uniquement
 #   SAE_WITH_TAILSCALE=1 ./configure-passwordless.sh server
+#   SAE_WITH_TAILSCALE=1 ./configure-passwordless.sh server client
 #
+# Le poste client reçoit aussi une clé dédiée autorisée sur le serveur, ainsi
+# que les alias sae-server-vbox / sae-server-ts et la clé d'hôte vérifiée.
 # Le mot de passe n'est demandé qu'une seule fois par VM pour installer la clé.
 # Aucun paquet système ni droit root n'est requis sur l'hôte.
 # =============================================================================
@@ -90,6 +93,124 @@ configure_tailscale() {
     "sudo TAILSCALE_TAGS='${TAILSCALE_TAGS:-}' bash /tmp/setup-tailscale.sh $role"
 }
 
+configure_client_server_access() {
+  local client_port="$1"
+  local client_pubkey server_host_key server_ts_ip key_type key_data
+
+  log "client→server : création de la clé SSH dédiée au poste client."
+  if ! client_pubkey="$(ssh "${ssh_options[@]}" -p "$client_port" \
+      "$REMOTE_USER@127.0.0.1" '
+        umask 077
+        mkdir -p ~/.ssh
+        if [[ ! -f ~/.ssh/sae_client_ed25519 ]]; then
+          ssh-keygen -t ed25519 -N "" -f ~/.ssh/sae_client_ed25519 -C "sae-client-to-sae-server"
+        fi
+        cat ~/.ssh/sae_client_ed25519.pub
+      ')"; then
+    warn "client→server : impossible de créer la clé dans le client."
+    return 1
+  fi
+  [[ "$client_pubkey" == ssh-ed25519\ * ]] || {
+    warn "client→server : clé publique du client invalide."
+    return 1
+  }
+
+  log "client→server : ajout de la clé aux authorized_keys du serveur."
+  if ! printf '%s\n' "$client_pubkey" | \
+      ssh "${ssh_options[@]}" -p "$SERVER_PORT" "$REMOTE_USER@127.0.0.1" '
+        umask 077
+        mkdir -p ~/.ssh
+        key=$(cat)
+        touch ~/.ssh/authorized_keys
+        grep -qxF "$key" ~/.ssh/authorized_keys || printf "%s\n" "$key" >> ~/.ssh/authorized_keys
+        chmod 0700 ~/.ssh
+        chmod 0600 ~/.ssh/authorized_keys
+      '; then
+    warn "client→server : impossible d'autoriser la clé sur le serveur."
+    return 1
+  fi
+
+  # La clé d'hôte est récupérée via la connexion SSH déjà authentifiisée, plutôt
+  # que par ssh-keyscan, pour éviter une connexion non vérifiée (MITM).
+  if ! server_host_key="$(ssh "${ssh_options[@]}" -p "$SERVER_PORT" \
+      "$REMOTE_USER@127.0.0.1" 'cat /etc/ssh/ssh_host_ed25519_key.pub')"; then
+    warn "client→server : impossible de récupérer la clé d'hôte du serveur."
+    return 1
+  fi
+  read -r key_type key_data _ <<< "$server_host_key"
+  [[ "$key_type" == "ssh-ed25519" && "$key_data" =~ ^[A-Za-z0-9+/=]+$ ]] || {
+    warn "client→server : clé d'hôte du serveur invalide."
+    return 1
+  }
+
+  server_ts_ip="$(ssh "${ssh_options[@]}" -p "$SERVER_PORT" \
+    "$REMOTE_USER@127.0.0.1" 'tailscale ip -4 2>/dev/null || true' || true)"
+  [[ "$server_ts_ip" =~ ^100\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || server_ts_ip=""
+
+  log "client→server : enregistrement de known_hosts et des alias SSH."
+  ssh "${ssh_options[@]}" -p "$client_port" "$REMOTE_USER@127.0.0.1" \
+    "bash -s -- '$server_ts_ip' '$key_type' '$key_data'" <<'EOF'
+set -euo pipefail
+server_ts_ip="$1"
+key_type="$2"
+key_data="$3"
+config="$HOME/.ssh/config"
+known_hosts="$HOME/.ssh/known_hosts"
+
+umask 077
+mkdir -p "$HOME/.ssh"
+touch "$known_hosts"
+
+add_host_key() {
+  local host="$1"
+  grep -qxF "$host $key_type $key_data" "$known_hosts" \
+    || printf '%s %s %s\n' "$host" "$key_type" "$key_data" >> "$known_hosts"
+}
+
+add_host_key 192.168.56.10
+
+tmp="$(mktemp)"
+awk '
+  /^# BEGIN SAE SERVER FROM CLIENT$/ { skip=1; next }
+  /^# END SAE SERVER FROM CLIENT$/   { skip=0; next }
+  !skip { print }
+' "$config" > "$tmp" 2>/dev/null || true
+
+cat >> "$tmp" <<CONFIG
+
+# BEGIN SAE SERVER FROM CLIENT
+Host sae-server-vbox
+    HostName 192.168.56.10
+    User sae
+    IdentityFile ~/.ssh/sae_client_ed25519
+    IdentitiesOnly yes
+    PasswordAuthentication no
+CONFIG
+
+if [[ -n "$server_ts_ip" ]]; then
+  add_host_key "$server_ts_ip"
+  cat >> "$tmp" <<CONFIG
+
+Host sae-server-ts
+    HostName $server_ts_ip
+    User sae
+    IdentityFile ~/.ssh/sae_client_ed25519
+    IdentitiesOnly yes
+    PasswordAuthentication no
+CONFIG
+fi
+
+cat >> "$tmp" <<'CONFIG'
+# END SAE SERVER FROM CLIENT
+CONFIG
+
+mv "$tmp" "$config"
+chmod 0600 "$config" "$known_hosts"
+EOF
+
+  log "client→server : accès configuré (ssh sae-server-vbox / ssh sae-server-ts depuis le client)."
+}
+
 write_ssh_config() {
   local config="$HOME/.ssh/config"
   local tmp
@@ -158,6 +279,7 @@ for target in "${TARGETS[@]}"; do
       deploy_key client "$CLIENT_PORT" || target_failed=1
       if [[ "$target_failed" -eq 0 ]]; then
         configure_tailscale client "$CLIENT_PORT" || target_failed=1
+        configure_client_server_access "$CLIENT_PORT" || target_failed=1
       fi
       ;;
     *) die "Cible inconnue : $target (attendu : server|client)." ;;
@@ -173,6 +295,7 @@ if [[ "$FAILED" -ne 0 ]]; then
 fi
 
 log "Terminé. Les connexions SSH et SCP locales ne demandent plus de mot de passe."
+log "Depuis sae-client : ssh sae-server-vbox (LAN) / ssh sae-server-ts (Tailscale)."
 log "  ssh sae-server-vbox"
 log "  scp fichier sae-server-vbox:/tmp/"
 log "  ssh sae-client-vbox"
