@@ -252,13 +252,14 @@ wait_for_ssh() {
   local state
 
   [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || die "SAE_VM_SSH_TIMEOUT doit être un nombre de secondes positif."
-  command -v ssh >/dev/null 2>&1 || die "ssh introuvable pour attendre la disponibilité du serveur."
+  command -v ssh-keyscan >/dev/null 2>&1 \
+    || die "ssh-keyscan introuvable pour attendre la disponibilité du serveur."
 
   log "Attente de SSH sur $name (127.0.0.1:$sshport), jusqu'à $timeout secondes…"
   while (( elapsed < timeout )); do
-    if ssh -p "$sshport" -o BatchMode=yes -o ConnectTimeout=5 \
-      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-      sae@127.0.0.1 true 2>/dev/null; then
+    # Tester seulement la présence du serveur SSH. BatchMode=yes serait un
+    # faux négatif sur une VM neuve, car il interdit la demande de mot de passe.
+    if ssh-keyscan -T 5 -p "$sshport" 127.0.0.1 >/dev/null 2>&1; then
       ready=1
       break
     fi
