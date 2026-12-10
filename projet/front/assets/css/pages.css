@@ -34,9 +34,8 @@
 .stat-with-icon{padding-right:64px}
 .card-title{margin-bottom:12px}
 .card-icon{position:absolute;top:16px;right:16px;width:36px;height:36px;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;pointer-events:none}
-.card-icon .icon{width:20px;height:20px;fill:currentColor;stroke:var(--surface-2);stroke-width:1.5}
+.card-icon .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 .stat-with-icon .card-icon{top:20px;right:20px;background:var(--blue-50)}
-.stat-with-icon .card-icon .icon{stroke:var(--blue-50)}
 
 /* Grille serveurs dédiés */
 .server-spec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;font-size:14px}
