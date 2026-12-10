@@ -4,18 +4,21 @@
    ===================================================================== */
 
 /* Offres (carte tarifaire dynamique) */
-.offer-card{display:flex;flex-direction:column;height:100%}
-.offer-card .c-body{flex:1;display:flex;flex-direction:column}
-.offer-card .reco{display:flex;justify-content:center;align-items:flex-start;height:48px;padding:16px 20px 0}
-.offer-card .tier{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:600}
-.offer-card .name{font-size:18px;font-weight:600;margin:4px 0 2px}
-.offer-card .price{font-size:30px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.offer-card{display:flex;flex-direction:column;height:100%;min-width:0}
+.offer-card .reco{flex:0 0 48px;display:flex;justify-content:center;align-items:flex-start;height:48px;padding:16px 20px 0}
+/* L'en-tête occupe toujours la même hauteur : les bordures des listes
+   commencent donc au même niveau, même pour la carte mise en avant. */
+.offer-card .c-body{flex:1;min-height:0;display:grid;grid-template-rows:19px 35px 48px minmax(180px,1fr)}
+.offer-card .tier{font-size:12px;line-height:19px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:600}
+.offer-card .name{font-size:18px;line-height:35px;font-weight:600;margin:0}
+.offer-card .price{font-size:30px;line-height:48px;height:48px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .offer-card .price .price-icon{display:none!important}
 .offer-card .price small{font-size:13px;font-weight:400;color:var(--text-muted)}
-/* aucune puce (pointillets) ; liste descendue */
-.offer-card ul{list-style:none;padding-left:0;margin:28px 0 16px;padding-top:16px;padding-bottom:16px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:12px;flex:1}
+/* La liste remplit la dernière ligne de grille : ses deux bordures sont
+   alignées horizontalement sur toutes les cartes de la même rangée. */
+.offer-card ul{list-style:none;padding:16px 0;margin:28px 0 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:12px;min-height:180px;align-self:stretch}
 .offer-card ul li{display:flex;gap:10px;align-items:center;font-size:14px;list-style:none}
-.offer-card .c-foot{padding:16px 20px;display:flex;margin-top:auto}
+.offer-card .c-foot{flex:0 0 auto;padding:16px 20px;display:flex;margin-top:auto}
 .offer-card .c-foot .btn{flex:1}
 .offer-card.featured{border-color:var(--accent);box-shadow:0 8px 24px rgba(37,99,235,.15)}
 
