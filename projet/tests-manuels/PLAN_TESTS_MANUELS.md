@@ -1,7 +1,7 @@
 # Plan de tests manuels — DataMining
 
 **Projet :** SAE S3.01 — Société de Data Mining  
-**Version du plan :** 1.1  
+**Version du plan :** 1.2  
 **Date :** 2026-12-07  
 **Statut :** prêt à exécuter  
 **Suite associée :** [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
@@ -148,7 +148,7 @@ Gravités d’anomalie :
 | Client inactif | `bloque@webclient.fr` / `Secret123`, avec `est_actif = 0` |
 | Administrateur | Compte prévu par le cahier des charges, à créer si le module existe |
 | Domaine disponible | `test-dispo-<horodatage>.fr` |
-| Domaine pris | `google.fr` |
+| Domaine pris | `test-pris.fr`, à enregistrer en base avant le test |
 | Domaine invalide | `test.invalid` |
 | Offre HW-S | `hw-s`, 5,00 € HT/mois |
 | Offre M | `m`, 20,00 € HT/mois |
@@ -202,8 +202,8 @@ Avant chaque campagne ou scénario destructeur :
 | WEB-05 | P2 | Recherche sans résultat | Saisir une chaîne inexistante. | Un message « Aucun résultat » clair s’affiche. |
 | WEB-06 | P2 | Recherche au clavier | Focus dans la recherche, flèche bas, Entrée, clic extérieur. | La navigation clavier fonctionne et la liste se ferme au clic extérieur. |
 | WEB-07 | P2 | Documentation et ancres | Ouvrir `docs.html`, cliquer sur chaque ancre, faire défiler. | Les sections s’ouvrent et la navigation latérale devient active. |
-| WEB-08 | P1 | Formulaire de contact requis | Soumettre le formulaire vide ou avec un courriel invalide. | Le navigateur bloque l’envoi et signale les champs requis. |
-| WEB-09 | P2 | Formulaire de contact valide | Saisir un nom, un courriel, un objet et un message, puis envoyer. | Une confirmation apparaît et le formulaire est réinitialisé ; si l’envoi réel est attendu, vérifier sa réception. |
+| WEB-08 | P1 | Accès direct au support | Ouvrir `contact.html` et cliquer sur « Écrire au support ». | Le client mail s’ouvre avec le destinataire et l’objet ; aucune fausse confirmation d’envoi n’apparaît. |
+| WEB-09 | P2 | Coordonnées de contact | Vérifier le courriel et les horaires affichés sur la page Contact. | Les coordonnées sont lisibles et aucun numéro fictif ni formulaire simulé n’est présenté. |
 | WEB-10 | P1 | Affichage mobile | Ouvrir toutes les pages en 375×812. | Aucun contenu essentiel n’est coupé ; les grilles passent en une colonne. |
 | WEB-11 | P2 | Affichage tablette | Ouvrir toutes les pages en 768×1024. | La mise en page reste lisible sans chevauchement. |
 | WEB-12 | P2 | Débordement horizontal | Parcourir les pages au mobile et au desktop. | Aucun débordement anormal, sauf tableaux explicitement défilables. |
@@ -220,14 +220,14 @@ Avant chaque campagne ou scénario destructeur :
 | CAT-01 | P0 | Liste API des offres | Appeler `GET /api/offers`. | HTTP 200 ; seules les offres actives sont retournées avec leurs champs attendus. |
 | CAT-02 | P0 | Cartes d’offres de l’accueil avec API | Ouvrir l’accueil avec l’API disponible. | Les cartes affichent correctement nom, prix, unité et caractéristiques, sans `undefined`. |
 | CAT-03 | P0 | Cartes d’offres de la page Tarification | Ouvrir `offres.html` avec l’API disponible. | Les cartes sont rendues correctement à partir des données API. |
-| CAT-04 | P1 | Tableau comparatif | Comparer le tableau aux données de référence. | HW-S, M, XXL, SD-S et SD-X affichent les bons prix et ressources. |
+| CAT-04 | P1 | Tableau comparatif | Comparer le tableau à `GET /api/offers`. | HW-S, M, XXL, SD-S, SD-L et SD-X affichent les prix et ressources renvoyés par l’API. |
 | CAT-05 | P1 | Détail d’une offre | Appeler `GET /api/offers/hw-s`. | HTTP 200 et offre `hw-s` complète. |
 | CAT-06 | P1 | Offre inexistante | Appeler `GET /api/offers/inconnue`. | HTTP 404 avec message JSON générique. |
 | CAT-07 | P1 | Offre inactive | Désactiver une offre en base, puis lister le catalogue. | L’offre inactive n’apparaît pas dans la liste publique. |
 | CAT-08 | P1 | Mention HT et TVA | Vérifier les pages Offres et Tarifs. | Les prix sont présentés HT et la TVA 20 % est clairement indiquée. |
 | CAT-09 | P1 | Appels à l’action | Cliquer sur Choisir, Configurer et Voir les offres. | L’utilisateur est dirigé vers la connexion ou la page de configuration attendue. |
-| CAT-10 | P1 | Indisponibilité de l’API | Couper l’API puis recharger l’accueil et Tarifs. | Un fallback lisible s’affiche, sans carte vide ni erreur bloquante. |
-| CAT-11 | P1 | Cohérence des serveurs | Comparer SD-S, SD-L et SD-X entre page Serveurs, base et documentation. | CPU, RAM, stockage et prix sont cohérents avec la référence validée. |
+| CAT-10 | P1 | Indisponibilité de l’API | Couper l’API puis recharger l’accueil, Tarifs et Serveurs. | Une erreur explicite s’affiche ; aucune carte, prix ou caractéristique de fallback n’est inventé. |
+| CAT-11 | P1 | Cohérence des serveurs | Comparer SD-S, SD-L et SD-X à `GET /api/offers`. | Les prix sont identiques à l’API ; une caractéristique absente est affichée « Non renseigné », jamais remplacée par une valeur inventée. |
 | CAT-12 | P1 | Cohérence globale du catalogue | Comparer API, pages, README, DOC et cahier des charges. | Les références, prix, périodicités et caractéristiques ne se contredisent pas. |
 
 ### 7.4 Noms de domaine — DOM
@@ -236,14 +236,14 @@ Avant chaque campagne ou scénario destructeur :
 
 | ID | Prio | Cas à tester | Étapes | Résultat attendu |
 |---|---|---|---|---|
-| DOM-01 | P0 | Domaine disponible | Vérifier `test-dispo-123.fr` via l’interface et l’API. | `available: true`, nom normalisé, prix 10,00 €, période `an`. |
-| DOM-02 | P0 | Domaine pris | Vérifier `google.fr`. | `available: false` et message « Pris ou invalide ». |
+| DOM-01 | P0 | Domaine disponible | Vérifier `test-dispo-123.fr` via l’interface et l’API. | `available: true`, nom normalisé, prix égal à l’offre `domaine` active et période cohérente. |
+| DOM-02 | P0 | Domaine enregistré localement | Enregistrer `test-pris.fr` en base, puis le vérifier via l’interface et l’API. | `available: false` et message indiquant que le nom n’est pas disponible. |
 | DOM-03 | P1 | Normalisation | Saisir `  MON-SITE.FR  `. | Le nom est converti en minuscules et les espaces sont retirés. |
 | DOM-04 | P1 | Extension invalide | Vérifier `monsite.invalid`. | HTTP 400 et message « Extension de domaine invalide ». |
 | DOM-05 | P0 | Injection et path traversal | Tester `monsite.fr;rm -rf /`, `../etc/passwd` et une charge SQL. | L’entrée est neutralisée ; aucune commande ni requête arbitraire n’est exécutée. |
-| DOM-06 | P1 | Nom vide ou trop court | Vérifier une chaîne vide, `a.fr` et des caractères seuls. | Le domaine est déclaré indisponible ou invalide, sans erreur serveur. |
+| DOM-06 | P1 | Nom vide ou invalide | Vérifier une chaîne vide, `.fr`, `-test.fr` et des caractères seuls. | Le domaine est déclaré indisponible ou invalide, sans erreur serveur. |
 | DOM-07 | P1 | Domaine multi-labels | Vérifier `blog.monsite.fr`. | Le comportement est explicite et conforme à la règle métier retenue. |
-| DOM-08 | P1 | Vérification dynamique | Saisir progressivement un domaine dans le champ. | Une seule requête utile par changement significatif et un résultat stable s’affichent. |
+| DOM-08 | P1 | Vérification explicite | Saisir un domaine puis cliquer sur Vérifier. | Une seule requête API est envoyée, le bouton est occupé pendant l’appel et le résultat affiché correspond à la réponse. |
 | DOM-09 | P1 | API indisponible | Couper l’API puis vérifier un domaine. | L’interface indique que la vérification est impossible ; elle ne doit pas afficher une disponibilité certaine. |
 | DOM-10 | P0 | Domaine dans une commande | Ajouter l’offre `domaine` avec option `extension`, commander. | Le service et le domaine sont enregistrés avec le bon nom, la bonne extension et le bon renouvellement annuel. |
 | DOM-11 | P1 | Redisponibilité après enregistrement | Après enregistrement d’un domaine, le vérifier à nouveau. | Il est considéré comme pris pour le client et pour les autres clients. |
@@ -270,7 +270,7 @@ Avant chaque campagne ou scénario destructeur :
 | AUTH-14 | P0 | CSRF invalide | Envoyer un token modifié. | HTTP 403. |
 | AUTH-15 | P0 | Absence du mot de passe dans les réponses | Examiner `/api/auth/me` et `/api/dashboard`. | Aucun champ `mot_de_passe` ou hachage n’est retourné. |
 | AUTH-16 | P0 | Régénération de session | Comparer l’identifiant de session avant et après connexion. | L’identifiant change après authentification. |
-| AUTH-17 | P2 | Se souvenir de moi | Cocher l’option, fermer le navigateur, revenir. | Le comportement correspond à l’option ; si non implémenté, l’option doit être retirée. |
+| AUTH-17 | P2 | Absence d’option non implémentée | Ouvrir le formulaire de connexion. | Aucune option « Se souvenir de moi » non branchée sur l’API n’est affichée. |
 | AUTH-18 | P2 | Mot de passe oublié | Cliquer sur le lien et suivre le parcours. | Un parcours fonctionnel existe ou le lien n’est pas présenté comme actif. |
 | AUTH-19 | P0 | Inscription client | Créer un nouveau compte depuis le site. | Le compte est créé, connecté et peut passer commande ; sinon cas marqué `Non livré`. |
 | AUTH-20 | P0 | Déconnexion depuis le dashboard | Cliquer sur Déconnexion dans l’espace client. | L’API de déconnexion est appelée et la session est invalidée. |
@@ -338,18 +338,19 @@ Avant chaque campagne ou scénario destructeur :
 | CLI-02 | P0 | Données réelles du dashboard | Ouvrir le dashboard après connexion. | Les chiffres et tableaux proviennent de l’API, pas de valeurs statiques. |
 | CLI-03 | P0 | Onglets du dashboard | Cliquer sur Overview, Services, Factures et Paramètres. | Le panneau correspondant s’affiche et les autres sont masqués. |
 | CLI-04 | P1 | Navigation latérale | Cliquer sur chaque lien de la sidebar. | La section attendue s’ouvre et le lien actif est visuel. |
-| CLI-05 | P1 | Tableau des services | Comparer les lignes affichées à `/api/services`. | Nom, forfait, statut et renouvellement sont exacts. |
-| CLI-06 | P0 | Ajout depuis l’espace client | Choisir un service et cliquer sur Ajouter au panier. | Le service est ajouté au panier avec un retour visible. |
+| CLI-05 | P1 | Tableau des services | Comparer les lignes affichées à `GET /api/dashboard`. | Nom, forfait, statut et renouvellement sont exacts. |
+| CLI-06 | P0 | Accès au catalogue depuis l’espace client | Cliquer sur « Découvrir les offres » ou « Nouveau service ». | L’utilisateur rejoint le catalogue API ; aucun formulaire d’ajout simulé n’est affiché. |
 | CLI-07 | P1 | Tableau des factures | Comparer les factures affichées à `/api/invoices`. | Numéro, dates, montant et statut sont exacts. |
 | CLI-08 | P0 | Lien PDF | Cliquer sur PDF depuis une facture. | Le bon fichier PDF s’ouvre ou se télécharge. |
-| CLI-09 | P1 | Enregistrement des paramètres | Modifier nom, courriel et préférences, puis enregistrer. | Les changements sont persistés et retrouvés après reconnexion. |
+| CLI-09 | P1 | Coordonnées en lecture seule | Ouvrir Paramètres après connexion. | Les coordonnées proviennent de l’API et sont en lecture seule ; un lien vers le support permet de demander leur modification. |
 | CLI-10 | P0 | Déconnexion | Cliquer sur Déconnexion. | La session est fermée et l’utilisateur revient à la connexion. |
-| CLI-11 | P2 | Pagination des services | Utiliser première, précédent, suivant, dernière et saut de page. | La page change réellement et les données affichées correspondent. |
-| CLI-12 | P2 | Filtrage du dashboard | Rechercher un service depuis le champ global. | Seules les lignes correspondantes restent visibles. |
+| CLI-11 | P2 | Pagination des services | Utiliser première, précédent, suivant et dernière avec plus de cinq services. | Le nombre de pages correspond aux services API et chaque page affiche le bon sous-ensemble. |
+| CLI-12 | P2 | Recherche globale API | Rechercher un service depuis le champ global du dashboard. | Les résultats proviennent de `GET /api/search` ; aucun filtrage local sur des données de démonstration n’est utilisé. |
 | CLI-13 | P1 | État vide | Ouvrir le dashboard d’un nouveau client sans service. | Un état vide explicite remplace les données de démonstration. |
-| CLI-14 | P1 | Calcul des quotas | Commander plusieurs espaces et comparer les totaux. | Espace et courriels utilisés/totaux sont cohérents avec les services. |
+| CLI-14 | P1 | Calcul des allocations | Commander plusieurs espaces et comparer les totaux alloués. | Les totaux correspondent aux ressources des services ; les consommations ne sont affichées que si elles sont mesurées. |
 | CLI-15 | P1 | Alerte factures impayées | Créer une facture impayée puis ouvrir le dashboard. | Le compteur et l’alerte correspondent au nombre réel de factures impayées. |
 | CLI-16 | P0 | Protection du dashboard | Ouvrir le dashboard sans session ou avec une session expirée. | Redirection ou HTTP 401, sans affichage de données client. |
+| CLI-17 | P0 | Quotas non simulés | Ouvrir le dashboard avec une ressource dont la consommation n’est pas mesurée. | La consommation affiche « Non disponible » ; aucun pourcentage 12 % ou 43 % n’est inventé. |
 
 ### 7.9 Factures, PDF et relances — FACT
 
@@ -528,15 +529,13 @@ Ces points sont des **alertes de recette**, pas des résultats de tests manuels.
 
 | Risque / écart potentiel | Tests concernés |
 |---|---|
-| Le JS d’accueil attend des champs anglais (`name`, `price`, `features`) alors que l’API renvoie des champs français (`nom`, `prix_ht`, etc.). | CAT-02, CAT-03, WEB-13 |
-| Le dashboard affiche des données statiques et n’est pas protégé côté page. | CLI-02, CLI-16, AUTH-11 |
-| Les onglets du dashboard ne retirent pas l’attribut `hidden` des panneaux. | CLI-03 |
-| Les liens Déconnexion, PDF, Ajouter au service et Enregistrer les paramètres ne sont pas entièrement branchés sur l’API. | CLI-06, CLI-08, CLI-09, AUTH-20 |
+| Les pages publiques dépendent exclusivement de l’API ; une panne doit produire une erreur explicite sans valeur de repli. | CAT-10, DOM-09, WEB-13 |
+| Les consommations absentes des ressources doivent rester inconnues et ne jamais être estimées en pourcentage. | CLI-02, CLI-13 |
+| Les caractéristiques serveur nulles doivent être affichées comme non renseignées, sans revenir aux anciennes valeurs statiques. | CAT-11 |
 | Le total de commande ne semble pas multiplier le prix unitaire par la quantité. | ORD-04 |
 | La réponse de création peut contenir des statuts et chemins PDF périmés. | ORD-02, FACT-18 |
 | La numérotation des factures semble calculée par client alors que l’unicité est globale en base. | FACT-02 |
 | Le provisionnement de domaine ne semble pas créer d’enregistrement dans la table `domaines`. | DOM-10, ORD-08 |
-| Les caractéristiques des serveurs peuvent différer entre le cahier des charges, le front et la base. | CAT-11, CAT-12 |
 | L’inscription, le devis, l’administration, les relances, le CA et les sauvegardes ne sont pas présents dans le code actuel. | AUTH-19, ORD-23, ADMIN-01 à ADMIN-16, FACT-13/FACT-14, INFRA-14 à INFRA-17 |
 | La configuration CORS n’autorise pas explicitement `X-CSRF-Token`. | `testApi12CorsPreflight` |
 | Le contrat documente des cookies `HttpOnly`/`SameSite` et des routes authentifiées dont la configuration effective doit être vérifiée. | `testApi13SessionCookieAttributes`, `testApi15DomainsRequireAuthentication`, `testApi16CartRequiresAuthentication` |

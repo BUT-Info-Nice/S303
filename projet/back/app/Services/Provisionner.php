@@ -71,7 +71,9 @@ class Provisionner
             case 'espace':
                 return [
                     'espace_mo' => $offre['espace_mo'],
+                    'espace_utilise_mo' => 0,
                     'courriels' => $offre['courriels'],
+                    'courriels_utilises' => 0,
                     'bases' => $offre['bases'],
                     'document_root' => '/var/www/client_' . $offre['id'],
                 ];

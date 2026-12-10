@@ -114,10 +114,11 @@
   <section class="section">
     <div class="sec-title"><span class="idx">3</span> En chiffres</div>
     <div class="grid3">
-      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--accent)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span><div class="k">Formules d'espace web</div><div class="v num">5</div><div class="sub">De 10 Mo à 1000 Mo</div></div>
-      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--green)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span><div class="k">Serveurs dédiés</div><div class="v num">3</div><div class="sub">SD-S · SD-L · SD-X</div></div>
+      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--accent)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span><div class="k">Formules d'espace web</div><div class="v num" id="stat-space-count">—</div><div class="sub" id="stat-space-range">—</div></div>
+      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--green)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span><div class="k">Serveurs dédiés</div><div class="v num" id="stat-server-count">—</div><div class="sub" id="stat-server-names">—</div></div>
       <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--indigo)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div class="k">Conservation sauvegarde</div><div class="v num">6 mois</div><div class="sub">rsync quotidien</div></div>
     </div>
+    <div id="home-stats-status" class="muted mt-3" role="status" aria-live="polite">Chargement des statistiques…</div>
   </section>
 
 </main>
@@ -128,19 +129,8 @@
 </footer>
 
 <script>
-  // données de recherche globales
   window.DATAMINING_CONFIG = { apiBase: '/api' };
   window.DATAMINING = window.DATAMINING || {};
-  window.DATAMINING.searchData = [
-    { label:'Formules d\'espace web', keywords:'hébergement espace web offert tarification', href:'offres.html' },
-    { label:'Serveurs dédiés', keywords:'dédié sds sd-l sdx serveur', href:'serveurs.html' },
-    { label:'Noms de domaine', keywords:'domaine fr com eu dd', href:'domaines.html' },
-    { label:'Bases de données', keywords:'mysql postgresql sgbd base', href:'offres.html' },
-    { label:'Envoi de mails par lots', keywords:'mail campagne lot 1000', href:'domaines.html' },
-    { label:'Espace client', keywords:'connexion dashboard compte', href:'client/login.html' },
-    { label:'Documentation', keywords:'docs guide aide', href:'docs.html' },
-    { label:'Contact & support', keywords:'contact assistance', href:'contact.html' }
-  ];
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>

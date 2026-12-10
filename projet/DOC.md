@@ -262,7 +262,7 @@ Liste tous les domaines.
 
 #### `GET /api/services/domains/check?name=`
 
-Vérifie la disponibilité d'un nom de domaine. Le nom est **nettoyé et validé** (injection/path traversal neutralisés).
+Vérifie le nom demandé et les domaines déjà enregistrés localement. Le nom est **nettoyé et validé** (injection/path traversal neutralisés). Le prix et la période proviennent de l'offre active `domaine`, sans valeur de repli codée en dur.
 
 **Exemple :** `GET /api/services/domains/check?name=mondomaine.fr`
 
@@ -271,7 +271,7 @@ Vérifie la disponibilité d'un nom de domaine. Le nom est **nettoyé et validé
 { "name": "mondomaine.fr", "available": true, "price": 10.0, "period": "an" }
 ```
 
-**Erreur :** `400` si l'extension est invalide.
+**Erreurs :** `400` si le nom ou l'extension est invalide, `503` si le tarif de l'offre `domaine` est indisponible.
 
 ---
 
@@ -362,16 +362,16 @@ Détail d'une commande. **Erreur `404` si rattachée à un autre client (IDOR pr
 
 ### 4.7 Tableau de bord — `GET /api/dashboard`
 
-Synthèse de l'espace client : stats de quota, services, factures.
+Synthèse de l'espace client : allocations et consommations connues, services, factures. Une consommation absente des ressources reste `null` : elle n'est jamais estimée.
 
 **Réponse (200) :**
 ```json
 {
-  "client": { "id": 1, "nom": "Client Alpha", "email": "client@webclient.fr" },
+  "client": { "id": 1, "nom": "Marie Martin", "email": "marie@example.test" },
   "stats": {
-    "espace_utilise": 1,
+    "espace_utilise": null,
     "espace_total": 10,
-    "courriels_utilises": 1,
+    "courriels_utilises": null,
     "courriels_total": 3,
     "factures_impayees": 0
   },
@@ -439,7 +439,7 @@ Recherche dans l'index des pages du site (recherche du front).
 
 ## 5. Client JS — `front/assets/js/api.js`
 
-Le client expose un objet `window.API` avec des sous-objets. Il gère **automatiquement** la récupération du token CSRF sur les mutations et la gestion du `401` (appel `DATAMINING.onUnauthorized`).
+Le client expose un objet `window.API` avec des sous-objets. Il gère **automatiquement** la récupération du token CSRF sur les mutations et la gestion du `401` (appel `DATAMINING.onUnauthorized`). Les pages ne utilisent aucune donnée de fallback : en cas d'échec de l'API, elles affichent une erreur explicite.
 
 ### 5.1 Structure
 
@@ -452,7 +452,8 @@ window.API = {
   cart:      { get, add, remove, clear },
   orders:    { create, list, get },
   dashboard: { get },
-  invoices:  { list, get, pdfUrl }
+  invoices:  { list, get, pdfUrl },
+  search:    { list }
 };
 ```
 

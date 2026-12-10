@@ -48,14 +48,10 @@
       <div style="overflow-x:auto">
         <table class="table" id="tariff-table">
           <thead>
-            <tr><th>Formule</th><th>Espace</th><th class="num-col">Courriels</th><th class="num-col">Bases</th><th class="num-col">Prix HT/mois</th><th class="center">Action</th></tr>
+            <tr><th>Formule</th><th>Espace</th><th class="num-col">Courriels</th><th class="num-col">Bases</th><th class="num-col">Prix HT</th><th class="center">Action</th></tr>
           </thead>
           <tbody id="tariff-body">
-            <tr data-offer="hw-s"><td><b>HW-S</b></td><td>10 Mo</td><td class="num-col">3</td><td class="num-col">—</td><td class="num-col">5 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="client/login.html">Choisir</a></td></tr>
-            <tr data-offer="m"><td><b>M</b></td><td>100 Mo</td><td class="num-col">20</td><td class="num-col">1</td><td class="num-col">20 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="client/login.html">Choisir</a></td></tr>
-            <tr class="current" data-offer="xxl"><td><b>XXL</b> <span class="badge badge-primary">Recommandée</span></td><td>1000 Mo</td><td class="num-col">200</td><td class="num-col">5</td><td class="num-col">100 €</td><td class="center"><a class="btn btn-primary btn-sm" href="client/login.html">Choisir</a></td></tr>
-            <tr data-offer="sd-s"><td><b>SD-S</b></td><td>Serveur dédié</td><td class="num-col">∞</td><td class="num-col">∞</td><td class="num-col">200 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="serveurs.html">Configurer</a></td></tr>
-            <tr data-offer="sd-x"><td><b>SD-X</b></td><td>Serveur dédié</td><td class="num-col">∞</td><td class="num-col">∞</td><td class="num-col">400 €</td><td class="center"><a class="btn btn-secondary btn-sm" href="serveurs.html">Configurer</a></td></tr>
+            <tr><td colspan="6" class="center muted">Chargement du tableau comparatif…</td></tr>
           </tbody>
         </table>
       </div>
@@ -65,12 +61,12 @@
   <section class="section">
     <div class="sec-title"><span class="idx">2</span> Services inclus</div>
     <div class="grid2">
-      <div class="card"><div class="c-head"><b>Bases de données</b><span class="badge badge-info">10 €/mois</span></div><div class="c-body"><ul class="card-bullets">
+      <div class="card"><div class="c-head"><b>Bases de données</b><span class="badge badge-info" data-offer-price="base">—</span></div><div class="c-body"><ul class="card-bullets">
         <li>MySQL ou PostgreSQL</li>
         <li>1 base incluse selon la formule</li>
         <li>Extensions disponibles</li>
       </ul></div></div>
-      <div class="card"><div class="c-head"><b>Noms de domaine</b><span class="badge badge-info">10 €/an</span></div><div class="c-body"><ul class="card-bullets">
+      <div class="card"><div class="c-head"><b>Noms de domaine</b><span class="badge badge-info" data-offer-price="domaine">—</span></div><div class="c-body"><ul class="card-bullets">
         <li>Enregistrement .fr / .com / .eu</li>
         <li>Résolution DNS via BIND9</li>
       </ul></div></div>
@@ -94,12 +90,6 @@
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
   window.DATAMINING = window.DATAMINING || {};
-  window.DATAMINING.searchData = [
-    { label:'Formules d\'espace web', keywords:'hébergement espace web tarification', href:'offres.html' },
-    { label:'Serveurs dédiés', keywords:'dédié serveur sds sdx', href:'serveurs.html' },
-    { label:'Bases de données', keywords:'mysql postgresql base', href:'offres.html' },
-    { label:'Espace client', keywords:'connexion panier commande', href:'client/login.html' }
-  ];
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>

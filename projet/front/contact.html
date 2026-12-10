@@ -38,23 +38,10 @@
 
     <div class="grid2">
       <div class="card">
-        <div class="c-head"><b>Envoyer un message</b></div>
+        <div class="c-head"><b>Contacter le support</b></div>
         <div class="c-body">
-          <div id="contact-alert" class="alert alert-success hide" role="status"></div>
-          <form id="contact-form">
-            <div class="field"><label class="label" for="c-name">Nom</label><input class="input" id="c-name" required></div>
-            <div class="field"><label class="label" for="c-email">Courriel</label><input class="input" type="email" id="c-email" required></div>
-            <div class="field"><label class="label" for="c-subject">Objet</label>
-              <select class="select" id="c-subject">
-                <option>Information sur une offre</option>
-                <option>Problème technique</option>
-                <option>Facture & paiement</option>
-                <option>Autre</option>
-              </select>
-            </div>
-            <div class="field"><label class="label" for="c-message">Message</label><textarea class="textarea" id="c-message" required placeholder="Décrivez votre demande…"></textarea></div>
-            <button class="btn btn-primary btn-md" type="submit">Envoyer le message</button>
-          </form>
+          <p class="muted">Le formulaire d'envoi n'est pas disponible. Écrivez directement au support pour toute question sur votre compte ou vos services.</p>
+          <a class="btn btn-primary btn-md" href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">Écrire au support</a>
         </div>
       </div>
 
@@ -63,8 +50,8 @@
           <div class="c-head"><b>Coordonnées</b></div>
           <div class="c-body">
             <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></div><div class="si-body"><b>Courriel</b><small>support@datamining.fr</small></div></div>
-            <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div class="si-body"><b>Horaires</b><small>Lun–Ven · 9 h – 18 h</small></div></div>
-            <div class="service-item" style="border-bottom:0"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.37 1.9.72 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.35 1.85.59 2.81.72A2 2 0 0 1 22 16.92z"/></svg></div><div class="si-body"><b>Téléphone</b><small>04 00 00 00 00</small></div></div>
+            <div class="service-item" style="border-bottom:0"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div class="si-body"><b>Horaires</b><small>Lun–Ven · 9 h – 18 h</small></div></div>
+
           </div>
         </div>
         <div class="card">
@@ -80,19 +67,7 @@
 
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
-  (function(){
-    var form = document.getElementById('contact-form');
-    var alertBox = document.getElementById('contact-alert');
-    if(form){
-      form.addEventListener('submit', function(e){
-        e.preventDefault();
-        alertBox.classList.remove('hide');
-        alertBox.textContent = 'Merci ! Votre message a bien été envoyé. Nous vous répondons sous 24 h ouvrées.';
-        form.reset();
-        if(window.DATAMINING) DATAMINING.toast('Message envoyé', 'success');
-      });
-    }
-  })();
+  window.DATAMINING = window.DATAMINING || {};
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>

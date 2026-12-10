@@ -37,49 +37,10 @@
     <div class="sec-title"><span class="idx">1</span> Serveurs dédiés</div>
     <div class="sec-sub">Une machine dédiée, root complet, bases et mail inclus. Provisionnée automatiquement dès le paiement.</div>
 
-    <div class="grid3">
-      <div class="card offer-card">
-        <div class="c-body">
-          <div class="c-heading"><div class="tier tier-server">Serveur dédié</div></div>
-          <div class="name">SD-S</div>
-          <div class="price num">200 <small>€ HT/mois</small></div>
-          <div class="server-spec" style="margin:16px 0">
-            <div><span>Cœurs</span><span class="num">2</span></div>
-            <div><span>RAM</span><span class="num">8 Go</span></div>
-            <div><span>Stockage</span><span class="num">100 Go SSD</span></div>
-            <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
-          </div>
-        </div>
-        <div class="c-foot"><button type="button" class="btn btn-secondary btn-md" data-open-modal="server-config-modal" data-server-config="SD-S">Configurer</button></div>
-      </div>
-      <div class="card offer-card featured">
-        <div class="c-body">
-          <div class="c-heading"><div class="tier tier-server">Serveur dédié</div><span class="badge badge-primary"><span class="dot"></span>Le plus courant</span></div>
-          <div class="name">SD-L</div>
-          <div class="price num">300 <small>€ HT/mois</small></div>
-          <div class="server-spec" style="margin:16px 0">
-            <div><span>Cœurs</span><span class="num">4</span></div>
-            <div><span>RAM</span><span class="num">16 Go</span></div>
-            <div><span>Stockage</span><span class="num">250 Go SSD</span></div>
-            <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
-          </div>
-        </div>
-        <div class="c-foot"><button type="button" class="btn btn-primary btn-md" data-open-modal="server-config-modal" data-server-config="SD-L">Configurer</button></div>
-      </div>
-      <div class="card offer-card">
-        <div class="c-body">
-          <div class="c-heading"><div class="tier tier-server">Serveur dédié</div></div>
-          <div class="name">SD-X</div>
-          <div class="price num">400 <small>€ HT/mois</small></div>
-          <div class="server-spec" style="margin:16px 0">
-            <div><span>Cœurs</span><span class="num">8</span></div>
-            <div><span>RAM</span><span class="num">64 Go</span></div>
-            <div><span>Stockage</span><span class="num">500 Go SSD</span></div>
-            <div><span>Bande passante</span><span class="num">2 Gbps</span></div>
-          </div>
-        </div>
-        <div class="c-foot"><button type="button" class="btn btn-secondary btn-md" data-open-modal="server-config-modal" data-server-config="SD-X">Configurer</button></div>
-      </div>
+    <div class="grid3" id="servers-grid">
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
     </div>
   </section>
 
@@ -111,9 +72,9 @@
 
 <div class="overlay" id="server-config-modal" role="dialog" aria-modal="true" aria-labelledby="server-config-title">
   <div class="modal">
-    <div class="m-head" id="server-config-title">Configurer <span data-server-name>SD-S</span></div>
+    <div class="m-head" id="server-config-title">Configurer <span data-server-name>ce serveur</span></div>
     <div class="m-body">
-      <p class="muted">Vous allez configurer le serveur <b data-server-name>SD-S</b>. Connectez-vous à votre espace client pour continuer.</p>
+      <p class="muted">Vous allez configurer le serveur <b data-server-name>ce serveur</b>. Connectez-vous à votre espace client pour continuer.</p>
     </div>
     <div class="m-foot">
       <button type="button" class="btn btn-secondary btn-md" data-close-modal="server-config-modal">Annuler</button>
@@ -127,32 +88,9 @@
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
   window.DATAMINING = window.DATAMINING || {};
-  window.DATAMINING.searchData = [
-    { label:'Serveurs dédiés', keywords:'dédié serveur sds sd-l sdx root', href:'serveurs.html' },
-    { label:'Tarification', keywords:'prix hors taxe formule', href:'offres.html' },
-    { label:'Espace client', keywords:'configurer commander', href:'client/login.html' }
-  ];
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>
-<script>
-  (function(){
-    var modal = document.getElementById('server-config-modal');
-    document.querySelectorAll('[data-server-config]').forEach(function(btn){
-      btn.addEventListener('click', function(){
-        var serverName = btn.getAttribute('data-server-config');
-        modal.querySelectorAll('[data-server-name]').forEach(function(el){
-          el.textContent = serverName;
-        });
-      });
-    });
-    modal.addEventListener('click', function(e){
-      if(e.target === modal){ DATAMINING.closeModal('server-config-modal'); }
-    });
-    document.addEventListener('keydown', function(e){
-      if(e.key === 'Escape'){ DATAMINING.closeModal('server-config-modal'); }
-    });
-  })();
-</script>
+<script src="assets/js/pages/serveurs.js"></script>
 </body>
 </html>
