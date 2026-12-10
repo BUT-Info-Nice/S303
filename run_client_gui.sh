@@ -10,8 +10,23 @@ fi
 
 if VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null \
     | grep -q '^VMState="running"'; then
-  printf '[OK] La VM "%s" est déjà démarrée.\n' "$VM_NAME"
-  exit 0
+  printf '[INFO] La VM "%s" est déjà démarrée, probablement en mode headless.\n' "$VM_NAME"
+  printf '[INFO] Sauvegarde de son état avant de la relancer avec une fenêtre...\n'
+  VBoxManage controlvm "$VM_NAME" savestate
+
+  for _ in {1..30}; do
+    if ! VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null \
+        | grep -q '^VMState="running"'; then
+      break
+    fi
+    sleep 1
+  done
+
+  if VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null \
+      | grep -q '^VMState="running"'; then
+    printf '[ERREUR] La VM ne s’est pas arrêtée pour le redémarrage GUI.\n' >&2
+    exit 1
+  fi
 fi
 
 printf '[VM] Démarrage de "%s" avec interface graphique...\n' "$VM_NAME"
