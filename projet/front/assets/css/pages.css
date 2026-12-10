@@ -5,10 +5,11 @@
 
 /* Offres (carte tarifaire dynamique) */
 .offer-card{display:flex;flex-direction:column;height:100%;min-width:0}
-.offer-card .reco{flex:0 0 48px;display:flex;justify-content:flex-end;align-items:flex-start;height:48px;padding:16px 20px 0}
 /* L'en-tête occupe toujours la même hauteur : les bordures des listes
    commencent donc au même niveau, même pour la carte mise en avant. */
-.offer-card .c-body{flex:1;min-height:0;display:grid;grid-template-rows:19px 35px 48px minmax(180px,1fr)}
+.offer-card .c-body{flex:1;min-height:0;display:grid;grid-template-rows:24px 35px 48px minmax(180px,1fr)}
+.offer-card .c-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.offer-card .c-heading .badge{flex-shrink:0}
 .offer-card .tier{font-size:12px;line-height:19px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:600}
 .offer-card .name{font-size:18px;line-height:35px;font-weight:600;margin:0}
 .offer-card .price{font-size:30px;line-height:48px;height:48px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;white-space:nowrap}

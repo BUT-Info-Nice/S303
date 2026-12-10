@@ -21,13 +21,12 @@
     offers.forEach(function(o){
       var card = document.createElement('div');
       card.className = 'card offer-card' + (o.featured ? ' featured' : '');
-      var reco = o.featured ? '<div class="reco"><span class="badge badge-primary"><span class="dot"></span>Recommandée</span></div>' : '<div class="reco"></div>';
+      var reco = o.featured ? '<span class="badge badge-primary"><span class="dot"></span>Recommandée</span>' : '';
       // Pas d'icône décorative dans l'en-tête de la carte.
       var feats = o.features.map(function(f){ return '<li>'+iconCheck()+'<span>'+f+'</span></li>'; }).join('');
       card.innerHTML =
-        reco +
         '<div class="c-body">'+
-          '<div class="tier">'+o.tier+'</div>'+
+          '<div class="c-heading"><div class="tier">'+o.tier+'</div>'+reco+'</div>'+
           '<div class="name">'+o.name+'</div>'+
           '<div class="price num">'+o.price+' <small>'+o.unit+'</small></div>'+
           '<ul>'+feats+'</ul>'+
