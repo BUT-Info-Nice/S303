@@ -99,24 +99,62 @@
     var body = document.getElementById('tariff-body');
     if(!body){ return; }
 
-    offers.forEach(function(raw){
-      var row = body.querySelector('tr[data-offer="' + raw.id + '"]');
-      if(!row || row.children.length < 5){ return; }
+    var comparable = offers.filter(function(offer){
+      return offer.type === 'espace' || offer.type === 'serveur';
+    });
+    if(!comparable.length){ return; }
 
-      var cells = row.children;
-      if(raw.type === 'espace'){
-        var espace = Number(raw.espace_mo) || 0;
-        var courriels = Number(raw.courriels) || 0;
-        var bases = Number(raw.bases) || 0;
-        cells[1].textContent = espace + ' Mo';
-        cells[2].textContent = courriels;
-        cells[3].textContent = bases || '—';
-      } else if(raw.type === 'serveur'){
-        cells[1].textContent = 'Serveur dédié';
-        cells[2].textContent = '∞';
-        cells[3].textContent = '∞';
+    body.innerHTML = '';
+
+    function addCell(row, text, className){
+      var cell = document.createElement('td');
+      cell.textContent = text;
+      if(className){ cell.className = className; }
+      row.appendChild(cell);
+      return cell;
+    }
+
+    comparable.forEach(function(raw){
+      var featured = raw.featured === 1 || raw.featured === '1' || raw.featured === true;
+      var row = document.createElement('tr');
+      row.setAttribute('data-offer', raw.id);
+      if(featured){ row.className = 'current'; }
+
+      var nameCell = document.createElement('td');
+      var name = document.createElement('b');
+      name.textContent = raw.nom || raw.name || raw.id;
+      nameCell.appendChild(name);
+      if(featured){
+        nameCell.appendChild(document.createTextNode(' '));
+        var badge = document.createElement('span');
+        badge.className = 'badge badge-primary';
+        badge.textContent = 'Recommandée';
+        nameCell.appendChild(badge);
       }
-      cells[4].textContent = formatPrice(raw.prix_ht) + ' €';
+      row.appendChild(nameCell);
+
+      if(raw.type === 'espace'){
+        addCell(row, (Number(raw.espace_mo) || 0) + ' Mo');
+        addCell(row, Number(raw.courriels) || 0, 'num-col');
+        addCell(row, Number(raw.bases) || '—', 'num-col');
+      } else {
+        addCell(row, 'Serveur dédié');
+        addCell(row, '∞', 'num-col');
+        addCell(row, '∞', 'num-col');
+      }
+
+      addCell(row, formatPrice(raw.prix_ht) + ' €', 'num-col');
+
+      var actionCell = document.createElement('td');
+      actionCell.className = 'center';
+      var action = document.createElement('a');
+      action.className = 'btn ' + (featured ? 'btn-primary' : 'btn-secondary') + ' btn-sm';
+      action.href = raw.type === 'serveur' ? 'serveurs.html' : 'client/login.html';
+      action.textContent = raw.type === 'serveur' ? 'Configurer' : 'Choisir';
+      actionCell.appendChild(action);
+      row.appendChild(actionCell);
+
+      body.appendChild(row);
     });
   }
 
