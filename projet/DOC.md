@@ -439,15 +439,39 @@ Recherche dans l'index des pages du site (recherche du front).
 
 ## 5. Client JS — `front/assets/js/api.js`
 
-Le client expose un objet `window.API` avec des sous-objets. Il gère **automatiquement** la récupération du token CSRF sur les mutations et la gestion du `401` (appel `DATAMINING.onUnauthorized`). Les pages ne utilisent aucune donnée de fallback : en cas d'échec de l'API, elles affichent une erreur explicite.
+Le client expose un objet `window.API` centralisé. Il gère **automatiquement** `fetch`, le token CSRF, les erreurs réseau/HTTP et la validation des réponses. Chaque méthode métier renvoie directement la donnée normalisée (tableau, objet ou payload), ce qui évite aux pages de revalider et reconditionner les réponses. Les pages ne utilisent aucune donnée de fallback : en cas d'échec, elles affichent une erreur explicite.
+
+Formes de retour :
+
+| Méthode | Retour |
+|---|---|
+| `auth.login`, `auth.me` | objet client |
+| `offers.list`, `offers.byType` | tableau d’offres |
+| `offers.get` | offre |
+| `offers.find` | offre ou `null` |
+| `services.list` | `{ services, domains }` |
+| `services.domains` | tableau de domaines |
+| `services.checkDomain` | payload de disponibilité validé |
+| `cart.get/add/remove/clear` | panier |
+| `orders.list` | tableau de commandes |
+| `orders.get` | commande |
+| `orders.create` | `{ order, services, invoice, message }` |
+| `dashboard.get` | `{ client, stats, services, invoices }` |
+| `invoices.list` | tableau de factures |
+| `invoices.get` | facture |
+| `search.list` | tableau de résultats |
+
+Les helpers génériques `request/get/post/put/patch/delete` renvoient le JSON brut et servent uniquement aux routes non encore encapsulées. Les pages doivent privilégier les méthodes métier ci-dessus.
 
 ### 5.1 Structure
 
 ```js
 window.API = {
   base: '/api',
+  request, get, post, put, patch, delete,
+  error: { message, report, isUnauthorized, isUnavailable },
   auth:      { login, me, logout },
-  offers:    { list, get },
+  offers:    { list, get, find, byType },
   services:  { list, domains, checkDomain },
   cart:      { get, add, remove, clear },
   orders:    { create, list, get },
@@ -464,16 +488,18 @@ window.API = {
 API.auth.login('client@webclient.fr', 'sae2026')
   .then(() => location.href = '/client/dashboard.html');
 
-// Catalogue offres
-API.offers.list().then(data => console.log(data.offers));
+// Catalogue offres : la méthode renvoie déjà un tableau
+API.offers.list().then(offers => console.log(offers));
+API.offers.byType('serveur').then(servers => console.log(servers));
+API.offers.find('domaine').then(offer => console.log(offer));
 
 // Vérifier un domaine
 API.services.checkDomain('mondomaine.fr')
-  .then(r => console.log(r.available ? 'disponible' : 'pris'));
+  .then(result => console.log(result.available ? 'disponible' : 'pris'));
 
 // Panier → commande (provisionnement automatique)
-API.cart.add('hw-s').then(() => API.orders.create()
-  .then(d => console.log('Commande', d.order.reference, '— services provisionnés')));
+API.cart.add('hw-s').then(cart => API.orders.create()
+  .then(order => console.log('Commande', order.order.reference, '— services provisionnés')));
 
 // URL du PDF d'une facture
 API.invoices.pdfUrl(1); // '/api/invoices/1/pdf'
@@ -483,7 +509,9 @@ API.invoices.pdfUrl(1); // '/api/invoices/1/pdf'
 
 ```js
 API.auth.login(email, pass).catch(err => {
-  console.error(err.status, err.message); // err.status = 401/403/429...
+  API.error.report(err); // erreur centralisée dans la console
+  alert(API.error.message(err, 'Connexion impossible.'));
+  // err.status = 0 (réseau), 400, 401, 403, 429, 500...
 });
 ```
 

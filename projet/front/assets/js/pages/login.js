@@ -2,6 +2,7 @@
 (function(){
   'use strict';
 
+  var api = window.API;
   var form = document.getElementById('login-form');
   var alertBox = document.getElementById('login-alert');
   var submit = form ? form.querySelector('button[type="submit"]') : null;
@@ -35,25 +36,16 @@
       showAlert('Renseignez votre adresse courriel et votre mot de passe.');
       return;
     }
-    if(!window.API || !window.API.auth){
-      showAlert('Connexion impossible : l’API est indisponible.');
-      return;
-    }
-
     if(submit){
       submit.disabled = true;
       submit.textContent = 'Connexion…';
     }
 
-    window.API.auth.login(email, password).then(function(data){
-      if(!data || !data.client){
-        throw new Error('Réponse API invalide.');
-      }
+    api.auth.login(email, password).then(function(){
       document.getElementById('password').value = '';
       window.location.assign('dashboard.html');
     }).catch(function(error){
-      var message = error && error.message ? error.message : 'l’API est indisponible.';
-      showAlert('Connexion impossible : ' + message);
+      showAlert('Connexion impossible : ' + api.error.message(error));
     }).finally(function(){
       if(submit){
         submit.disabled = false;

@@ -44,6 +44,7 @@
 
     var timer = null;
     var requestId = 0;
+    var api = global.API;
 
     function message(text, className){
       var node = document.createElement('div');
@@ -66,27 +67,19 @@
     function run(query){
       clear();
       if(!query){ return; }
-      if(!global.API || !global.API.search){
-        results.hidden = false;
-        results.appendChild(message('Recherche indisponible : l’API n’a pas pu être chargée.'));
-        return;
-      }
 
       var currentRequest = requestId;
       results.hidden = false;
       results.appendChild(message('Recherche…', 'muted'));
 
-      global.API.search.list(query).then(function(data){
+      api.search.list(query).then(function(entries){
         if(currentRequest !== requestId){ return; }
-        if(!data || !Array.isArray(data.results)){
-          throw new Error('Réponse API invalide.');
-        }
         results.innerHTML = '';
-        if(!data.results.length){
+        if(!entries.length){
           results.appendChild(message('Aucun résultat pour « ' + query + ' ».'));
           return;
         }
-        data.results.forEach(function(entry){
+        entries.forEach(function(entry){
           if(!safeHref(entry.href)){ return; }
           var button = document.createElement('button');
           button.type = 'button';
@@ -107,8 +100,9 @@
         if(!results.children.length){
           results.appendChild(message('Aucun résultat pour « ' + query + ' ».'));
         }
-      }).catch(function(){
+      }).catch(function(error){
         if(currentRequest !== requestId){ return; }
+        api.error.report(error);
         results.innerHTML = '';
         results.appendChild(message('Recherche indisponible : l’API n’a pas pu être chargée.'));
       });

@@ -2,6 +2,7 @@
 (function(){
   'use strict';
 
+  var api = window.API;
   var grid = document.getElementById('offers-grid');
   var statsStatus = document.getElementById('home-stats-status');
   var HOME_OFFER_IDS = ['hw-s', 'xxl', 'sd-x'];
@@ -250,19 +251,7 @@
   function loadOffers(){
     resetStats();
 
-    if(!window.API || !window.API.offers){
-      updateOfferPrices([]);
-      showError(grid, 'API indisponible : les offres ne peuvent pas être chargées.');
-      showTableMessage('API indisponible : le tableau comparatif ne peut pas être chargé.');
-      setStatsStatus('Statistiques indisponibles : l’API n’a pas pu être chargée.', true);
-      return;
-    }
-
-    window.API.offers.list().then(function(data){
-      if(!data || !Array.isArray(data.offers)){
-        throw new Error('Réponse API invalide.');
-      }
-      var offers = data.offers;
+    api.offers.list().then(function(offers){
       updateStats(offers);
       updateOfferPrices(offers);
       updateTariffTable(offers);
@@ -272,11 +261,11 @@
       }).filter(Boolean);
       render(selected.map(normalizeOffer));
     }).catch(function(error){
+      api.error.report(error);
       updateOfferPrices([]);
       showError(grid, 'Impossible de charger les offres depuis l’API.');
       showTableMessage('Impossible de charger le tableau comparatif depuis l’API.');
       setStatsStatus('Statistiques indisponibles : l’API n’a pas pu être chargée.', true);
-      if(window.console && window.console.error){ window.console.error(error); }
     });
   }
 

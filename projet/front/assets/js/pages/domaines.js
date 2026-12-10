@@ -2,6 +2,7 @@
 (function(){
   'use strict';
 
+  var api = window.API;
   var form = document.getElementById('domain-form');
   var input = document.getElementById('domain-input');
   var result = document.getElementById('domain-result');
@@ -49,20 +50,7 @@
       apiStatus.textContent = '';
     }
 
-    if(!window.API || !window.API.offers){
-      priceNodes.forEach(function(node){ node.textContent = 'Indisponible'; });
-      if(apiStatus){
-        apiStatus.textContent = 'Tarifs indisponibles : l’API n’a pas pu être chargée.';
-        apiStatus.hidden = false;
-      }
-      return;
-    }
-
-    window.API.offers.list().then(function(data){
-      if(!data || !Array.isArray(data.offers)){
-        throw new Error('Réponse API invalide.');
-      }
-      var offer = data.offers.find(function(item){ return item.id === 'domaine'; });
+    api.offers.find('domaine').then(function(offer){
       if(!offer){
         priceNodes.forEach(function(node){ node.textContent = 'Indisponible'; });
         if(apiStatus){
@@ -75,12 +63,12 @@
       var label = price ? price + ' € ' + periodLabel(offer.periode) : 'Tarif indisponible';
       priceNodes.forEach(function(node){ node.textContent = label; });
     }).catch(function(error){
+      api.error.report(error);
       priceNodes.forEach(function(node){ node.textContent = 'Indisponible'; });
       if(apiStatus){
         apiStatus.textContent = 'Tarifs indisponibles : l’API n’a pas pu être chargée.';
         apiStatus.hidden = false;
       }
-      if(window.console && window.console.error){ window.console.error(error); }
     });
   }
 
@@ -92,16 +80,8 @@
 
   function check(name){
     setResult(el('span', 'muted', 'Vérification…'));
-    if(!window.API || !window.API.services){
-      setResult(el('span', 'badge badge-danger', 'Vérification impossible : API indisponible.'));
-      return;
-    }
-
     setChecking(true);
-    window.API.services.checkDomain(name).then(function(data){
-      if(!data || typeof data.available !== 'boolean'){
-        throw new Error('Réponse API invalide.');
-      }
+    api.services.checkDomain(name).then(function(data){
       if(!data.available){
         setResult(badge('Ce nom de domaine n’est pas disponible.', 'danger'));
         return;
@@ -110,8 +90,7 @@
       var label = price ? 'Disponible — ' + price + ' € ' + periodLabel(data.period) : 'Disponible — tarif indisponible';
       setResult(badge(label, 'success'));
     }).catch(function(error){
-      var message = error && error.message ? error.message : 'API indisponible.';
-      setResult(badge('Vérification impossible : ' + message, 'danger'));
+      setResult(badge('Vérification impossible : ' + api.error.message(error), 'danger'));
     }).finally(function(){
       setChecking(false);
     });

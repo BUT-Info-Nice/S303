@@ -2,6 +2,7 @@
 (function(){
   'use strict';
 
+  var api = window.API;
   var grid = document.getElementById('servers-grid');
   var modal = document.getElementById('server-config-modal');
 
@@ -116,18 +117,9 @@
   }
 
   function loadServers(){
-    if(!window.API || !window.API.offers){
-      showError('API indisponible : les serveurs dédiés ne peuvent pas être chargés.');
-      return;
-    }
-    window.API.offers.list().then(function(data){
-      if(!data || !Array.isArray(data.offers)){
-        throw new Error('Réponse API invalide.');
-      }
-      render(data.offers.filter(function(offer){ return offer.type === 'serveur'; }));
-    }).catch(function(error){
+    api.offers.byType('serveur').then(render).catch(function(error){
+      api.error.report(error);
       showError('Impossible de charger les serveurs dédiés depuis l’API.');
-      if(window.console && window.console.error){ window.console.error(error); }
     });
   }
 

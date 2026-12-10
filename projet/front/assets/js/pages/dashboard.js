@@ -2,6 +2,7 @@
 (function(){
   'use strict';
 
+  var api = window.API;
   var PAGE_SIZE = 5;
   var state = {
     client: null,
@@ -277,9 +278,9 @@
       statusCell.appendChild(statusBadge(invoice.statut));
       row.appendChild(statusCell);
       var actionCell = el('td', 'center');
-      if(invoice.id && window.API && window.API.invoices){
+      if(invoice.id){
         var pdf = el('a', 'btn btn-ghost btn-sm', 'PDF');
-        pdf.href = window.API.invoices.pdfUrl(invoice.id);
+        pdf.href = api.invoices.pdfUrl(invoice.id);
         pdf.target = '_blank';
         pdf.rel = 'noopener';
         actionCell.appendChild(pdf);
@@ -292,9 +293,6 @@
   }
 
   function renderDashboard(data){
-    if(!data || !data.client || !Array.isArray(data.services) || !Array.isArray(data.invoices)){
-      throw new Error('Réponse API invalide.');
-    }
     state.services = data.services;
     state.invoices = data.invoices;
     state.page = 1;
@@ -323,42 +321,32 @@
   }
 
   function loadOffers(){
-    if(!window.API || !window.API.offers){ return Promise.resolve(); }
-    return window.API.offers.list().then(function(data){
-      if(!data || !Array.isArray(data.offers)){
-        throw new Error('Réponse API invalide.');
-      }
-      state.offers = data.offers;
+    return api.offers.list().then(function(offers){
+      state.offers = offers;
       renderServicesPage();
     }).catch(function(error){
+      api.error.report(error);
       showAlert('Les libellés du catalogue sont indisponibles ; les identifiants d’offres restent affichés.', 'warning');
-      if(window.console && window.console.error){ window.console.error(error); }
     });
   }
 
   function loadDashboard(){
     hideAlert();
-    if(!window.API || !window.API.dashboard){
-      showAlert('API indisponible : les données de votre espace client ne peuvent pas être chargées.');
-      showDataUnavailable();
-      return;
-    }
-
     window.DATAMINING.onUnauthorized = function(){
       window.location.replace('login.html?session=expired');
     };
 
-    window.API.dashboard.get().then(function(data){
+    api.dashboard.get().then(function(data){
       renderDashboard(data);
       return loadOffers();
     }).catch(function(error){
-      if(error && error.status === 401){
+      if(api.error.isUnauthorized(error)){
         window.location.replace('login.html?session=expired');
         return;
       }
+      api.error.report(error);
       showAlert('Impossible de charger votre espace client depuis l’API.');
       showDataUnavailable();
-      if(window.console && window.console.error){ window.console.error(error); }
     });
   }
 
@@ -396,20 +384,16 @@
     if(!link){ return; }
     link.addEventListener('click', function(event){
       event.preventDefault();
-      if(!window.API || !window.API.auth){
-        showAlert('Déconnexion impossible : l’API est indisponible.');
-        return;
-      }
       link.setAttribute('aria-disabled', 'true');
-      window.API.auth.logout().then(function(){
+      api.auth.logout().then(function(){
         window.location.replace('login.html');
       }).catch(function(error){
         link.removeAttribute('aria-disabled');
-        if(error && error.status === 401){
+        if(api.error.isUnauthorized(error)){
           window.location.replace('login.html?session=expired');
           return;
         }
-        showAlert('Déconnexion impossible : ' + (error && error.message ? error.message : 'l’API est indisponible.'));
+        showAlert('Déconnexion impossible : ' + api.error.message(error));
       });
     });
   }
