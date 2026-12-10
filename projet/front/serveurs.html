@@ -50,7 +50,7 @@
             <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
           </div>
         </div>
-        <div class="c-foot"><a class="btn btn-secondary btn-md" href="client/login.html">Configurer</a></div>
+        <div class="c-foot"><button type="button" class="btn btn-secondary btn-md" data-open-modal="server-config-modal" data-server-config="SD-S">Configurer</button></div>
       </div>
       <div class="card offer-card featured">
         <div class="c-body">
@@ -64,7 +64,7 @@
             <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
           </div>
         </div>
-        <div class="c-foot"><a class="btn btn-primary btn-md" href="client/login.html">Configurer</a></div>
+        <div class="c-foot"><button type="button" class="btn btn-primary btn-md" data-open-modal="server-config-modal" data-server-config="SD-L">Configurer</button></div>
       </div>
       <div class="card offer-card">
         <div class="c-body">
@@ -78,7 +78,7 @@
             <div><span>Bande passante</span><span class="num">2 Gbps</span></div>
           </div>
         </div>
-        <div class="c-foot"><a class="btn btn-secondary btn-md" href="client/login.html">Configurer</a></div>
+        <div class="c-foot"><button type="button" class="btn btn-secondary btn-md" data-open-modal="server-config-modal" data-server-config="SD-X">Configurer</button></div>
       </div>
     </div>
   </section>
@@ -95,6 +95,19 @@
 
 </main>
 
+<div class="overlay" id="server-config-modal" role="dialog" aria-modal="true" aria-labelledby="server-config-title">
+  <div class="modal">
+    <div class="m-head" id="server-config-title">Configurer <span data-server-name>SD-S</span></div>
+    <div class="m-body">
+      <p class="muted">Vous allez configurer le serveur <b data-server-name>SD-S</b>. Connectez-vous à votre espace client pour continuer.</p>
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn btn-secondary btn-md" data-close-modal="server-config-modal">Annuler</button>
+      <a class="btn btn-primary btn-md" href="client/login.html">Continuer</a>
+    </div>
+  </div>
+</div>
+
 <footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
 
 <script>
@@ -108,5 +121,24 @@
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>
+<script>
+  (function(){
+    var modal = document.getElementById('server-config-modal');
+    document.querySelectorAll('[data-server-config]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var serverName = btn.getAttribute('data-server-config');
+        modal.querySelectorAll('[data-server-name]').forEach(function(el){
+          el.textContent = serverName;
+        });
+      });
+    });
+    modal.addEventListener('click', function(e){
+      if(e.target === modal){ DATAMINING.closeModal('server-config-modal'); }
+    });
+    document.addEventListener('keydown', function(e){
+      if(e.key === 'Escape'){ DATAMINING.closeModal('server-config-modal'); }
+    });
+  })();
+</script>
 </body>
 </html>
