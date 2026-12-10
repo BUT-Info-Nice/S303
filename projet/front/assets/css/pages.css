@@ -39,9 +39,10 @@
 .stat-with-icon .card-icon .icon{stroke:var(--blue-50)}
 
 /* Grille serveurs dédiés */
-.server-spec{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;font-size:14px}
-.server-spec div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--border);padding:6px 0}
-.server-spec div span:first-child{color:var(--text-muted)}
+.server-spec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;font-size:14px}
+.server-spec div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;border-bottom:1px dashed var(--border);padding:8px 0}
+.server-spec div span:first-child{color:var(--text-muted);font-size:12px}
+.server-spec div span:last-child{font-weight:600;white-space:nowrap}
 
 /* Documentation */
 .docs-layout{display:grid;grid-template-columns:220px 1fr;gap:32px}
