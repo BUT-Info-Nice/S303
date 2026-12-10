@@ -14,11 +14,11 @@
 
   // Offres par défaut (fallback si l'API back n'est pas disponible).
   var FALLBACK = [
-    { id:'hw-s', type:'espace', tier:'Formule', name:'HW-S', price:'5', unit:'€ HT/mois', featured:false,
+    { id:'hw-s', type:'espace', tier:'Hébergement web', name:'HW-S', price:'5', unit:'€ HT/mois', featured:false,
       features:['10 Mo d\'espace web', '3 adresses courriel'], cta:'Choisir', href:'offres.html' },
-    { id:'xxl', type:'espace', tier:'Formule', name:'XXL', price:'100', unit:'€ HT/mois', featured:true,
+    { id:'xxl', type:'espace', tier:'Hébergement web', name:'XXL', price:'100', unit:'€ HT/mois', featured:true,
       features:['1000 Mo d\'espace web', '200 adresses courriel', '5 bases MySQL/PostgreSQL', 'Sauvegarde rsync'], cta:'Choisir', href:'offres.html' },
-    { id:'sd-x', type:'serveur', tier:'Serveur', name:'SD-X', price:'400', unit:'€ HT/mois', featured:false,
+    { id:'sd-x', type:'serveur', tier:'Serveur dédié', name:'SD-X', price:'400', unit:'€ HT/mois', featured:false,
       features:['8 cœurs / 64 Go', 'Dedicated & root', 'Bases & mail inclus'], cta:'Configurer', href:'serveurs.html' }
   ];
 
@@ -60,7 +60,7 @@
     return {
       id: raw.id,
       type: type,
-      tier: type === 'espace' ? 'Formule' : (type === 'serveur' ? 'Serveur' : 'Service'),
+      tier: type === 'espace' ? 'Hébergement web' : (type === 'serveur' ? 'Serveur dédié' : 'Service'),
       name: raw.nom || raw.name,
       price: formatPrice(raw.prix_ht !== undefined ? raw.prix_ht : raw.price),
       unit: raw.periode === 'annuel' ? '€ HT/an' : '€ HT/mois',
@@ -84,7 +84,7 @@
 
       card.innerHTML =
         '<div class="c-body">'+
-          '<div class="c-heading"><div class="tier">'+o.tier+'</div>'+reco+'</div>'+
+          '<div class="c-heading"><div class="tier'+(o.type === 'serveur' ? ' tier-server' : '')+'">'+o.tier+'</div>'+reco+'</div>'+
           '<div class="name">'+o.name+'</div>'+
           '<div class="price num">'+o.price+' <small>'+o.unit+'</small></div>'+
           '<ul>'+feats+'</ul>'+
