@@ -22,6 +22,11 @@
 .offer-card .c-foot .btn{flex:1}
 .offer-card.featured{border-color:var(--accent);box-shadow:0 8px 24px rgba(37,99,235,.15)}
 
+/* Descriptions de cartes en listes à puces */
+.card-bullets{list-style:disc;list-style-position:outside;padding-left:20px;margin:0;color:var(--text-muted);font-size:14px;line-height:1.6}
+.card-bullets li{margin:4px 0;padding-left:2px}
+.card-bullets li::marker{color:var(--text-faint)}
+
 /* Grille serveurs dédiés */
 .server-spec{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;font-size:14px}
 .server-spec div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--border);padding:6px 0}
