@@ -160,10 +160,18 @@
 .contact-faq{margin-top:32px}
 .contact-faq-list{display:grid;gap:10px}
 .contact-faq-item{padding:0 16px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
-.contact-faq-item summary{padding:15px 0;color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
-.contact-faq-item summary::marker{color:var(--accent)}
+.contact-faq-item summary{position:relative;list-style:none;padding:15px 0 15px 16px;color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
+.contact-faq-item summary::-webkit-details-marker{display:none}
+.contact-faq-item summary::before{content:"";position:absolute;left:1px;top:50%;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid var(--accent);transform:translateY(-50%) rotate(0deg);transform-origin:center;transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+.contact-faq-item[open] summary::before{transform:translateY(calc(-50% + 2px)) rotate(90deg)}
 .contact-faq-item p{padding:0 0 15px;color:var(--text-muted);font-size:13px}
+.contact-faq-item[open] p{animation:contact-faq-answer-in .28s cubic-bezier(.2,.8,.2,1) both}
 .contact-faq-item p a{font-weight:600}
+@keyframes contact-faq-answer-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){
+  .contact-faq-item summary::before{transition:none}
+  .contact-faq-item[open] p{animation:none}
+}
 @media(max-width:900px){
   .contact-hero{grid-template-columns:minmax(0,1fr);gap:14px}
   .contact-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
