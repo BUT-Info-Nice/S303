@@ -10,22 +10,37 @@ class DashboardController extends Controller
         $services = (new Service())->byClient($client['id']);
         $factures = (new Facture())->byClient($client['id']);
 
-        // Calcule les stats de quota (simulation basée sur les services)
+        // Les consommations ne sont jamais estimées : une valeur absente reste inconnue.
         $espaceUtilise = 0;
         $espaceTotal = 0;
+        $espaceAllocations = 0;
+        $espaceMesures = 0;
         $courrielsUtilises = 0;
         $courrielsTotal = 0;
+        $courrielsAllocations = 0;
+        $courrielsMesures = 0;
         $facturesImpayees = 0;
 
         foreach ($services as $s) {
             $res = json_decode($s['ressource'] ?? '{}', true);
-            if (isset($res['espace_mo'])) {
-                $espaceTotal += $res['espace_mo'];
-                $espaceUtilise += (int) floor($res['espace_mo'] * 0.12); // simulation 12 %
+            if (!is_array($res)) {
+                continue;
             }
-            if (isset($res['courriels'])) {
-                $courrielsTotal += $res['courriels'];
-                $courrielsUtilises += (int) floor($res['courriels'] * 0.43); // simulation 43 %
+            if (isset($res['espace_mo']) && is_numeric($res['espace_mo'])) {
+                $espaceTotal += (float) $res['espace_mo'];
+                $espaceAllocations++;
+                if (isset($res['espace_utilise_mo']) && is_numeric($res['espace_utilise_mo'])) {
+                    $espaceUtilise += (float) $res['espace_utilise_mo'];
+                    $espaceMesures++;
+                }
+            }
+            if (isset($res['courriels']) && is_numeric($res['courriels'])) {
+                $courrielsTotal += (int) $res['courriels'];
+                $courrielsAllocations++;
+                if (isset($res['courriels_utilises']) && is_numeric($res['courriels_utilises'])) {
+                    $courrielsUtilises += (int) $res['courriels_utilises'];
+                    $courrielsMesures++;
+                }
             }
         }
         foreach ($factures as $f) {
@@ -33,6 +48,13 @@ class DashboardController extends Controller
                 $facturesImpayees++;
             }
         }
+
+        $espaceUtilise = $espaceAllocations === 0 || $espaceMesures === $espaceAllocations
+            ? $espaceUtilise
+            : null;
+        $courrielsUtilises = $courrielsAllocations === 0 || $courrielsMesures === $courrielsAllocations
+            ? $courrielsUtilises
+            : null;
 
         $this->json([
             'client' => $this->sanitize($client),

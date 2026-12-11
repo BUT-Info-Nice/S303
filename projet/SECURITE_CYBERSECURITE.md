@@ -2,7 +2,7 @@
 
 **Projet :** Société de Data Mining (SAE S3.01, IUT de Nice, 2026-2027)
 **Back-end :** PHP MVC maison (sans framework) — `back/`
-**Suite de tests :** `back/tests/` — `php tests/run.php`
+**Suites de tests :** `back/tests/` — `php tests/run.php` et `php tests/run-api.php`
 
 Cette note recense **tous les tests de cybersécurité réalisés**, les **failles couvres**, les **fixes appliqués**, et les **liens officiels de documentation** pour chaque vulnérabilité testée.
 
@@ -15,15 +15,25 @@ Cette note recense **tous les tests de cybersécurité réalisés**, les **faill
 | `back/tests/TestCase.php` | Framework de test maison (assertions : `assertTrue`, `assertSame`, `assertContains`, `assertThrows`...) |
 | `back/tests/SecurityTest.php` | **33 tests** unitaires — toutes les failles PHP classiques (sans base de données) |
 | `back/tests/IntegrationTest.php` | Tests d'intégration sur les modèles/contrôleurs réels (injection SQL, IDOR, hachage) |
-| `back/tests/run.php` | Lanceur — exécute les suites, affiche le résultat global |
+| `back/tests/ApiContractTest.php` | **20 scénarios automatisés** sur l’API HTTP : JSON, codes HTTP, CSRF, IDOR, XSS/SQL injection, CORS, cookies, recherche, types hostiles, mass assignment, rate limiting et concurrence |
+| `back/tests/run.php` | Lanceur des suites unitaires et d’intégration |
+| `back/tests/run-api.php` | Lanceur automatique des tests API avec serveur PHP de test et nettoyage des fixtures |
 
 **Lancement :**
 ```bash
 # Après import de la base :
 mysql ... < back/config/database.sql
+
+# Suites unitaires et d’intégration
 php back/tests/run.php
+
+# Contrats et sécurité de l’API HTTP
+php back/tests/run-api.php
+
+# Toutes les suites + lint PHP
+./test_all.sh
 ```
-Les tests unitaires passent sans base ; les tests d'intégration s'activent dès que la base est disponible.
+Les tests unitaires passent sans base ; les tests d'intégration s'activent dès que la base est disponible. Les tests API requièrent PHP 8+, PDO MySQL et l'extension cURL.
 
 ---
 

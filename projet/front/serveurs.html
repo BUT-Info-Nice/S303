@@ -37,77 +37,60 @@
     <div class="sec-title"><span class="idx">1</span> Serveurs dédiés</div>
     <div class="sec-sub">Une machine dédiée, root complet, bases et mail inclus. Provisionnée automatiquement dès le paiement.</div>
 
-    <div class="grid3">
-      <div class="card offer-card">
-        <div class="c-body">
-          <div class="tier">Serveur</div>
-          <div class="name">SD-S</div>
-          <div class="price num">200 <small>€ HT/mois</small></div>
-          <div class="server-spec" style="margin:16px 0">
-            <div><span>Cœurs</span><span class="num">2</span></div>
-            <div><span>RAM</span><span class="num">8 Go</span></div>
-            <div><span>Stockage</span><span class="num">100 Go SSD</span></div>
-            <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
-          </div>
-        </div>
-        <div class="c-foot"><a class="btn btn-secondary btn-md" href="client/login.html">Configurer</a></div>
-      </div>
-      <div class="card offer-card featured">
-        <div class="reco"><span class="badge badge-primary"><span class="dot"></span>Le plus courant</span></div>
-        <div class="c-body">
-          <div class="tier">Serveur</div>
-          <div class="name">SD-L</div>
-          <div class="price num">300 <small>€ HT/mois</small></div>
-          <div class="server-spec" style="margin:16px 0">
-            <div><span>Cœurs</span><span class="num">4</span></div>
-            <div><span>RAM</span><span class="num">16 Go</span></div>
-            <div><span>Stockage</span><span class="num">250 Go SSD</span></div>
-            <div><span>Bande passante</span><span class="num">1 Gbps</span></div>
-          </div>
-        </div>
-        <div class="c-foot"><a class="btn btn-primary btn-md" href="client/login.html">Configurer</a></div>
-      </div>
-      <div class="card offer-card">
-        <div class="c-body">
-          <div class="tier">Serveur</div>
-          <div class="name">SD-X</div>
-          <div class="price num">400 <small>€ HT/mois</small></div>
-          <div class="server-spec" style="margin:16px 0">
-            <div><span>Cœurs</span><span class="num">8</span></div>
-            <div><span>RAM</span><span class="num">64 Go</span></div>
-            <div><span>Stockage</span><span class="num">500 Go SSD</span></div>
-            <div><span>Bande passante</span><span class="num">2 Gbps</span></div>
-          </div>
-        </div>
-        <div class="c-foot"><a class="btn btn-secondary btn-md" href="client/login.html">Configurer</a></div>
-      </div>
+    <div class="grid3" id="servers-grid">
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
+      <div class="sk sk-card"><div class="sk sk-badge"></div><div class="sk sk-name"></div><div class="sk sk-price"></div><div class="sk sk-line" style="width:80%"></div><div class="sk sk-line" style="width:65%"></div><div class="sk sk-btn" style="margin-top:16px;width:100%"></div></div>
     </div>
   </section>
 
   <section class="section">
     <div class="sec-title"><span class="idx">2</span> Ce qui est inclus</div>
     <div class="grid2">
-      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Accès root</b></div><p class="muted">Contrôle total du serveur, installez ce que vous voulez (sans framework imposé).</p></div></div>
-      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Bases & mail</b></div><p class="muted">MySQL/PostgreSQL et Postfix/Dovecot préinstallés et configurés.</p></div></div>
-      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Sauvegarde rsync</b></div><p class="muted">Sauvegarde quotidienne vers le compte backup, conservation 6 mois.</p></div></div>
-      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Provisionnement automatique</b></div><p class="muted">Le serveur est prêt dès la validation du paiement — aucune intervention manuelle.</p></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Accès root</b></div><ul class="card-bullets">
+        <li>Contrôle total du serveur</li>
+        <li>Installation libre</li>
+        <li>Aucun framework imposé</li>
+      </ul></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Bases & mail</b></div><ul class="card-bullets">
+        <li>MySQL/PostgreSQL préinstallés</li>
+        <li>Postfix/Dovecot configurés</li>
+      </ul></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Sauvegarde rsync</b></div><ul class="card-bullets">
+        <li>Sauvegarde quotidienne</li>
+        <li>Vers le compte backup</li>
+        <li>Conservation 6 mois</li>
+      </ul></div></div>
+      <div class="card"><div class="c-body"><div class="row" style="margin-bottom:10px"><svg class="icon" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><b>Provisionnement automatique</b></div><ul class="card-bullets">
+        <li>Serveur prêt après validation du paiement</li>
+        <li>Aucune intervention manuelle</li>
+      </ul></div></div>
     </div>
   </section>
 
 </main>
+
+<div class="overlay" id="server-config-modal" role="dialog" aria-modal="true" aria-labelledby="server-config-title">
+  <div class="modal">
+    <div class="m-head" id="server-config-title">Configurer <span data-server-name>ce serveur</span></div>
+    <div class="m-body">
+      <p class="muted">Vous allez configurer le serveur <b data-server-name>ce serveur</b>. Connectez-vous à votre espace client pour continuer.</p>
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn btn-secondary btn-md" data-close-modal="server-config-modal">Annuler</button>
+      <a class="btn btn-primary btn-md" href="client/login.html">Continuer</a>
+    </div>
+  </div>
+</div>
 
 <footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
 
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
   window.DATAMINING = window.DATAMINING || {};
-  window.DATAMINING.searchData = [
-    { label:'Serveurs dédiés', keywords:'dédié serveur sds sd-l sdx root', href:'serveurs.html' },
-    { label:'Tarification', keywords:'prix hors taxe formule', href:'offres.html' },
-    { label:'Espace client', keywords:'configurer commander', href:'client/login.html' }
-  ];
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>
+<script src="assets/js/pages/serveurs.js"></script>
 </body>
 </html>

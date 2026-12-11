@@ -7,7 +7,7 @@
  *   brute-force, IDOR, divulgation d'erreurs, type juggling, désérialisation,
  *   hachage des mots de passe, paramétrage des en-têtes de sécurité.
  */
-require __DIR__ . '/TestCase.php';
+require_once __DIR__ . '/TestCase.php';
 
 class SecurityTest extends TestCase
 {
@@ -44,6 +44,7 @@ class SecurityTest extends TestCase
 
         // ---------------- Session / brute-force ----------------
         $this->testRateLimitBlocksAfterMax();
+        $this->testRateLimitAcrossSessions();
         $this->testRateLimitReset();
         $this->testSessionFixationGuard();
 
@@ -216,11 +217,32 @@ class SecurityTest extends TestCase
     private function testRateLimitBlocksAfterMax(): void
     {
         $key = 'test-bruteforce-' . uniqid();
-        // 5 tentatives autorisées, la 6ème bloquée
+        try {
+            // 5 tentatives autorisées, la 6ème bloquée
+            for ($i = 1; $i <= 5; $i++) {
+                $this->assertTrue(Security::rateLimit($key, 5), 'tentative ' . $i . ' autorisée');
+            }
+            $this->assertFalse(Security::rateLimit($key, 5), '6ème tentative doit être bloquée');
+        } finally {
+            Security::resetRateLimit($key);
+        }
+    }
+
+    private function testRateLimitAcrossSessions(): void
+    {
+        $key = 'test-shared-ratelimit-' . uniqid();
         for ($i = 1; $i <= 5; $i++) {
             $this->assertTrue(Security::rateLimit($key, 5), 'tentative ' . $i . ' autorisée');
         }
-        $this->assertFalse(Security::rateLimit($key, 5), '6ème tentative doit être bloquée');
+
+        // Simule une nouvelle session en supprimant tout état de limitation
+        // propre à l'ancienne session : le compteur partagé doit rester bloquant.
+        unset($_SESSION['ratelimit']);
+        try {
+            $this->assertFalse(Security::rateLimit($key, 5), 'changer de session ne doit pas contourner la limitation');
+        } finally {
+            Security::resetRateLimit($key);
+        }
     }
 
     private function testRateLimitReset(): void
@@ -231,6 +253,7 @@ class SecurityTest extends TestCase
         }
         Security::resetRateLimit($key);
         $this->assertTrue(Security::rateLimit($key, 5), 'après reset, tentative autorisée');
+        Security::resetRateLimit($key);
     }
 
     private function testSessionFixationGuard(): void

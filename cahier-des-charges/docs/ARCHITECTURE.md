@@ -124,10 +124,24 @@ Schéma réseau :
           └── 192.168.56.20  sae-client   ──HTTP/HTTPS──▶ 192.168.56.10
 ```
 
-L'installation des VM est **automatisée** (aucune intervention) via `preseed.cfg`
-et les scripts `install-vm.sh` / `config-vm.sh` (voir dossier `../scripts/`).
+L'installation des VM est **automatisée** (aucune intervention) via
+`preseed.cfg` pour le client, `preseed-server.cfg` et `setup-server.sh` pour le
+serveur, ainsi que les scripts `install-vm.sh` / `config-vm.sh` (voir dossier
+`../scripts/` et [`PRESEED_SERVER.md`](./PRESEED_SERVER.md)).
 
 ---
+
+## 6.1 Extension réseau privée avec Tailscale
+
+Lorsque les deux machines ne sont pas sur le même réseau local, ou lorsque les règles de l’IUT bloquent le trafic direct entre PC, un réseau privé Tailscale peut être ajouté par-dessus l’architecture VirtualBox.
+
+Tailscale ne remplace pas le modèle MVC ni les services du serveur. Il fournit un transport chiffré entre :
+
+- `sae-client` ;
+- `sae-server` ;
+- les postes d’administration autorisés.
+
+Le guide opérationnel complet est disponible dans [`projet/TAILSCALE.md`](../../projet/TAILSCALE.md). Il décrit notamment MagicDNS, SSH/SFTP, Tailscale Serve pour HTTPS, MariaDB, BIND9, Postfix/Dovecot, rsync, les grants et le dépannage.
 
 ## 7. Modèle de données (principales entités)
 
@@ -173,4 +187,5 @@ Les choix technologiques sont justifiés dans [`STACK.md`](./STACK.md) (ADR-001 
 
 - [`STACK.md`](./STACK.md) — pile technologique et ADR.
 - [`../scripts/install-vm.sh`](../scripts/install-vm.sh), [`../scripts/config-vm.sh`](../scripts/config-vm.sh), [`../scripts/preseed.cfg`](../scripts/preseed.cfg).
+- [`PRESEED_SERVER.md`](./PRESEED_SERVER.md) — preseed serveur, services configurés et procédure de déploiement.
 - Cahier des charges : [`../Cahier_des_charges_SAE_S3.01_DataMining.md`](../Cahier_des_charges_SAE_S3.01_DataMining.md).

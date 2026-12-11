@@ -34,6 +34,21 @@ abstract class TestCase
         $this->assertTrue($expected === $actual, $message . ' (attendu: ' . var_export($expected, true) . ', obtenu: ' . var_export($actual, true) . ')');
     }
 
+    protected function assertNotSame($expected, $actual, string $message = ''): void
+    {
+        $this->assertTrue($expected !== $actual, $message . ' (différence attendue avec: ' . var_export($expected, true) . ')');
+    }
+
+    protected function assertCount(int $expected, array $actual, string $message = ''): void
+    {
+        $this->assertSame($expected, count($actual), $message);
+    }
+
+    protected function assertArrayHasKey($key, array $actual, string $message = ''): void
+    {
+        $this->assertTrue(array_key_exists($key, $actual), $message . ' (clé attendue: ' . var_export($key, true) . ')');
+    }
+
     protected function assertContains(string $needle, string $haystack, string $message = ''): void
     {
         $this->assertTrue(str_contains($haystack, $needle), $message . ' (cherché: ' . $needle . ')');

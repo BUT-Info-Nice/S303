@@ -66,22 +66,47 @@
     <div class="sec-title"><span class="idx">2</span> Architecture & fiabilité</div>
     <div class="sec-sub">Une infrastructure maîtrisée, du DNS au stockage.</div>
     <div class="grid2">
-      <div class="card"><div class="c-body">
-        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg><b>Serveurs Apache + PHP 8</b></div>
-        <p class="muted">Hébergement web MVC, phpMyAdmin inclus, bases MySQL/PostgreSQL. Performance optimisée (PHP 8.3).</p>
-      </div></div>
-      <div class="card"><div class="c-body">
-        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--green)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg><b>Sauvegarde quotidienne</b></div>
-        <p class="muted">rsync quotidien entre le compte client et le compte backup, conservation des données pendant 6 mois.</p>
-      </div></div>
-      <div class="card"><div class="c-body">
-        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--indigo)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 12h8"/></svg><b>DNS & noms de domaine</b></div>
-        <p class="muted">BIND9 avec DNSSEC, enregistrement de .fr/.com/.eu, résolution de noms.</p>
-      </div></div>
-      <div class="card"><div class="c-body">
-        <div class="row" style="margin-bottom:12px"><svg class="icon icon-lg" style="color:var(--amber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><b>Mail & campagnes</b></div>
-        <p class="muted">Postfix/Dovecot, boîtes aux lettres, envoi de mails par lots (par 1000).</p>
-      </div></div>
+      <div class="card card-with-icon"><div class="c-body">
+        <div class="card-title"><b>Serveurs Apache + PHP 8</b></div>
+        <ul class="card-bullets">
+          <li>Hébergement web MVC</li>
+          <li>phpMyAdmin inclus</li>
+          <li>Bases MySQL/PostgreSQL</li>
+          <li>Performance optimisée (PHP 8.3)</li>
+        </ul>
+      </div>
+      <span class="card-icon" style="color:var(--accent)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span>
+      </div>
+      <div class="card card-with-icon"><div class="c-body">
+        <div class="card-title"><b>Sauvegarde quotidienne</b></div>
+        <ul class="card-bullets">
+          <li>Sauvegarde rsync quotidienne</li>
+          <li>Entre le compte client et le compte backup</li>
+          <li>Conservation des données pendant 6 mois</li>
+        </ul>
+      </div>
+      <span class="card-icon" style="color:var(--green)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg></span>
+      </div>
+      <div class="card card-with-icon"><div class="c-body">
+        <div class="card-title"><b>DNS & noms de domaine</b></div>
+        <ul class="card-bullets">
+          <li>BIND9 avec DNSSEC</li>
+          <li>Enregistrement .fr / .com / .eu</li>
+          <li>Résolution de noms</li>
+        </ul>
+      </div>
+      <span class="card-icon" style="color:var(--indigo)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+      </div>
+      <div class="card card-with-icon"><div class="c-body">
+        <div class="card-title"><b>Mail & campagnes</b></div>
+        <ul class="card-bullets">
+          <li>Postfix/Dovecot</li>
+          <li>Boîtes aux lettres</li>
+          <li>Envoi de mails par lots (par 1000)</li>
+        </ul>
+      </div>
+      <span class="card-icon" style="color:var(--amber)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+      </div>
     </div>
   </section>
 
@@ -89,10 +114,11 @@
   <section class="section">
     <div class="sec-title"><span class="idx">3</span> En chiffres</div>
     <div class="grid3">
-      <div class="stat"><div class="k">Formules d'espace web</div><div class="v num">5</div><div class="sub">De 10 Mo à 1000 Mo</div></div>
-      <div class="stat"><div class="k">Serveurs dédiés</div><div class="v num">3</div><div class="sub">SD-S · SD-L · SD-X</div></div>
-      <div class="stat"><div class="k">Conservation sauvegarde</div><div class="v num">6 mois</div><div class="sub">rsync quotidien</div></div>
+      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--accent)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span><div class="k">Formules d'espace web</div><div class="v num" id="stat-space-count">—</div><div class="sub" id="stat-space-range">—</div></div>
+      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--green)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span><div class="k">Serveurs dédiés</div><div class="v num" id="stat-server-count">—</div><div class="sub" id="stat-server-names">—</div></div>
+      <div class="stat stat-with-icon"><span class="card-icon" style="color:var(--indigo)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div class="k">Conservation sauvegarde</div><div class="v num">6 mois</div><div class="sub">rsync quotidien</div></div>
     </div>
+    <div id="home-stats-status" class="muted mt-3" role="status" aria-live="polite">Chargement des statistiques…</div>
   </section>
 
 </main>
@@ -103,19 +129,8 @@
 </footer>
 
 <script>
-  // données de recherche globales
   window.DATAMINING_CONFIG = { apiBase: '/api' };
   window.DATAMINING = window.DATAMINING || {};
-  window.DATAMINING.searchData = [
-    { label:'Formules d\'espace web', keywords:'hébergement espace web offert tarification', href:'offres.html' },
-    { label:'Serveurs dédiés', keywords:'dédié sds sd-l sdx serveur', href:'serveurs.html' },
-    { label:'Noms de domaine', keywords:'domaine fr com eu dd', href:'domaines.html' },
-    { label:'Bases de données', keywords:'mysql postgresql sgbd base', href:'offres.html' },
-    { label:'Envoi de mails par lots', keywords:'mail campagne lot 1000', href:'domaines.html' },
-    { label:'Espace client', keywords:'connexion dashboard compte', href:'client/login.html' },
-    { label:'Documentation', keywords:'docs guide aide', href:'docs.html' },
-    { label:'Contact & support', keywords:'contact assistance', href:'contact.html' }
-  ];
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>

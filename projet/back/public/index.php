@@ -22,61 +22,67 @@ if (!getenv('APP_DEBUG')) {
     error_reporting(E_ALL & ~E_DEPRECATED);
 }
 
-Auth::start();
+try {
+    Auth::start();
 
-$router = new Router();
+    $router = new Router();
 
-// ---------- CSRF ----------
-$router->get('/csrf', function (Request $request, array $params) {
-    Response::json(['csrfToken' => Security::csrfToken()]);
-});
+    // ---------- CSRF ----------
+    $router->get('/csrf', function (Request $request, array $params) {
+        Response::json(['csrfToken' => Security::csrfToken()]);
+    });
 
-// ---------- Auth ----------
-$router->post('/auth/login', [AuthController::class, 'login']);
-$router->get('/auth/me', [AuthController::class, 'me']);
-$router->post('/auth/logout', [AuthController::class, 'logout']);
+    // ---------- Auth ----------
+    $router->post('/auth/login', [AuthController::class, 'login']);
+    $router->get('/auth/me', [AuthController::class, 'me']);
+    $router->post('/auth/logout', [AuthController::class, 'logout']);
 
-// ---------- Offres ----------
-$router->get('/offers', [OfferController::class, 'index']);
-$router->get('/offers/{id}', [OfferController::class, 'show']);
+    // ---------- Offres ----------
+    $router->get('/offers', [OfferController::class, 'index']);
+    $router->get('/offers/{id}', [OfferController::class, 'show']);
 
-// ---------- Services & domaines ----------
-$router->get('/services', [ServiceController::class, 'index']);
-$router->get('/services/domains', [ServiceController::class, 'domains']);
-$router->get('/services/domains/check', [ServiceController::class, 'checkDomain']);
+    // ---------- Services & domaines ----------
+    $router->get('/services', [ServiceController::class, 'index']);
+    $router->get('/services/domains', [ServiceController::class, 'domains']);
+    $router->get('/services/domains/check', [ServiceController::class, 'checkDomain']);
 
-// ---------- Panier ----------
-$router->get('/cart', [CartController::class, 'get']);
-$router->post('/cart', [CartController::class, 'add']);
-$router->delete('/cart/{id}', [CartController::class, 'remove']);
-$router->delete('/cart', [CartController::class, 'clear']);
+    // ---------- Panier ----------
+    $router->get('/cart', [CartController::class, 'get']);
+    $router->post('/cart', [CartController::class, 'add']);
+    $router->delete('/cart/{id}', [CartController::class, 'remove']);
+    $router->delete('/cart', [CartController::class, 'clear']);
 
-// ---------- Commandes (provisionnement automatique) ----------
-$router->post('/orders', [OrderController::class, 'create']);
-$router->get('/orders', [OrderController::class, 'index']);
-$router->get('/orders/{id}', [OrderController::class, 'show']);
+    // ---------- Commandes (provisionnement automatique) ----------
+    $router->post('/orders', [OrderController::class, 'create']);
+    $router->get('/orders', [OrderController::class, 'index']);
+    $router->get('/orders/{id}', [OrderController::class, 'show']);
 
-// ---------- Espace client ----------
-$router->get('/dashboard', [DashboardController::class, 'get']);
+    // ---------- Espace client ----------
+    $router->get('/dashboard', [DashboardController::class, 'get']);
 
-// ---------- Factures ----------
-$router->get('/invoices', [InvoiceController::class, 'index']);
-$router->get('/invoices/{id}', [InvoiceController::class, 'show']);
-$router->get('/invoices/{id}/pdf', [InvoiceController::class, 'pdf']);
+    // ---------- Factures ----------
+    $router->get('/invoices', [InvoiceController::class, 'index']);
+    $router->get('/invoices/{id}', [InvoiceController::class, 'show']);
+    $router->get('/invoices/{id}/pdf', [InvoiceController::class, 'pdf']);
 
-// ---------- Recherche globale ----------
-$router->get('/search', function (Request $request, array $params) {
-    $q = strtolower((string) ($request->input('q') ?? ''));
-    $rows = Database::instance()->prepare('SELECT label, keywords, href FROM pages_recherche WHERE actif = 1');
-    $rows->execute();
-    $results = [];
-    foreach ($rows->fetchAll() as $row) {
-        if ($q === '' || str_contains(strtolower($row['label'] . ' ' . $row['keywords']), $q)) {
-            $results[] = $row;
+    // ---------- Recherche globale ----------
+    $router->get('/search', function (Request $request, array $params) {
+        $q = strtolower((string) ($request->input('q') ?? ''));
+        $rows = Database::instance()->prepare('SELECT label, keywords, href FROM pages_recherche WHERE actif = 1');
+        $rows->execute();
+        $results = [];
+        foreach ($rows->fetchAll() as $row) {
+            if ($q === '' || str_contains(strtolower($row['label'] . ' ' . $row['keywords']), $q)) {
+                $results[] = $row;
+            }
         }
-    }
-    Response::json(['results' => array_slice($results, 0, 9)]);
-});
+        Response::json(['results' => array_slice($results, 0, 9)]);
+    });
 
-// ---------- Exécution ----------
-$router->dispatch(new Request());
+    // ---------- Exécution ----------
+    $router->dispatch(new Request());
+} catch (Throwable $e) {
+    // Les détails restent dans le journal du serveur, jamais dans la réponse API.
+    error_log('[DataMining] ' . get_class($e) . ': ' . $e->getMessage());
+    Response::error('Erreur interne du serveur.', 500);
+}

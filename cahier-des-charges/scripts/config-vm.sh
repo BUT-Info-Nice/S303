@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
 #
-# config-vm.sh — Configure une VM (client|server) fraîchement installée
+# config-vm.sh — Vérifie le serveur et configure le client fraîchement installés
 # par install-vm.sh, via SSH. Idempotent (peut être relancé).
 #
-# Prérequis (machine hôte) : sshpass  (apt install sshpass)
-# Identifiants (définis dans preseed.cfg) : utilisateur 'sae' / mot de passe 'sae2026'
+# Prérequis (machine hôte) : ssh. sshpass n'est nécessaire que si la clé SSH
+# n'a pas encore été installée par configure-passwordless.sh.
+# Identifiants de secours (définis dans les preseed) : 'sae' / 'sae2026'
+#
+# Le serveur est désormais configuré automatiquement par preseed-server.cfg et
+# setup-server.sh. Ce script vérifie uniquement son marqueur de fin ; il ne
+# réécrit donc plus la configuration du serveur.
 #
 # Usage :
-#   ./config-vm.sh server     # configure le serveur (LAMP + DNS + Mail + Backup)
-#   ./config-vm.sh client     # configure le poste client (XFCE + Thunderbird + FileZilla)
-#   ./config-vm.sh all        # les deux
+#   ./config-vm.sh server     # vérifie la configuration automatique du serveur
+#   ./config-vm.sh client     # XFCE, Brave, Kitty, Neovim/NVChad, Thunderbird, FileZilla
+#   ./config-vm.sh all        # vérifie le serveur puis configure le client
 #
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+NVIM_OVERLAY="$SCRIPT_DIR/../client/nvim"
+NVIM_CONFIG_VERSION="2026-12-07.1"
 
 USER="sae"; PASS="sae2026"; HOST="127.0.0.1"
 declare -A PORT=( [server]=2222 [client]=2232 )
@@ -19,98 +28,218 @@ declare -A PORT=( [server]=2222 [client]=2232 )
 log() { printf '\033[1;32m[config]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[erreur]\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v sshpass >/dev/null 2>&1 || die "sshpass requis (apt install sshpass)."
+SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=5)
+
+ssh_vm() {
+  local role="$1"
+  shift
+  local port="${PORT[$role]}"
+
+  if ssh "${SSH_OPTS[@]}" -o BatchMode=yes -p "$port" "$USER@$HOST" true 2>/dev/null; then
+    ssh "${SSH_OPTS[@]}" -p "$port" "$USER@$HOST" "$@"
+  else
+    command -v sshpass >/dev/null 2>&1 \
+      || die "Clé SSH absente et sshpass indisponible. Lancez d'abord configure-passwordless.sh."
+    sshpass -p "$PASS" ssh "${SSH_OPTS[@]}" -p "$port" "$USER@$HOST" "$@"
+  fi
+}
+
+scp_vm() {
+  local role="$1"
+  shift
+  local port="${PORT[$role]}"
+
+  if ssh "${SSH_OPTS[@]}" -o BatchMode=yes -p "$port" "$USER@$HOST" true 2>/dev/null; then
+    scp "${SSH_OPTS[@]}" -P "$port" "$@"
+  else
+    command -v sshpass >/dev/null 2>&1 \
+      || die "Clé SSH absente et sshpass indisponible. Lancez d'abord configure-passwordless.sh."
+    sshpass -p "$PASS" scp "${SSH_OPTS[@]}" -P "$port" "$@"
+  fi
+}
 
 wait_ssh() {
-  local port="$1"
+  local role="$1"
+  local port="${PORT[$role]}"
   log "Attente de SSH sur $HOST:$port…"
   for _ in $(seq 1 60); do
-    if sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=3 \
-        "$USER@$HOST" -p "$port" true 2>/dev/null; then
+    if ssh_vm "$role" true 2>/dev/null; then
       return 0
     fi
     sleep 3
   done
-  die "SSH indisponible après 3 min — vérifiez que la VM '$port' est démarrée."
+  die "SSH indisponible après 3 min — vérifiez que la VM '$role' est démarrée."
 }
 
 # ---------------------------------------------------------------------------
 config_server() {
-  local port="${PORT[server]}"
-  wait_ssh "$port"
-  log "Configuration du SERVEUR (LAMP + DNS + Mail + Backup)…"
-  sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no "$USER@$HOST" -p "$port" 'sudo bash -s' <<'EOF'
-set -e
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
-apt-get install -y \
-  apache2 php libapache2-mod-php php-mysql php-pgsql php-cli php-gd php-mbstring php-xml php-curl \
-  mariadb-server bind9 postfix dovecot-core dovecot-imapd dovecot-pop3d \
-  mailutils rsync openssl sudo git unzip quota
-systemctl enable --now apache2 mariadb bind9 postfix dovecot
+  wait_ssh server
 
-# Structure de l'application MVC (à remplir par le projet)
-mkdir -p /var/www/sae/{public,app,config,logs,backup}
-chown -R www-data:www-data /var/www/sae
+  if ssh_vm server 'sudo test -f /var/lib/sae-server-configured' 2>/dev/null; then
+    log "Serveur déjà configuré par preseed-server.cfg / setup-server.sh."
+    log "  → http://192.168.56.10/ et https://192.168.56.10/ (certificat auto-signé)"
+    log "  → API : http://192.168.56.10/api"
+    return
+  fi
 
-# VirtualHost Apache
-cat > /etc/apache2/sites-available/sae.conf <<'VH'
-<VirtualHost *:80>
-    ServerName webclient.fr
-    DocumentRoot /var/www/sae/public
-    <Directory /var/www/sae/public>
-        AllowOverride All
-        Require all granted
-    </Directory>
-    ErrorLog ${APACHE_LOG_DIR}/sae_error.log
-    CustomLog ${APACHE_LOG_DIR}/sae_access.log combined
-</VirtualHost>
-VH
-a2ensite sae.conf; a2dissite 000-default.conf; a2enmod rewrite; systemctl reload apache2
+  die "Le marqueur /var/lib/sae-server-configured est absent. Réinstallez sae-server avec install-vm.sh ou terminez setup-server.sh manuellement."
+}
 
-# Base de données applicative
-mysql -e "CREATE DATABASE IF NOT EXISTS sae CHARACTER SET utf8mb4;"
-mysql -e "CREATE USER IF NOT EXISTS 'sae'@'localhost' IDENTIFIED BY 'sae2026';"
-mysql -e "GRANT ALL PRIVILEGES ON sae.* TO 'sae'@'localhost'; FLUSH PRIVILEGES;"
+# ---------------------------------------------------------------------------
+install_nvim_languages() {
+  [[ -d "$NVIM_OVERLAY" ]] || { log "Configuration NVChad absente : $NVIM_OVERLAY"; return 1; }
 
-# DNS interne (BIND9) — zone webclient.fr
-cat > /etc/bind/named.conf.local <<'ZONE'
-zone "webclient.fr" {
-    type master;
-    file "/etc/bind/db.webclient.fr";
-};
-ZONE
-cat > /etc/bind/db.webclient.fr <<'DB'
-$TTL 86400
-@   IN  SOA ns.webclient.fr. admin.webclient.fr. ( 1 3600 600 604800 86400 )
-@   IN  NS  ns.webclient.fr.
-@   IN  A   192.168.56.10
-ns  IN  A   192.168.56.10
-DB
-systemctl reload bind9
+  local archive
+  archive="$(mktemp)"
+  if ! tar -czf "$archive" -C "$NVIM_OVERLAY" .; then
+    rm -f "$archive"
+    return 1
+  fi
 
-# Sauvegarde quotidienne (rsync, rétention 6 mois gérée par l'application)
-mkdir -p /var/backups/sae
-( crontab -l 2>/dev/null | grep -v sae_backup; \
-  echo "0 3 * * * rsync -a --delete /var/www/sae/ /var/backups/sae/daily/" ) | crontab -
+  if ! scp_vm client "$archive" "$USER@$HOST:/tmp/sae-nvim-overlay.tgz"; then
+    rm -f "$archive"
+    return 1
+  fi
+  rm -f "$archive"
 
-echo "[config] Serveur prêt : Apache+PHP, MariaDB, BIND9, Postfix/Dovecot, rsync."
+  if ! ssh_vm client 'sudo bash -s' <<EOF
+set -euo pipefail
+config=/home/sae/.config/nvim
+
+# Ne pas appliquer une configuration NVChad à un éditeur personnalisé non NVChad.
+if ! grep -q 'NvChad/NvChad' "\$config/init.lua" 2>/dev/null; then
+  echo "[config] Configuration NVChad non détectée — couche linguistique non appliquée."
+  rm -f /tmp/sae-nvim-overlay.tgz
+  exit 0
+fi
+
+if [[ "\$(cat "\$config/.sae-nvim-version" 2>/dev/null || true)" != "$NVIM_CONFIG_VERSION" ]]; then
+  backup="\$config.backup.\$(date +%Y%m%d%H%M%S)"
+  cp -a "\$config" "\$backup"
+  echo "[config] Sauvegarde de la configuration NVChad : \$backup"
+fi
+
+tar -xzf /tmp/sae-nvim-overlay.tgz -C "\$config"
+printf '%s\\n' "$NVIM_CONFIG_VERSION" > "\$config/.sae-nvim-version"
+chown -R sae:sae "\$config"
+rm -f /tmp/sae-nvim-overlay.tgz
+echo "[config] LSP, formateurs et parsers du SAE configurés."
 EOF
+  then
+    ssh_vm client 'rm -f /tmp/sae-nvim-overlay.tgz' >/dev/null 2>&1 || true
+    return 1
+  fi
 }
 
 # ---------------------------------------------------------------------------
 config_client() {
-  local port="${PORT[client]}"
-  wait_ssh "$port"
+  wait_ssh client
   log "Configuration du CLIENT (poste de travail)…"
-  sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no "$USER@$HOST" -p "$port" 'sudo bash -s' <<'EOF'
-set -e
+  ssh_vm client 'sudo bash -s' <<'EOF'
+set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+
 apt-get update -y
-apt-get install -y xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client
+apt-get install -y \
+  xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client openssh-server \
+  neovim kitty git curl ca-certificates ripgrep unzip \
+  nodejs npm php-cli php-mbstring php-xml
+
+# Brave n'est pas disponible dans les dépôts Debian standard.
+if ! command -v brave-browser >/dev/null 2>&1; then
+  curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+  curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser.sources
+  chmod 0644 \
+    /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+    /etc/apt/sources.list.d/brave-browser-release.sources
+  apt-get update -y
+  apt-get install -y brave-browser
+fi
+
+# VSCodium est distribué hors des dépôts Debian standards.
+if ! command -v codium >/dev/null 2>&1; then
+  curl -fsSL https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg \
+    | gpg --dearmor --yes -o /usr/share/keyrings/vscodium-archive-keyring.gpg
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: https://download.vscodium.com/debs' \
+    'Suites: vscodium' \
+    'Components: main' \
+    'Architectures: amd64 arm64' \
+    'Signed-By: /usr/share/keyrings/vscodium-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/vscodium.sources
+  chmod 0644 \
+    /usr/share/keyrings/vscodium-archive-keyring.gpg \
+    /etc/apt/sources.list.d/vscodium.sources
+  apt-get update -y
+  apt-get install -y codium
+fi
+
 systemctl set-default graphical.target
-echo "[config] Client prêt : environnement XFCE, Thunderbird, FileZilla, SSH."
+echo "[config] Applications système installées : XFCE, Brave, Codium, Kitty, Thunderbird, FileZilla."
 EOF
+
+# Neovim récent et NVChad sont installés pour l'utilisateur sae, jamais pour root.
+ssh_vm client 'sudo runuser -u sae -- env HOME=/home/sae bash -s' <<'EOF'
+set -euo pipefail
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+nvim_is_recent() {
+  local version
+  version="$(nvim --version 2>/dev/null | awk '/^NVIM v/ { print $2; exit }' || true)"
+  [[ -n "$version" ]] || return 1
+  awk -v version="${version#v}" 'BEGIN {
+    split(version, parts, ".")
+    exit !(parts[1] > 0 || parts[2] >= 11)
+  }'
+}
+
+if ! nvim_is_recent; then
+  echo "[config] Installation d'une version récente de Neovim pour sae…"
+  case "$(uname -m)" in
+    x86_64) nvim_arch=x86_64 ;;
+    aarch64|arm64) nvim_arch=aarch64 ;;
+    *) echo "[config][ERREUR] Architecture Neovim non prise en charge." >&2; exit 1 ;;
+  esac
+
+  nvim_version="$(curl -fsSL https://api.github.com/repos/neovim/neovim/releases/latest \
+    | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' \
+    | head -n 1)"
+  [[ -n "$nvim_version" ]] || { echo "Version Neovim introuvable." >&2; exit 1; }
+
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' EXIT
+  curl -fsSL \
+    "https://github.com/neovim/neovim/releases/download/$nvim_version/nvim-linux-$nvim_arch.tar.gz" \
+    -o "$tmpdir/neovim.tar.gz"
+  tar -xzf "$tmpdir/neovim.tar.gz" -C "$tmpdir"
+
+  install -d "$HOME/.local/lib/neovim/$nvim_version"
+  cp -a "$tmpdir/nvim-linux-$nvim_arch/." "$HOME/.local/lib/neovim/$nvim_version/"
+  ln -sfn "$HOME/.local/lib/neovim/$nvim_version/bin/nvim" "$HOME/.local/bin/nvim"
+  rm -rf "$tmpdir"
+  trap - EXIT
+fi
+
+if [[ ! -f "$HOME/.config/nvim/init.lua" ]]; then
+  # Ne jamais écraser une configuration Neovim déjà personnalisée.
+  if [[ -d "$HOME/.config/nvim" ]] && [[ -n "$(ls -A "$HOME/.config/nvim")" ]]; then
+    backup="$HOME/.config/nvim.backup.$(date +%Y%m%d%H%M%S)"
+    echo "[config] Configuration Neovim existante conservée : $backup"
+    mv "$HOME/.config/nvim" "$backup"
+  fi
+  git clone --depth 1 https://github.com/NvChad/starter "$HOME/.config/nvim"
+else
+  echo "[config] Configuration Neovim existante conservée."
+fi
+
+nvim --version | head -n 1
+echo "[config] Neovim/NVChad prêts. Les plugins se téléchargent au premier lancement de nvim."
+EOF
+
+  install_nvim_languages
 }
 
 # ---------------------------------------------------------------------------

@@ -35,7 +35,7 @@
 
   <section class="section">
     <div class="sec-title"><span class="idx">1</span> Noms de domaine</div>
-    <div class="sec-sub">Enregistrez votre nom de domaine .fr / .com / .eu — 10 € HT/an. Vérifiez sa disponibilité.</div>
+    <div class="sec-sub">Enregistrez votre nom de domaine .fr / .com / .eu. Vérifiez sa disponibilité et consultez le tarif en vigueur.</div>
 
     <div class="card mb-5">
       <div class="c-body">
@@ -50,10 +50,11 @@
       </div>
     </div>
 
+    <div id="domain-api-status" class="alert alert-danger mt-3" role="alert" hidden></div>
     <div class="grid3">
-      <div class="card"><div class="c-head"><b>.fr</b><span class="badge badge-info">10 € HT/an</span></div><div class="c-body"><p class="muted">Pour les entreprises et organisations françaises.</p></div></div>
-      <div class="card"><div class="c-head"><b>.com</b><span class="badge badge-info">10 € HT/an</span></div><div class="c-body"><p class="muted">Extension internationale, reconnue mondialement.</p></div></div>
-      <div class="card"><div class="c-head"><b>.eu</b><span class="badge badge-info">10 € HT/an</span></div><div class="c-body"><p class="muted">Pour l'Europe, présence crédible au niveau européen.</p></div></div>
+      <div class="card"><div class="c-head"><b>.fr</b><span class="badge badge-info" data-domain-price>—</span></div><div class="c-body"><p class="muted">Pour les entreprises et organisations françaises.</p></div></div>
+      <div class="card"><div class="c-head"><b>.com</b><span class="badge badge-info" data-domain-price>—</span></div><div class="c-body"><p class="muted">Extension internationale, reconnue mondialement.</p></div></div>
+      <div class="card"><div class="c-head"><b>.eu</b><span class="badge badge-info" data-domain-price>—</span></div><div class="c-body"><p class="muted">Pour l'Europe, présence crédible au niveau européen.</p></div></div>
     </div>
   </section>
 
@@ -78,43 +79,9 @@
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
   window.DATAMINING = window.DATAMINING || {};
-  window.DATAMINING.searchData = [
-    { label:'Noms de domaine', keywords:'domaine fr com eu vérifier dd', href:'domaines.html' },
-    { label:'Envoi de mails', keywords:'mail campagne lot 1000 quota', href:'domaines.html' },
-    { label:'Espace client', keywords:'créer boîte mail', href:'client/login.html' }
-  ];
-
-  // Vérificateur de domaine
-  (function(){
-    var form = document.getElementById('domain-form');
-    var input = document.getElementById('domain-input');
-    var result = document.getElementById('domain-result');
-    function check(name){
-      result.innerHTML = '<span class="muted">Vérification…</span>';
-      // appel API, fallback simulation
-      if(window.API && window.API.services){
-        window.API.services.checkDomain(name).then(function(d){
-          var avail = (d && d.available) !== false;
-          result.innerHTML = avail
-            ? '<span class="badge badge-success"><span class="dot"></span>Disponible — 10 € HT/an</span>'
-            : '<span class="badge badge-danger"><span class="dot"></span>Pris ou invalide</span>';
-        }).catch(function(){ simulate(name); });
-      } else { simulate(name); }
-    }
-    function simulate(name){
-      // simulation simple : dispo si longueur > 3 et pas un mot courant
-      var taken = ['google','apple','microsoft','orange','free','web'];
-      var base = name.split('.')[0].toLowerCase();
-      var avail = base.length > 2 && taken.indexOf(base) === -1;
-      result.innerHTML = avail
-        ? '<span class="badge badge-success"><span class="dot"></span>Disponible — 10 € HT/an</span>'
-        : '<span class="badge badge-danger"><span class="dot"></span>Pris ou invalide</span>';
-    }
-    if(form){ form.addEventListener('submit', function(e){ e.preventDefault(); check(input.value.trim()); }); }
-    if(input){ input.addEventListener('input', function(){ if(input.value.trim().length>2) check(input.value.trim()); }); }
-  })();
 </script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/app.js"></script>
+<script src="assets/js/pages/domaines.js"></script>
 </body>
 </html>

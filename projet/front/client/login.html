@@ -41,9 +41,8 @@
             <label class="label" for="password">Mot de passe</label>
             <input class="input" type="password" id="password" name="password" required autocomplete="current-password">
           </div>
-          <div class="row" style="justify-content:space-between;margin-bottom:16px">
-            <label class="check"><input type="checkbox" id="remember"> Se souvenir de moi</label>
-            <a href="#" style="font-size:13px">Mot de passe oublié ?</a>
+          <div class="row" style="justify-content:flex-end;margin-bottom:16px">
+            <a href="mailto:support@datamining.fr?subject=R%C3%A9initialisation%20du%20mot%20de%20passe" style="font-size:13px">Mot de passe oublié ?</a>
           </div>
           <button class="btn btn-primary btn-md btn-block" type="submit">Se connecter</button>
         </form>
@@ -59,33 +58,10 @@
 
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
-  (function(){
-    var form = document.getElementById('login-form');
-    var alertBox = document.getElementById('login-alert');
-    function showAlert(msg){ alertBox.textContent = msg; alertBox.classList.remove('hide'); }
-    if(form){
-      form.addEventListener('submit', function(e){
-        e.preventDefault();
-        var email = document.getElementById('email').value.trim();
-        var password = document.getElementById('password').value;
-        alertBox.classList.add('hide');
-        if(window.API && window.API.auth){
-          window.API.auth.login(email, password).then(function(d){
-            DATAMINING.toast('Connexion réussie', 'success');
-            setTimeout(function(){ window.location.href = 'dashboard.html'; }, 600);
-          }).catch(function(err){
-            showAlert(err.message || 'Identifiants invalides.');
-          });
-        } else {
-          // fallback : simulation locale
-          DATAMINING.toast('Connexion réussie (mode démo)', 'success');
-          setTimeout(function(){ window.location.href = 'dashboard.html'; }, 600);
-        }
-      });
-    }
-  })();
+  window.DATAMINING = window.DATAMINING || {};
 </script>
 <script src="../assets/js/api.js"></script>
 <script src="../assets/js/app.js"></script>
+<script src="../assets/js/pages/login.js"></script>
 </body>
 </html>

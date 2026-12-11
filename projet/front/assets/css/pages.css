@@ -4,24 +4,45 @@
    ===================================================================== */
 
 /* Offres (carte tarifaire dynamique) */
-.offer-card .reco{display:flex;justify-content:center;padding:16px 20px 0}
-.offer-card .tier{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:600}
-.offer-card .name{font-size:18px;font-weight:600;margin:4px 0 2px}
-.offer-card .price{font-size:30px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
-.offer-card .price .price-icon{display:inline-flex;align-items:center;color:var(--accent)}
-.offer-card .price .price-icon svg{width:26px;height:26px}
+.offer-card{display:flex;flex-direction:column;height:100%;min-width:0}
+/* L'en-tête occupe toujours la même hauteur : les bordures des listes
+   commencent donc au même niveau, même pour la carte mise en avant. */
+.offer-card .c-body{flex:1;min-height:0;display:grid;grid-template-rows:24px 35px 48px minmax(180px,1fr)}
+.offer-card .c-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.offer-card .c-heading .badge{flex-shrink:0}
+.offer-card .tier{font-size:12px;line-height:19px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);font-weight:600}
+.offer-card .tier-server{color:var(--green)}
+.offer-card .name{font-size:18px;line-height:35px;font-weight:600;margin:0}
+.offer-card .price{font-size:30px;line-height:48px;height:48px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.offer-card .price .price-icon{display:none!important}
 .offer-card .price small{font-size:13px;font-weight:400;color:var(--text-muted)}
-/* aucune puce (pointillets) ; liste descendue */
-.offer-card ul{list-style:none;padding-left:0;margin:28px 0 16px;padding-top:16px;padding-bottom:16px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:12px}
+/* La liste remplit la dernière ligne de grille : ses deux bordures sont
+   alignées horizontalement sur toutes les cartes de la même rangée. */
+.offer-card ul{list-style:none;padding:16px 0;margin:28px 0 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:12px;min-height:180px;align-self:stretch}
 .offer-card ul li{display:flex;gap:10px;align-items:center;font-size:14px;list-style:none}
-.offer-card .c-foot{padding:16px 20px;display:flex}
+.offer-card .c-foot{flex:0 0 auto;padding:16px 20px;display:flex;margin-top:auto}
 .offer-card .c-foot .btn{flex:1}
 .offer-card.featured{border-color:var(--accent);box-shadow:0 8px 24px rgba(37,99,235,.15)}
 
+/* Descriptions de cartes en listes à puces */
+.card-bullets{list-style:disc;list-style-position:outside;padding-left:20px;margin:0;color:var(--text-muted);font-size:14px;line-height:1.6}
+.card-bullets li{margin:4px 0;padding-left:2px}
+.card-bullets li::marker{color:var(--text-faint)}
+
+/* Icône Lucide en haut à droite des cartes */
+.card-with-icon,.stat-with-icon{position:relative}
+.card-with-icon .c-body{padding-right:64px}
+.stat-with-icon{padding-right:64px}
+.card-title{margin-bottom:12px}
+.card-icon{position:absolute;top:16px;right:16px;width:36px;height:36px;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;pointer-events:none}
+.card-icon .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+.stat-with-icon .card-icon{top:20px;right:20px;background:var(--blue-50)}
+
 /* Grille serveurs dédiés */
-.server-spec{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;font-size:14px}
-.server-spec div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--border);padding:6px 0}
-.server-spec div span:first-child{color:var(--text-muted)}
+.server-spec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;font-size:14px}
+.server-spec div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;border-bottom:1px dashed var(--border);padding:8px 0}
+.server-spec div span:first-child{color:var(--text-muted);font-size:12px}
+.server-spec div span:last-child{font-weight:600;white-space:nowrap}
 
 /* Documentation */
 .docs-layout{display:grid;grid-template-columns:220px 1fr;gap:32px}

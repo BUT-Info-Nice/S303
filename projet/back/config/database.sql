@@ -125,16 +125,19 @@ CREATE TABLE IF NOT EXISTS `pages_recherche` (
   `label` VARCHAR(120) NOT NULL,
   `keywords` TEXT DEFAULT NULL,
   `href` VARCHAR(255) NOT NULL,
-  `actif` TINYINT(1) NOT NULL DEFAULT 1
+  `actif` TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_pages_label (label)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------
 -- Données de démonstration (pour la démo / le dev local)
 -- ---------------------------------------------------------------------
-INSERT INTO `clients` (`nom`, `email`, `mot_de_passe`, `telephone`) VALUES
-  ('Client Alpha', 'client@webclient.fr', password_hash('sae2026', PASSWORD_DEFAULT), '0600000000');
+-- Hash bcrypt du mot de passe de démonstration "sae2026".
+-- Un hash statique est nécessaire : MariaDB/MySQL ne fournit pas cette fonction PHP.
+INSERT IGNORE INTO `clients` (`nom`, `email`, `mot_de_passe`, `telephone`) VALUES
+  ('Client Alpha', 'client@webclient.fr', '$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy', '0600000000');
 
-INSERT INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
+INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
   ('hw-s', 'espace', 'HW-S', 'Espace web de base', 5.00, 10, 3, 0, 0),
   ('m', 'espace', 'M', 'Espace web intermédiaire', 20.00, 100, 20, 1, 0),
   ('xxl', 'espace', 'XXL', 'Espace web haute capacité', 100.00, 1000, 200, 5, 1),
@@ -145,8 +148,8 @@ INSERT INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `espace_mo`
   ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 0, 0, 0, 0),
   ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 0, 0, 0, 0);
 
-INSERT INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
-  ('Formules d'espace web', 'hébergement espace web offert tarification', '/offres.html'),
+INSERT IGNORE INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
+  ('Formules d\'espace web', 'hébergement espace web offert tarification', '/offres.html'),
   ('Serveurs dédiés', 'dédié sds sd-l sdx serveur', '/serveurs.html'),
   ('Noms de domaine', 'domaine fr com eu dd', '/domaines.html'),
   ('Bases de données', 'mysql postgresql sgbd base', '/offres.html'),

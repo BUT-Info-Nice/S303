@@ -4,7 +4,7 @@
  * Vérifie l'injection SQL, l'IDOR, le hachage des mots de passe,
  * la validation des entrées côté contrôleurs. Nécessite une base de données.
  */
-require __DIR__ . '/TestCase.php';
+require_once __DIR__ . '/TestCase.php';
 
 class IntegrationTest extends TestCase
 {

@@ -10,6 +10,15 @@ ini_set('display_errors', '1');
 date_default_timezone_set('UTC');
 
 require __DIR__ . '/../config/config.php';
+// Démarre la session et bufferise la sortie avant les tests de session.
+Auth::start();
+$initialOutputBufferLevel = ob_get_level();
+ob_start();
+register_shutdown_function(static function () use ($initialOutputBufferLevel): void {
+    while (ob_get_level() > $initialOutputBufferLevel) {
+        ob_end_flush();
+    }
+});
 
 // Tests unitaires (sans base de données)
 require __DIR__ . '/SecurityTest.php';

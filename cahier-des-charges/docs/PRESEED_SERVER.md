@@ -1,0 +1,377 @@
+# Preseed du serveur DataMining
+
+Cette documentation décrit l'installation automatisée de la VM `sae-server` sous
+Debian 12 (Bookworm). Le preseed installe le système et la pile technique ; le
+code source du projet est ensuite déployé par SFTP ou rsync.
+
+## Fichiers utilisés
+
+| Fichier | Rôle |
+| --- | --- |
+| [`../scripts/preseed-server.cfg`](../scripts/preseed-server.cfg) | Réponses debconf pour l'installation Debian 12 de `sae-server`. |
+| [`../scripts/setup-server.sh`](../scripts/setup-server.sh) | Configuration post-installation des services, de la base, du réseau et de la sécurité. |
+| [`../scripts/install-vm.sh`](../scripts/install-vm.sh) | Téléchargement de l'ISO Debian, recompilation d'une ISO préseedée et création de la VM VirtualBox. |
+| [`../scripts/config-vm.sh`](../scripts/config-vm.sh) | Vérifie le marqueur de configuration du serveur ; configure le poste client. |
+| [`../../projet/back/config/database.sql`](../../projet/back/config/database.sql) | Schéma MariaDB et données de démonstration, copié dans l'ISO. |
+
+`preseed.cfg` reste le preseed du poste client. `install-vm.sh` choisit donc
+automatiquement le bon fichier pour chaque rôle. La variable `PRESEED` permet
+encore de forcer un fichier unique pour les deux rôles.
+
+## Prérequis sur la machine hôte
+
+- VirtualBox 7 ou supérieur (`VBoxManage`) ;
+- `xorriso` pour extraire et recompiler l'ISO Debian ;
+- `wget` si l'ISO Debian n'est pas déjà présente ;
+- un accès réseau aux miroirs Debian pendant l'installation.
+
+Sur Debian/Ubuntu :
+
+```bash
+sudo apt install virtualbox xorriso wget
+```
+
+## Sans droits administrateur
+
+Si `sudo` n'est pas disponible, `xorriso` et `isolinux` peuvent être téléchargés
+puis extraits dans le répertoire personnel. Aucun paquet système n'est installé :
+
+```bash
+TOOLS="$HOME/.local/share/sae-vm-tools"
+mkdir -p "$TOOLS/debs" "$TOOLS/root"
+(
+  set -e
+  cd "$TOOLS/debs"
+  apt download xorriso isolinux
+  # Les noms des bibliothèques changent avec la version de Debian
+  # (libisofs6/libburn4 sur Bookworm, variantes t64 sur Trixie).
+  for pkg in \
+    libisoburn1t64 libisofs6t64 libburn4t64 libjte2 libreadline8t64 \
+    libisoburn1 libisofs6 libburn4 libreadline8; do
+    if apt-cache show "$pkg" 2>/dev/null | grep -q '^Package:'; then
+      apt download "$pkg"
+    fi
+  done
+  for deb in ./*.deb; do
+    dpkg-deb -x "$deb" "$TOOLS/root"
+  done
+)
+
+export LD_LIBRARY_PATH="$TOOLS/root/usr/lib/x86_64-linux-gnu:$TOOLS/root/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+"$TOOLS/root/usr/bin/xorriso" -version
+ldd "$TOOLS/root/usr/bin/xorriso" | grep 'not found' || true
+```
+
+`install-vm.sh` détecte automatiquement les outils dans
+`~/.local/share/sae-vm-tools/root`. Il est ensuite lancé normalement, sans
+`sudo` :
+
+```bash
+./cahier-des-charges/scripts/install-vm.sh server
+```
+
+Variables facultatives pour utiliser d'autres emplacements :
+
+```bash
+XORRISO_BIN=/chemin/vers/xorriso \
+ISOHDPFX_BIN=/chemin/vers/isohdpfx.bin \
+./cahier-des-charges/scripts/install-vm.sh server
+```
+
+Si `apt download` ne trouve pas les paquets, c'est que les listes APT locales ne
+sont pas à jour ; il faut alors récupérer les fichiers `.deb` correspondant à la
+distribution depuis un poste disposant des droits administrateur, puis les
+extraire avec `dpkg-deb -x`.
+
+## Installation
+
+Depuis la racine du dépôt :
+
+```bash
+# Serveur uniquement
+./cahier-des-charges/scripts/install-vm.sh server
+
+# Poste client uniquement, puis son environnement graphique
+./cahier-des-charges/scripts/install-vm.sh client
+./cahier-des-charges/scripts/config-vm.sh client
+```
+
+Sans argument, le script installe les deux VM. Il ne modifie pas une VM déjà
+présente. L'ISO préseedée est mise en cache dans
+`cahier-des-charges/scripts/build/debian-12-preseed-server.iso` ; elle est
+recompilée si le preseed, le script serveur, le schéma SQL, le script
+d'installation ou l'ISO Debian source ont changé. L'ISO source par défaut est
+Debian 12.15.0 ; une ISO locale absente, incomplète ou invalide est téléchargée
+à nouveau.
+
+Le client n'a pas besoin de `config-vm.sh server` : le serveur est configuré par
+le late command du preseed. La commande `config-vm.sh server` vérifie seulement
+que le marqueur `/var/lib/sae-server-configured` existe.
+
+Le preseed client installe l'environnement XFCE, Firefox ESR, Thunderbird,
+FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm, PHP CLI, les clients
+MariaDB/PostgreSQL et les outils de test DNS/mail. Brave, Codium et Tailscale
+sont ajoutés depuis leurs dépôts officiels pendant le `late_command`, et le
+starter NVChad est cloné pour `sae`. phpMyAdmin reste hébergé sur le serveur : il
+est utilisé depuis le navigateur du client, conformément au schéma de l'énoncé.
+
+`config-vm.sh client` complète cette base et peut être relancé sans réinstaller
+les applications présentes. Comme Debian 12 fournit Neovim 0.7, une version
+stable récente (0.11 minimum pour NVChad) est également installée dans
+`~/.local` de `sae`. La configuration
+[NVChad starter](https://nvchad.com/docs/quickstart/install) est clonée dans
+`~/.config/nvim` ; une configuration existante est sauvegardée, jamais écrasée.
+La couche [`../client/nvim`](../client/nvim) ajoute les LSP, formateurs et
+parseurs Tree-sitter pour PHP, JavaScript/jQuery, HTML/CSS, JSON/YAML, SQL, Bash
+et Lua. Les plugins et outils Mason se téléchargent au premier lancement de
+`nvim`. Le script peut être relancé sans réinstaller les applications présentes.
+
+Pour configurer SSH et Tailscale sur les deux VM, puis l'accès SSH du client vers
+le serveur :
+
+```bash
+SAE_WITH_TAILSCALE=1 ./cahier-des-charges/scripts/configure-passwordless.sh server client
+```
+
+Depuis la VM cliente, les alias suivants utilisent une clé Ed25519 dédiée et une
+entrée `known_hosts` vérifiée :
+
+```bash
+ssh sae-server-vbox   # 192.168.56.10
+ssh sae-server-ts     # adresse Tailscale du serveur, si disponible
+```
+
+## Réseau et accès
+
+| Élément | Valeur par défaut |
+| --- | --- |
+| Nom d'hôte | `sae-server` |
+| Domaine interne | `webclient.fr` |
+| Interface NAT | DHCP, utilisée pour les mises à jour et SSH via redirection |
+| Interface host-only | `192.168.56.10/24` |
+| Interface host-only de l'hôte | `192.168.56.1/24` |
+| SSH depuis l'hôte | `ssh -p 2222 sae@127.0.0.1` |
+| SFTP depuis l'hôte | port `2222`, utilisateur `sae` |
+| DNS interne | `webclient.fr`, `ns.webclient.fr`, `mail.webclient.fr` → `192.168.56.10` |
+
+Les paramètres d'installation sont injectés dans les entrées BIOS **et** UEFI,
+avant le séparateur `---`, afin qu'ils soient bien interprétés par
+l'installeur Debian.
+
+## Comptes de démonstration
+
+> Ces identifiants sont réservés à la SAÉ. Ne les utilisez pas sur une machine
+> exposée sur Internet et ne les remplacez pas par des secrets versionnés.
+
+| Service | Identifiant | Mot de passe |
+| --- | --- | --- |
+| Système | `sae` | `sae2026` |
+| MariaDB local | `sae` | `sae2026` |
+| MariaDB depuis le host-only ou Tailscale | `sae_client` | `sae2026` |
+| Application de démonstration | `client@webclient.fr` | `sae2026` |
+
+La connexion SSH directe à `root` est désactivée ; `sae` appartient au groupe
+`sudo`.
+
+## Services configurés
+
+- **Apache 2 / PHP** : frontend dans `/var/www/sae/front`, API dans
+  `/var/www/sae/back/public` exposée sous `/api`, stockage des factures dans
+  `/var/www/sae/storage/invoices` ;
+- **HTTPS** : certificat auto-signé Debian, à remplacer par un certificat de
+  confiance pour un déploiement réel ;
+- **phpMyAdmin** : disponible sous `/phpmyadmin` ;
+- **MariaDB** : base `datamining`, encodage `utf8mb4`, utilisateurs local et
+  host-only, initialisation au premier démarrage ;
+- **BIND9** : zone maîtresse `webclient.fr`, récursion limitée aux réseaux
+  locaux ;
+- **Postfix / Dovecot** : SMTP local, soumission authentifiée sur le port 587,
+  IMAP SSL sur 993 et POP3 SSL sur 995, quota de boîte de 1 Go ;
+- **Quotas disque** : options `usrquota,grpquota` et activation au démarrage si
+  la racine est en ext4 ;
+- **Sauvegardes** : snapshot rsync quotidien à 03:00, dump MariaDB compressé,
+  rétention de 180 jours dans `/var/backups/sae` ;
+- **Sécurité** : UFW, fail2ban, mises à jour automatiques, chrony, rsyslog et
+  rotation des logs de sauvegarde.
+
+Le pare-feu autorise les services depuis le host-only et la plage Tailscale
+`100.64.0.0/10`, mais pas depuis le réseau externe. Les politiques Tailscale
+restent nécessaires pour limiter les accès à l'intérieur du Tailnet ; voir
+[`../../projet/TAILSCALE.md`](../../projet/TAILSCALE.md).
+
+## URLs de vérification
+
+Depuis l'hôte ou le poste client :
+
+```text
+http://192.168.56.10/
+https://192.168.56.10/          # certificat auto-signé
+http://192.168.56.10/api/offers
+http://192.168.56.10/phpmyadmin/
+```
+
+Après déploiement du code, le nom `webclient.fr` peut également être utilisé si
+le client utilise `192.168.56.10` comme serveur DNS ou si une entrée locale est
+configurée.
+
+## Déploiement du code source
+
+Le preseed ne copie pas le code applicatif dans l'ISO. Après l'installation et
+le premier redémarrage, déployer les deux dossiers depuis l'hôte :
+
+```bash
+rsync -av --chown=root:root -e 'ssh -p 2222' --rsync-path='sudo rsync' --exclude=tests/ \
+  projet/front/ sae@127.0.0.1:/var/www/sae/front/
+
+rsync -av --chown=root:root -e 'ssh -p 2222' --rsync-path='sudo rsync' --exclude=tests/ \
+  projet/back/ sae@127.0.0.1:/var/www/sae/back/
+```
+
+Le lien `/var/www/sae/back/storage` vers `/var/www/sae/storage` conserve le
+chemin attendu par la configuration PHP du projet. La base est importée
+automatiquement au premier boot si elle est vide. Pour la réimporter
+manuellement :
+
+```bash
+ssh -p 2222 sae@127.0.0.1
+sudo mysql -uroot < /usr/local/share/sae/database.sql
+```
+
+TCPDF n'est pas installé par le preseed ; suivre la procédure Composer du
+[README projet](../../projet/README.md) si la génération PDF est nécessaire.
+
+## Installation complète guidée
+
+Le script [`../scripts/install_server.sh`](../scripts/install_server.sh) installe
+Git, récupère le projet, installe la pile serveur, déploie l'application,
+initialise MariaDB, ajoute TCPDF puis démarre les services.
+
+Depuis l'hôte, sans avoir Git installé dans la VM :
+
+```bash
+scp -P 2222 cahier-des-charges/scripts/install_server.sh sae@127.0.0.1:/tmp/
+ssh -t -p 2222 sae@127.0.0.1 'sudo bash /tmp/install_server.sh'
+```
+
+Après configuration de la clé SSH, les mêmes commandes sans mot de passe sont :
+
+```bash
+scp cahier-des-charges/scripts/install_server.sh sae-server-vbox:/tmp/
+ssh -t sae-server-vbox 'sudo bash /tmp/install_server.sh'
+```
+
+Le script est réexécutable : il met à jour le dépôt, vérifie les paquets et les
+sections déjà configurées, puis ne corrige que ce qui manque. Les marqueurs de
+sections sont conservés dans `/var/lib/sae-server-setup/`. Pour tout réappliquer
+malgré les vérifications :
+
+```bash
+sudo SAE_SETUP_FORCE=1 bash /tmp/setup-server.sh
+```
+
+La branche et le dossier sont configurables :
+
+```bash
+sudo SAE_REPO_BRANCH=main SAE_PROJECT_DIR=/home/sae/S303 \
+  bash /tmp/install_server.sh
+```
+
+## Démarrage bloqué par VT-x
+
+L'erreur `VT-x is being used by another hypervisor` signifie qu'un autre
+hyperviseur utilise déjà la virtualisation matérielle : KVM/QEMU, VMware,
+Hyper-V, WSL2 ou une autre VM. Le script conserve la VM et la reprend au
+lancement suivant ; il n'est pas nécessaire de la supprimer.
+
+Diagnostic sur l'hôte Linux :
+
+```bash
+lsmod | grep -E 'kvm_intel|kvm_amd'
+pgrep -af 'qemu-system|vmware-vmx|prl_vm'
+```
+
+La présence des modules KVM ne suffit pas à prouver un conflit : il faut arrêter
+la machine virtuelle ou le service concurrent qui utilise VT-x. Sans droits
+administrateur sur l'hôte, faire intervenir l'administrateur de la machine.
+Après libération de VT-x :
+
+```bash
+./cahier-des-charges/scripts/install-vm.sh server
+```
+
+## Attendre la fin de l'installation
+
+Le démarrage de la VM ne signifie pas que l'installation est terminée. Pendant
+le preseed, `ssh -p 2222 sae@127.0.0.1` peut répondre
+`kex_exchange_identification: read: Connection reset by peer` ou refuser la
+connexion : le serveur SSH n'est pas encore disponible. C'est normal au début.
+
+Pour attendre automatiquement SSH (jusqu'à 45 minutes par défaut) :
+
+```bash
+SAE_VM_SSH_WAIT=1 ./cahier-des-charges/scripts/install-vm.sh server
+```
+
+La VM reste allumée et l'outil attend sans la recréer. Pour modifier le délai :
+
+```bash
+SAE_VM_SSH_WAIT=1 SAE_VM_SSH_TIMEOUT=3600 \
+  ./cahier-des-charges/scripts/install-vm.sh server
+```
+
+Si le délai expire, contrôler la console de la VM dans VirtualBox. Le journal
+d'installation se trouve dans `/var/log/installer/syslog` sur la console.
+
+## SSH et Tailscale
+
+SSH est déjà installé et configuré par le preseed. Une fois la VM démarrée et
+l'installation terminée :
+
+```bash
+ssh -p 2222 sae@127.0.0.1
+```
+
+Le mot de passe de démonstration est `sae2026`. Pour supprimer les demandes de
+mot de passe SSH, utiliser depuis l'hôte
+[`../scripts/configure-passwordless.sh`](../scripts/configure-passwordless.sh) :
+la clé n'est installée qu'une fois, puis `ssh sae-server-vbox` fonctionne sans
+mot de passe.
+
+Tailscale n'est pas installé automatiquement car son authentification dépend du
+Tailnet. Le script [`../scripts/setup-tailscale.sh`](../scripts/setup-tailscale.sh)
+utilise une auth key et les tags `tag:sae-server` / `tag:sae-client` pour éviter
+l'invitation navigateur. Depuis la VM :
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --hostname=sae-server
+tailscale status
+tailscale ip -4
+```
+
+Suivre l'URL d'authentification affichée. Pour la VM cliente, utiliser
+`--hostname=sae-client`. Le pare-feu du serveur autorise déjà les flux Tailscale
+nécessaires ; les détails et les ACL sont dans
+[`../../projet/TAILSCALE.md`](../../projet/TAILSCALE.md).
+
+## Contrôles après installation
+
+```bash
+ssh -p 2222 sae@127.0.0.1
+
+sudo systemctl status apache2 mariadb sae-init-db named postfix dovecot ufw fail2ban
+sudo journalctl -u sae-init-db -b
+sudo tail -n 100 /var/log/sae-server-setup.log
+sudo ufw status verbose
+```
+
+En cas d'échec, le journal du setup se trouve dans
+`/var/log/sae-server-setup.log`. Le marqueur de fin n'est créé qu'après une
+configuration complète.
+
+## Limites de validation
+
+Les fichiers sont validés syntaxiquement dans le dépôt (`bash -n`, contrôle
+debconf et simulation de construction de l'ISO). Une installation réelle sous
+VirtualBox, le démarrage des services et les tests HTTP/SMTP/IMAP doivent être
+réalisés sur la machine cible.
