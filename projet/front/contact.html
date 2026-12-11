@@ -38,36 +38,106 @@
   </div>
 </header>
 
-<main class="layout">
+<main class="layout contact-page">
   <div class="breadcrumb"><a href="index.html">Accueil</a><span class="sep">/</span><span class="crumb-current">Contact</span></div>
 
-  <section class="section">
-    <div class="sec-title"><span class="idx">1</span> Contact & support</div>
-    <div class="sec-sub">Une question sur vos services ? Écrivez-nous, nous répondons sous 24 h ouvrées.</div>
+  <header class="contact-intro">
+    <div class="contact-eyebrow">Contact · Assistance</div>
+    <h1>Comment pouvons-nous vous aider&nbsp;?</h1>
+    <p class="lead">Une question sur un service ou votre compte&nbsp;? Retrouvez ici le moyen de contacter l’équipe, ses horaires et les informations utiles avant d’écrire.</p>
+  </header>
 
-    <div class="grid2">
-      <div class="card">
-        <div class="c-head"><b>Contacter le support</b></div>
+  <section class="contact-hero" aria-labelledby="contact-support-title">
+    <article class="card contact-primary">
+      <div class="c-head"><b>Contacter le support</b><span class="badge badge-info">Par e-mail</span></div>
+      <div class="c-body">
+        <div class="contact-icon" aria-hidden="true">
+          <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        </div>
+        <h2 id="contact-support-title">Écrivez-nous directement</h2>
+        <p class="muted">Le formulaire de contact n’est pas disponible dans cette version. Pour toute question sur votre compte ou vos services, préparez un e-mail à l’équipe support.</p>
+        <a class="btn btn-primary btn-md" href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">Préparer un e-mail</a>
+        <div class="contact-address"><span>Adresse du support</span><a href="mailto:support@datamining.fr">support@datamining.fr</a></div>
+      </div>
+    </article>
+
+    <div class="contact-aside">
+      <article class="card">
+        <div class="c-head"><b>Horaires d’accueil</b></div>
         <div class="c-body">
-          <p class="muted">Le formulaire d'envoi n'est pas disponible. Écrivez directement au support pour toute question sur votre compte ou vos services.</p>
-          <a class="btn btn-primary btn-md" href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">Écrire au support</a>
+          <div class="contact-hours-label">Du lundi au vendredi</div>
+          <div class="contact-hours">9 h – 18 h</div>
+          <p class="muted">Horaires indiqués pour contacter le support.</p>
         </div>
-      </div>
+      </article>
+      <article class="card">
+        <div class="c-head"><b>Temps de réponse</b></div>
+        <div class="c-body">
+          <div class="contact-response-value">24 h ouvrées</div>
+          <p class="muted">Délai indiqué pour les demandes techniques.</p>
+          <p class="contact-priority-note">En cas de service suspendu, le support prioritaire est indiqué comme disponible pour les clients.</p>
+        </div>
+      </article>
+    </div>
+  </section>
 
-      <div>
-        <div class="card mb-4">
-          <div class="c-head"><b>Coordonnées</b></div>
-          <div class="c-body">
-            <div class="service-item"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></div><div class="si-body"><b>Courriel</b><small>support@datamining.fr</small></div></div>
-            <div class="service-item" style="border-bottom:0"><div class="si-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div class="si-body"><b>Horaires</b><small>Lun–Ven · 9 h – 18 h</small></div></div>
-
-          </div>
-        </div>
-        <div class="card">
-          <div class="c-head"><b>Temps de réponse</b></div>
-          <div class="c-body"><p class="muted">Les demandes techniques sont traitées sous 24 h ouvrées. En cas d'urgence (service suspendu), le support prioritaire est disponible pour les clients.</p></div>
-        </div>
+  <section class="contact-next" aria-label="Préparer votre demande et trouver de l’aide">
+    <article class="card contact-prep">
+      <div class="c-head"><b>Pour faciliter le traitement de votre demande</b></div>
+      <div class="c-body">
+        <p class="muted">Quelques informations concrètes aident à comprendre le problème :</p>
+        <ol class="contact-prep-list">
+          <li><span class="contact-step-index">01</span><span><b>Le service concerné</b><small>Offre, domaine ou espace client.</small></span></li>
+          <li><span class="contact-step-index">02</span><span><b>Ce que vous avez essayé</b><small>Les étapes suivies et le moment où le problème apparaît.</small></span></li>
+          <li><span class="contact-step-index">03</span><span><b>Le message affiché</b><small>Recopiez le texte d’erreur utile, s’il y en a un.</small></span></li>
+        </ol>
+        <p class="contact-privacy"><b>À protéger :</b> n’envoyez jamais votre mot de passe, vos cookies de session ou un jeton CSRF.</p>
       </div>
+    </article>
+
+    <aside class="contact-resources" aria-labelledby="contact-resources-title">
+      <div class="contact-section-heading">
+        <h2 id="contact-resources-title">Liens utiles</h2>
+        <p class="muted">Peut-être trouverez-vous la réponse directement.</p>
+      </div>
+      <div class="contact-resource-list">
+        <a class="contact-resource-link" href="docs.html">
+          <span class="contact-resource-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></span>
+          <span><b>Documentation</b><small>Guides et questions fréquentes</small></span>
+          <svg class="icon icon-sm contact-resource-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </a>
+        <a class="contact-resource-link" href="client/login.html">
+          <span class="contact-resource-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="3" rx="2"/><path d="M7 21h10M12 14v7"/></svg></span>
+          <span><b>Espace client</b><small>Accéder aux services et factures</small></span>
+          <svg class="icon icon-sm contact-resource-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </a>
+        <a class="contact-resource-link" href="offres.html">
+          <span class="contact-resource-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9M14 17H5M20 17h-2M5 7h2"/><circle cx="17" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></span>
+          <span><b>Offres et tarifs</b><small>Consulter le catalogue disponible</small></span>
+          <svg class="icon icon-sm contact-resource-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </a>
+      </div>
+    </aside>
+  </section>
+
+  <section class="contact-faq" aria-labelledby="contact-faq-title">
+    <div class="contact-section-heading">
+      <h2 id="contact-faq-title">Questions fréquentes</h2>
+      <p class="muted">Les réponses essentielles avant de nous écrire.</p>
+    </div>
+    <div class="contact-faq-list">
+      <details class="contact-faq-item">
+        <summary>Le formulaire de contact est-il disponible&nbsp;?</summary>
+        <p>Non. Dans cette version, contactez directement le support par e-mail à <a href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">support@datamining.fr</a>.</p>
+      </details>
+      <details class="contact-faq-item">
+        <summary>Où consulter mes services et mes factures&nbsp;?</summary>
+        <p>Connectez-vous à l’<a href="client/login.html">Espace client</a> pour consulter les éléments rattachés à votre compte.</p>
+      </details>
+      <details class="contact-faq-item">
+        <summary>Où trouver les offres et les tarifs&nbsp;?</summary>
+        <p>Consultez le <a href="offres.html">catalogue des offres</a>, la page <a href="serveurs.html">Serveurs</a> ou la page <a href="domaines.html">Domaines</a>.</p>
+      </details>
     </div>
   </section>
 </main>

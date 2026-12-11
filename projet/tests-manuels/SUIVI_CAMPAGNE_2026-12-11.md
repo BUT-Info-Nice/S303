@@ -31,6 +31,7 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 | Contrôle | Résultat observé |
 |---|---|
 | Pages et ressources | Les huit pages (`/`, Offres, Serveurs, Domaines, Docs, Contact, Connexion et Tableau de bord) se chargent en HTTP 200. Les feuilles CSS et scripts JS chargent en HTTP 200 ; aucun 404 de ressource, aucune erreur console ni exception JavaScript non gérée pendant le parcours avec réponses API simulées valides. |
+| Contact | La page a été restructurée en blocs de support, horaires, préparation de demande, liens utiles et FAQ. Vérifiée à 320, 360, 390, 490, 560, 768, 1024, 1280 et 1440 px sans débordement ; l’accordéon FAQ et le lien `mailto:` ont été contrôlés. Le lancement d’un client e-mail externe n’a pas été vérifié. |
 | Navigation supérieure | Les sept liens Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client ont été suivis depuis le menu ; chacun ouvre la route attendue. À 320, 360, 414, 768, 1024, 1280 et 1440 px, les liens restent dans la fenêtre. |
 | Débordement | Les huit pages ont été vérifiées à ces sept largeurs (56 combinaisons). La largeur de défilement du document et du corps correspond à la fenêtre. Les cartes d’offres chargées depuis des données API simulées ont aussi été contrôlées sur Accueil, Offres et Serveurs à 320, 360, 414, 768 et 1280 px (15 combinaisons). Les tableaux explicitement défilables restent dans leurs conteneurs. |
 | Documentation | Les onze liens du sommaire ont été activés ; les ancres correspondent aux sections et le repère actif suit la navigation. |
