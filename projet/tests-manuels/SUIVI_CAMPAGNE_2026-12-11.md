@@ -1,0 +1,73 @@
+# Fiche de suivi — tests manuels de l’application
+
+**Date de campagne :** 11 décembre 2026<br>
+**Client :** VM `sae-client`<br>
+**Serveur :** `sae-server`, autre PC, adresse Tailscale observée `100.127.64.111`<br>
+**Accès :** Tailscale/SOCKS5, SSH et HTTPS<br>
+**Référence détaillée :** [`PLAN_TESTS_MANUELS.md`](./PLAN_TESTS_MANUELS.md) et [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
+
+> Les résultats serveur/HTTPS ci-dessous reflètent les commandes et captures partagées. Les contrôles front-end ajoutés sont explicitement identifiés comme des tests locaux sur prévisualisation avec API simulée ; ils ne valident pas le serveur HTTPS distant. Les tests d’achat/provisionnement modifient la base et doivent être exécutés uniquement sur un environnement de test. Les statuts exécutés sont reportés dans la matrice CSV.
+
+## Résultats confirmés
+
+| ID | Statut | Preuve / commentaire |
+|---|---|---|
+| NET-TS-01 | Réussi | Le service utilisateur `sae-tailscale-userspace.service` était `active (running)`. |
+| NET-TS-02 | Réussi | Le proxy SOCKS5 écoutait sur `127.0.0.1:1080`. |
+| NET-SSH-01 | Réussi | `ssh sae-server-ts-userspace` a ouvert une session sur `sae-server` avec l’utilisateur `sae`. |
+| ENV-VM-LOCAL | Réussi | La VM locale `sae-server` a été désenregistrée et supprimée. Le serveur distant n’a pas été touché. |
+| DEP-01 | Réussi | La page d’accueil répond HTTP 200 et a été visible dans le navigateur. La coupure initialement observée a été corrigée et ne se reproduit pas sur la prévisualisation locale testée ; vérifier à nouveau sur le serveur HTTPS après déploiement. |
+| DEP-02 | Réussi | Depuis `sae-client`, `GET https://100.127.64.111/api/csrf` répond HTTP 200 avec un `csrfToken` non vide. Le cookie observé contient `Secure`, `HttpOnly` et `SameSite=Lax`. |
+| CAT-01 | Réussi | Depuis `sae-client`, `GET https://100.127.64.111/api/offers` répond HTTP 200 et renvoie neuf offres actives en JSON. Voir les anomalies CAT-11 et CAT-12. |
+| DEP-06 | Réussi | Les en-têtes de sécurité attendus sont présents. Certains sont dupliqués ; une réponse API a aussi montré un cookie `Secure; HttpOnly; SameSite=Lax`. |
+| DEP-07 | Réussi | Depuis le shell de `sae-client`, les pages testées et les deux routes API répondent HTTP 200 en HTTPS avec `curl -k`. Le certificat Apache est auto-signé : le test confirme TLS/réponse, pas la confiance du certificat. |
+| APP-HTTPS-ROUTES | Réussi | Les routes `/`, `/offres.html`, `/serveurs.html`, `/domaines.html`, `/docs.html`, `/contact.html` et `/client/login.html` ont toutes répondu HTTP 200 depuis `sae-client` en HTTPS. Les ressources CSS/JS ont ensuite répondu HTTP 200 dans la prévisualisation locale headless ; leur chargement dans le navigateur sur le serveur HTTPS distant reste à confirmer après déploiement. |
+| HTTPS-SRV-01 | Réussi | Sur le serveur, `apache2ctl configtest` a affiché `Syntax OK` et `curl -kI https://127.0.0.1/` a répondu HTTP 200. |
+
+## Vérifications front-end locales — 11 décembre 2026
+
+Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Chromium headless via Playwright. L’API était simulée pour produire des réponses valides ou des erreurs déterministes ; ces essais ne sont pas des appels au backend `sae-server`.
+
+| Contrôle | Résultat observé |
+|---|---|
+| Pages et ressources | Les huit pages (`/`, Offres, Serveurs, Domaines, Docs, Contact, Connexion et Tableau de bord) se chargent en HTTP 200. Les feuilles CSS et scripts JS chargent en HTTP 200 ; aucun 404 de ressource, aucune erreur console ni exception JavaScript non gérée pendant le parcours avec réponses API simulées valides. |
+| Navigation supérieure | Les sept liens Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client ont été suivis depuis le menu ; chacun ouvre la route attendue. À 320, 360, 414, 768, 1024, 1280 et 1440 px, les liens restent dans la fenêtre. |
+| Débordement | Les huit pages ont été vérifiées à ces sept largeurs (56 combinaisons). La largeur de défilement du document et du corps correspond à la fenêtre. Les cartes d’offres chargées depuis des données API simulées ont aussi été contrôlées sur Accueil, Offres et Serveurs à 320, 360, 414, 768 et 1280 px (15 combinaisons). Les tableaux explicitement défilables restent dans leurs conteneurs. |
+| Documentation | Les onze liens du sommaire ont été activés ; les ancres correspondent aux sections et le repère actif suit la navigation. |
+| Thème | Le basculement clair/sombre a été vérifié à 360 et 1280 px. Le fond et les icônes changent ; le thème sombre et l’icône correspondante restent synchronisés après navigation vers Accueil et après rechargement à 360 px. Aucun audit de contraste WCAG n’a été réalisé. |
+| Domaine — état normal | Avec une réponse API de succès simulée pour l’offre domaine, la bande d’état demeure masquée et sans texte. |
+| Domaine — erreur API | Avec une réponse 503 simulée, la bande affiche un message explicite. Une erreur simulée sur la route de disponibilité affiche « Vérification impossible : Service indisponible » et ne présente pas le domaine comme disponible. Le badge d’erreur reste visible en thème sombre avec la couleur de texte claire prévue pour ce thème. |
+
+## Anomalies et vérifications à reprendre
+
+| ID | Statut | Constat | Suite à donner |
+|---|---|---|---|
+| CAT-12 | Échoué | L’API renvoie `periode: "mensuel"` pour l’offre `domaine`, alors que le plan de test prévoit un renouvellement annuel. | Confirmer la règle métier, corriger la donnée source ou la spécification, puis retester le catalogue et le renouvellement. |
+| CAT-11 | Non exécuté | Les offres `sd-s`, `sd-l` et `sd-x` renvoient `cpus`, `ram_go` et `stockage_go` à `null`. | Vérifier que l’interface affiche « Non renseigné » et n’invente pas de valeurs. |
+| ORD-06 | Bloqué | Le test de provisionnement serveur ne peut pas être validé tant que les ressources attendues des offres serveur ne sont pas définies. | Définir CPU/RAM/stockage, puis passer une commande uniquement sur une base de test. |
+| WEB-12 | Réussi en local ; distant à reprendre | Le défaut de bord gauche et le débordement horizontal ont été corrigés dans le code. Chromium headless n’a mesuré aucun débordement sur les huit pages aux largeurs 320–1440 px. Les captures initiales ne permettent pas de confirmer `Ctrl+0` ; le serveur distant n’a pas encore été redéployé/revérifié. | Déployer la version modifiée, puis refaire les captures HTTPS avec `Ctrl+0`, fenêtre maximisée et résolution connue. |
+| DEP-04 | Réussi sur prévisualisation locale ; HTTPS distant à vérifier | Les huit pages du dépôt et leurs ressources CSS/JS ont chargé en HTTP 200 sur le serveur statique local. Le parcours navigateur sur `sae-server` n’a pas été exécuté après les changements. | Après déploiement, ouvrir chaque URL HTTPS depuis `sae-client` et vérifier le contenu, les ressources et l’absence de 404 dans DevTools. |
+| TLS-TRUST-01 | Non exécuté | `curl -k` ignore la validation de la chaîne et du nom du certificat ; le navigateur client n’a pas encore été vérifié en HTTPS. | Ouvrir `https://100.127.64.111/` dans le navigateur. L’avertissement est attendu avec le certificat auto-signé. Pour un certificat reconnu, configurer Tailscale Serve et utiliser le nom `*.ts.net`. |
+
+## Prochains tests — ordre conseillé
+
+1. **TLS-TRUST-01 / WEB-12** : dans le navigateur de `sae-client`, ouvrir `https://100.127.64.111/`, noter l’avertissement de certificat, faire `Ctrl+0`, maximiser la fenêtre et vérifier que le contenu n’est pas coupé.
+2. **DEP-04, WEB-02, WEB-13** : après déploiement, ouvrir chaque page HTTPS et vérifier les ressources CSS/JS et la console sur le serveur distant ; liens et ressources ont déjà été contrôlés en prévisualisation locale.
+3. **CAT-02, CAT-03, CAT-08, CAT-11, CAT-12** : vérifier les cartes, périodes et caractéristiques affichées ; résoudre l’écart domaine annuel/mensuel.
+4. **AUTH-01, CLI-01 à CLI-03, AUTH-08** : se connecter avec `client@webclient.fr` / `sae2026`, vérifier le tableau de bord et ses onglets, puis se déconnecter.
+5. **DOM-01, DOM-02, DOM-04** : tester un domaine disponible, un domaine déjà enregistré et une extension invalide.
+6. **CART-01, CART-07, CART-10** : ajouter `hw-s`, recharger la page, retirer l’offre et vérifier le panier.
+7. **ORD-01 à ORD-03, FACT-01, FACT-08** : uniquement en base de test, commander une offre, vérifier le paiement simulé, les statuts, le panier vidé et le PDF.
+8. **Sécurité/isolation** : vérifier le refus anonyme (`401`), le refus de mutation sans CSRF (`403`) et l’impossibilité d’accéder aux données d’un autre client (`404`).
+
+## Accès utiles
+
+Depuis la VM cliente :
+
+```bash
+SERVER_IP=100.127.64.111
+curl -k -i "https://$SERVER_IP/api/csrf"
+curl -k -i "https://$SERVER_IP/api/offers"
+```
+
+Pour consulter tous les cas, utiliser [`PLAN_TESTS_MANUELS.md`](./PLAN_TESTS_MANUELS.md) et reporter les statuts dans [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv).

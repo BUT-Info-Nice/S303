@@ -11,12 +11,22 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="../index.html"><div class="mono">DM</div><div><b>DataMining</b><br><span>Société de Data Mining</span></div></a>
+    <a class="brand" href="../index.html">
+      <span class="mono">DM</span>
+      <span class="brand-copy"><b>DataMining</b><span>Espace client</span></span>
+    </a>
+    <nav class="primary-nav" aria-label="Navigation principale">
+          <a href="../index.html">Accueil</a>
+          <a href="../offres.html">Offres</a>
+          <a href="../serveurs.html">Serveurs</a>
+          <a href="../domaines.html">Domaines</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../contact.html">Contact</a>
+          <a href="login.html" class="btn btn-primary btn-sm nav-client" aria-current="page">Espace client</a>
+    </nav>
     <div class="top-actions">
-      <a class="btn btn-ghost btn-sm" href="../index.html">Accueil</a>
-      <a class="btn btn-ghost btn-sm" href="../offres.html">Offres</a>
       <button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" aria-label="Basculer le thème">
-        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41-1.41M19.07 4.93l-1.41 1.41"/></svg>
         <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
       </button>
     </div>
@@ -54,7 +64,32 @@
 
 </main>
 
-<footer class="site"><b>DataMining · Société de Data Mining</b> — TVA 20 %. Projet SAE S3.01 — IUT de Nice · 2026-2027</footer>
+<footer class="site">
+  <div class="footer-inner">
+    <div class="footer-main">
+      <div class="footer-brand">
+        <a class="brand" href="../index.html"><span class="mono">DM</span><span class="brand-copy"><b>DataMining</b><span>Société de Data Mining</span></span></a>
+        <p>Retrouvez les offres, les informations sur les services et les ressources utiles dans un même espace.</p>
+        <a class="footer-email" href="mailto:support@datamining.fr">support@datamining.fr</a>
+      </div>
+      <div class="footer-links">
+        <section aria-labelledby="footer-offres-title">
+          <h2 id="footer-offres-title">Nos services</h2>
+          <ul><li><a href="../offres.html">Offres d’hébergement</a></li><li><a href="../serveurs.html">Serveurs dédiés</a></li><li><a href="../domaines.html">Noms de domaine</a></li></ul>
+        </section>
+        <section aria-labelledby="footer-ressources-title">
+          <h2 id="footer-ressources-title">Ressources</h2>
+          <ul><li><a href="../index.html">Accueil</a></li><li><a href="../docs.html">Documentation</a></li><li><a href="../contact.html">Contact & support</a></li></ul>
+        </section>
+        <section aria-labelledby="footer-client-title">
+          <h2 id="footer-client-title">Espace client</h2>
+          <ul><li><a href="../client/login.html">Connexion au compte</a></li><li><a href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">Écrire au support</a></li></ul>
+        </section>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026–2027 DataMining · Société de Data Mining</span><span>Projet SAE S3.01 · IUT de Nice</span><span>TVA 20&nbsp;%</span></div>
+  </div>
+</footer>
 
 <script>
   window.DATAMINING_CONFIG = { apiBase: '/api' };
