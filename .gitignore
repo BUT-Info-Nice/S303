@@ -1,8 +1,9 @@
 # Données runtime du back-end (compteurs de limitation, factures, etc.)
 /projet/back/storage/
 
-# Artefacts générés par l'installation des VM VirtualBox
+# Artefacts générés par l'installation des VM VirtualBox et QEMU
 /cahier-des-charges/scripts/build/
 /cahier-des-charges/scripts/vms/
 /cahier-des-charges/scripts/debian-*.iso
 /cahier-des-charges/scripts/*.iso.part
+/cahier-des-charges/scripts/*.iso.part.*
