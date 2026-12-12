@@ -187,6 +187,8 @@ Un hébergeur vend de **l'infrastructure invisible**. Le client n'achète pas un
 | **Documentation** | auto-assistance | style docs sobre, sidebar, alertes |
 | **Contact / Support** | assistance | formulaire, contacts, temps de réponse |
 
+> Cette table décrit l’architecture de conception et ses parcours cibles; elle n’est pas un inventaire des fonctions réellement reliées dans le front livré. Pour le rôle, le contenu, les interactions et les limites de chacune des huit pages actuelles, voir [`GUIDE_COMPLET_DES_PAGES.md`](../../projet/GUIDE_COMPLET_DES_PAGES.md).
+
 ### 5.2 Parcours utilisateur prioritaire
 - **Nouveau client :** Accueil → Offres → Choix formule → inscription → paiement → confirmation.
 - **Client existant :** Connexion → tableau de bord (quotas + factures) → gestion services → renouvellement.

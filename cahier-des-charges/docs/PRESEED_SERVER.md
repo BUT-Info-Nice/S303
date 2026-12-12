@@ -10,7 +10,9 @@ code source du projet est ensuite déployé par SFTP ou rsync.
 | --- | --- |
 | [`../scripts/preseed-server.cfg`](../scripts/preseed-server.cfg) | Réponses debconf pour l'installation Debian 12 de `sae-server`. |
 | [`../scripts/setup-server.sh`](../scripts/setup-server.sh) | Configuration post-installation des services, de la base, du réseau et de la sécurité. |
-| [`../scripts/install-vm.sh`](../scripts/install-vm.sh) | Téléchargement de l'ISO Debian, recompilation d'une ISO préseedée et création de la VM VirtualBox. |
+| [`../scripts/install-vm.sh`](../scripts/install-vm.sh) | Téléchargement de l'ISO Debian, recompilation d'une ISO préseedée et création d'une VM VirtualBox ou QEMU. |
+| [`../scripts/build-qemu.sh`](../scripts/build-qemu.sh) | Compile et installe QEMU 11.1.4 depuis les sources locales, sans `sudo` ni nettoyage des répertoires source/build. |
+| [`../scripts/install-qemu-client.sh`](../scripts/install-qemu-client.sh) | Compile QEMU seulement si nécessaire, puis crée/démarre uniquement `sae-client`. |
 | [`../scripts/config-vm.sh`](../scripts/config-vm.sh) | Vérifie le marqueur de configuration du serveur ; configure le poste client. |
 | [`../../projet/back/config/database.sql`](../../projet/back/config/database.sql) | Schéma MariaDB et données de démonstration, copié dans l'ISO. |
 
@@ -20,12 +22,17 @@ encore de forcer un fichier unique pour les deux rôles.
 
 ## Prérequis sur la machine hôte
 
-- VirtualBox 7 ou supérieur (`VBoxManage`) ;
+- VirtualBox 7 ou supérieur (`VBoxManage`) pour le backend par défaut, ou un
+  binaire QEMU local pour `--qemu` ;
 - `xorriso` pour extraire et recompiler l'ISO Debian ;
 - `wget` si l'ISO Debian n'est pas déjà présente ;
-- un accès réseau aux miroirs Debian pendant l'installation.
+- un accès réseau aux miroirs Debian pendant l'installation ;
+- environ **2 Gio d'espace libre** sur le système de fichiers contenant
+  `cahier-des-charges/scripts/build` pendant la compilation de l'ISO préseedée.
+  L'arborescence extraite et l'ISO générée coexistent temporairement ; l'ISO
+  Debian source (environ 677 Mo) occupe en plus son propre espace.
 
-Sur Debian/Ubuntu :
+Sur Debian/Ubuntu pour le backend VirtualBox :
 
 ```bash
 sudo apt install virtualbox xorriso wget
@@ -108,12 +115,91 @@ Le client n'a pas besoin de `config-vm.sh server` : le serveur est configuré pa
 le late command du preseed. La commande `config-vm.sh server` vérifie seulement
 que le marqueur `/var/lib/sae-server-configured` existe.
 
+## Backend QEMU (en complément de VirtualBox)
+
+`install-vm.sh` garde VirtualBox comme backend par défaut. L'option `--qemu`
+utilise l'installation locale de QEMU et les mêmes preseeds Debian ; QEMU n'a
+pas besoin de droits administrateur. Pour le build local de QEMU 11.1.4, les
+chemins par défaut sont `~/.local/qemu/bin` et
+`~/.local/share/mamba/envs/qemu-build` (l'environnement micromamba est utilisé
+pour charger les bibliothèques de QEMU si disponible).
+
+```bash
+# Une commande : réutilise QEMU s'il est déjà installé, puis installe uniquement sae-client
+./cahier-des-charges/scripts/install-qemu-client.sh
+
+# Forcer la recompilation de QEMU 11.1.4 avant d'installer le client
+./cahier-des-charges/scripts/install-qemu-client.sh --rebuild-qemu
+
+# Ou exécuter seulement l'étape de compilation QEMU
+./cahier-des-charges/scripts/build-qemu.sh
+
+# Pour créer aussi le serveur, le lancer explicitement à part
+./cahier-des-charges/scripts/install-vm.sh --qemu server
+
+# Compléter/configurer uniquement le client via SSH QEMU
+SAE_VM_BACKEND=qemu ./cahier-des-charges/scripts/config-vm.sh client
+
+# Facultatif, si le serveur QEMU existe aussi : clés SSH client→serveur
+SAE_VM_BACKEND=qemu ./cahier-des-charges/scripts/configure-passwordless.sh server client
+```
+
+`install-qemu-client.sh` ne compile pas une seconde fois si les deux binaires QEMU
+sont déjà installés ; `--rebuild-qemu` force cette étape. `build-qemu.sh` utilise
+par défaut les sources `/tmp/qemu-11.1.4-src`, le build existant
+`/tmp/qemu-11.1.4-build-ready`, l'environnement micromamba `qemu-build` et le
+préfixe `~/.local/qemu`. Il installe les dépendances Conda nécessaires, puis
+configure avec GTK/SLIRP et les options `--disable-keyring`/`--disable-libkeyutils`
+validées pour ce build. Il ne lance ni `make clean` ni suppression du build ; les
+chemins et le nombre de jobs peuvent être ajustés avec `QEMU_SOURCE_DIR`,
+`QEMU_BUILD_DIR`, `QEMU_PREFIX`, `QEMU_ENV_NAME` et `JOBS`.
+
+QEMU crée ses disques QCOW2 séparément, sous
+`cahier-des-charges/scripts/vms/qemu/`, et ses ISO préseedées portent le suffixe
+`-qemu`. Les fichiers et VM VirtualBox ne sont ni supprimés ni modifiés. Si un
+disque QCOW2 existe déjà, le script le valide puis le réutilise sans le recréer.
+Pour choisir un autre emplacement, définir `QEMU_VM_DIR` ; pour utiliser une
+autre installation, définir `QEMU_PREFIX`, `QEMU_BIN`, `QEMU_IMG_BIN` et, si
+nécessaire, `QEMU_ENV_PREFIX`/`MICROMAMBA_BIN`.
+
+Le backend utilise par défaut l'émulation logicielle TCG (`QEMU_ACCEL=tcg`),
+car `/dev/kvm` n'est pas disponible sur l'hôte concerné ; l'installation,
+notamment celle du client graphique, peut donc être lente. Le serveur est lancé
+sans fenêtre, le client avec GTK. Sur un hôte sans session graphique, définir
+`QEMU_CLIENT_DISPLAY=none` (la console graphique du client ne sera alors pas
+visible).
+
+Le réseau NAT QEMU fournit l'accès Internet et les redirections SSH. Un réseau
+LAN privé partagé entre les deux VM est créé par multicast QEMU ; l'hôte doit
+laisser passer le multicast local (groupe `239.192.56.10`, port UDP `12345`,
+configurables avec `QEMU_LAN_MCAST` et `QEMU_LAN_PORT`). Le serveur garde
+`192.168.56.10/24` et le client reçoit `192.168.56.11/24` sur cette interface.
+L'ISO serveur QEMU ajoute également des règles UFW limitées au sous-réseau NAT
+QEMU pour que les redirections HTTP/HTTPS de l'hôte puissent atteindre Apache.
+Depuis l'hôte, les ports par défaut sont séparés de ceux de VirtualBox pour
+permettre aux deux backends de coexister :
+
+| Accès QEMU | Valeur par défaut |
+| --- | --- |
+| SSH serveur | `ssh -p 3222 sae@127.0.0.1` |
+| SSH client | `ssh -p 3232 sae@127.0.0.1` |
+| HTTP serveur | `http://127.0.0.1:8080/` |
+| HTTPS serveur | `https://127.0.0.1:8443/` |
+| LAN privé entre les VM | serveur `192.168.56.10`, client `192.168.56.11` |
+
+Les ports peuvent être changés par `SAE_SERVER_PORT`, `SAE_CLIENT_PORT`,
+`SAE_QEMU_HTTP_PORT` et `SAE_QEMU_HTTPS_PORT`. Pour une installation QEMU
+existante, relancer `install-vm.sh --qemu <rôle>` redémarre le disque existant ;
+l'ISO n'est montée que lors de la création initiale du disque.
+
 Le preseed client installe l'environnement XFCE, Firefox ESR, Thunderbird,
-FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm, PHP CLI, les clients
-MariaDB/PostgreSQL et les outils de test DNS/mail. Brave, Codium et Tailscale
-sont ajoutés depuis leurs dépôts officiels pendant le `late_command`, et le
-starter NVChad est cloné pour `sae`. phpMyAdmin reste hébergé sur le serveur : il
-est utilisé depuis le navigateur du client, conformément au schéma de l'énoncé.
+FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm/pnpm, PHP CLI, les clients
+MariaDB/PostgreSQL et les outils de test DNS/mail. Brave, VSCodium, l'extension
+Codeium (Windsurf Plugin) et Tailscale sont ajoutés pendant le `late_command`,
+et le starter NVChad est cloné pour `sae`. La première utilisation de Codeium
+demande une connexion au compte Windsurf dans l'éditeur. phpMyAdmin reste
+hébergé sur le serveur : il est utilisé depuis le navigateur du client,
+conformément au schéma de l'énoncé.
 
 `config-vm.sh client` complète cette base et peut être relancé sans réinstaller
 les applications présentes. Comme Debian 12 fournit Neovim 0.7, une version
@@ -274,6 +360,66 @@ La branche et le dossier sont configurables :
 ```bash
 sudo SAE_REPO_BRANCH=main SAE_PROJECT_DIR=/home/sae/S303 \
   bash /tmp/install_server.sh
+```
+
+## Espace insuffisant pendant la construction de l'ISO
+
+L'erreur xorriso `Image size ... exceeds free space on media` signifie que le
+système de fichiers de `cahier-des-charges/scripts/build` n'a pas assez d'espace
+libre. Le tree Debian extrait et l'ISO préseedée de sortie coexistent pendant
+la compilation ; prévoir environ 2 Gio libres, en plus de l'ISO source.
+
+Vérifier l'espace disponible sur le bon système de fichiers :
+
+```bash
+df -h cahier-des-charges/scripts/build
+```
+
+Libérer de l'espace sur ce volume puis relancer la même commande
+`install-vm.sh`. En cas d'échec de la construction, le script supprime l'ISO
+partielle et le tree extrait ; l'ISO Debian source n'a pas besoin d'être
+retéléchargée.
+
+## VM serveur absente de l'hôte
+
+`VBoxManage: Could not find a registered machine named 'sae-server'` signifie que
+la VM serveur n'a pas encore été créée (ou qu'elle est enregistrée sous un autre
+compte VirtualBox). Démarrer `sae-client` ne crée pas `sae-server`. Le script
+racine `run_server.sh` ne fait que démarrer une VM déjà enregistrée et lancer
+l'API ; il ne réalise pas l'installation Debian.
+
+Depuis le même compte utilisateur qui exécute VirtualBox, créer et installer le
+serveur avec :
+
+```bash
+SAE_VM_SSH_WAIT=1 ./cahier-des-charges/scripts/install-vm.sh server
+```
+
+L'installation automatique peut prendre plusieurs dizaines de minutes. Une
+fois le serveur installé, la connexion SSH directe est :
+
+```bash
+ssh -p 2222 sae@127.0.0.1
+```
+
+Le mot de passe de démonstration est `sae2026`. Pour générer l'alias SSH
+`sae-server-vbox` requis par défaut par `run_server.sh`, installer ensuite la
+clé et la configuration SSH de l'hôte :
+
+```bash
+./cahier-des-charges/scripts/configure-passwordless.sh server
+./run_server.sh
+```
+
+Le projet ne configure pas d'alias `sae-server-ts-userspace`. Les alias créés
+par `configure-passwordless.sh` sont `sae-server-vbox` et `sae-server-ts` ; ce
+dernier nécessite Tailscale et MagicDNS. Une erreur Ncat du type
+`Proxy connection failed: Connection refused` indique que le proxy référencé
+par la configuration SSH de cet alias refuse la connexion. C'est distinct de la
+VM VirtualBox absente. Pour voir la route SSH utilisée :
+
+```bash
+ssh -G sae-server-ts-userspace | grep -iE '^(hostname|port|proxycommand|proxyjump) '
 ```
 
 ## Démarrage bloqué par VT-x

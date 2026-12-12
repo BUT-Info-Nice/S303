@@ -7,6 +7,7 @@
 #   ./configure-passwordless.sh server          # serveur uniquement
 #   SAE_WITH_TAILSCALE=1 ./configure-passwordless.sh server
 #   SAE_WITH_TAILSCALE=1 ./configure-passwordless.sh server client
+#   SAE_VM_BACKEND=qemu ./configure-passwordless.sh server client
 #
 # Le poste client reçoit aussi une clé dédiée autorisée sur le serveur, ainsi
 # que les alias sae-server-vbox / sae-server-ts et la clé d'hôte vérifiée.
@@ -19,8 +20,24 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KEY="${SAE_SSH_KEY:-$HOME/.ssh/sae_vm_ed25519}"
 REMOTE_USER="${SAE_VM_USER:-sae}"
-SERVER_PORT="${SAE_SERVER_PORT:-2222}"
-CLIENT_PORT="${SAE_CLIENT_PORT:-2232}"
+VM_BACKEND="${SAE_VM_BACKEND:-virtualbox}"
+case "$VM_BACKEND" in
+  qemu)
+    DEFAULT_SERVER_PORT=3222
+    DEFAULT_CLIENT_PORT=3232
+    ;;
+  virtualbox|vbox)
+    VM_BACKEND=virtualbox
+    DEFAULT_SERVER_PORT=2222
+    DEFAULT_CLIENT_PORT=2232
+    ;;
+  *)
+    printf '[passwordless][ERREUR] SAE_VM_BACKEND doit valoir virtualbox ou qemu.\n' >&2
+    exit 2
+    ;;
+esac
+SERVER_PORT="${SAE_SERVER_PORT:-$DEFAULT_SERVER_PORT}"
+CLIENT_PORT="${SAE_CLIENT_PORT:-$DEFAULT_CLIENT_PORT}"
 WITH_TAILSCALE="${SAE_WITH_TAILSCALE:-0}"
 TAILSCALE_SCRIPT="$SCRIPT_DIR/setup-tailscale.sh"
 

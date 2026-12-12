@@ -15,6 +15,7 @@
 #   ./config-vm.sh server     # vérifie la configuration automatique du serveur
 #   ./config-vm.sh client     # XFCE, Brave, Kitty, Neovim/NVChad, Thunderbird, FileZilla
 #   ./config-vm.sh all        # vérifie le serveur puis configure le client
+#   SAE_VM_BACKEND=qemu ./config-vm.sh client  # ports SSH QEMU (3222/3232)
 #
 set -euo pipefail
 
@@ -23,7 +24,28 @@ NVIM_OVERLAY="$SCRIPT_DIR/../client/nvim"
 NVIM_CONFIG_VERSION="2026-12-07.1"
 
 USER="sae"; PASS="sae2026"; HOST="127.0.0.1"
-declare -A PORT=( [server]=2222 [client]=2232 )
+VM_BACKEND="${SAE_VM_BACKEND:-virtualbox}"
+case "$VM_BACKEND" in
+  qemu)
+    DEFAULT_SERVER_PORT=3222
+    DEFAULT_CLIENT_PORT=3232
+    ;;
+  virtualbox|vbox)
+    VM_BACKEND=virtualbox
+    DEFAULT_SERVER_PORT=2222
+    DEFAULT_CLIENT_PORT=2232
+    ;;
+  *)
+    printf '[erreur] SAE_VM_BACKEND doit valoir virtualbox ou qemu (reçu : %s).\n' "$VM_BACKEND" >&2
+    exit 2
+    ;;
+esac
+declare -A PORT=(
+  [server]="${SAE_SERVER_PORT:-$DEFAULT_SERVER_PORT}"
+  [client]="${SAE_CLIENT_PORT:-$DEFAULT_CLIENT_PORT}"
+)
+QEMU_HTTP_PORT="${SAE_QEMU_HTTP_PORT:-8080}"
+QEMU_HTTPS_PORT="${SAE_QEMU_HTTPS_PORT:-8443}"
 
 log() { printf '\033[1;32m[config]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[erreur]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -77,8 +99,13 @@ config_server() {
 
   if ssh_vm server 'sudo test -f /var/lib/sae-server-configured' 2>/dev/null; then
     log "Serveur déjà configuré par preseed-server.cfg / setup-server.sh."
-    log "  → http://192.168.56.10/ et https://192.168.56.10/ (certificat auto-signé)"
-    log "  → API : http://192.168.56.10/api"
+    if [[ "$VM_BACKEND" == qemu ]]; then
+      log "  → http://127.0.0.1:$QEMU_HTTP_PORT/ et https://127.0.0.1:$QEMU_HTTPS_PORT/ (certificat auto-signé)"
+      log "  → API : http://127.0.0.1:$QEMU_HTTP_PORT/api"
+    else
+      log "  → http://192.168.56.10/ et https://192.168.56.10/ (certificat auto-signé)"
+      log "  → API : http://192.168.56.10/api"
+    fi
     return
   fi
 
