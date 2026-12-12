@@ -32,10 +32,10 @@ projet/
     │   ├── index.php      # Point d'entrée + routeur
     │   └── .htaccess      # Apache
     ├── app/
-    │   ├── Core/          # Router, Controller, Model, Database, Request, Response, View, Auth
+    │   ├── Core/          # Router, Controller, Model, Database, Request, Response, View, Auth, Security
     │   ├── Controllers/   # Auth, Offer, Service, Cart, Order, Dashboard, Invoice
     │   ├── Models/        # Client, Offre, Commande, Service, Domaine, Facture
-    │   └── Services/      # Provisionner (provisionnement automatique), FacturePdf (TCPDF)
+    │   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF facultatif)
     └── config/
         ├── config.php     # Configuration
         └── database.sql   # Schéma base de données + données de démo
@@ -54,18 +54,40 @@ Le front communique avec le back via **fetch** sur `/api/*` (défini dans `asset
 | GET | `/api/services` | Services du client |
 | GET | `/api/services/domains/check?name=` | Vérifier un domaine |
 | GET/POST/DELETE | `/api/cart` | Panier (session) |
-| POST | `/api/orders` | Commande → **provisionnement automatique** + facture |
+| POST | `/api/orders` | Commande (paiement simulé), services enregistrés en base, facture |
 | GET | `/api/dashboard` | Synthèse espace client |
 | GET | `/api/invoices` · `/api/invoices/{id}/pdf` | Factures + PDF |
 | GET | `/api/search?q=` | Recherche globale |
 
-## Comportement clé (sujet respecté)
+## Cas d’utilisation, scénarios et parcours réellement livrés
 
-- **MVC, aucun framework** (back PHP maison).
-- **Provisionnement automatique** : dès qu'une commande est payée, les services (espace, base, domaine, serveur, mail) sont provisionnés **sans intervention manuelle** (`app/Services/Provisionner.php`).
-- **Factures PDF** avec la marque (TCPDF), TVA 20 %, rappel 3 → suspension.
-- **Sauvegarde rsync** quotidienne, conservation 6 mois.
-- **Quotas** : mail ≤ 5 Mo/envoi, boîte ≤ 1 Go.
+Ces documents décrivent le comportement constaté dans le code, en séparant les actions de l’interface, les routes disponibles uniquement par API, les fonctions non livrées et les cas testés/non testés :
+
+- [`CAS_UTILISATION_GARANTIS.md`](CAS_UTILISATION_GARANTIS.md) — inventaire des cas d’utilisation pris en charge au niveau du code, avec limites et statut de vérification.
+- [`SCENARIOS_UTILISATEURS.md`](SCENARIOS_UTILISATEURS.md) — scénarios détaillés pour le visiteur, le client existant et le consommateur direct de l’API.
+- [`PARCOURS_UTILISATEURS.md`](PARCOURS_UTILISATEURS.md) — séquences de navigation possibles et points où les parcours s’arrêtent.
+- [`GUIDE_COMPLET_DES_PAGES.md`](GUIDE_COMPLET_DES_PAGES.md) — description détaillée des huit pages livrées : contenu, interactions, sources de données, états d’erreur et limites.
+
+La vue de l’architecture d’information dans [`DA.md`](../cahier-des-charges/docs/DA.md) § 5.1 reste un aperçu de conception; pour le rôle et le fonctionnement du front effectivement livré, consulter le guide complet ci-dessus.
+
+## Modélisation, données personnelles et benchmarks
+
+- [`RGPD_DONNEES_PERSONNELLES.md`](RGPD_DONNEES_PERSONNELLES.md) — inventaire des données, contrôles présents, limites, conservation et actions RGPD proposées. Il ne revendique pas de conformité juridique.
+- [`DIAGRAMMES_UML.md`](../cahier-des-charges/docs/DIAGRAMMES_UML.md) — cas d’utilisation, classes, séquences, activités, états, packages, composants, communication et déploiement, en séparant l’existant des fonctions cibles.
+- [`BENCHMARKS.md`](../cahier-des-charges/docs/benchmarks/BENCHMARKS.md) — comparaison de quelques composants de la pile et alternatives à partir de sources externes ; ce n’est **pas** un benchmark exhaustif de tous les logiciels ni une campagne contrôlée sur l’application.
+- [`BENCHMARK_BACKEND_PHP.md`](../cahier-des-charges/docs/benchmarks/BENCHMARK_BACKEND_PHP.md) — grille qualitative PHP sans framework contre Symfony/Laravel ; l’interdiction du cahier des charges rend ces frameworks contrefactuels.
+- [`BENCHMARK_MVC.md`](../cahier-des-charges/docs/benchmarks/BENCHMARK_MVC.md) — évaluation qualitative de scénarios MVC, pas une mesure de débit ou de latence.
+- [`BENCHMARK_OUTILS_DEVELOPPEMENT.md`](../cahier-des-charges/docs/benchmarks/BENCHMARK_OUTILS_DEVELOPPEMENT.md) — Brave Browser, Neovim, VS Code + Codeium et Tailscale ; protocole comparatif sans résultats locaux à ce jour.
+
+**Réponse sur l’exhaustivité :** nous avons déjà plusieurs comparaisons partielles et une grille de décision, mais pas un benchmark complet, contrôlé et mesuré de chaque logiciel et de toutes ses alternatives. Les chiffres externes des benchmarks existants ne mesurent pas cette application.
+
+## Comportements réels et limites observées
+
+- **MVC sans framework** : le backend livré est une API PHP maison.
+- **Commande et paiement** : le parcours marque le paiement comme simulé ; il n'intègre aucun prestataire ni donnée de carte.
+- **Provisionnement** : `Provisionner.php` enregistre des lignes de services en base, mais les commandes système sont commentées. Il ne crée pas réellement de comptes, boîtes mail, bases d'hébergement, zones DNS ou vhosts.
+- **Factures** : données de facture en base ; génération PDF seulement si TCPDF est installé. Les statuts applicatifs ne prouvent pas un encaissement réel.
+- **Infrastructure** : le script d’installation prévoit une sauvegarde rsync quotidienne et une rétention d’environ 180 jours, ainsi que des quotas mail. Leur mise en œuvre effective doit être vérifiée sur la VM déployée ; le dépôt ne prouve pas qu’un serveur de production est actif.
 
 ## Déploiement
 
@@ -74,11 +96,17 @@ Le front communique avec le back via **fetch** sur `/api/*` (défini dans `asset
 Le serveur Debian 12 peut être installé et configuré automatiquement avec
 [`cahier-des-charges/docs/PRESEED_SERVER.md`](../cahier-des-charges/docs/PRESEED_SERVER.md) :
 Apache/PHP, MariaDB, BIND9, Postfix/Dovecot, sauvegardes, quotas et pare-feu.
-Le code source reste à déployer par SFTP/rsync après le premier démarrage.
+Le code source reste à déployer par SFTP/rsync après le premier démarrage. L’architecture actuelle sert déjà le front statique et l’API sur le même serveur ; l’analyse d’une cible avec API conteneurisée et sans VM de front séparée est décrite dans [`OPTIMISATION_INFRASTRUCTURE.md`](../cahier-des-charges/docs/benchmarks/OPTIMISATION_INFRASTRUCTURE.md).
+
+Le benchmark décisionnel détaillé PHP sans framework/Symfony/Laravel, qui rappelle l’interdiction du sujet et distingue les critères qualitatifs des mesures non exécutées, est dans [`BENCHMARK_BACKEND_PHP.md`](../cahier-des-charges/docs/benchmarks/BENCHMARK_BACKEND_PHP.md).
 
 Pour une installation complète et guidée dans la VM (Git, clone du projet,
 pile serveur, déploiement, base, TCPDF et services), utiliser
 [`cahier-des-charges/scripts/install_server.sh`](../cahier-des-charges/scripts/install_server.sh).
+
+### Hôte physique prévu pour l’API
+
+Le serveur prévu est un HP EliteDesk 805 G6 sous Debian 13, distinct des VM de laboratoire Debian 12. L’inventaire matériel, le benchmark décisionnel des logiciels et la connexion SSH d’administration via Tailscale sont documentés dans [`HARDWARE_BENCHMARK_SERVEUR_API.md`](../cahier-des-charges/docs/benchmarks/HARDWARE_BENCHMARK_SERVEUR_API.md). Les scripts de VM ne doivent pas être exécutés tels quels sur cet hôte.
 
 ### Déploiement manuel
 
@@ -104,6 +132,7 @@ Le plan de recette complet et la matrice d’exécution sont disponibles dans :
 
 - [`tests-manuels/PLAN_TESTS_MANUELS.md`](tests-manuels/PLAN_TESTS_MANUELS.md)
 - [`tests-manuels/MATRICE_EXECUTION.csv`](tests-manuels/MATRICE_EXECUTION.csv)
+- [`SECURITE_CYBERSECURITE.md`](SECURITE_CYBERSECURITE.md) — contrôles observés, scénarios écrits, preuves d’exécution disponibles et limites/non-exécutions.
 
 Ils couvrent le site, l’API, la sécurité, les commandes, le provisionnement, les factures, l’espace client, l’administration et l’infrastructure. Les modules prévus par le cahier des charges mais encore absents sont à marquer `Non livré`, et non `Réussi`.
 

@@ -1,10 +1,14 @@
 # BENCHMARKS.md — SAé S3.01 « Société de Data Mining »
 
-> Document de **benchmarking et de justification** de la pile technologique.
-> Pour chaque technologie utilisée, nous présentons (1) les **chiffres des plus
-> grandes sources de benchmarking**, (2) la **documentation officielle** consultée,
-> et (3) **pourquoi nous l'avons choisie** — sans exception.
-> Complète [`STACK.md`](./STACK.md) et [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+> Document de **benchmarking documentaire et de justification** de la pile technologique.
+> Pour les principaux composants, il rassemble (1) des **chiffres publiés lorsqu’ils
+> sont disponibles**, (2) la **documentation officielle** consultée et (3) les raisons
+> du choix. Les éléments sans benchmark pertinent ou retenus par contrainte du sujet
+> sont signalés comme tels. Complète [`STACK.md`](../STACK.md) et [`ARCHITECTURE.md`](../ARCHITECTURE.md).
+>
+> **Limite importante :** ce document rassemble des chiffres publiés et des arguments de décision pour une sélection de composants ; il ne compare pas systématiquement chaque logiciel à toutes ses alternatives dans un protocole commun. Aucun benchmark de performance contrôlé de l’application DataMining n’a été exécuté. Les résultats externes cités proviennent de versions, charges et matériels propres à leurs sources : ils ne prédisent pas le débit ou la latence de ce projet.
+>
+> **État des comparatifs :** [`BENCHMARK_BACKEND_PHP.md`](BENCHMARK_BACKEND_PHP.md) est une comparaison qualitative du backend PHP maison et de frameworks alternatifs (non autorisés par le sujet) ; [`BENCHMARK_MVC.md`](BENCHMARK_MVC.md) est une grille architecturale, pas une mesure de performance. [`OPTIMISATION_INFRASTRUCTURE.md`](OPTIMISATION_INFRASTRUCTURE.md) propose un protocole à exécuter en préproduction, sans résultats mesurés à ce jour. Pour l’hôte physique HP EliteDesk sous Debian 13, l’accès SSH via Tailscale et un protocole de benchmark à exécuter sur cette machine, voir [`HARDWARE_BENCHMARK_SERVEUR_API.md`](HARDWARE_BENCHMARK_SERVEUR_API.md).
 
 ---
 
@@ -276,16 +280,24 @@ en version allégée si besoin. Le format de facture reproduit exactement l'exem
 
 ---
 
-## 14. Conclusion
+## 14. Navigateur, éditeurs et accès distant
 
-Tous les composants ont été retenus selon une double preuve : **chiffres de benchmarking
-publiques** (TechEmpower, Phoronix, sysbench, RFC 8219, MTA/SMTP, rsync) **et**
-**documentation officielle** de chaque projet. Là où les benchmarks plaidaient pour une
-techno plus rapide (Nginx, NSD/Knot, KVM, rclone), le choix final privilégie la
-**contrainte du sujet** (Apache/PHP imposés, rsync cité, phpMyAdmin imposé), la
-**reproductibilité** (Debian + VirtualBox + preseed), la **sécurité/maintenance** (Postfix,
-MariaDB) et la **parité avec l'environnement IUT `linserv-info-01`**. Aucune technologie de
-la pile n'est restée sans justification.
+Les outils du poste de développement et l’administration du serveur ne sont pas des dépendances de l’API. Ils sont ajoutés au périmètre pour comparer les choix d’usage, pas pour les installer sur le serveur :
+
+| Outil | Alternatives | Motif du choix / comparaison | État du benchmark |
+| --- | --- | --- | --- |
+| **Brave Browser** | Firefox, Chromium/Chrome | Candidat navigateur Chromium pour la compatibilité web et les outils développeur ; comparer aussi Firefox pour couvrir un moteur différent. | Aucun résultat local ; performances et compatibilité à mesurer avec le même poste, les mêmes pages et profils. |
+| **Neovim (`nvim`)** | Vim, Emacs, VS Code | Candidat CLI/SSH léger ; l’expérience IDE dépend de la configuration LSP/plugins. | Aucun résultat local ; comparer démarrage, navigation, complétion, CPU/RAM et temps de tâches sur le même dépôt. |
+| **VS Code + Codeium** | VS Code sans IA, VSCodium/extensions compatibles, Neovim | Interface graphique et assistance IA candidate ; le gain doit être vérifié et les règles de traitement du code contrôlées. | Aucun résultat local ; mesurer latence, suggestions acceptées/corrigées, ressources et temps de tâches. |
+| **Tailscale + OpenSSH** | Tailscale SSH, WireGuard auto-géré, SSH public | Administration de l’EliteDesk via Tailnet, ACL et MagicDNS ; ne pas exposer SSH publiquement. | Aucun test de réseau local ; vérifier `tailscale ping`, SSH, chemin direct/DERP et, si nécessaire, débit Tailnet. |
+
+La portée, les risques de confidentialité et le protocole de test sont détaillés dans [`BENCHMARK_OUTILS_DEVELOPPEMENT.md`](./BENCHMARK_OUTILS_DEVELOPPEMENT.md). Les références matérielles et l’accès SSH du HP EliteDesk sont dans [`HARDWARE_BENCHMARK_SERVEUR_API.md`](./HARDWARE_BENCHMARK_SERVEUR_API.md). Le nom « VS Code + Codeium » est employé pour désigner l’éditeur et son extension, pas un produit unique ; relever leur nom/version exacts avant l’essai.
+
+---
+
+## 15. Conclusion
+
+Ce dossier rassemble des **benchmarks documentaires**, des grilles de décision qualitatives et des protocoles de mesures à effectuer. Les données publiques (TechEmpower, Phoronix, sysbench, RFC 8219, tests MTA, rsync, VirtualBox) concernent d’autres versions et matériels ; elles ne sont pas des résultats sur l’API DataMining ou le HP EliteDesk. Les décisions initiales privilégient les contraintes du sujet, la compatibilité du code, la simplicité d’exploitation et l’accès privé via Tailscale. Les résultats propres au projet restent **non mesurés** jusqu’à l’exécution des protocoles décrits.
 
 ---
 

@@ -193,11 +193,13 @@ existante, relancer `install-vm.sh --qemu <rôle>` redémarre le disque existant
 l'ISO n'est montée que lors de la création initiale du disque.
 
 Le preseed client installe l'environnement XFCE, Firefox ESR, Thunderbird,
-FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm, PHP CLI, les clients
-MariaDB/PostgreSQL et les outils de test DNS/mail. Brave, Codium et Tailscale
-sont ajoutés depuis leurs dépôts officiels pendant le `late_command`, et le
-starter NVChad est cloné pour `sae`. phpMyAdmin reste hébergé sur le serveur : il
-est utilisé depuis le navigateur du client, conformément au schéma de l'énoncé.
+FileZilla, SSH/SFTP, rsync, Git, Kitty, Neovim, Node.js/npm/pnpm, PHP CLI, les clients
+MariaDB/PostgreSQL et les outils de test DNS/mail. Brave, VSCodium, l'extension
+Codeium (Windsurf Plugin) et Tailscale sont ajoutés pendant le `late_command`,
+et le starter NVChad est cloné pour `sae`. La première utilisation de Codeium
+demande une connexion au compte Windsurf dans l'éditeur. phpMyAdmin reste
+hébergé sur le serveur : il est utilisé depuis le navigateur du client,
+conformément au schéma de l'énoncé.
 
 `config-vm.sh client` complète cette base et peut être relancé sans réinstaller
 les applications présentes. Comme Debian 12 fournit Neovim 0.7, une version

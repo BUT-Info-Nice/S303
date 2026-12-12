@@ -5,8 +5,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 API_SCRIPT="$SCRIPT_DIR/run_api.sh"
 VM_NAME="sae-server"
-SSH_HOST="sae-server-vbox"
+SSH_HOST="${SAE_SSH_HOST:-sae-server-vbox}"
 API_URL="${1:-http://127.0.0.1/api/offers}"
+INSTALL_VM_SCRIPT="$SCRIPT_DIR/cahier-des-charges/scripts/install-vm.sh"
 
 if [[ ! -f "$API_SCRIPT" ]]; then
   printf '[ERREUR] Script introuvable : %s\n' "$API_SCRIPT" >&2
@@ -22,8 +23,14 @@ if command -v virtualbox-activate.sh >/dev/null 2>&1; then
   virtualbox-activate.sh
 fi
 
-if VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null \
-    | grep -q '^VMState="running"'; then
+if ! vm_info="$(VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null)"; then
+  printf '[ERREUR] Impossible de trouver la VM "%s" dans VirtualBox sur cet hôte.\n' "$VM_NAME" >&2
+  printf 'Crée et installe-la avec :\n  %q server\n' "$INSTALL_VM_SCRIPT" >&2
+  printf 'Le démarrage de "sae-client" ne crée pas la VM serveur.\n' >&2
+  exit 1
+fi
+
+if grep -q '^VMState="running"' <<< "$vm_info"; then
   printf '[OK] La VM "%s" est déjà démarrée.\n' "$VM_NAME"
 else
   printf '[VM] Démarrage de "%s" sans interface graphique...\n' "$VM_NAME"
@@ -43,6 +50,9 @@ done
 if [[ "$ready" -ne 1 ]]; then
   printf '[ERREUR] SSH reste indisponible sur %s.\n' "$SSH_HOST" >&2
   printf 'Vérifie avec : ssh -vvv %s\n' "$SSH_HOST" >&2
+  printf 'Accès direct à la VM locale : ssh -p 2222 sae@127.0.0.1\n' >&2
+  printf 'Pour créer l’alias attendu sae-server-vbox : %q server\n' \
+    "$SCRIPT_DIR/cahier-des-charges/scripts/configure-passwordless.sh" >&2
   exit 1
 fi
 

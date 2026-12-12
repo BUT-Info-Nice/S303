@@ -32,7 +32,7 @@ graph TD
   subgraph ServerVM["Machine virtuelle — Serveur"]
     APP[Application MVC\nPHP/Apache]
     DNS[BIND9]
-    DB[(SGBD\nMariaDB/PostgreSQL)]
+    DB[(SGBD\nMariaDB actuel)]
     MAILSRV[Postfix + Dovecot]
     BACKUP[(Espace backup\nrsync 6 mois)]
   end
@@ -48,8 +48,9 @@ graph TD
 
 - **VM Client** : poste de travail de l'utilisateur (navigateur, phpMyAdmin, Thunderbird,
   client SFTP). Représente la machine du client de la société.
-- **VM Serveur** : héberge l'application MVC + tous les services (Apache, DNS, SGBD,
-  mail, backup).
+- **VM Serveur** : héberge l'application web et les services visés (Apache, DNS, SGBD,
+  mail, backup). Le backend présent utilise MariaDB via PDO ; PostgreSQL n'est pas
+  configuré comme moteur alternatif dans le code actuel.
 
 ---
 
@@ -143,27 +144,30 @@ Tailscale ne remplace pas le modèle MVC ni les services du serveur. Il fournit 
 
 Le guide opérationnel complet est disponible dans [`projet/TAILSCALE.md`](../../projet/TAILSCALE.md). Il décrit notamment MagicDNS, SSH/SFTP, Tailscale Serve pour HTTPS, MariaDB, BIND9, Postfix/Dovecot, rsync, les grants et le dépannage.
 
-## 7. Modèle de données (principales entités)
+## 7. Modèle de données réellement livré
+
+Le backend actuel initialise huit tables dans `projet/back/config/database.sql`. Le schéma réel, ses champs, index, relations, limitations de transaction et écarts avec la cible sont détaillés dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md).
 
 ```mermaid
 erDiagram
-  CLIENT ||--o{ COMMANDE : passe
-  COMMANDE ||--o{ LIGNE : contient
-  LIGNE }o--|| SERVICE : reference
-  CLIENT ||--o{ FACTURE : recoit
-  FACTURE ||--o{ LIGNE_FACTURE : detaille
-  CLIENT ||--o{ BOITE_MAIL : possede
-  CLIENT ||--o{ DOMAINE : declare
-  SERVICE ||--o{ SGBD : optionne
+  CLIENTS ||--o{ COMMANDES : "client_id"
+  COMMANDES ||--o{ COMMANDE_LIGNES : "commande_id"
+  CLIENTS ||--o{ SERVICES : "client_id"
+  CLIENTS ||--o{ DOMAINES : "client_id"
+  CLIENTS ||--o{ FACTURES : "client_id"
 ```
 
-| Table | Contenu |
+| Table réelle | Contenu |
 | --- | --- |
-| `client` | identité, login/mot de passe, statut (actif/bloqué/rouge). |
-| `commande` / `ligne` | panier, services souscrits, montants. |
-| `facture` / `ligne_facture` | référence, dates, HT, TVA 20 %, TTC, statut paiement. |
-| `service` / `sgbd` / `domaine` / `boite_mail` | catalogue et instances provisionnées. |
-| `backup` | historique des sauvegardes (rétention 6 mois). |
+| `clients` | Comptes et coordonnées ; `mot_de_passe` est le champ de justificatif. Le SQL de démonstration y insère un hash bcrypt, mais le schéma ne force pas lui-même le hachage. |
+| `offres` | Catalogue tarifaire, identifiants texte et caractéristiques d’offres. |
+| `commandes` / `commande_lignes` | Commandes, totaux, quantités, prix et options. |
+| `services` | Services provisionnés et ressources JSON. |
+| `domaines` | Domaines, extension, état et échéance. |
+| `factures` | Numéro, dates, montants, état et chemin PDF. |
+| `pages_recherche` | Entrées de l’index de recherche du site. |
+
+Le diagramme ne représente que les clés étrangères SQL déclarées. Les références aux offres et le lien `factures.commande_id` ne sont pas des FK. Les entités `ligne_facture`, `boite_mail`, `sgbd` et `backup` n’existent pas comme tables dans le schéma livré ; elles relèvent de fonctionnalités de la cible ou de l’infrastructure.
 
 ---
 
@@ -179,7 +183,7 @@ erDiagram
 
 ## 9. Décisions d'architecture
 
-Les choix technologiques sont justifiés dans [`STACK.md`](./STACK.md) (ADR-001 à ADR-008).
+Les choix technologiques sont justifiés dans [`STACK.md`](./STACK.md) (ADR-001 à ADR-008). L'évaluation du choix MVC se trouve dans [`BENCHMARK_MVC.md`](benchmarks/BENCHMARK_MVC.md). Pour la réalisation actuelle, consulter aussi [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md) (schéma réellement livré) et [`CHOIX_BACKEND_PHP.md`](benchmarks/CHOIX_BACKEND_PHP.md) (PHP sans framework tiers, grille de décision et distinction avec un benchmark de performance).
 
 ---
 
