@@ -1,32 +1,38 @@
-# Note de choix du nom de domaine — projet DataMining
+# Note de nommage du domaine principal — projet DataMining
 
-## Recommandation
+**Nom principal déclaré pour le site SAE : `dataminer.sae.fr`.**  
+**Nature :** nom d’hôte interne de laboratoire, à résoudre par DNS interne ou par `/etc/hosts` tant qu’aucun DNS contrôlé n’est déployé.
 
-Pour le site de démonstration, le nom le plus cohérent avec l’identité actuellement présentée dans le projet est **`datamining.fr`**.
+## Décision de nommage
 
-Le site et ses pages se présentent sous le nom « DataMining » et utilisent déjà des adresses de contact en `@datamining.fr` (par exemple `support@datamining.fr`). Réutiliser le même nom pour le site, les adresses de contact et les services DNS rend l’identité plus facile à comprendre et à retenir. L’extension `.fr` convient au contexte français de l’IUT de Nice et fait partie des extensions proposées dans le cahier des charges.
+À compter de cette mise à jour, la documentation du projet doit prendre `dataminer.sae.fr` comme nom principal du site et de l’API DataMining. Ce choix décrit le nom interne voulu pour l’application ; il ne prouve ni la propriété ni le contrôle public du domaine parent `sae.fr`.
 
-## À distinguer : recommandation et configuration actuelle
+Le nom `datamining.sae.fr` a été utilisé et testé antérieurement comme alias local de laboratoire. Il est désormais considéré comme **ancien nom de test**. Les tests et sorties historiques qui le citent restent inchangés pour conserver une trace fidèle de ce qui a réellement été testé ; ils ne valent pas validation de `dataminer.sae.fr`.
 
-Le cahier des charges ne fixe pas un nom de domaine obligatoire. `webclient.fr` y apparaît dans les exemples d’adresses mail; le script serveur utilise aussi `webclient.fr` comme zone DNS de démonstration. Le projet n’est donc pas tenu de conserver ce nom, mais **la configuration actuelle n’est pas encore alignée** sur la recommandation `datamining.fr`.
+## État de migration à ne pas confondre avec la décision
 
-Le choix de `datamining.fr` est une recommandation de cohérence pour l’environnement de démonstration, **pas une affirmation que ce domaine est libre ou enregistré par le projet**. Aucune vérification de disponibilité, de marque ni aucun enregistrement public n’a été effectué. L’enregistrement auprès d’un registre officiel est par ailleurs explicitement hors périmètre du cahier des charges; la configuration DNS interne reste dans son périmètre.
+La configuration et le certificat actuellement déployés ont été attestés pour `datamining.sae.fr`, avec le SAN `DNS:datamining.sae.fr`. Ils ne couvrent pas `dataminer.sae.fr`. Le nom principal déclaré ne doit donc pas être considéré comme opérationnel en HTTP ou HTTPS tant que les changements suivants n’ont pas été réalisés et retestés :
 
-## Critères utilisés
+1. ajouter la résolution interne `dataminer.sae.fr` vers l’adresse Tailscale de `sae-server` ;
+2. ajouter ce nom aux VirtualHosts Apache HTTP et HTTPS ;
+3. émettre un certificat dont le SAN contient `DNS:dataminer.sae.fr` ;
+4. distribuer et approuver la nouvelle autorité/certificat dans `sae-client` et dans le provisionnement des futures VM ;
+5. retester l’accueil, l’API et TLS strict (`curl` sans `-k`) depuis la VM cliente ;
+6. mettre à jour le fichier de certificat de référence et la validation du nom dans `install-vm.sh` après validation du nouveau certificat.
 
-- **Identité reconnaissable** : reprend le nom sous lequel le site se présente.
-- **Cohérence** : correspond aux adresses de contact déjà affichées.
-- **Simplicité** : nom court, lisible, facile à saisir et à communiquer.
-- **Extension adaptée** : `.fr` est pertinente pour le contexte français et figure parmi les extensions prévues au catalogue (`.fr`, `.com`, `.eu`).
-- **Prudence** : la disponibilité et les droits antérieurs doivent être vérifiés avant tout enregistrement réel.
+Pendant une période de transition, l’ancien alias peut subsister s’il est nécessaire, mais il doit être identifié comme ancien et ne pas être présenté comme le domaine principal.
 
-## Règles de nommage consultées
+## Noms distincts
 
-Pour un nom ASCII en `.fr`, la charte de l’Afnic prévoit notamment des lettres, des chiffres et des tirets; le nom ne doit pas commencer ni finir par un tiret et un label ne peut pas dépasser 63 caractères. La charte rappelle aussi de respecter les droits de propriété intellectuelle et les autres droits applicables. Le nom proposé `datamining.fr` est composé uniquement de lettres et son label est court; cela ne garantit toutefois ni sa disponibilité ni l’absence de droits antérieurs.
+- `dataminer.sae.fr` : nom principal interne déclaré pour l’application web/API DataMining.
+- `datamining.sae.fr` : ancien alias local de test, utilisé dans des validations antérieures.
+- `webclient.fr` : domaine de démonstration distinct employé dans certains exemples de boîtes mail, dans le cahier des charges et dans les configurations DNS internes. Il n’est pas remplacé automatiquement par le nom du site.
+- `datamining.fr` : ancien nom recommandé dans une note antérieure et utilisé dans certaines adresses de contact fictives. Il ne constitue pas le nom principal retenu ici, ni une affirmation d’enregistrement ou de contrôle public.
 
-Ces règles générales ne remplacent pas les conditions propres à chaque extension ni une vérification auprès d’un bureau d’enregistrement.
+L’enregistrement auprès d’un registre officiel et toute modification du DNS public restent hors périmètre SAE. Seule la configuration et la validation du nom interne sont visées.
 
-## Sources
+## Sources de contexte
 
-- Cahier des charges du projet : `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` — exemples `@webclient.fr`, extensions prévues et enregistrement public hors périmètre.
-- Afnic, **Charte de nommage**, version du 6 juillet 2026, en particulier l’article 2.2 (contraintes syntaxiques) : https://www.afnic.fr/wp-media/uploads/2026/07/afnic-charte-de-nommage-06-07-2026.pdf
+- `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` : exemples de domaine et d’adresses mail, sans nom principal obligatoire.
+- `cahier-des-charges/docs/RAPPORT_CONNEXION_VM_HEADSCALE.md` : preuve historique concernant l’ancien alias `datamining.sae.fr` et la connectivité VM.
+- `cahier-des-charges/docs/FICHE_FONCTIONNALITE_GESTION_CERTIFICATS_TLS.md` : état du certificat ancien et plan de migration TLS.

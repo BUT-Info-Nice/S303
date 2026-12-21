@@ -33,14 +33,20 @@ python3 -m sae_vm install --backend qemu --role client --wait-ssh
 
 Sans `--role`, serveur et client sont traités. `--role` peut être répété pour choisir les deux rôles explicitement.
 
-Pour intégrer le certificat public interne au média d’installation d’une nouvelle VM cliente :
+### Certificat TLS interne — transition de domaine
+
+Le nom principal déclaré pour le site est désormais `dataminer.sae.fr`. **La configuration, le certificat et le contrôle de SAN de l’installateur ne sont pas encore migrés** : le certificat actuel `cahier-des-charges/scripts/datamining.sae.fr.crt` couvre l’ancien alias `datamining.sae.fr` uniquement.
+
+Pour provisionner une nouvelle VM cliente avec l’ancien certificat (compatibilité temporaire uniquement) :
 
 ```bash
 python3 -m sae_vm install --backend virtualbox --role client \
   --ca-cert cahier-des-charges/scripts/datamining.sae.fr.crt
 ```
 
-Le certificat doit être public, valide, contenir `DNS:datamining.sae.fr` et avoir `CA:TRUE`. **Ne jamais fournir ni inclure la clé privée `.key`.** Le certificat est approuvé dans le système invité durant le provisionnement. Les VM existantes ne sont pas modifiées par cette option.
+Ce fichier contient le certificat public `DNS:datamining.sae.fr` avec `CA:TRUE`. Il **ne valide pas** le nouveau nom `dataminer.sae.fr`. Ne le présente pas comme la chaîne de confiance du domaine principal. La clé privée `.key` ne doit jamais être fournie ni incluse dans l’image ou le dépôt.
+
+Après émission et validation d’un certificat pour `dataminer.sae.fr`, l’installateur, son contrôle SAN, le nom de fichier, les tests et cette section devront être mis à jour ensemble. Les VM déjà installées ne sont pas modifiées par l’option `--ca-cert`.
 
 ## Installation optionnelle de la commande
 
