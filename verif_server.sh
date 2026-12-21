@@ -111,7 +111,7 @@ else
   fail 'apache2ctl absent.'
 fi
 if [[ -f /etc/ssl/certs/ssl-cert-snakeoil.pem && -f /etc/ssl/private/ssl-cert-snakeoil.key ]]; then
-  warn 'Certificat HTTPS snakeoil (auto-signé de démonstration) : remplacer par un certificat de confiance avant mise en production.'
+  printf '[INFO]    Certificat HTTPS auto-signé (snakeoil) : accepté pour cette SAE scolaire, destinée à un usage privé et non à une exposition publique.\n'
 else
   warn 'Certificat SSL Apache attendu non détecté.'
 fi
