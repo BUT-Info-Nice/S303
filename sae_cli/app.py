@@ -104,6 +104,7 @@ class Application:
             ("9", "Tester les URL de l’API", self.server.test_api_urls),
             ("10", "Architecture et paramètres attendus", architecture_summary),
             ("11", "Organisation des documents Markdown et PDF", lambda: document_inventory(self.settings)),
+            ("12", "Test API PHP complet (serveur + URL API + suites PHP)", self.server.complete_api_php_test),
             ("0", "Retour", None),
         ])
 

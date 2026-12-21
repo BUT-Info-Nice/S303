@@ -24,7 +24,7 @@ Le menu regroupe les opérations par poste client, serveur et hôte/infrastructu
 - `docs.py` : architecture et inventaire documentaire ;
 - `app.py` : navigation, assemblage des actions et gestion des erreurs.
 
-Aucune opération de test destructive ni aucun envoi d’e-mail n’est lancé automatiquement. Les actions d’installation et la suite de tests serveur demandent une confirmation.
+Aucune opération de test destructive ni aucun envoi d’e-mail n’est lancé automatiquement. Les actions d’installation et la suite de tests serveur demandent une confirmation. Dans le sous-menu Serveur, « Test API PHP complet » enchaîne les vérifications serveur, les URL API puis `tests/run.php` et `tests/run-api.php`. Avant d’exécuter ces deux dernières suites, il exige une confirmation explicite et le nom d’une base isolée existante se terminant par `_test` ou `_tests` (par défaut `datamining_test`, personnalisable par `SAE_PHP_TEST_DB_NAME`). Ces tests créent des données; elles peuvent subsister dans cette base dédiée. Ils ne doivent jamais cibler la base `datamining` de production.
 
 ## Configuration
 

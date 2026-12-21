@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from sae_cli.config import Settings
 from sae_cli.runtime import CommandError, Runtime
-from sae_cli.server import sh_quote, valid_domain
+from sae_cli.server import sh_quote, valid_domain, valid_test_database
 
 
 class SettingsTests(unittest.TestCase):
@@ -39,6 +39,13 @@ class SettingsTests(unittest.TestCase):
 
 
 class DomainTests(unittest.TestCase):
+    def test_php_test_database_must_be_dedicated(self):
+        for candidate in ("datamining", "datamining_test_backup", "bad-name_test", "_test"):
+            with self.subTest(candidate=candidate):
+                self.assertFalse(valid_test_database(candidate))
+        self.assertTrue(valid_test_database("datamining_test"))
+        self.assertTrue(valid_test_database("sae_tests"))
+
     def test_valid_fqdn(self):
         self.assertTrue(valid_domain("shop.webclient.fr"))
         self.assertTrue(valid_domain("a1.example.test"))
