@@ -57,7 +57,7 @@ show_menu() {
   10) Relancer l’API
   11) Afficher l’architecture et les paramètres attendus
   12) Afficher l’organisation des documents Markdown et PDF
-  13) Tests complets logiciels/projet (dont messagerie)
+  13) Tests complets du SERVEUR (logiciels, projet et messagerie)
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -372,7 +372,7 @@ run_complete_test_suite() {
   local verifier="$ROOT/verif_server.sh"
   need_file "$suite" || return
   need_file "$verifier" || return
-  printf '\nCette suite vérifie les logiciels/services et l’application SAE, avec des contrôles renforcés du mail : DNS MX, limites, quotas, ports SMTP/IMAP/POP, TLS et file Postfix en lecture seule.\n'
+  printf '\nCette suite teste uniquement le SERVEUR sae-server (pas la VM cliente) : logiciels/services, application SAE, DNS MX, limites mail, quotas, ports SMTP/IMAP/POP, TLS et file Postfix en lecture seule.\n'
   printf 'Les sondes SMTP/IMAP/POP ne s’authentifient pas et n’envoient aucun message; les tests API restent en GET et les contrôles BDD en lecture seule.\n'
   printf 'Les tests d’intégration API qui créent/suppriment des comptes, commandes ou factures sont volontairement exclus pour protéger les données.\n'
   read -r -p 'Lancer maintenant la suite de tests ? [o/N] ' answer
@@ -380,7 +380,7 @@ run_complete_test_suite() {
 
   if is_server_vm; then
     as_root env SAE_BACK_DIR=/var/www/sae/back SAE_FRONT_DIR=/var/www/sae/front \
-      bash "$suite" "$verifier"
+      SAE_TEST_BACK_DIR="$ROOT/projet/back" bash "$suite" "$verifier"
     return $?
   fi
 
@@ -391,7 +391,7 @@ run_complete_test_suite() {
     ssh_server "rm -f '$remote_suite'" >/dev/null 2>&1 || true
     return 1
   }
-  ssh_server "sudo env SAE_BACK_DIR=/var/www/sae/back SAE_FRONT_DIR=/var/www/sae/front bash '$remote_suite' '$remote_verifier'; result=\$?; rm -f '$remote_suite' '$remote_verifier'; exit \$result"
+  ssh_server "sudo env SAE_BACK_DIR=/var/www/sae/back SAE_FRONT_DIR=/var/www/sae/front SAE_TEST_BACK_DIR=\"\$HOME/S303/projet/back\" bash '$remote_suite' '$remote_verifier'; result=\$?; rm -f '$remote_suite' '$remote_verifier'; exit \$result"
 }
 
 architecture_summary() {

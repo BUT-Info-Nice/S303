@@ -5,6 +5,7 @@
 set -uo pipefail
 
 BACK_DIR="${SAE_BACK_DIR:-/var/www/sae/back}"
+TEST_BACK_DIR="${SAE_TEST_BACK_DIR:-$BACK_DIR}"
 FRONT_DIR="${SAE_FRONT_DIR:-/var/www/sae/front}"
 VERIFY_SCRIPT="${1:-/usr/local/sbin/verif_server.sh}"
 PASS=0 WARN=0 FAIL=0
@@ -78,8 +79,8 @@ check_if_available doveconf 'Dovecot : configuration effective valide' doveconf 
 printf '\n--- Messagerie : limites, DNS, ports et négociation TLS sans envoi de mail ---\n'
 if command -v postconf >/dev/null 2>&1; then
   check 'SMTP : taille maximale configurée à 5 Mio (5 242 880 octets)' bash -c '[[ "$(postconf -h message_size_limit 2>/dev/null)" == 5242880 ]]'
-  check 'SMTP submission : TLS obligatoire sur le service 587' bash -c 'postconf -P 2>/dev/null | grep -Eq "^submission/inet/smtpd_tls_security_level=encrypt$"'
-  check 'SMTP submission : authentification SASL activée' bash -c 'postconf -P 2>/dev/null | grep -Eq "^submission/inet/smtpd_sasl_auth_enable=yes$"'
+  check 'SMTP submission : TLS obligatoire sur le service 587' bash -c 'postconf -P 2>/dev/null | tr -d "[:space:]" | grep -Eqi "submission/inet/smtpd_tls_security_level=encrypt"'
+  check 'SMTP submission : authentification SASL activée' bash -c 'postconf -P 2>/dev/null | tr -d "[:space:]" | grep -Eqi "submission/inet/smtpd_sasl_auth_enable=yes"'
 else
   warn 'SMTP : paramètres Postfix détaillés non vérifiés (postconf absent).'
 fi
@@ -105,7 +106,18 @@ else
   warn 'Messagerie : ss absent, ports d’écoute ignorés.'
 fi
 probe_smtp_submission() {
-  printf 'EHLO sae-test.invalid\r\nQUIT\r\n' | timeout 10 openssl s_client -quiet -starttls smtp -connect 127.0.0.1:587 2>/dev/null | grep -q '^250'
+  python3 - <<'PY'
+import smtplib, ssl
+smtp = smtplib.SMTP('127.0.0.1', 587, timeout=8)
+code, _ = smtp.ehlo('sae-test.invalid')
+if code != 250 or not smtp.has_extn('starttls'):
+    raise SystemExit('EHLO ne publie pas STARTTLS')
+smtp.starttls(context=ssl._create_unverified_context())
+code, _ = smtp.ehlo('sae-test.invalid')
+if code != 250 or not smtp.has_extn('auth'):
+    raise SystemExit('EHLO TLS ne publie pas AUTH')
+smtp.quit()
+PY
 }
 probe_imaps() {
   printf 'a CAPABILITY\r\na LOGOUT\r\n' | timeout 10 openssl s_client -quiet -connect 127.0.0.1:993 2>/dev/null | grep -q '^\* OK'
@@ -153,13 +165,17 @@ if command -v php >/dev/null 2>&1 && [[ -d "$BACK_DIR" ]]; then
       lint_failed=1
     fi
   done < <(find "$BACK_DIR" -type f -name '*.php' -print0)
-  if (( php_count > 0 && lint_failed == 0 )); then ok "PHP : syntaxe correcte pour les $php_count fichiers du backend (application et tests)."; fi
+  if (( php_count > 0 && lint_failed == 0 )); then ok "PHP : syntaxe correcte pour les $php_count fichiers déployés."; fi
   check 'PHP : extensions PDO MySQL, cURL, JSON et OpenSSL disponibles' php -r 'foreach (["pdo_mysql", "curl", "json", "openssl"] as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "extension absente: $e\n"); exit(1); } }'
-  printf '%s\n' 'Suite PHP pure (sécurité/validation, aucune connexion BDD et aucune écriture) :'
-  if php -r 'require $argv[1]."/config/config.php"; require $argv[1]."/tests/TestCase.php"; require $argv[1]."/tests/SecurityTest.php"; $t=new SecurityTest(); $t->run(); echo $t->summary(); foreach ($t->failures as $f) echo "  - $f\n"; exit($t->failed ? 1 : 0);' "$BACK_DIR"; then
-    ok 'Tests unitaires PHP SecurityTest réussis.'
+  printf '%s\n' "Suite PHP pure (sécurité/validation, source : $TEST_BACK_DIR; aucune connexion BDD et aucune écriture) :"
+  if [[ -f "$TEST_BACK_DIR/tests/TestCase.php" && -f "$TEST_BACK_DIR/tests/SecurityTest.php" ]]; then
+    if php -r 'require $argv[1]."/config/config.php"; require $argv[1]."/tests/TestCase.php"; require $argv[1]."/tests/SecurityTest.php"; $t=new SecurityTest(); $t->run(); echo $t->summary(); foreach ($t->failures as $f) echo "  - $f\n"; exit($t->failed ? 1 : 0);' "$TEST_BACK_DIR"; then
+      ok 'Tests unitaires PHP SecurityTest réussis.'
+    else
+      fail 'Tests unitaires PHP SecurityTest en échec.'
+    fi
   else
-    fail 'Tests unitaires PHP SecurityTest en échec.'
+    warn "Tests unitaires PHP absents du dépôt source ($TEST_BACK_DIR); suite SecurityTest ignorée."
   fi
 else
   warn "PHP ou backend absent : tests applicatifs PHP ignorés ($BACK_DIR)."
