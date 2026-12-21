@@ -51,7 +51,8 @@ show_menu() {
   4) Installer / configurer la VM cliente (action hôte uniquement)
   5) Lancer la vérification complète du serveur (hôte ou VM)
   6) Afficher uniquement les logiciels de la VM serveur et leurs versions
-  7) Afficher l’architecture et les paramètres attendus
+  7) Afficher les chemins des fichiers de configuration, par logiciel
+  8) Afficher l’architecture et les paramètres attendus
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -156,6 +157,62 @@ software_versions() {
   fi
 }
 
+config_paths_report() {
+  local php_version
+  php_version="$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;' 2>/dev/null || echo '8.2')"
+  printf '\nFichiers de configuration de la VM serveur (chemins uniquement, aucun secret affiché)\n\n'
+  while IFS='|' read -r software path purpose; do
+    [[ -n "$software" ]] || continue
+    if [[ -e "$path" || -L "$path" ]]; then
+      printf '[OK]      %-18s %-58s %s\n' "$software" "$path" "$purpose"
+    else
+      printf '[ABSENT]  %-18s %-58s %s\n' "$software" "$path" "$purpose"
+    fi
+  done <<PATHS
+Apache|/etc/apache2/sites-available/sae.conf|VirtualHosts et Alias /api
+Apache sécurité|/etc/apache2/conf-available/sae-security.conf|En-têtes et durcissement HTTP
+Apache modules|/etc/apache2/mods-enabled|Modules rewrite, headers, ssl
+PHP|/etc/php/$php_version/apache2/php.ini|Configuration PHP utilisée par Apache
+PHP CLI|/etc/php/$php_version/cli/php.ini|Configuration du PHP en ligne de commande
+MariaDB|/etc/mysql/mariadb.conf.d/99-sae-server.cnf|Paramètres serveur MariaDB
+Schéma SQL|/usr/local/share/sae/database.sql|Schéma chargé par l'initialisation MariaDB
+Initialisation BDD|/usr/local/sbin/sae-init-db.sh|Création base, compte et tables
+Service BDD|/etc/systemd/system/sae-init-db.service|Initialisation au premier démarrage
+phpMyAdmin|/etc/phpmyadmin/config.inc.php|Configuration phpMyAdmin
+BIND9|/etc/bind/named.conf|Configuration principale DNS
+BIND9 zones|/etc/bind/named.conf.local|Déclaration des zones DNS
+Zone webclient.fr|/etc/bind/db.webclient.fr|Enregistrements DNS SAE
+Postfix|/etc/postfix/main.cf|SMTP, TLS, taille maximale des mails
+Postfix services|/etc/postfix/master.cf|Services SMTP et submission
+Dovecot|/etc/dovecot/conf.d/99-sae-server.conf|IMAP/POP3, TLS et quota boîte 1 Go
+SSH|/etc/ssh/sshd_config.d/99-sae-server.conf|Accès SSH/SFTP et transfert de port
+UFW|/etc/ufw/ufw.conf|Activation du pare-feu
+UFW règles|/etc/ufw/user.rules|Règles IPv4 du pare-feu
+Fail2ban|/etc/fail2ban/jail.d/sae-ssh.local|Protection SSH contre les tentatives
+Chrony|/etc/chrony/chrony.conf|Synchronisation de l'horloge
+Sauvegarde|/usr/local/sbin/sae-backup.sh|Script rsync quotidien et rotation
+Cron sauvegarde|/etc/cron.d/sae-backup|Planification quotidienne à 03:00
+Quotas|/usr/local/sbin/sae-enable-quotas.sh|Activation des quotas disque si applicable
+Quotas systemd|/etc/systemd/system/sae-quota.service|Service d'activation au démarrage
+Apache logs|/var/log/apache2/sae_error.log|Journal d'erreurs de l'application
+Apache logs|/var/log/apache2/sae_access.log|Journal d'accès HTTP
+Front déployé|/var/www/sae/front|DocumentRoot du site statique
+API déployée|/var/www/sae/back/public|Point d'entrée public PHP de /api
+Configuration API|/var/www/sae/back/config/config.php|Connexion PDO et paramètres applicatifs
+PATHS
+}
+
+show_config_paths() {
+  printf '\n=== Fichiers de configuration des logiciels du serveur ===\n'
+  if is_server_vm; then
+    config_paths_report
+  else
+    { declare -f config_paths_report; printf '\nconfig_paths_report\n'; } | \
+      ssh "${SSH_OPTS[@]}" -T -p "$SERVER_PORT" "$SERVER_TARGET" 'bash -s' || \
+      warn "Impossible de joindre sae-server sur 127.0.0.1:$SERVER_PORT. Lance cette option dans la VM ou vérifie que la VM est démarrée."
+  fi
+}
+
 architecture_summary() {
   cat <<'ARCH'
 
@@ -195,7 +252,8 @@ while true; do
     4) install_client_vm; pause ;;
     5) verify_server; pause ;;
     6) software_versions; pause ;;
-    7) architecture_summary; pause ;;
+    7) show_config_paths; pause ;;
+    8) architecture_summary; pause ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac
