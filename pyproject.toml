@@ -11,6 +11,7 @@ dependencies = []
 
 [project.scripts]
 sae-cli = "sae_cli.app:main"
+sae-vm = "sae_vm.cli:main"
 
 [tool.setuptools]
-packages = ["sae_cli"]
+packages = ["sae_cli", "sae_cli.server", "sae_vm"]

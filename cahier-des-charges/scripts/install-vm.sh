@@ -24,6 +24,10 @@ PRESEED_CLIENT="${PRESEED_CLIENT:-$SCRIPT_DIR/preseed.cfg}"
 SETUP_SERVER="${SETUP_SERVER:-$SCRIPT_DIR/setup-server.sh}"
 SETUP_CLIENT_QEMU="${SETUP_CLIENT_QEMU:-$SCRIPT_DIR/setup-client-qemu.sh}"
 DB_SCHEMA="${DB_SCHEMA:-$SCRIPT_DIR/../../projet/back/config/database.sql}"
+# Certificat public de confiance interne, injecté dans les nouvelles VM clientes.
+# Par défaut, déposer datamining.sae.fr.crt à côté de ce script ; possibilité
+# de fournir un autre chemin avec SAE_TLS_CA_CERT=/chemin/vers/ca.crt.
+TLS_CA_CERT="${SAE_TLS_CA_CERT:-$SCRIPT_DIR/datamining.sae.fr.crt}"
 SEED_ISO=""
 BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build}"
 VM_DIR="${VM_DIR:-$SCRIPT_DIR/vms}"
@@ -78,6 +82,21 @@ declare -A QEMU_SSHFWD=( [server]="${SAE_SERVER_PORT:-3222}" [client]="${SAE_CLI
 
 log() { printf '\033[1;34m[install]\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31m[erreur]\033[0m %s\n' "$*" >&2; exit 1; }
+
+validate_tls_ca_cert() {
+  [[ -f "$TLS_CA_CERT" ]] || return 1
+  command -v openssl >/dev/null 2>&1 || die "openssl est requis pour valider le certificat interne : $TLS_CA_CERT"
+  openssl x509 -in "$TLS_CA_CERT" -noout >/dev/null 2>&1 \
+    || die "Certificat TLS illisible : $TLS_CA_CERT"
+  openssl x509 -in "$TLS_CA_CERT" -noout -checkend 0 >/dev/null 2>&1 \
+    || die "Le certificat TLS est expiré ou invalide : $TLS_CA_CERT"
+  openssl x509 -in "$TLS_CA_CERT" -noout -ext subjectAltName 2>/dev/null \
+    | grep -Eq 'DNS:datamining\.sae\.fr([,[:space:]]|$)' \
+    || die "Le certificat TLS ne couvre pas DNS:datamining.sae.fr : $TLS_CA_CERT"
+  openssl x509 -in "$TLS_CA_CERT" -noout -ext basicConstraints 2>/dev/null \
+    | grep -q 'CA:TRUE' \
+    || die "Le certificat à distribuer doit être une CA de confiance (Basic Constraints CA:TRUE) : $TLS_CA_CERT"
+}
 
 # Les arborescences extraites d'une ISO peuvent être en lecture seule.
 remove_tree() {
@@ -293,6 +312,13 @@ build_seed_iso() {
     [[ -f "$SETUP_CLIENT_QEMU" ]] || die "Script réseau client QEMU introuvable : $SETUP_CLIENT_QEMU"
     [[ "$SETUP_CLIENT_QEMU" -nt "$out" ]] && rebuild=1
   fi
+  if [[ "$role" == "client" ]]; then
+    if validate_tls_ca_cert; then
+      [[ "$TLS_CA_CERT" -nt "$out" ]] && rebuild=1
+    else
+      log "Certificat public TLS absent ($TLS_CA_CERT) ; la VM cliente ne fera pas confiance automatiquement à https://datamining.sae.fr."
+    fi
+  fi
 
   if [[ "$rebuild" -eq 0 ]]; then
     log "ISO préseedée à jour : $out"
@@ -330,6 +356,12 @@ build_seed_iso() {
     install -m 0755 "$SETUP_CLIENT_QEMU" "$work/setup-client-qemu.sh"
     append_preseed_late_command "$work/preseed.cfg" \
       'cp /cdrom/setup-client-qemu.sh /target/tmp/setup-client-qemu.sh; in-target chmod 0700 /tmp/setup-client-qemu.sh; in-target /tmp/setup-client-qemu.sh; in-target rm -f /tmp/setup-client-qemu.sh'
+  fi
+  if [[ "$role" == "client" ]] && validate_tls_ca_cert; then
+    install -m 0644 "$TLS_CA_CERT" "$work/datamining.sae.fr.crt"
+    append_preseed_late_command "$work/preseed.cfg" \
+      'cp /cdrom/datamining.sae.fr.crt /target/tmp/datamining.sae.fr.crt; in-target install -m 0644 /tmp/datamining.sae.fr.crt /usr/local/share/ca-certificates/datamining.sae.fr.crt; in-target update-ca-certificates; in-target rm -f /tmp/datamining.sae.fr.crt'
+    log "Le certificat TLS interne sera approuvé automatiquement dans la VM cliente."
   fi
   # BIOS (isolinux) puis UEFI (GRUB) : mêmes paramètres d'installation.
   local boot_args="auto=true priority=critical preseed/file=/cdrom/preseed.cfg netcfg/get_hostname=sae-$role"
