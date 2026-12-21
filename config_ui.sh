@@ -52,7 +52,8 @@ show_menu() {
   5) Lancer la vérification complète du serveur (hôte ou VM)
   6) Afficher uniquement les logiciels de la VM serveur et leurs versions
   7) Afficher les chemins des fichiers de configuration, par logiciel
-  8) Afficher l’architecture et les paramètres attendus
+  8) Configurer un nom de domaine dans Apache (VM serveur)
+  9) Afficher l’architecture et les paramètres attendus
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -213,6 +214,90 @@ show_config_paths() {
   fi
 }
 
+configure_apache_domain_vm() {
+  local domain="$1" site_file
+  [[ "$domain" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$ ]] || {
+    die 'Nom invalide. Utilise un FQDN, par exemple boutique.webclient.fr.'; return 1;
+  }
+  site_file="/etc/apache2/sites-available/sae-domain-${domain//./-}.conf"
+  if ! is_server_vm; then
+    warn 'Cette action configure Apache sur la VM sae-server; le DNS n’est pas modifié.'
+    { declare -f is_server_vm as_root die configure_apache_domain_vm; printf '\nconfigure_apache_domain_vm %q\n' "$domain"; } | \
+      ssh "${SSH_OPTS[@]}" -T -p "$SERVER_PORT" "$SERVER_TARGET" 'bash -s'
+    return $?
+  fi
+
+  [[ ! -e "$site_file" ]] || { die "Un VirtualHost existe déjà : $site_file"; return 1; }
+  info "Création d’un VirtualHost HTTP/HTTPS pour $domain (front et API déjà déployés)."
+  info 'Le DNS doit déjà résoudre ce nom vers la VM; cette action ne modifie pas Bind.'
+  read -r -p 'Continuer ? [o/N] ' answer
+  [[ "$answer" =~ ^[oO]$ ]] || { info 'Action annulée.'; return 0; }
+
+  as_root bash -s -- "$domain" "$site_file" <<'APACHE_SCRIPT'
+set -Eeuo pipefail
+domain="$1"
+site_file="$2"
+tmp_file="$(mktemp)"
+trap 'rm -f "$tmp_file"' EXIT
+cat >"$tmp_file" <<VHOST
+<VirtualHost *:80>
+    ServerName $domain
+    DocumentRoot /var/www/sae/front
+    <Directory /var/www/sae/front>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    Alias /api /var/www/sae/back/public
+    <Directory /var/www/sae/back/public>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog \${APACHE_LOG_DIR}/sae_error.log
+    CustomLog \${APACHE_LOG_DIR}/sae_access.log combined
+</VirtualHost>
+<VirtualHost *:443>
+    ServerName $domain
+    DocumentRoot /var/www/sae/front
+    <Directory /var/www/sae/front>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    Alias /api /var/www/sae/back/public
+    <Directory /var/www/sae/back/public>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    SSLEngine on
+    SSLCertificateFile /etc/ssl/certs/ssl-cert-snakeoil.pem
+    SSLCertificateKeyFile /etc/ssl/private/ssl-cert-snakeoil.key
+    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1
+    ErrorLog \${APACHE_LOG_DIR}/sae_error.log
+    CustomLog \${APACHE_LOG_DIR}/sae_access.log combined
+</VirtualHost>
+VHOST
+install -o root -g root -m 0644 "$tmp_file" "$site_file"
+if ! apachectl configtest; then rm -f "$site_file"; exit 1; fi
+if ! a2ensite "$(basename "$site_file")"; then rm -f "$site_file"; exit 1; fi
+if ! systemctl reload apache2; then
+  a2dissite "$(basename "$site_file")" || true
+  rm -f "$site_file"
+  apachectl configtest || true
+  exit 1
+fi
+printf 'VirtualHost activé : %s\n' "$site_file"
+APACHE_SCRIPT
+}
+
+configure_apache_domain() {
+  local domain
+  read -r -p 'Nom de domaine complet à configurer (ex. boutique.webclient.fr) : ' domain
+  configure_apache_domain_vm "$domain"
+}
+
 architecture_summary() {
   cat <<'ARCH'
 
@@ -253,7 +338,8 @@ while true; do
     5) verify_server; pause ;;
     6) software_versions; pause ;;
     7) show_config_paths; pause ;;
-    8) architecture_summary; pause ;;
+    8) configure_apache_domain; pause ;;
+    9) architecture_summary; pause ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac
