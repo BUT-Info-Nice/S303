@@ -8,6 +8,7 @@
 #
 # Le script est idempotent et peut être relancé manuellement :
 #   sudo bash setup-server.sh
+#   sudo bash setup-server.sh --restart  # réécrit les configurations serveur
 #
 # Variables facultatives :
 #   SAE_DB_SCHEMA   chemin du schéma database.sql à installer
@@ -25,6 +26,15 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --restart ) ]]; then
+  printf 'Usage : sudo bash %s [--restart]\n' "$0" >&2
+  exit 2
+fi
+if [[ "${1:-}" == --restart ]]; then
+  export SAE_SETUP_FORCE=1
+  shift
+fi
+
 LOG_FILE="/var/log/sae-server-setup.log"
 mkdir -p /var/log
 exec > >(tee -a "$LOG_FILE") 2>&1
@@ -38,6 +48,9 @@ log() {
 STATE_DIR="/var/lib/sae-server-setup"
 SETUP_VERSION="2026-12-07.2"
 FORCE_SETUP="${SAE_SETUP_FORCE:-0}"
+if [[ "$FORCE_SETUP" == "1" ]]; then
+  log 'Mode forcé : toutes les sections de configuration serveur seront réappliquées; les réglages manuels peuvent être écrasés.'
+fi
 mkdir -p "$STATE_DIR"
 
 # Invalide les anciens marqueurs lorsque la logique de setup évolue.

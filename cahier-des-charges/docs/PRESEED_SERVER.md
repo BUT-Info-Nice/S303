@@ -348,12 +348,17 @@ ssh -t sae-server-vbox 'sudo bash /tmp/install_server.sh'
 
 Le script est réexécutable : il met à jour le dépôt, vérifie les paquets et les
 sections déjà configurées, puis ne corrige que ce qui manque. Les marqueurs de
-sections sont conservés dans `/var/lib/sae-server-setup/`. Pour tout réappliquer
-malgré les vérifications :
+sections sont conservés dans `/var/lib/sae-server-setup/`. Pour réécrire les
+configurations serveur et redémarrer les services concernés, malgré les vérifications :
 
 ```bash
-sudo SAE_SETUP_FORCE=1 bash /tmp/setup-server.sh
+sudo bash /tmp/setup-server.sh --restart
 ```
+
+Cette option écrase les modifications manuelles des fichiers gérés par le script.
+Elle ne réinstalle pas la VM ni ne supprime la base `datamining`; sauvegardez tout
+de même vos configurations locales avant de l’utiliser. L’ancien équivalent reste
+pris en charge : `sudo SAE_SETUP_FORCE=1 bash /tmp/setup-server.sh`.
 
 La branche et le dossier sont configurables :
 
