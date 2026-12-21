@@ -5,6 +5,8 @@
 __pycache__/
 *.py[cod]
 .venv/
+node_modules/
+/vendor/
 
 # Artefacts générés par l'installation des VM VirtualBox et QEMU
 /cahier-des-charges/scripts/build/

@@ -9,9 +9,25 @@ description = "CLI modulaire de configuration de l'infrastructure SAE S3.01"
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+dev = ["ruff>=0.11,<1"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = ["uploads", "vendor", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
 [project.scripts]
 sae-cli = "sae_cli.app:main"
 sae-vm = "sae_vm.cli:main"
+sae-configure-ssh = "sae_provision.ssh.cli:main"
+sae-verify-server = "sae_provision.verify.cli:main"
+sae-install-server = "sae_provision.install_server.cli:main"
+sae-configure-vm = "sae_provision.vm_config.cli:main"
+sae-setup-server = "sae_provision.setup_server.cli:main"
 
 [tool.setuptools]
-packages = ["sae_cli", "sae_cli.server", "sae_vm"]
+packages = ["sae_cli", "sae_cli.server", "sae_vm", "sae_provision", "sae_provision.ssh", "sae_provision.verify", "sae_provision.install_server", "sae_provision.vm_config", "sae_provision.setup_server"]

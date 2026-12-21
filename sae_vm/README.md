@@ -1,6 +1,6 @@
 # SAE VM — CLI Python pour installer les VM
 
-Ce projet fournit une interface Python modulaire et testable au script existant `cahier-des-charges/scripts/install-vm.sh`. Il garde la logique VirtualBox/QEMU actuelle comme moteur de compatibilité, mais centralise les commandes, les options et les vérifications dans un CLI Python extensible. Aucune dépendance Python externe n’est requise.
+Le provisionnement VirtualBox/QEMU, la préparation des ISO Debian préseedées et la gestion des disques sont implémentés en Python, dans des modules testables. `cahier-des-charges/scripts/install-vm.sh` est uniquement un shim de compatibilité vers ce CLI. Aucune dépendance Python externe n’est requise.
 
 ## Prérequis
 
@@ -35,18 +35,9 @@ Sans `--role`, serveur et client sont traités. `--role` peut être répété po
 
 ### Certificat TLS interne — transition de domaine
 
-Le nom principal déclaré pour le site est désormais `dataminer.sae.fr`. **La configuration, le certificat et le contrôle de SAN de l’installateur ne sont pas encore migrés** : le certificat actuel `cahier-des-charges/scripts/datamining.sae.fr.crt` couvre l’ancien alias `datamining.sae.fr` uniquement.
+Le nom principal doit être `dataminer.sae.fr`; `datamining.sae.fr` est un ancien nom de test. Le certificat actuel `cahier-des-charges/scripts/datamining.sae.fr.crt` ne couvre que l’ancien nom et ne doit pas être injecté pour le domaine principal. L’installateur valide certificat, expiration, SAN et contrainte CA avant intégration. Un certificat conforme pour le nouveau domaine doit être déployé dans le fichier `.crt` du projet avant la distribution.
 
-Pour provisionner une nouvelle VM cliente avec l’ancien certificat (compatibilité temporaire uniquement) :
-
-```bash
-python3 -m sae_vm install --backend virtualbox --role client \
-  --ca-cert cahier-des-charges/scripts/datamining.sae.fr.crt
-```
-
-Ce fichier contient le certificat public `DNS:datamining.sae.fr` avec `CA:TRUE`. Il **ne valide pas** le nouveau nom `dataminer.sae.fr`. Ne le présente pas comme la chaîne de confiance du domaine principal. La clé privée `.key` ne doit jamais être fournie ni incluse dans l’image ou le dépôt.
-
-Après émission et validation d’un certificat pour `dataminer.sae.fr`, l’installateur, son contrôle SAN, le nom de fichier, les tests et cette section devront être mis à jour ensemble. Les VM déjà installées ne sont pas modifiées par l’option `--ca-cert`.
+Utilisez `--ca-cert` ou définissez `SAE_TLS_CA_CERT` avec le chemin du certificat public `.crt` émis pour `dataminer.sae.fr`. Ne fournissez jamais de clé privée `.key`. L’installateur doit refuser un certificat sans SAN couvrant le domaine principal ou sans `CA:TRUE`. Les VM déjà installées ne sont pas modifiées par cette option.
 
 ## Installation optionnelle de la commande
 
@@ -61,9 +52,12 @@ sae-vm --help
 
 ## Architecture
 
-- `cli.py` : arguments et commandes (`install`, `doctor`).
-- `installer.py` : options validées, commande du backend, variables d’environnement, exécution/dry-run et diagnostic des dépendances.
-- `__main__.py` : prise en charge de `python -m sae_vm`.
-- `cahier-des-charges/scripts/install-vm.sh` : moteur existant conservé pour limiter les risques de régression pendant la migration.
+- `config.py` : chemins ISO, outils, ports et variables d’environnement.
+- `preseed.py` : modification des paramètres de démarrage et commandes late-command.
+- `iso_builder.py` / `iso_build.py` : validation, téléchargement, personnalisation et génération atomique d’ISO.
+- `virtualbox.py` : réseau host-only, création, reprise, démarrage et attente SSH.
+- `qemu.py` : validation ports, images QCOW2, processus PID, réseau multicast, redirections et attente SSH.
+- `runner.py` : exécution contrôlée des outils hôte, y compris micromamba pour QEMU.
+- `cli.py` / `installer.py` : interface, validation et orchestration.
 
-Les nouveaux fournisseurs de VM ou étapes de provisionnement peuvent être ajoutés par modules sans transformer le CLI en script monolithique. La migration des détails internes Bash vers des modules Python dédiés peut se faire progressivement, avec les mêmes tests d’acceptation.
+Les scripts Shell de compatibilité ne contiennent pas le moteur de création : ils transmettent les options au CLI Python.

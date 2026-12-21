@@ -100,6 +100,9 @@ class FacturePdf
             if (is_file($c)) {
                 if (str_ends_with($c, 'autoload.php')) {
                     require_once $c;
+                    if (class_exists('TCPDF')) {
+                        return 'TCPDF';
+                    }
                 } else {
                     require_once $c;
                     return 'TCPDF';
