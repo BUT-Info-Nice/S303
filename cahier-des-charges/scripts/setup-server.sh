@@ -88,6 +88,9 @@ section_done() {
       [[ -f /etc/postfix/main.cf ]] \
         && [[ -f /etc/postfix/master.cf ]] \
         && [[ "$(postconf -h myhostname 2>/dev/null)" == "webclient.fr" ]] \
+        && [[ "$(postconf -h smtpd_tls_cert_file 2>/dev/null)" == "/etc/ssl/certs/ssl-cert-snakeoil.pem" ]] \
+        && [[ "$(postconf -h smtpd_tls_key_file 2>/dev/null)" == "/etc/ssl/private/ssl-cert-snakeoil.key" ]] \
+        && [[ -r /etc/ssl/certs/ssl-cert-snakeoil.pem && -r /etc/ssl/private/ssl-cert-snakeoil.key ]] \
         && postconf -h mynetworks 2>/dev/null | grep -q '100\.64\.0\.0/10' \
         && postfix check >/dev/null 2>&1
       ;;
@@ -556,6 +559,10 @@ postconf -e "smtpd_sasl_type = dovecot"
 postconf -e "smtpd_sasl_path = private/auth"
 postconf -e "smtpd_sasl_auth_enable = yes"
 postconf -e "smtpd_tls_security_level = may"
+# Postfix ne peut annoncer STARTTLS sans certificat et clé privés explicites.
+# Le certificat snakeoil est prévu pour le laboratoire SAE privé, comme pour Apache.
+postconf -e "smtpd_tls_cert_file = /etc/ssl/certs/ssl-cert-snakeoil.pem"
+postconf -e "smtpd_tls_key_file = /etc/ssl/private/ssl-cert-snakeoil.key"
 postconf -e "smtpd_tls_auth_only = yes"
 postconf -e "smtp_tls_security_level = may"
 postconf -e "smtpd_banner = \$myhostname ESMTP"

@@ -81,6 +81,9 @@ if command -v postconf >/dev/null 2>&1; then
   check 'SMTP : taille maximale configurée à 5 Mio (5 242 880 octets)' bash -c '[[ "$(postconf -h message_size_limit 2>/dev/null)" == 5242880 ]]'
   check 'SMTP submission : TLS obligatoire sur le service 587' bash -c 'postconf -P 2>/dev/null | tr -d "[:space:]" | grep -Eqi "submission/inet/smtpd_tls_security_level=encrypt"'
   check 'SMTP submission : authentification SASL activée' bash -c 'postconf -P 2>/dev/null | tr -d "[:space:]" | grep -Eqi "submission/inet/smtpd_sasl_auth_enable=yes"'
+  check 'SMTP : Postfix pointe sur le certificat snakeoil du labo' bash -c '[[ "$(postconf -h smtpd_tls_cert_file 2>/dev/null)" == /etc/ssl/certs/ssl-cert-snakeoil.pem ]]'
+  check 'SMTP : Postfix pointe sur la clé snakeoil du labo' bash -c '[[ "$(postconf -h smtpd_tls_key_file 2>/dev/null)" == /etc/ssl/private/ssl-cert-snakeoil.key ]]'
+  check 'SMTP : certificat et clé privés existent et sont valides' bash -c 'openssl x509 -in /etc/ssl/certs/ssl-cert-snakeoil.pem -noout -checkend 0 >/dev/null && openssl pkey -in /etc/ssl/private/ssl-cert-snakeoil.key -noout -check >/dev/null 2>&1'
 else
   warn 'SMTP : paramètres Postfix détaillés non vérifiés (postconf absent).'
 fi
