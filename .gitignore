@@ -1,6 +1,11 @@
 # Données runtime du back-end (compteurs de limitation, factures, etc.)
 /projet/back/storage/
 
+# Environnement Python du CLI
+__pycache__/
+*.py[cod]
+.venv/
+
 # Artefacts générés par l'installation des VM VirtualBox et QEMU
 /cahier-des-charges/scripts/build/
 /cahier-des-charges/scripts/vms/

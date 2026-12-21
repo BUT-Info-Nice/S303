@@ -1,0 +1,45 @@
+# CLI Python SAE S3.01
+
+CLI interactif modulaire, sans dépendance Python externe. Les actions système s’appuient sur les outils présents sur l’hôte (`ssh`, `scp`, `VBoxManage`, `sudo`) et continuent à appeler les scripts Bash spécialisés du dépôt pour l’installation des VM et la configuration des logiciels.
+
+## Lancer
+
+À la racine du dépôt :
+
+```bash
+./sae-cli
+# ou, pour compatibilité avec les anciens documents :
+./config_ui.sh
+# ou :
+python3 -m sae_cli
+```
+
+Le menu regroupe les opérations par poste client, serveur et hôte/infrastructure. Les modules Python sont séparés par responsabilité :
+
+- `config.py` : chemins, ports, variables d’environnement et cible VM ;
+- `runtime.py` : exécution contrôlée des commandes, SSH/SCP, confirmations et sudo distant ;
+- `client.py` : rapport et configuration du poste client ;
+- `server.py` : contrôle, inventaire, Apache, API et tests serveur ;
+- `host.py` : VirtualBox, création de VM et attente SSH ;
+- `docs.py` : architecture et inventaire documentaire ;
+- `app.py` : navigation, assemblage des actions et gestion des erreurs.
+
+Aucune opération de test destructive ni aucun envoi d’e-mail n’est lancé automatiquement. Les actions d’installation et la suite de tests serveur demandent une confirmation.
+
+## Configuration
+
+Les variables historiques restent prises en charge :
+
+- `SAE_VM_USER` (défaut `sae`) ;
+- `SAE_SERVER_PORT` (défaut `2222`, QEMU `3222`) ;
+- `SAE_CLIENT_PORT` (défaut `2232`, QEMU `3232`) ;
+- `SAE_API_URL`, `SAE_API_TEST_DOMAIN`, `SAE_SERVER_IP` ;
+- `SAE_VM_BACKEND=virtualbox|qemu`.
+
+## Tests unitaires
+
+```bash
+python3 -m unittest discover -s tests/cli -v
+```
+
+Le CLI n’installe pas son environnement Python dans le système; il utilise uniquement la bibliothèque standard. `pyproject.toml` déclare aussi un point d’entrée installable `sae-cli`. Comme les scripts d’installation restent des ressources du dépôt, exécute-le depuis le checkout ou passe `--root /chemin/vers/S303`.
