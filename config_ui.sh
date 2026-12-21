@@ -53,7 +53,10 @@ show_menu() {
   6) Afficher uniquement les logiciels de la VM serveur et leurs versions
   7) Afficher les chemins des fichiers de configuration, par logiciel
   8) Configurer un nom de domaine dans Apache (VM serveur)
-  9) Afficher l’architecture et les paramètres attendus
+  9) Lancer l’API
+  10) Relancer l’API
+  11) Afficher l’architecture et les paramètres attendus
+  12) Afficher l’organisation des documents Markdown et PDF
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -298,6 +301,71 @@ configure_apache_domain() {
   configure_apache_domain_vm "$domain"
 }
 
+launch_api() {
+  info 'Démarrage des services nécessaires à l’API : MariaDB puis Apache.'
+  if is_server_vm; then
+    as_root systemctl start mariadb && as_root systemctl start apache2 || return $?
+  else
+    ssh_server 'sudo systemctl start mariadb && sudo systemctl start apache2' || {
+      warn 'Impossible de démarrer MariaDB et Apache sur sae-server.'
+      return 1
+    }
+  fi
+  ok "API lancée via Apache : $API_URL"
+}
+
+restart_api() {
+  info 'Relance de l’API : vérification de MariaDB puis redémarrage d’Apache.'
+  if is_server_vm; then
+    as_root systemctl start mariadb && as_root systemctl restart apache2 || return $?
+  else
+    ssh_server 'sudo systemctl start mariadb && sudo systemctl restart apache2' || {
+      warn 'Impossible de relancer l’API sur sae-server.'
+      return 1
+    }
+  fi
+  ok "API relancée via Apache : $API_URL"
+}
+
+documents_inventory() {
+  local file rel description first_line
+  local count=0
+  printf '\n=== Documentation du dépôt (.md et .pdf) ===\n'
+  printf '%-94s %s\n' 'Rôle / description' 'Fichier'
+  printf '%-94s %s\n' '-----------------------------------------------------------------------------' '-------'
+  while IFS= read -r -d '' file; do
+    rel="${file#"$ROOT"/}"
+    description='Document de référence du projet.'
+    case "$file" in
+      *.md|*.MD)
+        first_line="$(awk '/^[[:space:]]*#[[:space:]]+/ {sub(/^[[:space:]]*#+[[:space:]]*/, ""); print; exit}' "$file" 2>/dev/null || true)"
+        if [[ -z "$first_line" ]]; then
+          first_line="$(awk 'NF && $0 !~ /^[[:space:]]*(>|<!--|\[!)/ {gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit}' "$file" 2>/dev/null || true)"
+        fi
+        first_line="${first_line//\`/}"
+        first_line="${first_line//\*/}"
+        first_line="${first_line//\#/}"
+        first_line="${first_line//<br>/ }"
+        first_line="${first_line//<br \/>/ }"
+        [[ -n "$first_line" ]] && description="$first_line"
+        ;;
+      *)
+        case "$rel" in
+          cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.pdf) description='Version PDF du cahier des charges SAE : besoins, périmètre et critères.' ;;
+          uploads/IDV-F-2024_046_exemplefacture_projetcompta.pdf) description='Exemple de facture PDF fourni dans les ressources.' ;;
+          uploads/ProjetSocieteDataMining-2026-2027.pdf) description='Sujet source du projet de société DataMining.' ;;
+          *) description='Document PDF de référence / ressource du dépôt.' ;;
+        esac
+        ;;
+    esac
+    description="$(LC_ALL=C.UTF-8 awk -v text="$description" 'BEGIN { print substr(text, 1, 92) }')"
+    printf '%-94s %s\n' "$description" "$rel"
+    ((count += 1))
+  done < <(find "$ROOT" -type d -name .git -prune -o -type f \( -iname '*.md' -o -iname '*.pdf' \) -print0 | sort -z)
+  printf '\nTotal : %d document(s) Markdown/PDF.\n' "$count"
+  printf 'Les descriptions Markdown proviennent de la première phrase de contenu; les PDF sont décrits selon leur rôle dans le dépôt.\n'
+}
+
 architecture_summary() {
   cat <<'ARCH'
 
@@ -339,7 +407,10 @@ while true; do
     6) software_versions; pause ;;
     7) show_config_paths; pause ;;
     8) configure_apache_domain; pause ;;
-    9) architecture_summary; pause ;;
+    9) launch_api; pause ;;
+    10) restart_api; pause ;;
+    11) architecture_summary; pause ;;
+    12) documents_inventory; pause ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac
