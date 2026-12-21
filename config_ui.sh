@@ -397,7 +397,7 @@ run_complete_test_suite() {
 
 test_api_urls() {
   local test_script="$ROOT/cahier-des-charges/scripts/test-api-urls.sh"
-  local domain="${SAE_API_TEST_DOMAIN:-webclient.fr}"
+  local domain="${SAE_API_TEST_DOMAIN:-datamining.fr}"
   local server_ip="${SAE_SERVER_IP:-192.168.56.10}"
   local remote_script="/tmp/sae-test-api-urls-$$.sh" quoted_domain quoted_ip answer
   need_file "$test_script" || return

@@ -3,7 +3,7 @@
 # Teste le loopback, l'IP du serveur, puis le domaine en HTTP et HTTPS.
 set -uo pipefail
 
-DOMAIN="${1:-webclient.fr}"
+DOMAIN="${1:-datamining.fr}"
 SERVER_IP="${2:-192.168.56.10}"
 API_PATH="/api/offers"
 PASS=0
