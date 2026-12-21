@@ -19,7 +19,7 @@ Le menu regroupe les opérations par poste client, serveur et hôte/infrastructu
 - `config.py` : chemins, ports, variables d’environnement et cible VM ;
 - `runtime.py` : exécution contrôlée des commandes, SSH/SCP, confirmations et sudo distant ;
 - `client.py` : rapport et configuration du poste client ;
-- `server.py` : contrôle, inventaire, Apache, API et tests serveur ;
+- `server/` : actions serveur réparties entre rapports/configuration (`reports.py`), Apache (`apache.py`), tests (`testing.py`), socle commun (`common.py`) et validateurs (`helpers.py`) ;
 - `host.py` : VirtualBox, création de VM et attente SSH ;
 - `docs.py` : architecture et inventaire documentaire ;
 - `app.py` : navigation, assemblage des actions et gestion des erreurs.
