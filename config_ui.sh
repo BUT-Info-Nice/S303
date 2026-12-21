@@ -216,7 +216,7 @@ show_config_paths() {
 
 configure_apache_domain_vm() {
   local domain="$1" site_file
-  [[ "$domain" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$ ]] || {
+  [[ "$domain" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$ ]] || {
     die 'Nom invalide. Utilise un FQDN, par exemple boutique.webclient.fr.'; return 1;
   }
   site_file="/etc/apache2/sites-available/sae-domain-${domain//./-}.conf"
