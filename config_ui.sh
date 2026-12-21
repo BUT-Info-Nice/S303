@@ -49,12 +49,9 @@ show_menu() {
   2) Créer / démarrer la VM serveur (action hôte uniquement)
   3) Attendre SSH (hôte) ou vérifier la configuration (dans la VM)
   4) Installer / configurer la VM cliente (action hôte uniquement)
-  5) Déployer front + backend depuis ce dépôt (hôte ou VM)
-  6) Démarrer Apache/MariaDB et tester l’API (hôte ou VM)
-  7) Lancer la vérification complète du serveur (hôte ou VM)
-  8) Afficher uniquement les logiciels de la VM serveur et leurs versions
-  9) Afficher l’architecture et les paramètres attendus
- 10) Afficher les commandes d’accès à la console VRDE (tunnel RDP)
+  5) Lancer la vérification complète du serveur (hôte ou VM)
+  6) Afficher uniquement les logiciels de la VM serveur et leurs versions
+  7) Afficher l’architecture et les paramètres attendus
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -117,41 +114,6 @@ install_client_vm() {
   [[ "$answer" =~ ^[oO]$ ]] || { info 'Action annulée.'; return; }
   (cd "$ROOT" && SAE_CLIENT_PORT="$CLIENT_PORT" "$SCRIPTS/install-vm.sh" client)
   (cd "$ROOT" && SAE_CLIENT_PORT="$CLIENT_PORT" "$SCRIPTS/config-vm.sh" client)
-}
-
-deploy_application() {
-  [[ -d "$ROOT/projet/front" && -d "$ROOT/projet/back" ]] || { die 'Sources projet/front ou projet/back absentes.'; return; }
-  info 'Copie non destructive du front et du backend (sans tests ni suppression de données existantes).'
-  if is_server_vm; then
-    as_root rsync -a --chown=root:root --exclude=tests/ --exclude=storage/ "$ROOT/projet/back/" /var/www/sae/back/ || return
-    as_root rsync -a --chown=root:root "$ROOT/projet/front/" /var/www/sae/front/ || return
-    as_root systemctl enable --now mariadb apache2
-    as_root apache2ctl configtest
-    ok 'Front et backend déployés localement dans la VM.'
-    return
-  fi
-  local stage="/tmp/sae-deploy-config-ui-$(date +%s)-$$"
-  ssh "${SSH_OPTS[@]}" -p "$SERVER_PORT" "$SERVER_TARGET" "mkdir -p '$stage'"
-  if ! tar -C "$ROOT/projet" --exclude='back/tests' -czf - front back | \
-      ssh "${SSH_OPTS[@]}" -p "$SERVER_PORT" "$SERVER_TARGET" "tar -xzf - -C '$stage'"; then
-    warn 'Transfert interrompu. Le staging distant est conservé pour diagnostic.'
-    return 1
-  fi
-  ssh_server "sudo bash -c 'set -e; rsync -a --chown=root:root --exclude=tests/ --exclude=storage/ "$stage"/back/ /var/www/sae/back/; rsync -a --chown=root:root "$stage"/front/ /var/www/sae/front/; systemctl enable --now mariadb apache2; apache2ctl configtest; rm -rf -- "$stage"; echo "Déploiement terminé"'"
-}
-
-start_api() {
-  info 'Démarrage/activation d’Apache et MariaDB, test GET de lecture uniquement.'
-  if is_server_vm; then
-    as_root systemctl enable --now mariadb apache2 || return
-    as_root apache2ctl configtest || return
-    curl -fsS --connect-timeout 5 --max-time 15 "$API_URL" -o /tmp/sae-api-check.json || { warn "API inaccessible : $API_URL"; return 1; }
-    php -r '$j=json_decode(file_get_contents("/tmp/sae-api-check.json"),true); exit(is_array($j) && isset($j["offers"]) && count($j["offers"])>0 ? 0 : 1);' || { warn 'Réponse JSON invalide ou sans offres.'; return 1; }
-    rm -f /tmp/sae-api-check.json
-    ok "API disponible : $API_URL"
-  else
-    ssh_server "sudo bash -c 'set -e; systemctl enable --now mariadb apache2; apache2ctl configtest; curl -fsS --connect-timeout 5 --max-time 15 "$API_URL" -o /tmp/sae-api-check.json; php -r '\''$j=json_decode(file_get_contents("/tmp/sae-api-check.json"),true); exit(is_array($j) && isset($j["offers"]) && count($j["offers"])>0 ? 0 : 1);'\''; rm -f /tmp/sae-api-check.json; echo "API OK : $API_URL"'"
-  fi
 }
 
 verify_server() {
@@ -223,15 +185,6 @@ Organisation MVC du code
 ARCH
 }
 
-rdp_help() {
-  cat <<EOF
-Console distante (si VRDE déjà configuré sur l’hôte) :
-  Tunnel depuis le poste client : ssh -N -L 5001:127.0.0.1:5001 $(id -un)@ADRESSE_TAILSCALE_DU_HP
-  Puis client RDP vers 127.0.0.1:5001 (ex. xfreerdp3 /v:127.0.0.1:5001 /sec:tls /cert:ignore)
-La configuration VRDE modifie l’hôte VirtualBox; ce menu ne l’active pas automatiquement.
-EOF
-}
-
 while true; do
   show_menu
   IFS= read -r choice || exit 0
@@ -240,12 +193,9 @@ while true; do
     2) install_server_vm; pause ;;
     3) wait_server; pause ;;
     4) install_client_vm; pause ;;
-    5) deploy_application; pause ;;
-    6) start_api; pause ;;
-    7) verify_server; pause ;;
-    8) software_versions; pause ;;
-    9) architecture_summary; pause ;;
-    10) rdp_help; pause ;;
+    5) verify_server; pause ;;
+    6) software_versions; pause ;;
+    7) architecture_summary; pause ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac
