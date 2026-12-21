@@ -80,6 +80,42 @@ scp_vm() {
   fi
 }
 
+# Envoie un script dans un fichier temporaire et passe le mot de passe sudo
+# séparément sur stdin. Cela évite de mélanger le mot de passe avec le script
+# transmis à `sudo -S`, et fonctionne sans pseudo-terminal distant.
+ssh_vm_sudo_script() {
+  local role="$1" sudo_command="${2:-bash}" remote_script="/tmp/sae-config-${USER}-$$.sh" local_script sudo_password
+  local_script="$(mktemp)"
+  cat >"$local_script"
+  if ! scp_vm "$role" "$local_script" "$USER@$HOST:$remote_script"; then
+    rm -f "$local_script"
+    return 1
+  fi
+  rm -f "$local_script"
+
+  if [[ ! -r /dev/tty ]]; then
+    ssh_vm "$role" "rm -f '$remote_script'" >/dev/null 2>&1 || true
+    die 'Un terminal interactif est requis pour saisir le mot de passe sudo de la VM.'
+    return 1
+  fi
+  printf 'Mot de passe sudo du compte %s dans la VM : ' "$USER" >/dev/tty
+  IFS= read -r -s sudo_password </dev/tty || {
+    printf '\n' >/dev/tty
+    ssh_vm "$role" "rm -f '$remote_script'" >/dev/null 2>&1 || true
+    return 1
+  }
+  printf '\n' >/dev/tty
+
+  local remote_command
+  printf -v remote_command 'sudo -S -p "" %s %q; result=$?; rm -f %q; exit $result' \
+    "$sudo_command" "$remote_script" "$remote_script"
+  if ! printf '%s\n' "$sudo_password" | ssh_vm "$role" "$remote_command"; then
+    unset sudo_password
+    return 1
+  fi
+  unset sudo_password
+}
+
 wait_ssh() {
   local role="$1"
   local port="${PORT[$role]}"
@@ -129,7 +165,7 @@ install_nvim_languages() {
   fi
   rm -f "$archive"
 
-  if ! ssh_vm client 'sudo bash -s' <<EOF
+  if ! ssh_vm_sudo_script client <<EOF
 set -euo pipefail
 config=/home/sae/.config/nvim
 
@@ -162,7 +198,7 @@ EOF
 config_client() {
   wait_ssh client
   log "Configuration du CLIENT (poste de travail)…"
-  ssh_vm client 'sudo bash -s' <<'EOF'
+  ssh_vm_sudo_script client <<'EOF'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -198,21 +234,20 @@ if ! command -v brave-browser >/dev/null 2>&1; then
   apt-get install -y brave-browser
 fi
 
-# VSCodium est distribué hors des dépôts Debian standards.
+# VSCodium documente pour Debian 12 un dépôt APT .list avec une clé
+# Signed-By dédiée, afin de limiter la confiance au dépôt tiers.
 if ! command -v codium >/dev/null 2>&1; then
+  codium_arch="$(dpkg --print-architecture)"
+  case "$codium_arch" in
+    amd64|arm64) ;;
+    *) echo "[config][ERREUR] Architecture VSCodium non prise en charge : $codium_arch" >&2; exit 1 ;;
+  esac
   curl -fsSL https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg \
     | gpg --dearmor --yes -o /usr/share/keyrings/vscodium-archive-keyring.gpg
-  printf '%s\n' \
-    'Types: deb' \
-    'URIs: https://download.vscodium.com/debs' \
-    'Suites: vscodium' \
-    'Components: main' \
-    'Architectures: amd64 arm64' \
-    'Signed-By: /usr/share/keyrings/vscodium-archive-keyring.gpg' \
-    > /etc/apt/sources.list.d/vscodium.sources
-  chmod 0644 \
-    /usr/share/keyrings/vscodium-archive-keyring.gpg \
-    /etc/apt/sources.list.d/vscodium.sources
+  printf 'deb [arch=%s signed-by=/usr/share/keyrings/vscodium-archive-keyring.gpg] https://download.vscodium.com/debs vscodium main\n' "$codium_arch" \
+    > /etc/apt/sources.list.d/vscodium.list
+  chmod 0644 /usr/share/keyrings/vscodium-archive-keyring.gpg \
+    /etc/apt/sources.list.d/vscodium.list
   apt-get update -y
   apt-get install -y codium
 fi
@@ -222,7 +257,7 @@ echo "[config] Applications système installées : XFCE, Brave, Codium, Kitty, T
 EOF
 
 # Neovim récent et NVChad sont installés pour l'utilisateur sae, jamais pour root.
-ssh_vm client 'sudo runuser -u sae -- env HOME=/home/sae bash -s' <<'EOF'
+ssh_vm_sudo_script client 'runuser -u sae -- env HOME=/home/sae bash' <<'EOF'
 set -euo pipefail
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
@@ -240,24 +275,22 @@ if ! nvim_is_recent; then
   echo "[config] Installation d'une version récente de Neovim pour sae…"
   case "$(uname -m)" in
     x86_64) nvim_arch=x86_64 ;;
-    aarch64|arm64) nvim_arch=aarch64 ;;
+    aarch64|arm64) nvim_arch=arm64 ;;
     *) echo "[config][ERREUR] Architecture Neovim non prise en charge." >&2; exit 1 ;;
   esac
-
-  nvim_version="$(curl -fsSL https://api.github.com/repos/neovim/neovim/releases/latest \
-    | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' \
-    | head -n 1)"
-  [[ -n "$nvim_version" ]] || { echo "Version Neovim introuvable." >&2; exit 1; }
 
   tmpdir="$(mktemp -d)"
   trap 'rm -rf "$tmpdir"' EXIT
   curl -fsSL \
-    "https://github.com/neovim/neovim/releases/download/$nvim_version/nvim-linux-$nvim_arch.tar.gz" \
+    "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-$nvim_arch.tar.gz" \
     -o "$tmpdir/neovim.tar.gz"
   tar -xzf "$tmpdir/neovim.tar.gz" -C "$tmpdir"
-
-  install -d "$HOME/.local/lib/neovim/$nvim_version"
-  cp -a "$tmpdir/nvim-linux-$nvim_arch/." "$HOME/.local/lib/neovim/$nvim_version/"
+  nvim_dir="$tmpdir/nvim-linux-$nvim_arch"
+  [[ -x "$nvim_dir/bin/nvim" ]] || { echo "Archive Neovim inattendue : $nvim_dir" >&2; exit 1; }
+  nvim_version="$("$nvim_dir/bin/nvim" --version | awk '/^NVIM v/ {sub(/^NVIM v/, "", $0); print $1; exit}')"
+  [[ -n "$nvim_version" ]] || { echo "Version Neovim introuvable dans l'archive." >&2; exit 1; }
+  install -d "$HOME/.local/lib/neovim/$nvim_version" "$HOME/.local/bin"
+  cp -a "$nvim_dir/." "$HOME/.local/lib/neovim/$nvim_version/"
   ln -sfn "$HOME/.local/lib/neovim/$nvim_version/bin/nvim" "$HOME/.local/bin/nvim"
   rm -rf "$tmpdir"
   trap - EXIT

@@ -498,7 +498,6 @@ client_software_report() {
   info "Vérification des logiciels sur sae-client via SSH (port $CLIENT_PORT); aucun paquet ni fichier ne sera modifié."
   ssh "${SSH_OPTS[@]}" -T -p "$CLIENT_PORT" "$CLIENT_TARGET" 'bash -s' <<'CLIENT_CHECK'
 set +e
-status=0
 check_command() {
   local label="$1" command_name="$2" version
   if command -v "$command_name" >/dev/null 2>&1; then
@@ -506,29 +505,27 @@ check_command() {
     printf '[OK]      %-18s %s (%s)\n' "$label" "$(command -v "$command_name")" "${version:-version non affichée}"
   else
     printf '[ABSENT]  %s\n' "$label"
-    status=1
   fi
 }
 if command -v nvim >/dev/null 2>&1 && nvim --version 2>/dev/null | head -n 1 | grep -Eq 'NVIM v(0\.(11|[1-9][0-9])|[1-9][0-9])'; then
   printf '[OK]      Neovim >= 0.11    %s\n' "$(nvim --version | head -n 1)"
 else
   printf '[ABSENT]  Neovim récent (version minimale 0.11)\n'
-  status=1
 fi
 if [[ -f "$HOME/.config/nvim/init.lua" ]] && grep -RqiE 'NvChad|nvchad' "$HOME/.config/nvim" --include='*.lua' 2>/dev/null; then
   printf '[OK]      NVChad configuré dans %s\n' "$HOME/.config/nvim"
 else
   printf '[ABSENT]  Configuration NVChad pour %s\n' "$USER"
-  status=1
 fi
 check_command VSCodium codium
 check_command Brave brave-browser
 printf '\nAutres outils client déployés par la configuration SAE :\n'
 for package in xfce4 firefox-esr thunderbird filezilla kitty git ripgrep unzip nodejs npm php-cli; do
   version="$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)"
-  if [[ -n "$version" ]]; then printf '[OK]      %-18s %s\n' "$package" "$version"; else printf '[ABSENT]  %s\n' "$package"; status=1; fi
+  if [[ -n "$version" ]]; then printf '[OK]      %-18s %s\n' "$package" "$version"; else printf '[ABSENT]  %s\n' "$package"; fi
 done
-exit "$status"
+# Les éléments [ABSENT] font partie du rapport attendu, pas d'une erreur SSH.
+exit 0
 CLIENT_CHECK
 }
 
@@ -541,7 +538,8 @@ install_client_software() {
   need_file "$SCRIPTS/config-vm.sh" || return
   info "Contrôle préalable de sae-client sur le port SSH $CLIENT_PORT…"
   if ! client_software_report; then
-    warn 'Le rapport signale des logiciels absents ou SSH inaccessible. Vérifie la sortie avant de continuer.'
+    warn 'Impossible de joindre le rapport des logiciels de sae-client. Vérifie le port SSH client et la connexion.'
+    return 1
   fi
   printf '\nLa configuration installe les composants manquants et conserve les fichiers Neovim existants.\n'
   read -r -p 'Installer/configurer maintenant les outils client manquants ? [o/N] ' answer
