@@ -57,6 +57,7 @@ show_menu() {
   10) Relancer l’API
   11) Afficher l’architecture et les paramètres attendus
   12) Afficher l’organisation des documents Markdown et PDF
+  13) Tests complets logiciels/projet (dont messagerie)
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -366,6 +367,33 @@ documents_inventory() {
   printf 'Les descriptions Markdown proviennent de la première phrase de contenu; les PDF sont décrits selon leur rôle dans le dépôt.\n'
 }
 
+run_complete_test_suite() {
+  local suite="$ROOT/cahier-des-charges/scripts/test-suite-server.sh"
+  local verifier="$ROOT/verif_server.sh"
+  need_file "$suite" || return
+  need_file "$verifier" || return
+  printf '\nCette suite vérifie les logiciels/services et l’application SAE, avec des contrôles renforcés du mail : DNS MX, limites, quotas, ports SMTP/IMAP/POP, TLS et file Postfix en lecture seule.\n'
+  printf 'Les sondes SMTP/IMAP/POP ne s’authentifient pas et n’envoient aucun message; les tests API restent en GET et les contrôles BDD en lecture seule.\n'
+  printf 'Les tests d’intégration API qui créent/suppriment des comptes, commandes ou factures sont volontairement exclus pour protéger les données.\n'
+  read -r -p 'Lancer maintenant la suite de tests ? [o/N] ' answer
+  [[ "$answer" =~ ^[oO]$ ]] || { info 'Tests annulés.'; return 0; }
+
+  if is_server_vm; then
+    as_root env SAE_BACK_DIR=/var/www/sae/back SAE_FRONT_DIR=/var/www/sae/front \
+      bash "$suite" "$verifier"
+    return $?
+  fi
+
+  local remote_suite="/tmp/sae-test-suite-config-ui-$$.sh"
+  local remote_verifier="/tmp/sae-verifier-config-ui-$$.sh"
+  scp "${SSH_OPTS[@]}" -P "$SERVER_PORT" "$suite" "$SERVER_TARGET:$remote_suite" || return 1
+  scp "${SSH_OPTS[@]}" -P "$SERVER_PORT" "$verifier" "$SERVER_TARGET:$remote_verifier" || {
+    ssh_server "rm -f '$remote_suite'" >/dev/null 2>&1 || true
+    return 1
+  }
+  ssh_server "sudo env SAE_BACK_DIR=/var/www/sae/back SAE_FRONT_DIR=/var/www/sae/front bash '$remote_suite' '$remote_verifier'; result=\$?; rm -f '$remote_suite' '$remote_verifier'; exit \$result"
+}
+
 architecture_summary() {
   cat <<'ARCH'
 
@@ -411,6 +439,7 @@ while true; do
     10) restart_api; pause ;;
     11) architecture_summary; pause ;;
     12) documents_inventory; pause ;;
+    13) run_complete_test_suite; pause ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac
