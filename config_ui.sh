@@ -58,6 +58,7 @@ show_menu() {
   11) Afficher l’architecture et les paramètres attendus
   12) Afficher l’organisation des documents Markdown et PDF
   13) Tests complets du SERVEUR (logiciels, projet et messagerie)
+  14) Tester les URL de l’API (loopback, IP, domaine HTTP/HTTPS)
   0) Quitter
 MENU
   printf '\nChoix : '
@@ -394,6 +395,29 @@ run_complete_test_suite() {
   ssh_server "sudo env SAE_BACK_DIR=/var/www/sae/back SAE_FRONT_DIR=/var/www/sae/front SAE_TEST_BACK_DIR=\"\$HOME/S303/projet/back\" bash '$remote_suite' '$remote_verifier'; result=\$?; rm -f '$remote_suite' '$remote_verifier'; exit \$result"
 }
 
+test_api_urls() {
+  local test_script="$ROOT/cahier-des-charges/scripts/test-api-urls.sh"
+  local domain="${SAE_API_TEST_DOMAIN:-webclient.fr}"
+  local server_ip="${SAE_SERVER_IP:-192.168.56.10}"
+  local remote_script="/tmp/sae-test-api-urls-$$.sh" quoted_domain quoted_ip answer
+  need_file "$test_script" || return
+  read -r -p "Domaine à tester [$domain] : " answer
+  [[ -n "$answer" ]] && domain="$answer"
+  [[ "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]] || {
+    die 'Nom de domaine invalide.'; return 1;
+  }
+  [[ "$server_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { die 'SAE_SERVER_IP doit être une adresse IPv4.'; return 1; }
+  info 'Six variantes de l’API seront testées par GET; aucune donnée ne sera modifiée.'
+  if is_server_vm; then
+    bash "$test_script" "$domain" "$server_ip"
+    return $?
+  fi
+  scp "${SSH_OPTS[@]}" -P "$SERVER_PORT" "$test_script" "$SERVER_TARGET:$remote_script" || return 1
+  printf -v quoted_domain '%q' "$domain"
+  printf -v quoted_ip '%q' "$server_ip"
+  ssh_server "bash '$remote_script' $quoted_domain $quoted_ip; result=\$?; rm -f '$remote_script'; exit \$result"
+}
+
 architecture_summary() {
   cat <<'ARCH'
 
@@ -440,6 +464,7 @@ while true; do
     11) architecture_summary; pause ;;
     12) documents_inventory; pause ;;
     13) run_complete_test_suite; pause ;;
+    14) test_api_urls; pause ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac
