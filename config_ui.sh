@@ -33,7 +33,7 @@ ssh_client() {
 }
 
 show_header() {
-  printf '\n\033[1;35m=== SAE S3.01 — Configuration du serveur ===\033[0m\n'
+  printf '\n\033[1;35m=== SAE S3.01 — Menu de configuration ===\033[0m\n'
   if is_server_vm; then
     printf 'Mode : directement dans la VM sae-server | API : %s\n\n' "$API_URL"
   else
@@ -45,23 +45,94 @@ show_header() {
 show_menu() {
   show_header
   cat <<'MENU'
-  1) État VirtualBox (action hôte uniquement)
-  2) Créer / démarrer la VM serveur (action hôte uniquement)
-  3) Attendre SSH (hôte) ou vérifier la configuration (dans la VM)
-  4) Installer / configurer la VM cliente (action hôte uniquement)
-  5) Lancer la vérification complète du serveur (hôte ou VM)
-  6) Afficher uniquement les logiciels de la VM serveur et leurs versions
-  7) Afficher les chemins des fichiers de configuration, par logiciel
-  8) Configurer un nom de domaine dans Apache (VM serveur)
-  9) Lancer l’API
-  10) Relancer l’API
-  11) Afficher l’architecture et les paramètres attendus
-  12) Afficher l’organisation des documents Markdown et PDF
-  13) Tests complets du SERVEUR (logiciels, projet et messagerie)
-  14) Tester les URL de l’API (loopback, IP, domaine HTTP/HTTPS)
+  1) Poste client — logiciels, installation et VM cliente
+  2) Serveur — configuration, API et tests serveur
+  3) Hôte / infrastructure — VirtualBox et création des VM
   0) Quitter
 MENU
   printf '\nChoix : '
+}
+
+client_menu() {
+  while true; do
+    show_header
+    cat <<'MENU'
+=== VM CLIENTE sae-client ===
+  1) Vérifier les logiciels client (Neovim/NVChad, VSCodium, Brave et outils SAE)
+  2) Installer/configurer les logiciels manquants
+  3) Créer / installer / configurer la VM cliente
+  0) Retour
+MENU
+    printf '\nChoix client : '
+    IFS= read -r choice || return 0
+    case "$choice" in
+      1) client_software_report; pause ;;
+      2) install_client_software; pause ;;
+      3) install_client_vm; pause ;;
+      0) return 0 ;;
+      *) warn 'Choix client non reconnu.'; pause ;;
+    esac
+  done
+}
+
+server_menu() {
+  while true; do
+    show_header
+    cat <<'MENU'
+=== VM SERVEUR sae-server ===
+  1) Attendre SSH / vérifier la configuration serveur
+  2) Vérification complète des logiciels et services serveur
+  3) Afficher les logiciels serveur et leurs versions
+  4) Afficher les chemins de configuration des logiciels
+  5) Configurer un nom de domaine dans Apache
+  6) Lancer l’API
+  7) Relancer l’API
+  8) Tests complets du SERVEUR (projet, messagerie, DNS, quotas)
+  9) Tester les URL de l’API
+  10) Architecture et paramètres attendus
+  11) Organisation des documents Markdown et PDF
+  0) Retour
+MENU
+    printf '\nChoix serveur : '
+    IFS= read -r choice || return 0
+    case "$choice" in
+      1) wait_server; pause ;;
+      2) verify_server; pause ;;
+      3) software_versions; pause ;;
+      4) show_config_paths; pause ;;
+      5) configure_apache_domain; pause ;;
+      6) launch_api; pause ;;
+      7) restart_api; pause ;;
+      8) run_complete_test_suite; pause ;;
+      9) test_api_urls; pause ;;
+      10) architecture_summary; pause ;;
+      11) documents_inventory; pause ;;
+      0) return 0 ;;
+      *) warn 'Choix serveur non reconnu.'; pause ;;
+    esac
+  done
+}
+
+host_menu() {
+  while true; do
+    show_header
+    cat <<'MENU'
+=== HÔTE / INFRASTRUCTURE ===
+  1) État VirtualBox et VMs enregistrées
+  2) Créer / démarrer la VM serveur
+  3) Créer / installer la VM cliente
+  0) Retour
+MENU
+    printf '\nChoix hôte : '
+    IFS= read -r choice || return 0
+    case "$choice" in
+      1) host_status; pause ;;
+      2) install_server_vm; pause ;;
+      3) install_client_vm; pause ;;
+      0) return 0 ;;
+      *) warn 'Choix hôte non reconnu.'; pause ;;
+    esac
+  done
 }
 
 host_status() {
@@ -418,6 +489,68 @@ test_api_urls() {
   ssh_server "bash '$remote_script' $quoted_domain $quoted_ip; result=\$?; rm -f '$remote_script'; exit \$result"
 }
 
+client_software_report() {
+  if is_server_vm; then
+    warn 'Cette vérification concerne la VM cliente sae-client et doit être lancée depuis l’hôte VirtualBox.'
+    return 1
+  fi
+  need_vbox || return
+  info "Vérification des logiciels sur sae-client via SSH (port $CLIENT_PORT); aucun paquet ni fichier ne sera modifié."
+  ssh "${SSH_OPTS[@]}" -T -p "$CLIENT_PORT" "$CLIENT_TARGET" 'bash -s' <<'CLIENT_CHECK'
+set +e
+status=0
+check_command() {
+  local label="$1" command_name="$2" version
+  if command -v "$command_name" >/dev/null 2>&1; then
+    version="$("$command_name" --version 2>/dev/null | head -n 1)"
+    printf '[OK]      %-18s %s (%s)\n' "$label" "$(command -v "$command_name")" "${version:-version non affichée}"
+  else
+    printf '[ABSENT]  %s\n' "$label"
+    status=1
+  fi
+}
+if command -v nvim >/dev/null 2>&1 && nvim --version 2>/dev/null | head -n 1 | grep -Eq 'NVIM v(0\.(11|[1-9][0-9])|[1-9][0-9])'; then
+  printf '[OK]      Neovim >= 0.11    %s\n' "$(nvim --version | head -n 1)"
+else
+  printf '[ABSENT]  Neovim récent (version minimale 0.11)\n'
+  status=1
+fi
+if [[ -f "$HOME/.config/nvim/init.lua" ]] && grep -RqiE 'NvChad|nvchad' "$HOME/.config/nvim" --include='*.lua' 2>/dev/null; then
+  printf '[OK]      NVChad configuré dans %s\n' "$HOME/.config/nvim"
+else
+  printf '[ABSENT]  Configuration NVChad pour %s\n' "$USER"
+  status=1
+fi
+check_command VSCodium codium
+check_command Brave brave-browser
+printf '\nAutres outils client déployés par la configuration SAE :\n'
+for package in xfce4 firefox-esr thunderbird filezilla kitty git ripgrep unzip nodejs npm php-cli; do
+  version="$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)"
+  if [[ -n "$version" ]]; then printf '[OK]      %-18s %s\n' "$package" "$version"; else printf '[ABSENT]  %s\n' "$package"; status=1; fi
+done
+exit "$status"
+CLIENT_CHECK
+}
+
+install_client_software() {
+  if is_server_vm; then
+    warn 'Cette installation concerne la VM cliente sae-client et doit être lancée depuis l’hôte VirtualBox.'
+    return 1
+  fi
+  need_vbox || return
+  need_file "$SCRIPTS/config-vm.sh" || return
+  info "Contrôle préalable de sae-client sur le port SSH $CLIENT_PORT…"
+  if ! client_software_report; then
+    warn 'Le rapport signale des logiciels absents ou SSH inaccessible. Vérifie la sortie avant de continuer.'
+  fi
+  printf '\nLa configuration installe les composants manquants et conserve les fichiers Neovim existants.\n'
+  read -r -p 'Installer/configurer maintenant les outils client manquants ? [o/N] ' answer
+  [[ "$answer" =~ ^[oO]$ ]] || { info 'Installation annulée.'; return 0; }
+  SAE_CLIENT_PORT="$CLIENT_PORT" "$SCRIPTS/config-vm.sh" client
+  info 'Vérification après installation :'
+  client_software_report
+}
+
 architecture_summary() {
   cat <<'ARCH'
 
@@ -451,20 +584,9 @@ while true; do
   show_menu
   IFS= read -r choice || exit 0
   case "$choice" in
-    1) host_status; pause ;;
-    2) install_server_vm; pause ;;
-    3) wait_server; pause ;;
-    4) install_client_vm; pause ;;
-    5) verify_server; pause ;;
-    6) software_versions; pause ;;
-    7) show_config_paths; pause ;;
-    8) configure_apache_domain; pause ;;
-    9) launch_api; pause ;;
-    10) restart_api; pause ;;
-    11) architecture_summary; pause ;;
-    12) documents_inventory; pause ;;
-    13) run_complete_test_suite; pause ;;
-    14) test_api_urls; pause ;;
+    1) client_menu ;;
+    2) server_menu ;;
+    3) host_menu ;;
     0) printf 'Au revoir.\n'; exit 0 ;;
     *) warn 'Choix non reconnu.'; pause ;;
   esac

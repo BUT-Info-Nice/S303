@@ -166,11 +166,24 @@ config_client() {
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
-apt-get update -y
-apt-get install -y \
-  xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client openssh-server \
-  neovim kitty git curl ca-certificates ripgrep unzip \
+required_packages=(
+  xfce4 xfce4-goodies firefox-esr thunderbird filezilla openssh-client openssh-server
+  neovim kitty git curl ca-certificates ripgrep unzip
   nodejs npm php-cli php-mbstring php-xml
+)
+missing_packages=()
+for package in "${required_packages[@]}"; do
+  if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
+    missing_packages+=("$package")
+  fi
+done
+if ((${#missing_packages[@]})); then
+  echo "[config] Paquets manquants à installer : ${missing_packages[*]}"
+  apt-get update -y
+  apt-get install -y "${missing_packages[@]}"
+else
+  echo "[config] Paquets Debian déjà installés : aucune installation apt nécessaire."
+fi
 
 # Brave n'est pas disponible dans les dépôts Debian standard.
 if ! command -v brave-browser >/dev/null 2>&1; then
