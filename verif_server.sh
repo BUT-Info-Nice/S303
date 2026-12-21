@@ -237,7 +237,7 @@ else
 fi
 if has_cmd doveconf; then
   doveconf -n >/dev/null 2>&1 && ok 'Configuration Dovecot valide.' || fail 'Configuration Dovecot invalide.'
-  if grep -Eq 'quota_rule[[:space:]]*=[[:space:]]*\\*:storage=1G' /etc/dovecot/conf.d/99-sae-server.conf 2>/dev/null; then ok 'Quota Dovecot de 1 Go par boîte configuré.'; else warn 'Règle Dovecot de quota 1 Go non trouvée.'; fi
+  if grep -Eq 'quota_rule[[:space:]]*=[[:space:]]*\*:storage=1G' /etc/dovecot/conf.d/99-sae-server.conf 2>/dev/null; then ok 'Quota Dovecot de 1 Go par boîte configuré.'; else warn 'Règle Dovecot de quota 1 Go non trouvée.'; fi
 else
   fail 'doveconf absent.'
 fi
