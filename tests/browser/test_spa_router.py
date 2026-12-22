@@ -337,7 +337,11 @@ def main() -> int:
 
             internal_link = page.get_by_role("link", name="Docs", exact=True)
             internal_link.evaluate("el => el.dataset.spaNativeTest = 'modified-click'")
-            if urlsplit(internal_link.get_attribute("href")).path != "/docs":
+            internal_path = urlsplit(internal_link.get_attribute("href")).path
+            canonical_internal_path = page.evaluate(
+                "path => window.SAERouter.canonicalPath(path)", internal_path
+            )
+            if canonical_internal_path != "/docs":
                 errors.append("WEB-17: href du lien interne incorrect.")
             internal_link.click(modifiers=["Control"])
             if internal_link.get_attribute("data-router-prevented") != "false":
