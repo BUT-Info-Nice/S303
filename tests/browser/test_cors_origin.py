@@ -21,7 +21,7 @@ except ImportError as error:  # pragma: no cover - depends on optional browser-t
 def pna_denial_since(messages: list[str], start: int) -> bool:
     """Whether Chromium reports a Private Network Access/local-address-space denial."""
     return any(
-        "local address space" in message.lower()
+        ("local" in message.lower() and "address space" in message.lower())
         or "more-private address space" in message.lower()
         for message in messages[start:]
     )
@@ -263,8 +263,7 @@ def main() -> int:
         for message in console_errors:
             lowered = message.lower()
             if (
-                "local address space" not in lowered
-                and "more-private address space" not in lowered
+                not pna_denial_since([message], 0)
                 and "failed to load resource: net::err_failed" not in lowered
             ):
                 errors.append(f"Console navigateur: {message}")
