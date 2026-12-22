@@ -105,7 +105,7 @@ def run(case: str) -> int:
             context.route("**/api/**", mock)
             if case in {"FACT-01", "FACT-03", "FACT-18"}:
                 page.goto(base + "/client/checkout.html", wait_until="domcontentloaded")
-                page.locator("#offer-select option").first.wait_for(timeout=8000)
+                page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=8000)
                 page.locator("#add-offer").click()
                 page.locator("#cart-items").get_by_text("hw-s", exact=False).wait_for()
                 if case == "FACT-03":

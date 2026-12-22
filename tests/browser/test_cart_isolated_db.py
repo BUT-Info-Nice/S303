@@ -501,7 +501,11 @@ def main() -> int:
                 else:
                     raise NonImplementedFeature("contrôle non disponible sans altérer l'état réel; cas protégé contre les mutations partagées")
             if not ok:
-                raise TestFailure(f"{case} — critère non satisfait; statut={locals().get('status', 'multi')}, facture={locals().get('invoice', {})}")
+                details = (f"status A/B={locals().get('status_a')}/{locals().get('status_b')}, "
+                           f"numéros={locals().get('number_a')!r}/{locals().get('number_b')!r}, "
+                           f"réponses={locals().get('response_a')}/{locals().get('response_b')}") if number == 2 else (
+                           f"statut={locals().get('status')}, facture={locals().get('invoice', {})}")
+                raise TestFailure(f"{case} — critère non satisfait; {details}")
             print(f"OK  {case} — backend réel vérifié sur schéma jetable; DB partagée intacte")
             outcome = 0
         elif case == "CART-01":

@@ -11,11 +11,16 @@ class Facture extends Model
         return $this->query('SELECT * FROM factures WHERE client_id = ? ORDER BY date_emission DESC', [$clientId])->fetchAll();
     }
 
-    public function nextNumero(int $clientId): string
+    public function nextNumero(): string
     {
         $year = (int) date('Y');
-        $count = (int) $this->query('SELECT COUNT(*) AS c FROM factures WHERE client_id = ? AND numero LIKE ?', [$clientId, 'F-' . $year . '-%'])->fetch()['c'];
-        return 'F-' . $year . '-' . str_pad((string) ($count + 1), 4, '0', STR_PAD_LEFT);
+        // Invoice numbers are globally unique, not scoped to an individual client.
+        // MAX (rather than COUNT) also avoids reusing a number after a deletion.
+        $next = (int) $this->query(
+            'SELECT COALESCE(MAX(CAST(SUBSTRING(numero, 8) AS UNSIGNED)), 0) + 1 AS n FROM factures WHERE numero LIKE ?',
+            ['F-' . $year . '-%']
+        )->fetch()['n'];
+        return 'F-' . $year . '-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
     public function createFromCommande(int $clientId, ?int $commandeId, float $montantHt, string $type = 'ponctuelle'): array
@@ -25,7 +30,7 @@ class Facture extends Model
         $id = $this->create([
             'commande_id' => $commandeId,
             'client_id' => $clientId,
-            'numero' => $this->nextNumero($clientId),
+            'numero' => $this->nextNumero(),
             'montant_ht' => $ht,
             'montant_ttc' => $ttc,
             'type' => $type,
