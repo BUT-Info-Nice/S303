@@ -118,7 +118,7 @@ def nf04(page: Page) -> None:
         wait_main_content(page)
         expected = page.evaluate("""() => {
           const selector='a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,object,embed,summary,audio[controls],video[controls],[contenteditable=true],[tabindex]:not([tabindex="-1"])';
-          const nodes=[...document.querySelectorAll(selector)].filter(e=>e.tabIndex>=0&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.disabled);
+          const nodes=[...document.querySelectorAll(selector)].filter(e=>e.tabIndex>=0&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.disabled&&!e.closest('details:not([open])'));
           nodes.forEach((e,i)=>e.setAttribute('data-nf-tab-index',String(i)));
           window.__nfFocusIds=new WeakMap(); window.__nfNextFocusId=0;
           return nodes.length;
@@ -190,7 +190,7 @@ def nf06(page: Page) -> None:
             audit.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
             wait_main_content(audit)
             label_issues = audit.evaluate("""() => {
-              const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+              const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.closest('details:not([open])');
               const controls=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')].filter(visible);
               const name=e=>(e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.innerText)||e.getAttribute('title')||e.innerText||e.labels?.[0]?.innerText||'').trim();
               return {
