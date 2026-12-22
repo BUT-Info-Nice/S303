@@ -327,6 +327,11 @@ svg {
   font-size: 13px;
 }
 
+/* The SPA focuses main after route changes; avoid a UA black outline on the page frame. */
+main[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .layout {
   width: 100%;
   max-width: var(--maxw);

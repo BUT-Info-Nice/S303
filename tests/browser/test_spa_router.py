@@ -103,6 +103,11 @@ def main() -> int:
                     timeout=12_000,
                 )
                 actual_title = page.title()
+                main_outline = page.locator("main").evaluate(
+                    "el => getComputedStyle(el).outlineStyle"
+                )
+                if main_outline != "none":
+                    errors.append(f"Route {path}: contour de focus inattendu sur main.")
                 if actual_title != expected_title:
                     errors.append(
                         f"Route {path}: titre attendu {expected_title!r}, reçu {actual_title!r}"
