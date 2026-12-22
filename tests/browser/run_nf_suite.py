@@ -90,7 +90,9 @@ def smoke(browser: Browser, engine_name: str) -> None:
                 offers.click()
                 page.wait_for_url("**/offres", timeout=15_000)
                 wait_spa(page)
-                check(f"{engine_name}: navigation par clic accueil → offres", urlsplit(page.url).path.rstrip("/") == "/offres" and page.get_by_role("heading", level=1).count() == 1)
+                check(f"{engine_name}: URL après clic accueil → offres", urlsplit(page.url).path.rstrip("/") == "/offres", page.url)
+                check(f"{engine_name}: offres expose un titre principal après navigation", page.locator("main h1").count() == 1,
+                      f"titre(s) trouvé(s): {page.locator('main h1').count()}; titre document: {page.title()!r}")
                 page.go_back(wait_until="domcontentloaded")
                 wait_spa(page)
             for width in (320, 768, 1440):

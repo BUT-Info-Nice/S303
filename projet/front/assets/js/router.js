@@ -4,9 +4,9 @@
 
   var routes = {
     '/': '/assets/js/views/home.js',
-    '/offres': '/assets/js/views/offres.js',
-    '/serveurs': '/assets/js/views/serveurs.js',
-    '/domaines': '/assets/js/views/domaines.js',
+    '/offres': '/assets/js/views/offres.js?v=semantic-headings-1',
+    '/serveurs': '/assets/js/views/serveurs.js?v=semantic-headings-1',
+    '/domaines': '/assets/js/views/domaines.js?v=semantic-headings-1',
     '/docs': '/assets/js/views/docs.js',
     '/contact': '/assets/js/views/contact.js',
     '/espace-client': '/assets/js/views/login.js',
