@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -313,6 +314,8 @@ def main() -> int:
             login(opener_a, email_a)
             before_orders = int(scalar("SELECT COUNT(*) FROM commandes"))
             before_services = int(scalar("SELECT COUNT(*) FROM services"))
+            before_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
+            before_domains = int(scalar("SELECT COUNT(*) FROM domaines"))
             offer = {1:"hw-s",2:"hw-s",3:"hw-s",4:"hw-s",5:"hw-s",6:"sd-s",7:"base",8:"domaine",9:"mail-lot",10:"hw-s",11:"hw-s",12:"hw-s",13:"hw-s",20:"hw-s",21:"hw-s",22:"domaine",25:"hw-s"}.get(number)
             if number in (17,):
                 status, payload = order(opener_a)
@@ -361,7 +364,12 @@ def main() -> int:
                 status, payload = order(opener_a)
                 after_cart = cart(opener_a)
                 after_orders = int(scalar("SELECT COUNT(*) FROM commandes"))
-                ok = status >= 400 and after_cart != {} and after_orders == before_orders
+                after_services = int(scalar("SELECT COUNT(*) FROM services"))
+                after_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
+                after_domains = int(scalar("SELECT COUNT(*) FROM domaines"))
+                ok = (status >= 400 and after_cart != {} and after_orders == before_orders
+                      and after_services == before_services and after_invoices == before_invoices
+                      and after_domains == before_domains)
             else:
                 if offer is None: raise TestFailure(f"{case}: scénario sans procédure automatisable")
                 add(opener_a, offer, {"extension":"fr"} if offer == "domaine" else ({"lot":2000} if offer == "mail-lot" else None))
@@ -416,7 +424,7 @@ def main() -> int:
                     ok=status==200 and r.get("extension")=="fr" and len(parts)==4 and parts[1]=="fr" and parts[2]=="enregistre" and parts[3]==next_year.isoformat() and r.get("nom")==parts[0] and services[0].get("renouvellement")==parts[3]
                 elif number == 9:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
-                    ok=status==200 and r.get("lot")==2000
+                    ok=status==200 and int(r.get("lot",0))==2000
                 elif number == 10:
                     ok=status==200 and len(services)==4
                 elif number == 1:
@@ -436,9 +444,14 @@ def main() -> int:
             raise TestFailure(f"{case} échoué — statut/réponse inattendus; aucune mutation hors de la base jetable.")
         print(f"OK  {case} — contrôle exécuté dans un schéma et une session isolés")
         outcome = 0
+    except KeyboardInterrupt:
+        outcome = 130
+        print(f"INTERRUPTION {args.case} — arrêt demandé; nettoyage des ressources temporaires.", file=sys.stderr)
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError, IndexError, KeyError, TypeError, ValueError) as error:
         print(f"ÉCHEC {args.case} — {error}", file=sys.stderr)
     finally:
+        # Once teardown starts, ignore Ctrl-C so disposable DB/user cleanup can finish.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         if server is not None:
             server.terminate()
             try:

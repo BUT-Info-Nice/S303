@@ -15,41 +15,48 @@ class OrderController extends Controller
             $this->error('Le panier est vide.', 400);
         }
 
-        // Crée la commande + lignes
-        $commandeModel = new Commande();
-        $lignes = array_map(function ($k, $ligne) {
+        $lignes = array_map(static function ($ligne) {
             return [
                 'offre_id' => $ligne['offre_id'],
                 'qte' => $ligne['qte'],
                 'prix_ht' => $ligne['prix_ht'],
                 'options' => $ligne['options'] ?? null,
             ];
-        }, array_keys($panier), $panier);
+        }, array_values($panier));
 
-        $commande = $commandeModel->createWithLignes($client['id'], $lignes);
-
-        // Simule le paiement et provisionne automatiquement
-        $commandeModel->update($commande['id'], ['statut' => 'payee']);
-        $provisionner = new Provisionner();
-        $servicesCrees = $provisionner->provisionnerCommande($commande, $lignes);
-        // createWithLignes() returned the initial state; reload the final provisioned state.
-        $commande = $commandeModel->find($commande['id']);
-
-        // Paiement simulé : le statut payé ne dépend pas de la disponibilité du générateur PDF.
-        $factureModel = new Facture();
-        $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], 'ponctuelle');
-        $factureModel->update($facture['id'], ['statut' => 'payee']);
+        // Atomicité: commande, provisioning (services/domaines) et facture sont validés ensemble.
+        $db = Database::instance();
+        $db->beginTransaction();
         try {
-            $pdf = (new FacturePdf())->generer($facture, $client, [
-                ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
-            ]);
-            $factureModel->update($facture['id'], ['pdf_path' => $pdf]);
-        } catch (Throwable $e) {
-            // PDF facultatif en environnement sans TCPDF; la facture reste payée.
-        }
-        $facture = $factureModel->find($facture['id']);
+            $commandeModel = new Commande();
+            $commande = $commandeModel->createWithLignes($client['id'], $lignes);
+            $commandeModel->update($commande['id'], ['statut' => 'payee']);
 
-        // Vide le panier
+            $servicesCrees = (new Provisionner())->provisionnerCommande($commande, $lignes);
+            $commande = $commandeModel->find($commande['id']);
+
+            $factureModel = new Facture();
+            $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], 'ponctuelle');
+            $factureModel->update($facture['id'], ['statut' => 'payee']);
+            try {
+                $pdf = (new FacturePdf())->generer($facture, $client, [
+                    ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
+                ]);
+                $factureModel->update($facture['id'], ['pdf_path' => $pdf]);
+            } catch (Throwable $e) {
+                // PDF facultatif en environnement sans TCPDF; la facture reste payée.
+            }
+            $facture = $factureModel->find($facture['id']);
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('[orders] transaction annulée: ' . $e->getMessage());
+            $this->error('Commande annulée; le panier est conservé.', 500);
+        }
+
+        // Ne vider la session qu'après le commit réussi.
         $_SESSION['panier'] = [];
 
         $this->json([

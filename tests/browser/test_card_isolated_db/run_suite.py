@@ -50,6 +50,9 @@ def main() -> int:
         except KeyboardInterrupt:
             print(f"\nSuite interrompue par l'utilisateur pendant {case}; les cas restants ne sont pas exécutés.", file=sys.stderr)
             return 130
+        if result.returncode == 130:
+            print(f"Suite interrompue pendant {case}; les cas restants ne sont pas exécutés.", file=sys.stderr)
+            return 130
         (failed if result.returncode else passed).append(case)
     print("\nRéussis : " + (", ".join(passed) if passed else "aucun"))
     print("Échecs : " + (", ".join(failed) if failed else "aucun"))
