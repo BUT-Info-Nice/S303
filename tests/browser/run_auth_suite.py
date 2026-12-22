@@ -17,7 +17,14 @@ def main() -> int:
     admin = parser.add_mutually_exclusive_group()
     admin.add_argument("--admin", metavar="UTILISATEUR", help="Compte MySQL administrateur TCP pour les cas AUTH isolés (mot de passe demandé masqué).")
     admin.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local pour les cas AUTH isolés.")
+    parser.add_argument("--from", "--start-at", dest="start_at", default="AUTH-01", metavar="AUTH-NN", help="Commencer à ce cas inclus (ex. --from AUTH-06).")
     args = parser.parse_args()
+    try:
+        start_number = int(args.start_at.upper().removeprefix("AUTH-"))
+        if not 1 <= start_number <= 20:
+            raise ValueError
+    except ValueError:
+        parser.error("--from doit être compris entre AUTH-01 et AUTH-20")
     env = os.environ.copy()
     if args.admin:
         env["CAT07_ADMIN_DB_USER"] = args.admin
@@ -37,7 +44,7 @@ def main() -> int:
     skipped: list[str] = []
     not_delivered: list[str] = []
     failed: list[tuple[str, int]] = []
-    for number in range(1, 21):
+    for number in range(start_number, 21):
         case = f"AUTH-{number:02d}"
         command = [sys.executable, str(HERE / f"test_auth{number:02d}.py")]
         print(f"\n===== {case} =====", flush=True)
