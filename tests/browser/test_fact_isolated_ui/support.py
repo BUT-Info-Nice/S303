@@ -89,7 +89,7 @@ def run(case: str) -> int:
                     cart["hw-s"] = {"offre_id":"hw-s","qte":1,"prix_ht":10}
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart":cart}))
                 elif path == "/api/orders/quote":
-                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"items":[{"offre_id":"hw-s","qte":1,"total_ht":10}],"total_ht":10,"tva":2,"total_ttc":12,"message":"Estimation"}))
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"quote":{"items":[{"offre_id":"hw-s","qte":1,"total_ht":10}],"total_ht":10,"tva":2,"total_ttc":12,"message":"Estimation"}}))
                 elif path == "/api/orders" and req.method == "POST":
                     cart.clear(); route.fulfill(status=201, content_type="application/json", body=json.dumps(order_payload))
                 elif path == "/api/dashboard":
