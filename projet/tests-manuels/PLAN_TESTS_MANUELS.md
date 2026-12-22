@@ -470,29 +470,67 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 **Préconditions :** campagne précédente terminée, anomalies corrigées, code de la branche déployé et environnement de recette réinitialisable. Utiliser uniquement des comptes et des données de test pour tout scénario qui crée une commande, un service ou une facture.
 
-**Code couleur :** 🔴 P0 = bloquant / sécurité / perte de données; 🟠 P1 = fonctionnalité majeure; 🟡 P2 = important mais contournable; 🟢 Réussi; 🟠 Bloqué ou partiel; 🔴 Échoué; ⚪ Non exécuté. La couleur de priorité ne préjuge pas du résultat du test.
+**Code couleur des résultats (aucune priorité P0/P1/P2 dans REG) :** 🔴 **Échec** = une fonctionnalité livrée ne respecte pas le résultat attendu; 🟠 **Non implémenté / Non livré** = le produit ou le scénario requis n’existe pas encore; 🟢 **Réussi** = preuve d’exécution disponible; ⚪ **Non exécuté** = cas disponible mais pas encore lancé. Ne pas convertir un cas orange en échec : c’est un écart de livraison à traiter.
 
-| ID | Prio | Cas unique | Étapes | Résultat attendu |
+| ID | État actuel | Cas unique | Étapes | Résultat attendu |
 |---|---|---|---|---|
-| REG-01 | 🔴 P0 | Parcours d’achat complet | Avec le client de recette, se connecter, choisir une offre active, vérifier prix/période, l’ajouter au panier, confirmer la commande avec le paiement simulé, puis ouvrir service, facture et PDF. | Une seule commande est créée; service, facture et PDF correspondent au client, à l’offre, au prix et au statut attendus; aucune intervention manuelle ni erreur fatale. |
-| REG-02 | 🔴 P0 | Rejet d’un panier vide | Vider le panier, tenter de confirmer l’achat par l’interface puis par l’API; comparer le nombre de commandes avant/après. | L’achat est refusé avec message/erreur contrôlée; aucune commande, facture ni provision n’est créée. |
-| REG-03 | 🔴 P0 | Authentification invalide et session expirée | Essayer un mauvais mot de passe, puis simuler/laisser expirer une session et recharger une route protégée. | Connexion refusée sans révéler si le compte existe; route protégée redirige/refuse; aucune donnée client n’est affichée. |
-| REG-04 | 🔴 P0 | Mutation sans jeton CSRF | Depuis une session de recette, rejouer une mutation autorisée sans jeton CSRF et contrôler la base/état après réponse. | Réponse de refus attendue; panier, commande, facture et services restent inchangés. |
-| REG-05 | 🔴 P0 | Accès croisé aux ressources client | Avec deux clients A/B, obtenir les identifiants de ressources A et demander celles-ci avec la session B (commande, service, facture, PDF). | Chaque accès non propriétaire est refusé sans fuite de contenu ou de métadonnées; aucun état n’est modifié. |
-| REG-06 | 🔴 P0 | Suite de régression API et sécurité | Exécuter `php projet/back/tests/run-api.php`, puis les cas AUTH-06 et AUTH-16 avec leurs fixtures isolées. | La suite termine sans échec; refus d’accès et protections restent actifs; fixtures nettoyées. |
-| REG-07 | 🔴 P0 | Correspondance cahier des charges | Parcourir la matrice de traçabilité, vérifier les preuves et rattachements de tests pour les critères d’acceptation. | Chaque exigence est couverte par un résultat récent ou explicitement marquée Non livré / Non applicable avec justification; aucun succès sans preuve. |
-| REG-08 | 🟠 P1 | Panier conservé et recalculé | Ajouter une offre, recharger et naviguer; modifier la quantité/options si disponible, puis supprimer l’offre. Comparer totaux UI/API. | Le panier persiste selon le contrat, total et période sont recalculés exactement; suppression vide l’état sans créer de commande. |
-| REG-09 | 🔴 P0 | Confirmation de commande unique | Confirmer une commande de test puis répéter rapidement la même requête ou double-cliquer; compter commandes, factures et services associés. | L’idempotence empêche tout doublon; une seule commande et ses artefacts sont créés. |
-| REG-10 | 🔴 P0 | Échec de paiement simulé | Intercepter/simuler un refus du paiement de test à la confirmation, puis consulter panier et tableau de bord. | La commande n’est pas marquée payée/provisionnée; l’échec est expliqué, le panier reste cohérent et aucun service actif indu n’apparaît. |
-| REG-11 | 🔴 P0 | Provisionnement et statut du service | Après achat réussi en recette, vérifier la ressource créée, son propriétaire, son offre, sa période et son statut dans l’interface/API. | Le service est rattaché au bon client et à la bonne commande; statut conforme; pas de provisionnement doublé. |
-| REG-12 | 🟠 P1 | Cohérence facture/commande | Comparer lignes, HT, TVA, TTC, échéance, statut et références entre facture, commande et API. | Valeurs et arrondis concordent; aucune facture orpheline ou attribuée au mauvais client. |
-| REG-13 | 🟠 P1 | Téléchargement PDF autorisé | Télécharger le PDF d’une facture du client connecté; vérifier code HTTP, type MIME, signature PDF et champs affichés. | Le PDF valide correspond à la facture consultée, sans erreur serveur ni données d’un autre client. |
-| REG-14 | 🔴 P0 | Non-régression isolation après achat | Après création de données par A, tenter les accès direct/IDOR par B pour les identifiants créés (commande, service, facture et PDF). | Aucun identifiant séquentiel ou URL directe ne contourne l’autorisation; réponse de refus et données privées absentes. |
-| REG-15 | 🟠 P1 | Catalogue indisponible pendant l’achat | Simuler une panne/indisponibilité catalogue entre ajout panier et confirmation; réessayer puis restaurer le service. | L’achat périmé est bloqué ou recalculé selon le contrat; aucun prix client fourni n’est accepté sans validation serveur. |
-| REG-16 | 🟠 P1 | Retour arrière et actualisation | Durant le parcours de commande, actualiser chaque étape et utiliser précédent/suivant du navigateur; inspecter les états finaux. | Pas de double soumission, d’état fantôme ni de fuite de données; l’URL et l’étape affichée restent cohérentes. |
-| REG-17 | 🟡 P2 | Nettoyage des données de recette | Après le parcours, supprimer les fixtures selon la procédure prévue et vérifier les comptes de test de référence. | Les données créées sont retirées sans toucher aux comptes/données hors campagne; journal de nettoyage conservé. |
-| REG-18 | 🟠 P1 | Mise à niveau avec données existantes | Sauvegarder une base de recette non vide, déployer la version cible et appliquer les migrations documentées; comparer avant/après. | Déploiement/migrations terminent; utilisateurs, commandes, factures et services de référence restent lisibles et cohérents; procédure de retour arrière documentée. |
-| REG-19 | 🔴 P0 | Installation neuve reproductible | Installer sur une base vide avec le schéma/documentation de livraison, configurer les dépendances, ouvrir le site et vérifier l’API et le compte démo. | Installation reproductible sans étape cachée; schéma et compte démo utilisables; pages/API essentielles répondent. |
+| REG-01 | 🟠 Non livré | Parcours d’achat complet | Avec le client de recette, se connecter, choisir une offre active, vérifier prix/période, l’ajouter au panier, confirmer la commande avec le paiement simulé, puis ouvrir service, facture et PDF. | Une seule commande est créée; service, facture et PDF correspondent au client, à l’offre, au prix et au statut attendus; aucune intervention manuelle ni erreur fatale. |
+| REG-02 | 🟠 Non livré | Rejet d’un panier vide | Vider le panier, tenter de confirmer l’achat par l’interface puis par l’API; comparer le nombre de commandes avant/après. | L’achat est refusé avec message/erreur contrôlée; aucune commande, facture ni provision n’est créée. |
+| REG-03 | ⚪ Non exécuté | Authentification invalide et session expirée | Essayer un mauvais mot de passe, puis simuler/laisser expirer une session et recharger une route protégée. | Connexion refusée sans révéler si le compte existe; route protégée redirige/refuse; aucune donnée client n’est affichée. |
+| REG-04 | ⚪ Non exécuté | Mutation sans jeton CSRF | Depuis une session de recette, rejouer une mutation autorisée sans jeton CSRF et contrôler la base/état après réponse. | Réponse de refus attendue; panier, commande, facture et services restent inchangés. |
+| REG-05 | ⚪ Non exécuté | Accès croisé aux ressources client | Avec deux clients A/B, obtenir les identifiants de ressources A et demander celles-ci avec la session B (commande, service, facture, PDF). | Chaque accès non propriétaire est refusé sans fuite de contenu ou de métadonnées; aucun état n’est modifié. |
+| REG-06 | ⚪ Non exécuté | Suite de régression API et sécurité | Exécuter `php projet/back/tests/run-api.php`, puis les cas AUTH-06 et AUTH-16 avec leurs fixtures isolées. | La suite termine sans échec; refus d’accès et protections restent actifs; fixtures nettoyées. |
+| REG-07 | ⚪ Non exécuté | Correspondance cahier des charges | Parcourir la matrice de traçabilité, vérifier les preuves et rattachements de tests pour les critères d’acceptation. | Chaque exigence est couverte par un résultat récent ou explicitement marquée Non livré / Non applicable avec justification; aucun succès sans preuve. |
+| REG-08 | 🟠 Non livré | Panier conservé et recalculé | Ajouter une offre, recharger et naviguer; modifier la quantité/options si disponible, puis supprimer l’offre. Comparer totaux UI/API. | Le panier persiste selon le contrat, total et période sont recalculés exactement; suppression vide l’état sans créer de commande. |
+| REG-09 | 🟠 Non livré | Confirmation de commande unique | Confirmer une commande de test puis répéter rapidement la même requête ou double-cliquer; compter commandes, factures et services associés. | L’idempotence empêche tout doublon; une seule commande et ses artefacts sont créés. |
+| REG-10 | 🟠 Non livré | Échec de paiement simulé | Intercepter/simuler un refus du paiement de test à la confirmation, puis consulter panier et tableau de bord. | La commande n’est pas marquée payée/provisionnée; l’échec est expliqué, le panier reste cohérent et aucun service actif indu n’apparaît. |
+| REG-11 | ⚪ Non exécuté | Provisionnement et statut du service | Après achat réussi en recette, vérifier la ressource créée, son propriétaire, son offre, sa période et son statut dans l’interface/API. | Le service est rattaché au bon client et à la bonne commande; statut conforme; pas de provisionnement doublé. |
+| REG-12 | ⚪ Non exécuté | Cohérence facture/commande | Comparer lignes, HT, TVA, TTC, échéance, statut et références entre facture, commande et API. | Valeurs et arrondis concordent; aucune facture orpheline ou attribuée au mauvais client. |
+| REG-13 | ⚪ Non exécuté | Téléchargement PDF autorisé | Télécharger le PDF d’une facture du client connecté; vérifier code HTTP, type MIME, signature PDF et champs affichés. | Le PDF valide correspond à la facture consultée, sans erreur serveur ni données d’un autre client. |
+| REG-14 | ⚪ Non exécuté | Non-régression isolation après achat | Après création de données par A, tenter les accès direct/IDOR par B pour les identifiants créés (commande, service, facture et PDF). | Aucun identifiant séquentiel ou URL directe ne contourne l’autorisation; réponse de refus et données privées absentes. |
+| REG-15 | ⚪ Non exécuté | Catalogue indisponible pendant l’achat | Simuler une panne/indisponibilité catalogue entre ajout panier et confirmation; réessayer puis restaurer le service. | L’achat périmé est bloqué ou recalculé selon le contrat; aucun prix client fourni n’est accepté sans validation serveur. |
+| REG-16 | 🟠 Non livré | Retour arrière et actualisation | Durant le parcours de commande, actualiser chaque étape et utiliser précédent/suivant du navigateur; inspecter les états finaux. | Pas de double soumission, d’état fantôme ni de fuite de données; l’URL et l’étape affichée restent cohérentes. |
+| REG-17 | ⚪ Non exécuté | Nettoyage des données de recette | Après le parcours, supprimer les fixtures selon la procédure prévue et vérifier les comptes de test de référence. | Les données créées sont retirées sans toucher aux comptes/données hors campagne; journal de nettoyage conservé. |
+| REG-18 | ⚪ Non exécuté | Mise à niveau avec données existantes | Sauvegarder une base de recette non vide, déployer la version cible et appliquer les migrations documentées; comparer avant/après. | Déploiement/migrations terminent; utilisateurs, commandes, factures et services de référence restent lisibles et cohérents; procédure de retour arrière documentée. |
+| REG-19 | ⚪ Non exécuté | Installation neuve reproductible | Installer sur une base vide avec le schéma/documentation de livraison, configurer les dépendances, ouvrir le site et vérifier l’API et le compte démo. | Installation reproductible sans étape cachée; schéma et compte démo utilisables; pages/API essentielles répondent. |
+
+#### Commandes d’exécution REG
+
+Lancer depuis la racine du dépôt. Ces commandes couvrent les sous-tests automatisés existants; elles ne simulent pas à elles seules le parcours navigateur complet REG-01. Un test automatisé doit être exécuté dans l’environnement isolé décrit par son runner, jamais sur la base de production.
+
+```bash
+# Dépendances Python des tests navigateur (une fois par environnement)
+python -m pip install -e '.[browser-test]'
+
+# Contrats API et contrôles backend (PHP requis)
+php projet/back/tests/run-api.php
+
+# AUTH isolés; --admin-via-sudo utilise sudo mysql et crée des schémas jetables
+python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06
+
+# Scénarios CART isolés (les tests peuvent créer/supprimer leurs propres fixtures)
+python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11
+
+# Scénarios de commande isolés
+python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
+
+# FACT ciblés, dont contrôle PDF/autorisation selon le scénario
+python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
+```
+
+| Cas REG | Commande / mode d’exécution |
+|---|---|
+| REG-01 | 🟠 Parcours E2E manuel seulement : interface de panier/checkout et paiement réel intégrés absents du front livré (§7.2.1). Ne pas le déclarer réussi en assemblant des tests API isolés. |
+| REG-02, REG-08, REG-09, REG-10, REG-15, REG-16 | 🟠 Bloqués par le panier/checkout complet non livré; retester manuellement après implémentation. |
+| REG-03 | `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-01` (suite AUTH complète depuis AUTH-01). |
+| REG-04, REG-06 | `php projet/back/tests/run-api.php` puis `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06`. |
+| REG-05, REG-14 | `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11`, `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16`, et `python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09`. Vérifier que les scénarios ciblent bien les identifiants A/B de recette. |
+| REG-07 | Manuel : compléter la matrice de traçabilité et joindre une preuve à chaque exigence. |
+| REG-11, REG-12, REG-13 | `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01` et `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-07 FACT-09`. Ces suites testent les composants isolément, pas l’E2E REG-01. |
+| REG-17 | Manuel : utiliser la procédure de remise à zéro §6.3 et vérifier les comptes de référence avant/après. |
+| REG-18, REG-19 | Manuel sur une VM/base de recette jetable; aucune commande générique sûre ne peut déployer ou migrer une base inconnue. Documenter sauvegarde, empreinte/commit, migration et restauration. |
+
+**Lecture des commandes :** les options `--admin-via-sudo` sont requises par les suites AUTH/CART/ORD quand elles créent leurs bases temporaires. Une sortie orange `NON LIVRÉ` n’est pas un pass/fail de fonctionnalité : implémenter le parcours manquant, puis rejouer le cas. Une sortie rouge est une régression d’un comportement déclaré livré.
 
 ### 7.14 Tests API automatisés — API
 
