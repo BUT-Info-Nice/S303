@@ -84,6 +84,30 @@ def main() -> int:
                     )
             except Exception as error:
                 errors.append(f"Recherche « {query} » : {error}")
+
+        negative_query = "qzxv-introuvable-92741"
+        negative_started = time.perf_counter()
+        try:
+            page.goto(urljoin(base, "/"), wait_until="domcontentloaded", timeout=30_000)
+            search = page.locator("#global-search")
+            search.wait_for(state="visible", timeout=12_000)
+            search.fill(negative_query)
+            empty_message = page.locator("#search-results .search-empty")
+            empty_message.wait_for(state="visible", timeout=10_000)
+            message = empty_message.inner_text()
+            result_count = page.locator("#search-results button.search-result").count()
+            if negative_query not in message or result_count:
+                errors.append(
+                    "Recherche sans résultat : message vide incorrect ou des résultats sont affichés."
+                )
+            else:
+                checks += 1
+                elapsed = time.perf_counter() - negative_started
+                print(
+                    f"OK  recherche sans résultat « {negative_query} » — {elapsed:.2f} s"
+                )
+        except Exception as error:
+            errors.append(f"Recherche sans résultat « {negative_query} » : {error}")
         browser.close()
 
     total = time.perf_counter() - run_started
