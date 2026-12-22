@@ -92,27 +92,61 @@ def main() -> int:
             except Exception as error:
                 errors.append(f"Route {path}: rendu bloqué ou incomplet ({error})")
 
-        # Test History API navigation and back/forward without full document reload.
+        # WEB-02: click each of the seven primary-nav links and check its clean route.
+        menu_routes = [
+            ("Accueil", "/"),
+            ("Offres", "/offres"),
+            ("Serveurs", "/serveurs"),
+            ("Domaines", "/domaines"),
+            ("Docs", "/docs"),
+            ("Contact", "/contact"),
+            ("Espace client", "/espace-client"),
+        ]
         try:
             page.goto(urljoin(base, "/"), wait_until="domcontentloaded")
             page.locator("header.topbar").wait_for(timeout=12_000)
-            nav_count = page.evaluate("performance.getEntriesByType('navigation').length")
+            document_time = page.evaluate("performance.timeOrigin")
+            for label, expected_path in menu_routes:
+                page.locator("nav.primary-nav").get_by_role(
+                    "link", name=label, exact=True
+                ).click()
+                page.wait_for_function(
+                    "(expected) => window.location.pathname === expected",
+                    arg=expected_path,
+                    timeout=8_000,
+                )
+                page.wait_for_function(
+                    "!document.documentElement.hasAttribute('data-route-loading')",
+                    timeout=12_000,
+                )
+                if page.title() != ROUTES[expected_path]:
+                    errors.append(
+                        f"Menu {label}: titre incorrect après navigation vers {expected_path}."
+                    )
+                if page.evaluate("performance.timeOrigin") != document_time:
+                    errors.append(
+                        f"Menu {label}: navigation complète au lieu d’une transition SPA."
+                    )
+                checks += 1
+                print(f"OK  menu {label} → {expected_path} sans rechargement")
+        except Exception as error:
+            errors.append(f"WEB-02, liens du menu: {error}")
+
+        # History API back/forward must restore both the URL and the previous view.
+        try:
+            page.goto(urljoin(base, "/"), wait_until="domcontentloaded")
+            page.locator("header.topbar").wait_for(timeout=12_000)
             page.get_by_role("link", name="Contact", exact=True).click()
             page.wait_for_url("**/contact")
             page.locator("#contact-support-title").wait_for(timeout=8_000)
-            if page.evaluate("performance.getEntriesByType('navigation').length") != nav_count:
-                errors.append(
-                    "Navigation vers /contact: le document a été rechargé au lieu "
-                    "d’utiliser le routeur."
-                )
             page.go_back()
             page.wait_for_url("**/")
             page.locator("#offers-grid").wait_for(timeout=8_000)
-            page.go_forward(wait_until="domcontentloaded")
+            page.go_forward()
             page.wait_for_url("**/contact")
             page.locator("#contact-support-title").wait_for(timeout=8_000)
             checks += 1
-            print("OK  navigation SPA, historique précédent/suivant")
+            print("OK  historique précédent/suivant")
         except Exception as error:
             errors.append(f"Historique SPA: {error}")
 
