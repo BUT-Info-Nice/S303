@@ -345,7 +345,7 @@ def main() -> int:
                     "WEB-17: href du lien interne incorrect "
                     f"({canonical_internal_path!r}, attendu '/docs')."
                 )
-            internal_link.click(modifiers=["Control"])
+            internal_link.click(modifiers=["ControlOrMeta"])
             if internal_link.get_attribute("data-router-prevented") != "false":
                 errors.append("WEB-17: le routeur intercepte le Ctrl-clic interne.")
 
