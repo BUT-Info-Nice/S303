@@ -349,6 +349,8 @@ def main() -> int:
     created_db = created_user = False
     server: subprocess.Popen | None = None
     invoice_dir: str | None = None
+    notification_dir: str | None = None
+    admin_token = secrets.token_hex(32)
     outcome = 1
 
     def admin_sql(sql: str) -> subprocess.CompletedProcess:
@@ -403,14 +405,29 @@ def main() -> int:
         payload.update(extra)
         return request(opener, "POST", "/api/cart", payload, csrf=csrf)
 
-    def order(opener: urllib.request.OpenerDirector, *, csrf: bool = True) -> tuple[int, dict]:
-        return request(opener, "POST", "/api/orders", {}, csrf=csrf)
+    def order(opener: urllib.request.OpenerDirector, *, csrf: bool = True, invoice_type: str | None = None) -> tuple[int, dict]:
+        payload = {"invoice_type": invoice_type} if invoice_type is not None else {}
+        return request(opener, "POST", "/api/orders", payload, csrf=csrf)
 
     def scalar(query: str) -> str:
         result = sql(query)
         if result.returncode:
             raise TestFailure("Requête de vérification SQL impossible: " + result.stderr.strip())
         return result.stdout.strip()
+
+    def admin_request(path: str, payload: dict) -> tuple[int, dict]:
+        body = json.dumps(payload).encode()
+        req = urllib.request.Request(base + path, data=body, headers={
+            "Accept": "application/json", "Content-Type": "application/json",
+            "Authorization": "Bearer " + admin_token,
+        }, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=12) as response:
+                return response.status, json.loads(response.read().decode())
+        except urllib.error.HTTPError as error:
+            try: result = json.loads(error.read().decode())
+            except json.JSONDecodeError: result = {}
+            return error.code, result
 
     try:
         print(f"Création des ressources isolées : {db_name} / {db_user}")
@@ -442,8 +459,11 @@ def main() -> int:
             sock.bind(("127.0.0.1", 0))
             api_port = sock.getsockname()[1]
         invoice_dir = tempfile.mkdtemp(prefix="sae-cart-invoices-")
+        notification_dir = tempfile.mkdtemp(prefix="sae-fact-notifications-")
         php_env = os.environ.copy()
-        php_env.update({"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": db_name, "DB_USER": db_user, "DB_PASS": db_pass, "APP_DEBUG": "0", "INVOICE_DIR": invoice_dir})
+        php_env.update({"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": db_name, "DB_USER": db_user, "DB_PASS": db_pass, "APP_DEBUG": "0", "INVOICE_DIR": invoice_dir, "FACTURE_NOTIFICATION_DIR": notification_dir})
+        if args.case in {"FACT-14", "FACT-15", "FACT-17"}:
+            php_env["FACTURE_ADMIN_TOKEN"] = admin_token
         if args.case == "FACT-11":
             php_env["FACTURE_PDF_FORCE_FAILURE"] = "1"
         server = subprocess.Popen([php, "-S", f"127.0.0.1:{api_port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")], cwd=ROOT / "projet/back", env=php_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -469,13 +489,13 @@ def main() -> int:
         case = args.case
         if case.startswith("FACT-"):
             number = int(case[-2:])
-            if number in {13, 14, 15, 17}:
-                features = {13: "aucune route d'envoi de facture", 14: "aucun endpoint de relance/suspension", 15: "aucune action client de changement de paiement", 17: "aucun endpoint d'administration pour les avoirs"}
-                raise NonImplementedFeature(features[number])
-            if number == 16:
-                raise NonImplementedFeature("l'API de commande crée uniquement des factures ponctuelles; aucun formulaire type/période")
             login(opener_a, email_a)
             before_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
+            if number in {14, 15, 17}:
+                if not scalar("SHOW TABLES LIKE 'avoirs'"):
+                    raise TestFailure("Table avoirs absente; appliquer la migration facturation_avoirs.sql.")
+            if number == 15 and scalar("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='factures' AND column_name='rappel_count'") != "1":
+                raise TestFailure("La colonne factures.rappel_count est absente; appliquer la migration facturation_avoirs.sql.")
             if number == 2:
                 add(opener_a); status_a, response_a = order(opener_a)
                 login(opener_b, email_b); add(opener_b); status_b, response_b = order(opener_b)
@@ -484,6 +504,15 @@ def main() -> int:
                 ok = (status_a == 200 and status_b == 200 and number_a != number_b
                       and bool(re.fullmatch(r"F-\d{4}-\d{4}", number_a))
                       and bool(re.fullmatch(r"F-\d{4}-\d{4}", number_b)))
+            elif number == 16:
+                seen_types = []
+                statuses = []
+                for invoice_type in ("mensuelle", "ponctuelle", "annuelle"):
+                    add(opener_a)
+                    type_status, type_payload = order(opener_a, invoice_type=invoice_type)
+                    statuses.append(type_status)
+                    seen_types.append((type_payload.get("invoice") or {}).get("type"))
+                ok = statuses == [200, 200, 200] and seen_types == ["mensuelle", "ponctuelle", "annuelle"]
             else:
                 add(opener_a)
                 status, payload = order(opener_a)
@@ -529,6 +558,46 @@ def main() -> int:
                         with opener_a.open(req, timeout=10) as response: pdf_status, body = response.status, response.read()
                     except urllib.error.HTTPError as error: pdf_status, body = error.code, error.read()
                     ok = pdf_status == 403 and b"CREATE TABLE" not in body
+                elif number == 13:
+                    send_status, sent = request(opener_a, "POST", f"/api/invoices/{invoice_id}/send", {})
+                    log_path = Path(notification_dir) / "factures.jsonl"
+                    events = [json.loads(line) for line in log_path.read_text().splitlines()] if log_path.exists() else []
+                    ok = (send_status == 201 and sent.get("notification", {}).get("status") == "recorded"
+                          and sent.get("notification", {}).get("recipient") == email_a
+                          and any(e.get("type") == "invoice_delivery_requested" and e.get("invoice_id") == invoice_id for e in events))
+                elif number == 14:
+                    sql(f"UPDATE factures SET statut='impayee' WHERE id={invoice_id}")
+                    reminders = [admin_request(f"/api/admin/invoices/{invoice_id}/reminders", {}) for _ in range(3)]
+                    suspended = int(scalar(f"SELECT COUNT(*) FROM services WHERE client_id=(SELECT client_id FROM factures WHERE id={invoice_id}) AND statut='suspendu'"))
+                    last = reminders[-1][1] if reminders else {}
+                    ok = ([code for code, _ in reminders] == [200, 200, 200] and last.get("rappel_count") == 3
+                          and int(last.get("services_suspended", 0)) >= 1 and suspended >= 1)
+                elif number == 15:
+                    sql(f"UPDATE factures SET statut='impayee' WHERE id={invoice_id}")
+                    old_pdf = Path(invoice["pdf_path"]) if invoice.get("pdf_path") else None
+                    admin_status, changed = admin_request(f"/api/admin/invoices/{invoice_id}/status", {"statut":"payee"})
+                    reset_path = scalar(f"SELECT COALESCE(pdf_path,'') FROM factures WHERE id={invoice_id}")
+                    status_get, detail = request(opener_a, "GET", f"/api/invoices/{invoice_id}")
+                    dashboard_status, dash = request(opener_a, "GET", "/api/dashboard")
+                    statuses = [row.get("statut") for row in dash.get("invoices", []) if int(row.get("id", 0)) == invoice_id]
+                    req = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept":"application/pdf"})
+                    try:
+                        with opener_a.open(req, timeout=15) as response: pdf_status, pdf = response.status, response.read()
+                    except urllib.error.HTTPError as error: pdf_status, pdf = error.code, error.read()
+                    new_path = scalar(f"SELECT COALESCE(pdf_path,'') FROM factures WHERE id={invoice_id}")
+                    ok = (admin_status == 200 and changed.get("invoice", {}).get("statut") == "payee"
+                          and changed.get("pdf_regeneration_required") is True and reset_path == ""
+                          and status_get == 200 and detail.get("invoice", {}).get("statut") == "payee"
+                          and dashboard_status == 200 and statuses == ["payee"] and pdf_status == 200
+                          and pdf.startswith(b"%PDF") and bool(new_path) and Path(new_path).is_file()
+                          and (old_pdf is None or str(old_pdf) == new_path))
+                elif number == 17:
+                    credit_status, credit_payload = admin_request(f"/api/admin/invoices/{invoice_id}/credits", {"montant_ttc": 6.00, "motif":"Ajustement de test"})
+                    credit = credit_payload.get("credit", {})
+                    row = scalar(f"SELECT CONCAT(facture_id, '|', montant_ht, '|', montant_ttc, '|', motif) FROM avoirs WHERE id={int(credit.get('id',0))}") if credit.get("id") else ""
+                    ok = (credit_status == 201 and credit.get("facture_id") == invoice_id
+                          and bool(re.fullmatch(r"A-\d{4}-\d{4}", credit.get("numero", "")))
+                          and row == f"{invoice_id}|5.00|6.00|Ajustement de test")
                 elif number == 18:
                     ok = status == 200 and invoice.get("statut") == "payee" and "pdf_path" in invoice and bool(invoice.get("numero"))
                 else:
@@ -799,6 +868,8 @@ def main() -> int:
                 server.kill(); server.wait(timeout=3)
         if invoice_dir:
             shutil.rmtree(invoice_dir, ignore_errors=True)
+        if notification_dir:
+            shutil.rmtree(notification_dir, ignore_errors=True)
         if created_db or created_user:
             cleanup_sql = f"DROP DATABASE IF EXISTS {db_ident}; DROP USER IF EXISTS '{sql_user}'@'127.0.0.1';"
             cleaned = admin_sql(cleanup_sql)

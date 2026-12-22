@@ -53,6 +53,11 @@ class OrderController extends Controller
             $this->error('Le panier est vide.', 400);
         }
 
+        $invoiceType = (string) $request->input('invoice_type', 'ponctuelle');
+        if (!in_array($invoiceType, ['mensuelle', 'ponctuelle', 'annuelle'], true)) {
+            $this->error('Type de facture invalide.', 422);
+        }
+
         $lignes = array_map(static function ($ligne) {
             return [
                 'offre_id' => $ligne['offre_id'],
@@ -74,7 +79,7 @@ class OrderController extends Controller
             $commande = $commandeModel->find($commande['id']);
 
             $factureModel = new Facture();
-            $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], 'ponctuelle');
+            $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], $invoiceType);
             $factureModel->update($facture['id'], ['statut' => 'payee']);
             $pdfError = null;
             try {

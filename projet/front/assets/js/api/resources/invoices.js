@@ -13,6 +13,9 @@
         return API.validate.object(payload, 'invoice');
       });
     },
+    send: function (id) {
+      return API.request('POST', '/invoices/' + encodeURIComponent(id) + '/send');
+    },
     pdfUrl: function (id) {
       return API.base + '/invoices/' + encodeURIComponent(id) + '/pdf';
     },

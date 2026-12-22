@@ -12,8 +12,8 @@
         return quote;
       });
     },
-    create: function () {
-      return API.request('POST', '/orders').then(function (payload) {
+    create: function (invoiceType) {
+      return API.request('POST', '/orders', { invoice_type: invoiceType || 'ponctuelle' }).then(function (payload) {
         API.validate.object(payload, 'order');
         return payload;
       });

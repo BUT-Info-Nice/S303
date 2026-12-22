@@ -46,7 +46,7 @@ def run(case: str) -> int:
     if backend_fixture_missing:
         print(orange(f"NON LIVRÉ {case} — pas de facture de référence dans la base réelle; contrôle UI/API simulé ci-dessous"), file=sys.stderr)
     # These cases have a real browser surface as well as backend integration assertions.
-    if case not in {"FACT-01", "FACT-03", "FACT-05", "FACT-06", "FACT-08", "FACT-11", "FACT-18"}:
+    if case not in {"FACT-01", "FACT-03", "FACT-05", "FACT-06", "FACT-08", "FACT-11", "FACT-13", "FACT-14", "FACT-15", "FACT-16", "FACT-17", "FACT-18"}:
         print(f"OK  {case} — contrôle backend terminé; scénario web correspondant absent ou non disponible")
         return 3 if backend_fixture_missing else 0
     try:
@@ -60,6 +60,7 @@ def run(case: str) -> int:
     base = f"http://127.0.0.1:{server.server_port}"
     calls: list[tuple[str, str, dict]] = []
     cart = {}
+    reminder_count = 0
     invoice = {"id": 9182, "client_id": 71, "type": "ponctuelle", "numero": "F-2026-9182", "statut": "payee", "montant_ht": "10.00",
                "montant_ttc": "12.00", "date_emission": "2026-12-20", "echeance": "2027-01-19",
                "pdf_path": None, "commande_id": 42}
@@ -77,6 +78,7 @@ def run(case: str) -> int:
             context = browser.new_context(viewport={"width": 1365, "height": 900})
             page = context.new_page()
             def mock(route: Route):
+                nonlocal reminder_count
                 req = route.request
                 path = urlsplit(req.url).path
                 if not path.startswith("/api/"):
@@ -84,6 +86,9 @@ def run(case: str) -> int:
                 try: body = req.post_data_json or {}
                 except Exception: body = {}
                 calls.append((req.method, path, body))
+                if path.startswith("/api/admin/") and req.headers.get("authorization") != "Bearer fact-fixture-admin":
+                    route.fulfill(status=403, content_type="application/json", body='{"error":"Accès administrateur refusé."}')
+                    return
                 if path == "/api/csrf":
                     route.fulfill(status=200, content_type="application/json", body='{"csrfToken":"fact-fixture"}')
                 elif path == "/api/offers":
@@ -96,7 +101,21 @@ def run(case: str) -> int:
                 elif path == "/api/orders/quote":
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"quote":{"items":[{"offre_id":"hw-s","qte":1,"total_ht":10}],"total_ht":10,"tva":2,"total_ttc":12,"message":"Estimation"}}))
                 elif path == "/api/orders" and req.method == "POST":
-                    cart.clear(); route.fulfill(status=201, content_type="application/json", body=json.dumps(order_payload))
+                    cart.clear()
+                    order_payload["invoice"]["type"] = body.get("invoice_type", "ponctuelle")
+                    route.fulfill(status=201, content_type="application/json", body=json.dumps(order_payload))
+                elif path == "/api/invoices/9182/send" and req.method == "POST":
+                    route.fulfill(status=201, content_type="application/json", body=json.dumps({"notification":{"status":"recorded","recipient":"fact@example.invalid","event_id":"fixture-event"}}))
+                elif path == "/api/admin/invoices":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices":[{**invoice,"client_nom":"FACT test","client_email":"fact@example.invalid","rappel_count":reminder_count}]}))
+                elif path.endswith("/reminders") and path.startswith("/api/admin/invoices/"):
+                    reminder_count += 1
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoice_id":9182,"rappel_count":reminder_count,"services_suspended":1 if reminder_count==3 else 0,"notification":"recorded"}))
+                elif path.endswith("/status") and path.startswith("/api/admin/invoices/"):
+                    invoice["statut"] = body.get("statut", "payee")
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoice":invoice,"pdf_regeneration_required":True}))
+                elif path.endswith("/credits") and path.startswith("/api/admin/invoices/"):
+                    route.fulfill(status=201, content_type="application/json", body=json.dumps({"credit":{"id":33,"facture_id":9182,"numero":"A-2026-0001","montant_ht":"5.00","montant_ttc":"6.00","motif":body.get("motif")}}))
                 elif path == "/api/dashboard":
                     route.fulfill(status=200, content_type="application/json", body=json.dumps(dashboard))
                 elif path == "/api/invoices":
@@ -108,7 +127,7 @@ def run(case: str) -> int:
                 else:
                     route.fulfill(status=404, content_type="application/json", body='{"error":"Not found"}')
             context.route("**/api/**", mock)
-            if case in {"FACT-01", "FACT-03", "FACT-11", "FACT-18"}:
+            if case in {"FACT-01", "FACT-03", "FACT-11", "FACT-16", "FACT-18"}:
                 page.goto(base + "/client/checkout.html", wait_until="domcontentloaded")
                 page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=8000)
                 page.locator("#add-offer").click()
@@ -119,6 +138,21 @@ def run(case: str) -> int:
                     quote = page.locator("#quote-details").inner_text()
                     check("10,00" in quote and "2,00" in quote and "12,00" in quote, "HT/TVA/TTC affichés incorrectement")
                     check(any(m == "POST" and path == "/api/orders/quote" for m,path,_ in calls), "clic devis sans requête API")
+                elif case == "FACT-16":
+                    for index, invoice_type in enumerate(("mensuelle", "ponctuelle", "annuelle")):
+                        if index:
+                            page.reload(wait_until="domcontentloaded")
+                            page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=8000)
+                            page.locator("#add-offer").click()
+                            page.locator("#cart-items").get_by_text("hw-s", exact=False).wait_for()
+                        page.locator("#invoice-type").select_option(invoice_type)
+                        page.locator("#place-order").click()
+                        page.locator("#confirmation").wait_for(state="visible", timeout=8000)
+                        check(invoice_type in page.locator("#confirmation-details").inner_text(),
+                              f"type facture {invoice_type} non affiché dans la confirmation")
+                        order_calls = [call for call in calls if call[0] == "POST" and call[1] == "/api/orders"]
+                        check(order_calls[-1][2].get("invoice_type") == invoice_type,
+                              f"type facture {invoice_type} absent de la requête commande")
                 else:
                     page.locator("#place-order").click()
                     page.locator("#confirmation").wait_for(state="visible", timeout=8000)
@@ -155,6 +189,34 @@ def run(case: str) -> int:
                     with context.expect_event("response", predicate=lambda r: "/api/invoices/9182/pdf" in r.url):
                         link.click()
                 check(not popup.value.is_closed(), "visionneuse PDF fermée")
+            elif case == "FACT-13":
+                page.goto(base + "/client/dashboard.html", wait_until="domcontentloaded")
+                page.locator("#client-name").wait_for(timeout=8000)
+                page.locator('[data-tab="invoices"]').click()
+                page.get_by_role("button", name="Envoyer par courriel").click()
+                status = page.locator("#invoice-action-status")
+                status.get_by_text("fact@example.invalid").wait_for(timeout=5000)
+                check(any(m == "POST" and path == "/api/invoices/9182/send" for m,path,_ in calls),
+                      "clic d'envoi facture absent de l'API")
+            elif case in {"FACT-14", "FACT-15", "FACT-17"}:
+                page.goto(base + "/admin/factures.html", wait_until="domcontentloaded")
+                page.locator("#admin-token").fill("fact-fixture-admin")
+                page.locator("#load-invoices").click()
+                page.locator("#admin-invoices tr").first.wait_for()
+                if case == "FACT-14":
+                    page.get_by_role("button", name="Relancer").click()
+                    check(any(m == "POST" and path.endswith("/reminders") for m,path,_ in calls),
+                          "bouton de relance sans POST admin")
+                elif case == "FACT-15":
+                    page.locator("#admin-invoices select").select_option("payee")
+                    page.get_by_role("button", name="Mettre à jour").click()
+                    check(any(m == "POST" and path.endswith("/status") and body.get("statut") == "payee" for m,path,body in calls),
+                          "mise à jour de statut absente de l'API admin")
+                else:
+                    page.get_by_label("Motif de l’avoir").fill("Ajustement de test")
+                    page.get_by_role("button", name="Émettre un avoir").click()
+                    check(any(m == "POST" and path.endswith("/credits") and body.get("motif") == "Ajustement de test" for m,path,body in calls),
+                          "formulaire d'avoir absent de l'API admin")
             else:
                 unavailable = {
                     "FACT-02":"création de factures pour deux clients / formulaire multi-client absent",

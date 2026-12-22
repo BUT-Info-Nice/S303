@@ -159,6 +159,17 @@
         pdf.target = '_blank';
         pdf.rel = 'noopener';
         actionCell.appendChild(pdf);
+        var send = D.el('button', 'btn btn-secondary btn-sm', 'Envoyer par courriel');
+        send.type = 'button';
+        send.addEventListener('click', function () {
+          send.disabled = true;
+          D.api.invoices.send(invoice.id).then(function (result) {
+            D.setText('invoice-action-status', 'Notification enregistrée pour ' + result.notification.recipient + '.');
+          }).catch(function (error) {
+            D.setText('invoice-action-status', D.api.error.message(error, 'Envoi de la facture impossible.'));
+          }).finally(function () { send.disabled = false; });
+        });
+        actionCell.appendChild(send);
       } else {
         actionCell.textContent = '—';
       }

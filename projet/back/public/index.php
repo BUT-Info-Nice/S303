@@ -66,6 +66,11 @@ try {
     $router->get('/invoices', [InvoiceController::class, 'index']);
     $router->get('/invoices/{id}', [InvoiceController::class, 'show']);
     $router->get('/invoices/{id}/pdf', [InvoiceController::class, 'pdf']);
+    $router->post('/invoices/{id}/send', [InvoiceController::class, 'send']);
+    $router->get('/admin/invoices', [AdminInvoiceController::class, 'index']);
+    $router->post('/admin/invoices/{id}/reminders', [AdminInvoiceController::class, 'remind']);
+    $router->post('/admin/invoices/{id}/status', [AdminInvoiceController::class, 'updateStatus']);
+    $router->post('/admin/invoices/{id}/credits', [AdminInvoiceController::class, 'credit']);
 
     // ---------- Recherche globale ----------
     $router->get('/search', function (Request $request, array $params) {

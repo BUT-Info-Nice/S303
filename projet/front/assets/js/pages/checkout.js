@@ -62,7 +62,7 @@
       appendLine(confirmationDetails, 'Service', service.nom + ' — ' + service.statut);
     });
     if (payload.invoice) {
-      appendLine(confirmationDetails, 'Facture', payload.invoice.numero + ' — ' + payload.invoice.statut);
+      appendLine(confirmationDetails, 'Facture', payload.invoice.numero + ' — ' + payload.invoice.statut + ' — ' + payload.invoice.type);
     }
     confirmation.hidden = false;
     quotePanel.hidden = true;
@@ -88,7 +88,8 @@
   });
   document.getElementById('place-order').addEventListener('click', function (event) {
     event.currentTarget.disabled = true;
-    api.orders.create().then(renderConfirmation).then(loadCart).catch(function (error) {
+    var invoiceType = document.getElementById('invoice-type').value;
+    api.orders.create(invoiceType).then(renderConfirmation).then(loadCart).catch(function (error) {
       event.currentTarget.disabled = false;
       fail(error);
     });
