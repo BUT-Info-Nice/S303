@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Playwright browser test for same-origin and cross-origin API access (DEP-09)."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from urllib.parse import urlsplit
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError as error:  # pragma: no cover - depends on optional browser-test extra
+    raise SystemExit(
+        "Playwright Python is missing. Install it with: "
+        "python -m pip install -e '.[browser-test]' && "
+        "python -m playwright install chromium"
+    ) from error
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base-url",
+        default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"),
+        help="Origine du site/API de recette (ou définir SAE_BASE_URL).",
+    )
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+    parsed = urlsplit(base_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        parser.error("--base-url doit être une URL HTTP(S) absolue.")
+
+    api_base = f"{base_url}/api"
+    # A synthetic, intercepted document gives Chromium a genuinely different origin;
+    # all API calls still go to the requested test server.
+    probe_origin = f"{parsed.scheme}://cors-probe.invalid"
+    started = time.perf_counter()
+    checks = 0
+    errors: list[str] = []
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        context = browser.new_context()
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
+        context.route(
+            f"{probe_origin}/**",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="text/html; charset=utf-8",
+                body="<!doctype html><title>CORS probe</title><main>Origin probe</main>",
+            ),
+        )
+
+        # Same-origin API calls must be visible to the normal page origin.
+        try:
+            response = page.goto(base_url + "/", wait_until="domcontentloaded", timeout=30_000)
+            if response is None or response.status >= 400:
+                status = response.status if response else "no response"
+                errors.append(f"Page du site inaccessible : HTTP {status}.")
+            else:
+                result = page.evaluate(
+                    """async (url) => {
+                      const response = await fetch(url, { credentials: 'same-origin' });
+                      let payload = null;
+                      try { payload = await response.json(); } catch (_) {}
+                      return {status: response.status, payload};
+                    }""",
+                    api_base + "/csrf",
+                )
+                if result["status"] != 200:
+                    errors.append(f"Même origine : /api/csrf répond HTTP {result['status']}, attendu 200.")
+                elif not isinstance(result["payload"], dict) or not result["payload"].get("csrfToken"):
+                    errors.append("Même origine : JSON /api/csrf sans csrfToken non vide.")
+                else:
+                    checks += 1
+                    print("OK  même origine — GET /api/csrf HTTP 200, csrfToken présent")
+        except Exception as error:
+            errors.append(f"Appel API même origine impossible : {error}")
+
+        # Cross-origin fetch without credentials tests the declared wildcard policy.
+        try:
+            page.goto(probe_origin + "/", wait_until="domcontentloaded", timeout=10_000)
+            cross_origin_get = page.evaluate(
+                """async (url) => {
+                  try {
+                    const response = await fetch(url, { credentials: 'omit' });
+                    const payload = await response.json();
+                    return {
+                      ok: true,
+                      status: response.status,
+                      allowOrigin: response.headers.get('access-control-allow-origin'),
+                      hasToken: Boolean(payload && payload.csrfToken)
+                    };
+                  } catch (error) {
+                    return {ok: false, error: String(error)};
+                  }
+                }""",
+                api_base + "/csrf",
+            )
+            if not cross_origin_get["ok"]:
+                errors.append(f"Origine croisée GET : requête bloquée par CORS ({cross_origin_get['error']}).")
+            elif cross_origin_get["status"] != 200 or not cross_origin_get["hasToken"]:
+                errors.append(
+                    "Origine croisée GET : réponse API inattendue "
+                    f"(HTTP {cross_origin_get['status']}, csrfToken={cross_origin_get['hasToken']})."
+                )
+            elif cross_origin_get["allowOrigin"] != "*":
+                errors.append(
+                    "Origine croisée GET : Access-Control-Allow-Origin inattendu "
+                    f"({cross_origin_get['allowOrigin']!r}, attendu '*')."
+                )
+            else:
+                checks += 1
+                print("OK  origine croisée — GET /api/csrf autorisé par CORS (*)")
+        except Exception as error:
+            errors.append(f"Préparation du contexte d’origine croisée impossible : {error}")
+
+        # A JSON POST plus X-CSRF-Token forces a real browser OPTIONS preflight.
+        # The deliberately empty login payload cannot authenticate or mutate data.
+        try:
+            preflight_result = page.evaluate(
+                """async (url) => {
+                  try {
+                    const response = await fetch(url, {
+                      method: 'POST',
+                      credentials: 'omit',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': 'cors-preflight-probe'
+                      },
+                      body: '{}'
+                    });
+                    return {
+                      ok: true,
+                      status: response.status,
+                      allowOrigin: response.headers.get('access-control-allow-origin')
+                    };
+                  } catch (error) {
+                    return {ok: false, error: String(error)};
+                  }
+                }""",
+                api_base + "/auth/login",
+            )
+            if not preflight_result["ok"]:
+                errors.append(
+                    "Origine croisée POST : preflight ou réponse bloqué par CORS "
+                    f"({preflight_result['error']})."
+                )
+            elif preflight_result["allowOrigin"] != "*":
+                errors.append(
+                    "Origine croisée POST : Access-Control-Allow-Origin inattendu "
+                    f"({preflight_result['allowOrigin']!r}, attendu '*')."
+                )
+            else:
+                checks += 1
+                print(
+                    "OK  preflight navigateur — POST JSON + X-CSRF-Token autorisé; "
+                    f"réponse API HTTP {preflight_result['status']} lisible"
+                )
+        except Exception as error:
+            errors.append(f"Vérification du preflight CORS impossible : {error}")
+
+        browser.close()
+
+    elapsed = time.perf_counter() - started
+    if errors:
+        print(f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s) en {elapsed:.2f} s:", file=sys.stderr)
+        for error in errors:
+            print(f"- {error}", file=sys.stderr)
+        return 1
+
+    print(f"\nSUCCÈS — {checks} contrôles CORS navigateur en {elapsed:.2f} s.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
