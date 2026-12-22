@@ -32,6 +32,11 @@ EXPECTED_OFFERS = {
     "mail-lot": ("mail", "Envoi mails par lots", 5, 0, 0, 0),
 }
 FEATURED_IDS = ("hw-s", "xxl", "sd-x")
+EXPECTED_PERIODS = {offer_id: ("annuel" if offer_id == "domaine" else "mensuel") for offer_id in EXPECTED_OFFERS}
+
+
+def period_suffix(offer_id: str) -> str:
+    return "an" if EXPECTED_PERIODS[offer_id] == "annuel" else "mois"
 
 
 def clean(text: str) -> str:
@@ -195,7 +200,7 @@ def main() -> int:
                     values_ok = (
                         offer.get("type") == kind
                         and str(offer.get("nom")) == name
-                        and str(offer.get("periode")) == "mensuel"
+                        and str(offer.get("periode")) == EXPECTED_PERIODS[offer_id]
                         and float(offer.get("prix_ht", -1)) == price
                         and int(offer.get("espace_mo") or 0) == space
                         and int(offer.get("courriels") or 0) == emails
@@ -205,7 +210,7 @@ def main() -> int:
                         errors.append(f"API offre {offer_id}: valeurs/catégorie/période inattendues.")
                     else:
                         checks += 1
-                        print(f"OK  API {offer_id} — {kind}, {price} € HT/mois")
+                        print(f"OK  API {offer_id} — {kind}, {price} € HT/{period_suffix(offer_id)}")
 
                 # Featured cards are a deliberate subset; verify exact data and CTA.
                 cards = page.locator("#offers-grid .offer-card")
@@ -226,7 +231,7 @@ def main() -> int:
                     expected_featured = raw.get("featured") in (1, "1", True)
                     if is_featured != expected_featured:
                         errors.append(f"Carte {offer_id}: badge recommandé incohérent avec l’API.")
-                    price_text = f"{format_number(page, raw['prix_ht'])} € HT/mois"
+                    price_text = f"{format_number(page, raw['prix_ht'])} € HT/{period_suffix(offer_id)}"
                     if price_text not in text:
                         errors.append(f"Carte {offer_id}: prix/période affiché incorrect.")
                     for feature in (str(raw.get("description") or ""),):
@@ -290,7 +295,7 @@ def main() -> int:
                         compact_digits(cell) for cell in expected_cells
                     ]:
                         errors.append(f"Ligne {offer_id}: caractéristiques comparatives incorrectes.")
-                    if f"{format_number(page, raw['prix_ht'])} € HT/mois" not in cells[4]:
+                    if f"{format_number(page, raw['prix_ht'])} € HT/{period_suffix(offer_id)}" not in cells[4]:
                         errors.append(f"Ligne {offer_id}: tarif/période incorrect.")
                     target = "/serveurs.html" if raw["type"] == "serveur" else "/client/login.html"
                     cta = row.get_by_role("link")
@@ -311,7 +316,7 @@ def main() -> int:
                 for service_id in ("base", "domaine"):
                     raw = by_id[service_id]
                     badge = page.locator(f"[data-offer-price='{service_id}']")
-                    expected_badge = f"{format_number(page, raw['prix_ht'])} € HT/mois"
+                    expected_badge = f"{format_number(page, raw['prix_ht'])} € HT/{period_suffix(service_id)}"
                     if badge.count() != 1 or clean(badge.inner_text()) != expected_badge:
                         errors.append(f"Service {service_id}: badge prix/période incorrect.")
                     else:
@@ -383,7 +388,7 @@ def main() -> int:
                 "espace_mo": spec[3],
                 "courriels": spec[4],
                 "bases": spec[5],
-                "periode": "mensuel",
+                "periode": EXPECTED_PERIODS[oid],
                 "featured": 1 if oid in {"xxl", "sd-l"} else 0,
                 "description": {
                     "hw-s": "Espace web de base", "m": "Espace web intermédiaire",

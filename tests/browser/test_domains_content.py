@@ -107,10 +107,10 @@ def main() -> int:
             name = parse_qs(urlsplit(route.request.url).query).get("name", [""])[0]
             domain_requests.append(name)
             if name == "disponible.fr":
-                payload = {"name": name, "available": True, "price": 10, "period": "mensuel"}
+                payload = {"name": name, "available": True, "price": 10, "period": "an"}
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
             elif name == "pris.fr":
-                payload = {"name": name, "available": False, "price": 10, "period": "mensuel"}
+                payload = {"name": name, "available": False, "price": 10, "period": "an"}
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
             elif name == '<img src=x onerror="alert(1)">.fr':
                 # Return an untrusted string in the API payload to ensure it is never inserted as HTML.
@@ -121,7 +121,7 @@ def main() -> int:
                         "name": '<img src=x onerror="alert(1)">.fr',
                         "available": True,
                         "price": 10,
-                        "period": "mensuel",
+                        "period": "an",
                     }),
                 )
             else:
@@ -243,7 +243,7 @@ def main() -> int:
 
             # Deterministic, intercepted API outcomes: free / already registered / invalid extension.
             scenarios = (
-                ("disponible.fr", "Disponible — 10 € HT/mois"),
+                ("disponible.fr", "Disponible — 10 € HT/an"),
                 ("pris.fr", "Ce nom de domaine n’est pas disponible."),
                 ("test.toolongextension", "Vérification impossible : Extension de domaine invalide."),
             )
@@ -270,7 +270,7 @@ def main() -> int:
             xss_value = '<img src=x onerror="alert(1)">.fr'
             input_field.fill(xss_value)
             button.click()
-            page.get_by_text("Disponible — 10 € HT/mois", exact=True).wait_for(timeout=10_000)
+            page.get_by_text("Disponible — 10 € HT/an", exact=True).wait_for(timeout=10_000)
             result_html = result.inner_html().lower()
             xss_was_submitted = bool(domain_requests and domain_requests[-1] == xss_value)
             if (
