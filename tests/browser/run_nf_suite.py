@@ -155,17 +155,23 @@ def nf08(page: Page, threshold_ms: float) -> None:
 
 
 async def nf09_async(args: argparse.Namespace) -> None:
-    host = (urlsplit(args.url).hostname or "").lower()
-    if host not in {"localhost", "127.0.0.1", "::1"}:
-        raise SkipCase(f"cible non locale ({host}); charge non exécutée pour protéger le serveur réel")
-    if os.environ.get("SAE_NF_ALLOW_LOCAL_LOAD") != "1":
-        raise SkipCase("opt-in absent; définir SAE_NF_ALLOW_LOCAL_LOAD=1 sur un environnement de test local")
+    parsed = urlsplit(args.url)
+    host = (parsed.hostname or "").lower()
+    local = host in {"localhost", "127.0.0.1", "::1"}
+    remote_allowed = args.allow_remote_load and host == "datamining.sae.fr"
+    if not local and not remote_allowed:
+        raise SkipCase(f"cible non locale ({host}); pour autoriser explicitement le serveur approuvé, utiliser --allow-remote-load")
+    if local and os.environ.get("SAE_NF_ALLOW_LOCAL_LOAD") != "1":
+        raise SkipCase("opt-in local absent; définir SAE_NF_ALLOW_LOCAL_LOAD=1 pour une cible localhost")
+    if remote_allowed and parsed.scheme != "https":
+        raise SkipCase("le run distant exige HTTPS; utiliser --url https://datamining.sae.fr/")
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         contexts = []
         try:
             async def read_only(route):
-                if route.request.method not in {"GET", "HEAD", "OPTIONS"}:
+                request_host = (urlsplit(route.request.url).hostname or "").lower()
+                if request_host != host or route.request.method not in {"GET", "HEAD", "OPTIONS"}:
                     await route.abort()
                 else:
                     await route.continue_()
@@ -174,12 +180,17 @@ async def nf09_async(args: argparse.Namespace) -> None:
                 await context.route("**/*", read_only)
                 contexts.append(context)
             pages = [await context.new_page() for context in contexts]
+            server_errors: list[str] = []
+            for page in pages:
+                page.on("response", lambda response: server_errors.append(f"HTTP {response.status} {response.url}") if response.status >= 500 else None)
             started = time.monotonic()
             responses = await asyncio.gather(*(page.goto(args.url, wait_until="domcontentloaded", timeout=60_000) for page in pages))
+            await asyncio.gather(*(page.wait_for_load_state("networkidle", timeout=20_000) for page in pages), return_exceptions=True)
             elapsed = time.monotonic() - started
-            check("toutes les sessions locales ont chargé la page", all(response and response.status < 400 for response in responses))
+            check("toutes les sessions autorisées ont chargé la page", all(response and response.status < 400 for response in responses))
             check("toutes les sessions ont du contenu", all((await page.locator("body").inner_text()).strip() for page in pages))
-            print(f"INFO {args.users} navigations concurrentes en {elapsed:.2f}s; mesures via navigateur, pas un benchmark de capacité complet")
+            check("aucune réponse HTTP 5xx observée", not server_errors, "; ".join(server_errors[:10]))
+            print(f"INFO {args.users} navigations concurrentes en {elapsed:.2f}s; requêtes mutatives et hôtes tiers bloqués")
         finally:
             for context in contexts: await context.close()
             await browser.close()
@@ -261,6 +272,7 @@ def main() -> int:
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--tests", nargs="+", help="Ex. NF-04 NF-06")
     parser.add_argument("--users", type=int, default=20)
+    parser.add_argument("--allow-remote-load", action="store_true", help="Autorise NF-09 uniquement vers https://datamining.sae.fr/; toute autre cible distante reste interdite.")
     parser.add_argument("--api-threshold-ms", type=float, default=2000)
     args = parser.parse_args()
     if not 1 <= args.users <= 50: parser.error("--users doit être compris entre 1 et 50")

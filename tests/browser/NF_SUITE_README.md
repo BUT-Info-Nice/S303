@@ -45,7 +45,7 @@ python tests/browser/run_nf_suite.py --tests NF-05 NF-08 NF-09 NF-12 NF-14
 
 ### NF-09 : garde-fou charge
 
-NF-09 est limité à `localhost`, `127.0.0.1` ou `::1`, et exige un opt-in explicite. Une cible non locale ou l’absence d’opt-in est reportée comme `ATTENTION/BLOQUÉ` (pas comme échec), sans requête de charge. En cible autorisée, le runner crée 1 à 50 contextes et lance les navigations simultanément; les méthodes autres que GET/HEAD/OPTIONS sont bloquées.
+NF-09 est limité par défaut à `localhost`, `127.0.0.1` ou `::1`, avec opt-in `SAE_NF_ALLOW_LOCAL_LOAD=1`. Pour le serveur distant explicitement autorisé par l’utilisateur, `--allow-remote-load` n’accepte que `https://datamining.sae.fr/`. Toutes les requêtes vers d’autres hôtes et toutes les méthodes autres que GET/HEAD/OPTIONS sont bloquées. Sans autorisation/URL conforme, le cas est `ATTENTION/BLOQUÉ` et n’envoie aucune requête de charge. En cible autorisée, 1 à 50 navigations sont lancées simultanément; ce n’est pas un benchmark de capacité complet.
 
 ```bash
 SAE_BASE_URL=http://127.0.0.1:8080/ \
@@ -53,7 +53,14 @@ SAE_NF_ALLOW_LOCAL_LOAD=1 \
 python tests/browser/run_nf_suite.py --tests NF-09 --users 20
 ```
 
-Ne pas changer la cible vers la VM réelle ou un service tiers. Ce cas ne remplace pas un outil de charge concurrent (k6/Locust) ni une mesure de capacité backend.
+Pour exécuter le run distant explicitement autorisé vers le seul hôte approuvé, utiliser HTTPS et exactement 20 sessions :
+
+```bash
+python tests/browser/run_nf_suite.py --tests NF-09 --users 20 \\
+  --allow-remote-load --url https://datamining.sae.fr/
+```
+
+Ce run est en lecture seule (hôte différent et méthodes mutatives bloqués), mais il génère bien 20 navigations simultanées sur le serveur. Ne pas l’exécuter pendant un incident ou une période de pointe. Il ne remplace pas un outil de charge concurrent (k6/Locust) ni une mesure complète de capacité backend.
 
 ## Interprétation / limites
 
