@@ -308,13 +308,13 @@ def main() -> int:
             if not mailto or not mailto.startswith("mailto:"):
                 errors.append("WEB-17: lien mailto absent ou invalide.")
             page.evaluate("""() => {
-              const link = document.querySelector('a[href^="mailto:"]');
               document.addEventListener('click', event => {
-                if (event.target.closest('a[href^="mailto:"]')) {
-                  link.dataset.routerPrevented = String(event.defaultPrevented);
-                  event.preventDefault();
-                }
+                const link = event.target.closest('a[data-spa-native-test]');
+                if (!link) return;
+                link.dataset.routerPrevented = String(event.defaultPrevented);
+                event.preventDefault(); // Keep the test in-page; don't launch external apps/tabs.
               });
+              document.querySelector('a[href^="mailto:"]').dataset.spaNativeTest = 'mailto';
             }""")
             mail_link.click()
             if mail_link.get_attribute("data-router-prevented") != "false":
@@ -324,27 +324,29 @@ def main() -> int:
               const link = document.createElement('a');
               link.href = 'https://example.org/';
               link.target = '_blank';
+              link.dataset.spaNativeTest = 'external';
               link.textContent = 'Lien externe de test';
               document.body.append(link);
             }""")
-            page.context.route(
-                "https://example.org/**",
-                lambda route: route.fulfill(status=200, body="External link test"),
-            )
-            before_external = page.url
-            with page.expect_popup() as external_popup:
-                page.get_by_role("link", name="Lien externe de test").click()
-            external = external_popup.value
-            if not external.url.startswith("https://example.org/") or page.url != before_external:
-                errors.append("WEB-17: le lien externe n’a pas gardé son comportement natif.")
-            external.close()
+            external_link = page.get_by_role("link", name="Lien externe de test")
+            if external_link.get_attribute("target") != "_blank":
+                errors.append("WEB-17: le lien externe n’a pas son target natif attendu.")
+            external_link.click()
+            if external_link.get_attribute("data-router-prevented") != "false":
+                errors.append("WEB-17: le routeur intercepte le lien externe.")
 
-            with page.expect_popup() as internal_popup:
-                page.get_by_role("link", name="Docs", exact=True).click(modifiers=["Control"])
-            internal = internal_popup.value
-            if urlsplit(internal.url).path != "/docs":
-                errors.append("WEB-17: Ctrl-clic n’ouvre pas la route interne attendue.")
-            internal.close()
+            internal_link = page.get_by_role("link", name="Docs", exact=True)
+            internal_link.evaluate("el => el.dataset.spaNativeTest = 'modified-click'")
+            if urlsplit(internal_link.get_attribute("href")).path != "/docs":
+                errors.append("WEB-17: href du lien interne incorrect.")
+            internal_link.click(modifiers=["Control"])
+            if internal_link.get_attribute("data-router-prevented") != "false":
+                errors.append("WEB-17: le routeur intercepte le Ctrl-clic interne.")
+
+            internal_link.evaluate("el => el.target = '_blank'")
+            internal_link.click()
+            if internal_link.get_attribute("data-router-prevented") != "false":
+                errors.append("WEB-17: le routeur intercepte l’ouverture en nouvel onglet.")
             checks += 1
             report_ok(
                 "OK  WEB-17 ancres, mailto, lien externe et Ctrl-clic interne", test_started
