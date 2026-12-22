@@ -153,7 +153,7 @@ def main() -> int:
                     # threshold near the top, not merely when it enters the viewport.
                     page.evaluate(
                         "id => { const node = document.getElementById(id); "
-                        "const top = window.scrollY + node.getBoundingClientRect().top - 140; "
+                        "const top = window.scrollY + node.getBoundingClientRect().top - 120; "
                         "window.scrollTo({top, behavior: 'instant'}); "
                         "window.dispatchEvent(new Event('scroll')); }",
                         target_id,
