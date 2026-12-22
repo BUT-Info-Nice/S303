@@ -1,5 +1,6 @@
 # Données runtime du back-end (compteurs de limitation, factures, etc.)
 /projet/back/storage/
+/artifacts/
 
 # Environnement Python du CLI
 __pycache__/
