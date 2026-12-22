@@ -82,6 +82,8 @@ def main() -> int:
                 faq = faqs.nth(i)
                 summary = faq.locator("summary")
                 summary.click()
+                # Answers animate into view; wait beyond the documented 280 ms entrance transition.
+                page.wait_for_timeout(350)
                 check(f"FAQ {i + 1} ouverte au clic", faq.get_attribute("open") is not None and faq.locator("p").is_visible())
                 summary.press("Enter")
                 check(f"FAQ {i + 1} fermée au clavier", faq.get_attribute("open") is None)
