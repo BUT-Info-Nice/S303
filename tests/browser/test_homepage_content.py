@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,7 +30,20 @@ def main() -> int:
         default="artifacts/homepage-full.png",
         help="Chemin du screenshot PNG à joindre au compte-rendu.",
     )
+    parser.add_argument(
+        "--scp-destination",
+        default=os.getenv("SAE_SCREENSHOT_DEST"),
+        help="Destination SCP, ex. user@100.64.0.1:/home/user/ (ou SAE_SCREENSHOT_DEST).",
+    )
+    parser.add_argument(
+        "--scp-port",
+        type=int,
+        default=int(os.getenv("SAE_SCREENSHOT_SSH_PORT", "22")),
+        help="Port SSH de destination (défaut : 22).",
+    )
     args = parser.parse_args()
+    if not 1 <= args.scp_port <= 65535:
+        parser.error("Le port SCP doit être compris entre 1 et 65535.")
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     errors: list[str] = []
@@ -129,6 +143,17 @@ def main() -> int:
         browser.close()
 
     print(f"Screenshot : {output} (1440 × {page_height} px)")
+    if args.scp_destination:
+        print(f"Transfert SCP vers {args.scp_destination} …")
+        try:
+            subprocess.run(
+                ["scp", "-P", str(args.scp_port), str(output), args.scp_destination],
+                check=True,
+            )
+            print("Transfert SCP terminé.")
+        except (subprocess.CalledProcessError, FileNotFoundError) as error:
+            print(f"ÉCHEC du transfert SCP : {error}", file=sys.stderr)
+            return 1
     if errors:
         print(f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s):")
         for error in errors:
