@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Safely execute CAT-07 against a disposable isolated database and local PHP API.
+"""Run CAT-07 using a disposable DB and a temporary least-exposed test MySQL account.
 
-The script never connects to the configured production API. It creates a uniquely named
-MariaDB/MySQL database from the checked-in schema, starts PHP's built-in server with DB_NAME
-pointing only at that database, toggles hw-s in a transaction-like restore/cleanup flow, and
-always attempts to restore the original active flag and drop the temporary database.
-
-By default, connection settings are read from the project's existing PHP config. Optional
-DB_HOST, DB_USER, DB_PASS, DB_PORT environment values override them. The configured DB user must
-be allowed to CREATE/DROP databases. The mysql client and PHP CLI with pdo_mysql are required.
+No production API is called. The script prompts locally for an existing MySQL administrator
+(or accepts CAT07_ADMIN_DB_USER / CAT07_ADMIN_DB_PASS from a secure local environment), creates
+one uniquely named test database plus a temporary role with ALL privileges only on that DB,
+starts a local PHP API using that role, checks the inactive offer, then drops both resources.
+The app's ordinary DB_USER cannot grant itself privileges; an existing MySQL administrator is
+required for the short setup/cleanup operations.
 """
 from __future__ import annotations
 
-import argparse
+import getpass
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -32,84 +31,90 @@ CONFIG = ROOT / "projet/back/config/config.php"
 PUBLIC = ROOT / "projet/back/public"
 
 
-def configured_database(php: str) -> dict[str, str]:
-    """Read effective DB constants from the existing PHP config without printing credentials."""
+class TestFailure(RuntimeError):
+    pass
+
+
+def read_database_config(php: str) -> dict[str, str]:
     code = (
         'require $argv[1]; '
-        'echo json_encode(["host" => DB_HOST, "name" => DB_NAME, '
-        '"user" => DB_USER, "pass" => DB_PASS, "port" => DB_PORT]);'
+        'echo json_encode(["host" => DB_HOST, "port" => DB_PORT]);'
     )
     result = subprocess.run(
         [php, "-r", code, str(CONFIG)], capture_output=True, text=True,
         env=os.environ.copy(), check=False,
     )
     if result.returncode:
-        raise TestFailure("Impossible de lire config.php: " + result.stderr.strip())
+        raise TestFailure("Impossible de lire la configuration DB PHP: " + result.stderr.strip())
     try:
         values = json.loads(result.stdout)
     except json.JSONDecodeError as error:
-        raise TestFailure("config.php n’a pas fourni de paramètres DB lisibles.") from error
+        raise TestFailure("Configuration DB PHP illisible.") from error
     return {key: str(value) for key, value in values.items()}
 
 
-class TestFailure(RuntimeError):
-    pass
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--database",
-        default=os.environ.get("CAT07_TEST_DB"),
-        help="Base de test précréée et vide; sans option, le script en crée une temporaire.",
-    )
+    parser_msg = "CAT-07 — base de test jetable, avec utilisateur temporaire limité à son schéma."
+    import argparse
+    parser = argparse.ArgumentParser(description=parser_msg)
+    parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur; sinon demandé de façon interactive.")
     args = parser.parse_args()
+
     mysql = shutil.which("mysql")
     php = shutil.which("php")
     if not mysql or not php:
-        print("ERREUR — les exécutables mysql et php sont requis.", file=sys.stderr)
+        print("ERREUR — mysql et PHP CLI sont requis; aucune base n’a été créée.", file=sys.stderr)
         return 2
     try:
-        configured = configured_database(php)
+        config = read_database_config(php)
     except TestFailure as error:
         print(f"ERREUR — {error}; aucune base n’a été créée.", file=sys.stderr)
         return 2
-    # Explicit environment values override the app config; otherwise reuse its existing local
-    # connection settings, keeping the user from having to copy credentials into this script.
-    host = os.environ.get("DB_HOST", configured["host"])
-    user = os.environ.get("DB_USER", configured["user"])
-    password = os.environ.get("DB_PASS", configured["pass"])
-    port = os.environ.get("DB_PORT", configured["port"])
-    if not user or not password:
-        print("ERREUR — config.php ne fournit pas DB_USER/DB_PASS; aucune base n’a été créée.", file=sys.stderr)
-        return 2
-    if not SCHEMA.is_file() or not PUBLIC.is_dir():
-        print(f"ERREUR — dépôt DataMining introuvable depuis {ROOT}.", file=sys.stderr)
+
+    admin_user = args.admin_user or input("Compte MySQL autorisé à créer base/utilisateur : ").strip()
+    admin_pass = os.environ.get("CAT07_ADMIN_DB_PASS")
+    if admin_pass is None:
+        admin_pass = getpass.getpass("Mot de passe administrateur MySQL (saisie masquée) : ")
+    if not admin_user or not admin_pass:
+        print("ERREUR — compte administrateur incomplet; aucune base n’a été créée.", file=sys.stderr)
         return 2
 
-    db_name = args.database or ("dm_cat07_test_" + uuid.uuid4().hex[:12])
-    if not re.fullmatch(r"[a-zA-Z0-9_]+", db_name):
-        print("ERREUR — nom de base invalide; seuls lettres, chiffres et underscore sont permis.", file=sys.stderr)
-        return 2
-    owns_database = args.database is None
-    mysql_env = os.environ.copy()
-    mysql_env["MYSQL_PWD"] = password
-    common = [mysql, "--host", host, "--port", str(port), "--user", user, "--default-character-set=utf8mb4"]
-    db_created = False
+    host = os.environ.get("DB_HOST", config["host"])
+    port = os.environ.get("DB_PORT", config["port"])
+    suffix = uuid.uuid4().hex[:12]
+    db_name = f"dm_cat07_test_{suffix}"
+    test_user = f"dm_cat07_{suffix}"
+    test_pass = secrets.token_hex(24)
+    sql_user = test_user.replace("'", "''")
+    db_sql = f"`{db_name}`"
+    admin_cmd = [mysql, "--host", host, "--port", str(port), "--user", admin_user, "--default-character-set=utf8mb4"]
+    admin_env = os.environ.copy()
+    admin_env["MYSQL_PWD"] = admin_pass
+    db_cmd = [mysql, "--host", host, "--port", str(port), "--user", test_user, "--default-character-set=utf8mb4"]
+    test_env = os.environ.copy()
+    test_env["MYSQL_PWD"] = test_pass
+    created = False
     server: subprocess.Popen | None = None
     original_active: int | None = None
-    result_code = 1
+    outcome = 1
 
-    def mysql_run(sql: str, *, database: str | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
-        command = common.copy()
+    def admin_sql(statement: str) -> subprocess.CompletedProcess:
+        # Feed SQL on stdin so the generated temporary password is not exposed in argv.
+        return subprocess.run(admin_cmd + ["--batch"], input=statement, capture_output=True, text=True, env=admin_env, check=False)
+
+    def test_sql(statement: str, *, database: bool = True, stdin: str | None = None) -> subprocess.CompletedProcess:
+        command = db_cmd.copy()
         if database:
-            command.extend(["--database", database])
-        command.extend(["--batch", "--skip-column-names", "--execute", sql] if stdin is None else ["--batch", "--skip-column-names"])
-        return subprocess.run(command, input=stdin, text=True, capture_output=True, env=mysql_env, check=False)
+            command.extend(["--database", db_name])
+        if stdin is None:
+            command.extend(["--batch", "--skip-column-names", "--execute", statement])
+        else:
+            command.extend(["--batch", "--skip-column-names"])
+        return subprocess.run(command, input=stdin, capture_output=True, text=True, env=test_env, check=False)
 
     def api_offers(base: str) -> list[dict]:
-        request = urllib.request.Request(base + "/api/offers", headers={"Accept": "application/json"})
-        with urllib.request.urlopen(request, timeout=5) as response:
+        req = urllib.request.Request(base + "/api/offers", headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as response:
             if response.status != 200:
                 raise TestFailure(f"GET /api/offers: HTTP {response.status}")
             payload = json.loads(response.read().decode("utf-8"))
@@ -118,98 +123,78 @@ def main() -> int:
         return payload["offers"]
 
     try:
-        print(f"Base isolée temporaire : {db_name}")
-        if owns_database:
-            created = mysql_run(f"CREATE DATABASE `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-            if created.returncode:
-                raise TestFailure("CREATE DATABASE refusé: " + (created.stderr.strip() or created.stdout.strip()))
-            db_created = True
-        else:
-            present = mysql_run(
-                "SELECT COUNT(*) FROM information_schema.schemata "
-                f"WHERE schema_name = '{db_name}'"
-            )
-            if present.returncode or present.stdout.strip() != "1":
-                raise TestFailure(f"La base précréée {db_name} est introuvable ou inaccessible.")
-            tables = mysql_run(
-                "SELECT COUNT(*) FROM information_schema.tables "
-                f"WHERE table_schema = '{db_name}'"
-            )
-            if tables.returncode or tables.stdout.strip() != "0":
-                raise TestFailure(f"La base précréée {db_name} n’est pas vide; arrêt sans modification.")
-            print(f"Utilisation de la base précréée vide : {db_name}")
+        print(f"Création des ressources isolées : {db_name} / {test_user}")
+        setup_db = admin_sql(
+            f"CREATE DATABASE {db_sql} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+        )
+        if setup_db.returncode:
+            raise TestFailure("L’administrateur MySQL n’a pas pu créer le schéma de test: " + (setup_db.stderr.strip() or setup_db.stdout.strip()))
+        created = True
+        setup_user = admin_sql(
+            f"CREATE USER '{sql_user}'@'127.0.0.1' IDENTIFIED BY '{test_pass}';\n"
+            f"GRANT ALL PRIVILEGES ON {db_sql}.* TO '{sql_user}'@'127.0.0.1';"
+        )
+        if setup_user.returncode:
+            raise TestFailure("L’administrateur MySQL n’a pas pu créer/autoriser le rôle de test: " + (setup_user.stderr.strip() or setup_user.stdout.strip()))
 
-        # The canonical SQL script names the development database. Omit only its CREATE/USE
-        # directives; the mysql client is explicitly connected to the isolated schema below.
         schema = SCHEMA.read_text(encoding="utf-8")
+        # Do not execute the source file's CREATE DATABASE/USE development directives.
         schema = re.sub(
             r"(?im)^CREATE DATABASE IF NOT EXISTS `datamining`\s+CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\s*",
-            "",
-            schema,
+            "", schema,
         )
         schema = re.sub(r"(?im)^USE `datamining`\s*;[^\n]*\n", "", schema)
-        imported = mysql_run("", database=db_name, stdin=schema)
+        imported = test_sql("", stdin=schema)
         if imported.returncode:
-            raise TestFailure("Import du schéma de test impossible: " + (imported.stderr.strip() or imported.stdout.strip()))
+            raise TestFailure("Import du schéma dans la base dédiée impossible: " + imported.stderr.strip())
 
-        # Pick a free loopback port, then run the API with DB_NAME pinned to the disposable DB.
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             api_port = sock.getsockname()[1]
-        app_env = os.environ.copy()
-        app_env.update({"DB_HOST": host, "DB_NAME": db_name, "DB_USER": user, "DB_PASS": password, "DB_PORT": str(port), "APP_DEBUG": "0"})
+        php_env = os.environ.copy()
+        php_env.update({"DB_HOST": host, "DB_NAME": db_name, "DB_USER": test_user, "DB_PASS": test_pass, "DB_PORT": str(port), "APP_DEBUG": "0"})
         server = subprocess.Popen(
             [php, "-S", f"127.0.0.1:{api_port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")],
-            cwd=ROOT / "projet/back",
-            env=app_env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            cwd=ROOT / "projet/back", env=php_env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         base = f"http://127.0.0.1:{api_port}"
+        initial: list[dict] | None = None
         deadline = time.monotonic() + 12
-        initial_offers: list[dict] | None = None
         while time.monotonic() < deadline:
             if server.poll() is not None:
                 raise TestFailure(f"Serveur PHP terminé prématurément (code {server.returncode}).")
             try:
-                initial_offers = api_offers(base)
+                initial = api_offers(base)
                 break
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
                 time.sleep(0.15)
-        if initial_offers is None:
-            raise TestFailure("API locale de test non disponible après 12 secondes.")
-
-        initial = next((offer for offer in initial_offers if offer.get("id") == "hw-s"), None)
-        if not initial:
+        if initial is None:
+            raise TestFailure("API locale non disponible après 12 secondes.")
+        hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
+        if not hw_s:
             raise TestFailure("hw-s absent du catalogue initial de la base fraîche.")
-        original_active = int(initial.get("actif", 1))
-        print(f"OK  base neuve — hw-s actif={original_active}")
+        original_active = int(hw_s.get("actif", 1))
         if original_active != 1:
             raise TestFailure("La donnée seed hw-s devrait être active initialement.")
+        print("OK  base isolée initialisée — hw-s actif")
 
-        disabled = mysql_run("UPDATE offres SET actif = 0 WHERE id = 'hw-s'", database=db_name)
-        if disabled.returncode:
-            raise TestFailure("Impossible de désactiver hw-s dans la base temporaire: " + disabled.stderr.strip())
-        after_disable = api_offers(base)
-        visible_after_disable = any(offer.get("id") == "hw-s" for offer in after_disable)
-        if visible_after_disable:
-            raise TestFailure("CAT-07 échoué: hw-s apparaît encore dans GET /api/offers après désactivation.")
-        print("OK  CAT-07 — hw-s désactivé et absent du catalogue API")
+        changed = test_sql("UPDATE offres SET actif = 0 WHERE id = 'hw-s'")
+        if changed.returncode:
+            raise TestFailure("Désactivation de hw-s impossible: " + changed.stderr.strip())
+        visible = any(offer.get("id") == "hw-s" for offer in api_offers(base))
+        if visible:
+            raise TestFailure("CAT-07 échoué: hw-s reste visible après désactivation.")
+        print("OK  CAT-07 — hw-s inactif absent de GET /api/offers")
 
-        restored = mysql_run("UPDATE offres SET actif = 1 WHERE id = 'hw-s'", database=db_name)
-        if restored.returncode:
-            raise TestFailure("Restauration de la ligne temporaire échouée: " + restored.stderr.strip())
-        restored_offers = api_offers(base)
-        if not any(offer.get("id") == "hw-s" for offer in restored_offers):
-            raise TestFailure("hw-s ne réapparaît pas après restauration dans la base de test.")
-        print("OK  restauration — hw-s revenu dans le catalogue API")
-        result_code = 0
+        restored = test_sql("UPDATE offres SET actif = 1 WHERE id = 'hw-s'")
+        if restored.returncode or not any(offer.get("id") == "hw-s" for offer in api_offers(base)):
+            raise TestFailure("Restauration de hw-s non confirmée dans le catalogue API.")
+        print("OK  état restauré — hw-s réapparaît dans GET /api/offers")
+        outcome = 0
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
         print(f"ÉCHEC CAT-07 — {error}", file=sys.stderr)
     finally:
-        if db_created and original_active is not None:
-            # Restore the seed row even on test error before dropping the disposable database.
-            mysql_run(f"UPDATE offres SET actif = {original_active} WHERE id = 'hw-s'", database=db_name)
         if server is not None:
             server.terminate()
             try:
@@ -217,19 +202,18 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait(timeout=3)
-        if db_created:
-            dropped = mysql_run(f"DROP DATABASE IF EXISTS `{db_name}`")
-            if dropped.returncode:
-                print(f"AVERTISSEMENT — suppression manuelle requise pour {db_name}: {dropped.stderr.strip()}", file=sys.stderr)
-                result_code = 1
+        if created:
+            cleanup = admin_sql(f"DROP DATABASE IF EXISTS {db_sql}; DROP USER IF EXISTS '{sql_user}'@'127.0.0.1';")
+            if cleanup.returncode:
+                print("AVERTISSEMENT — nettoyage administrateur incomplet; ressources à supprimer manuellement:", file=sys.stderr)
+                print(f"  base: {db_name}; utilisateur: {test_user}@127.0.0.1", file=sys.stderr)
+                print(cleanup.stderr.strip(), file=sys.stderr)
+                outcome = 1
             else:
-                print("OK  base temporaire supprimée; base partagée inchangée")
-        elif args.database:
-            print(f"Base de test persistante conservée vide : {db_name}")
-    if result_code == 0:
-        cleanup = "base temporaire supprimée" if db_created else "base isolée précréée conservée"
-        print(f"SUCCÈS — CAT-07 exécuté isolément; hw-s restauré; {cleanup}.")
-    return result_code
+                print("OK  base et utilisateur temporaires supprimés; base partagée inchangée")
+    if outcome == 0:
+        print("SUCCÈS — CAT-07 exécuté sur base isolée; aucune mutation de la base partagée.")
+    return outcome
 
 
 if __name__ == "__main__":
