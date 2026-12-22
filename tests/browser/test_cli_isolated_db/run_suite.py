@@ -1,4 +1,4 @@
-"""Run CLI-01..CLI-08 one at a time and report real child exit codes."""
+"""Run CLI-01..CLI-09 one at a time and report real child exit codes."""
 from __future__ import annotations
 import argparse
 import subprocess
@@ -22,19 +22,19 @@ def main() -> int:
     def parse_case(value: str) -> int:
         try:
             number = int(value.upper().removeprefix("CLI-"))
-            if 1 <= number <= 8:
+            if 1 <= number <= 9:
                 return number
         except ValueError:
             pass
-        parser.error(f"cas CLI invalide : {value}; valeurs acceptées CLI-01 à CLI-08")
+        parser.error(f"cas CLI invalide : {value}; valeurs acceptées CLI-01 à CLI-09")
         raise AssertionError("argparse.error doit terminer le programme")
 
     if args.tests:
         selected = list(dict.fromkeys(parse_case(value) for value in args.tests))
     elif args.start_at:
-        selected = list(range(parse_case(args.start_at), 9))
+        selected = list(range(parse_case(args.start_at), 10))
     else:
-        selected = list(range(1, 9))
+        selected = list(range(1, 10))
 
     passed: list[str] = []
     failed: list[tuple[str, int]] = []
@@ -60,7 +60,7 @@ def main() -> int:
     implementation_summary = "NON IMPLÉMENTÉS / NON LIVRÉS : " + (", ".join(unimplemented) if unimplemented else "aucun")
     print(red(failure_summary, sys.stdout) if failed else failure_summary)
     print(orange(implementation_summary, sys.stdout) if unimplemented else implementation_summary)
-    not_run = [f"CLI-{n:02d}" for n in range(1, 9) if n not in selected]
+    not_run = [f"CLI-{n:02d}" for n in range(1, 10) if n not in selected]
     print("Non exécutés : " + (", ".join(not_run) if not_run else "aucun"))
     return 1 if failed or unimplemented else 0
 

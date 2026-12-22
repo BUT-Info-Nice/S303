@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[3]
 FRONT = ROOT / "projet/front"
 CLIENT_ID = 817
 DASHBOARD = {
-    "client": {"id": CLIENT_ID, "nom": "Client CLI Test", "email": "cli-test@example.invalid"},
+    "client": {"id": CLIENT_ID, "nom": "Client CLI Test", "email": "cli-test@example.invalid",
+               "telephone": "0601020304", "adresse": "12 rue du Test, Nice"},
     "stats": {"espace_utilise": 12, "espace_total": 100, "courriels_utilises": 2,
               "courriels_total": 10, "factures_impayees": 1},
     "services": [
@@ -155,6 +156,17 @@ def run_case(case: str) -> int:
                 check(not popup.is_closed(), "la fenêtre du PDF s'est fermée immédiatement")
                 check(pdf_response.value.status == 200 and pdf_response.value.headers.get("content-type", "").startswith("application/pdf"), "réponse PDF incorrecte")
                 check(pdf_requests == ["GET /api/invoices/9182/pdf"], "le bon PDF n'a pas été demandé")
+            elif case == "CLI-09":
+                page.locator('[data-tab="settings"]').click()
+                expected = {"#set-name": DASHBOARD["client"]["nom"],
+                            "#set-email": DASHBOARD["client"]["email"],
+                            "#set-phone": DASHBOARD["client"]["telephone"],
+                            "#set-address": DASHBOARD["client"]["adresse"]}
+                for selector, value in expected.items():
+                    field = page.locator(selector)
+                    check(field.input_value() == value and field.get_attribute("readonly") is not None, f"coordonnée incorrecte ou modifiable: {selector}")
+                support_link = page.locator('[data-panel="settings"] a[href*="contact.html"]')
+                check(support_link.count() == 1 and "contactez le support" in support_link.inner_text().lower(), "lien de support absent")
             else:
                 raise ValueError("Cas CLI navigateur inconnu: " + case)
             browser.close()
