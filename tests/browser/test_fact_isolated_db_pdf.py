@@ -18,11 +18,15 @@ SERVICE = ROOT / "projet/back/app/Services/FacturePdf.php"
 def main() -> int:
     php = shutil.which("php")
     extractor = shutil.which("pdftotext")
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        PdfReader = None
     if not php:
         print("PHP CLI requis pour FACT-09.", file=sys.stderr)
         return 2
-    if not extractor:
-        print(orange("NON LIVRÉ FACT-09 — pdftotext absent; aucune base créée ni modifiée"), file=sys.stderr)
+    if not extractor and PdfReader is None:
+        print(orange("NON LIVRÉ FACT-09 — installe pypdf dans le venv (`python -m pip install pypdf`) ou Poppler (`pdftotext`) ; aucune base créée ni modifiée"), file=sys.stderr)
         return 3
     temp_dir = tempfile.mkdtemp(prefix="sae-fact09-")
     try:
@@ -39,11 +43,15 @@ echo (new FacturePdf())->generer($f,$c,$l);'''
         pdf_path = Path(generated.stdout.strip())
         if not pdf_path.is_file() or not pdf_path.read_bytes().startswith(b"%PDF"):
             raise RuntimeError("Le générateur n'a pas produit un PDF valide.")
-        extracted = subprocess.run([extractor, pdf_path.as_posix(), "-"], capture_output=True,
-                                   text=True, check=False)
-        if extracted.returncode:
-            raise RuntimeError("Extraction du PDF impossible: " + extracted.stderr.strip())
-        text = unicodedata.normalize("NFKD", " ".join(extracted.stdout.split())).encode("ascii", "ignore").decode().lower()
+        if PdfReader is not None:
+            text = " ".join((page.extract_text() or "") for page in PdfReader(pdf_path).pages)
+        else:
+            extracted = subprocess.run([extractor, pdf_path.as_posix(), "-"], capture_output=True,
+                                       text=True, check=False)
+            if extracted.returncode:
+                raise RuntimeError("Extraction du PDF impossible: " + extracted.stderr.strip())
+            text = extracted.stdout
+        text = unicodedata.normalize("NFKD", " ".join(text.split())).encode("ascii", "ignore").decode().lower()
         expected = ["dm datamining", "f-2026-0099", "demo invoice client", "finance@example.invalid",
                     "emis le", "echeance", "service", "qte", "pu ht", "total ht",
                     "sous-total ht", "tva 20 %", "total ttc"]
