@@ -43,9 +43,9 @@ def save_profiles(profiles: dict[str, dict[str, Any]], config_path: Path = CONFI
     config_path.chmod(0o600)
 
 
-def transfer_file(
+def transfer_files(
     profile_name: str,
-    local_file: str | Path,
+    local_files: list[str | Path],
     config_path: Path = CONFIG_PATH,
 ) -> None:
     profiles = load_profiles(config_path)
@@ -54,9 +54,12 @@ def transfer_file(
         available = ", ".join(sorted(profiles)) or "aucun"
         raise ValueError(f"Profil SSH inconnu : {profile_name}. Profils disponibles : {available}.")
 
-    source = Path(local_file).expanduser().resolve()
-    if not source.is_file():
-        raise ValueError(f"Fichier local introuvable : {source}")
+    sources = [Path(path).expanduser().resolve() for path in local_files]
+    if not sources:
+        raise ValueError("Aucun fichier fourni pour le transfert SSH.")
+    for source in sources:
+        if not source.is_file():
+            raise ValueError(f"Fichier local introuvable : {source}")
 
     host = str(profile.get("host", ""))
     username = str(profile.get("user", ""))
@@ -71,8 +74,7 @@ def transfer_file(
     if not remote_dir.startswith("/") or any(char in remote_dir for char in "\n\r\x00"):
         raise ValueError(f"Le répertoire distant du profil {profile_name} doit être absolu.")
 
-    destination_path = f"{remote_dir.rstrip('/')}/{source.name}"
-    destination = f"{username}@{host}:{shlex.quote(destination_path)}"
+    destination = f"{username}@{host}:{shlex.quote(remote_dir.rstrip('/') + '/')}"
     command = ["scp", "-P", str(port)]
     identity_file = profile.get("identity_file")
     if identity_file:
@@ -80,8 +82,17 @@ def transfer_file(
         if not key_path.is_file():
             raise ValueError(f"Clé SSH introuvable : {key_path}")
         command.extend(["-i", str(key_path)])
-    command.extend([str(source), destination])
+    command.extend([str(source) for source in sources])
+    command.append(destination)
     subprocess.run(command, check=True)
+
+
+def transfer_file(
+    profile_name: str,
+    local_file: str | Path,
+    config_path: Path = CONFIG_PATH,
+) -> None:
+    transfer_files(profile_name, [local_file], config_path)
 
 
 def main() -> int:

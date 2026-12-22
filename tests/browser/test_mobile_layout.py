@@ -6,7 +6,10 @@ import argparse
 import os
 import sys
 import time
+from pathlib import Path
 from urllib.parse import urljoin
+
+from ssh_manager import transfer_files
 
 try:
     from playwright.sync_api import sync_playwright
@@ -29,6 +32,30 @@ ROUTES = (
 )
 
 
+def capture_full_page(page, output: Path, delay_ms: int = 120) -> int:
+    """Scroll through a mobile page to trigger lazy content, then save a full-height image."""
+    previous_height = 0
+    stable_rounds = 0
+    step = max(250, int(page.viewport_size["height"] * 0.8))
+    while stable_rounds < 2:
+        height = page.evaluate("document.documentElement.scrollHeight")
+        for position in range(0, height + step, step):
+            page.evaluate("position => window.scrollTo(0, position)", position)
+            page.wait_for_timeout(delay_ms)
+        page.wait_for_timeout(delay_ms)
+        new_height = page.evaluate("document.documentElement.scrollHeight")
+        stable_rounds = stable_rounds + 1 if new_height == previous_height else 0
+        previous_height = new_height
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_timeout(150)
+    page.screenshot(path=str(output), full_page=True, animations="disabled")
+    return page.evaluate("document.documentElement.scrollHeight")
+
+
+def screenshot_name(path: str) -> str:
+    return "home" if path == "/" else path.strip("/").replace("/", "-")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -38,11 +65,25 @@ def main() -> int:
     )
     parser.add_argument("--width", type=int, default=375, help="Largeur viewport mobile.")
     parser.add_argument("--height", type=int, default=812, help="Hauteur viewport mobile.")
+    parser.add_argument(
+        "--screenshot-dir",
+        type=Path,
+        default=Path("artifacts/mobile"),
+        help="Dossier des captures pleine hauteur.",
+    )
+    parser.add_argument(
+        "--ssh-profile",
+        default=os.getenv("SAE_SSH_PROFILE"),
+        help="Profil SSH facultatif pour transférer toutes les captures en lot.",
+    )
     args = parser.parse_args()
     if args.width < 320 or args.height < 480:
         parser.error("Le viewport mobile doit mesurer au moins 320 × 480 px.")
 
     base = args.base_url.rstrip("/") + "/"
+    args.screenshot_dir = args.screenshot_dir.expanduser().resolve()
+    args.screenshot_dir.mkdir(parents=True, exist_ok=True)
+    screenshots: list[Path] = []
     errors: list[str] = []
     checks = 0
     skipped = 0
@@ -108,6 +149,14 @@ def main() -> int:
                 multi_column = [grid for grid in metrics["grids"] if grid["columns"] > 1]
                 if multi_column:
                     errors.append(f"{path}: grille(s) non empilée(s) sur mobile : {multi_column}.")
+
+                image_path = args.screenshot_dir / f"{screenshot_name(path)}.png"
+                page_height = capture_full_page(page, image_path)
+                screenshots.append(image_path)
+                print(
+                    f"CAPTURE {path}: {image_path} "
+                    f"({args.width} × {page_height} px, viewport {args.width} × {args.height})"
+                )
                 if not any(error.startswith(f"{path}:") for error in errors):
                     checks += 1
                     elapsed = time.perf_counter() - case_started
@@ -126,6 +175,10 @@ def main() -> int:
                 page.get_by_role("button", name="Se connecter", exact=True).click()
                 page.wait_for_url("**/espace-client/tableau-de-bord", timeout=15_000)
                 page.locator(".client-shell").wait_for(timeout=12_000)
+                page.wait_for_function(
+                    "!document.documentElement.hasAttribute('data-route-loading')",
+                    timeout=12_000,
+                )
                 metrics = page.evaluate("""() => ({
                   width: document.documentElement.scrollWidth,
                   viewport: window.innerWidth,
@@ -136,6 +189,13 @@ def main() -> int:
                     errors.append("Dashboard: débordement horizontal sur mobile.")
                 if metrics["main"] > metrics["mainClient"] + 1:
                     errors.append("Dashboard: contenu principal trop large sur mobile.")
+                image_path = args.screenshot_dir / "dashboard.png"
+                page_height = capture_full_page(page, image_path)
+                screenshots.append(image_path)
+                print(
+                    f"CAPTURE dashboard: {image_path} "
+                    f"({args.width} × {page_height} px, viewport {args.width} × {args.height})"
+                )
                 if not any(error.startswith("Dashboard:") for error in errors):
                     checks += 1
                     elapsed = time.perf_counter() - case_started
@@ -146,6 +206,14 @@ def main() -> int:
             skipped += 1
             print("SKIP dashboard mobile authentifié (définir SAE_TEST_EMAIL et SAE_TEST_PASSWORD)")
         browser.close()
+
+    if args.ssh_profile and screenshots:
+        try:
+            print(f"Transfert de {len(screenshots)} capture(s) via le profil SSH « {args.ssh_profile} »…")
+            transfer_files(args.ssh_profile, screenshots)
+            print("Transfert des captures terminé.")
+        except Exception as error:
+            errors.append(f"Transfert des captures par SSH : {error}")
 
     elapsed = time.perf_counter() - run_started
     if errors:
