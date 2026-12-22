@@ -6,8 +6,9 @@ MariaDB/MySQL database from the checked-in schema, starts PHP's built-in server 
 pointing only at that database, toggles hw-s in a transaction-like restore/cleanup flow, and
 always attempts to restore the original active flag and drop the temporary database.
 
-Required environment: DB_HOST, DB_USER, DB_PASS (optionally DB_PORT). The DB user must be
-allowed to CREATE/DROP databases. The mysql client and PHP CLI with pdo_mysql are required.
+By default, connection settings are read from the project's existing PHP config. Optional
+DB_HOST, DB_USER, DB_PASS, DB_PORT environment values override them. The configured DB user must
+be allowed to CREATE/DROP databases. The mysql client and PHP CLI with pdo_mysql are required.
 """
 from __future__ import annotations
 
@@ -26,7 +27,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "projet/back/config/database.sql"
+CONFIG = ROOT / "projet/back/config/config.php"
 PUBLIC = ROOT / "projet/back/public"
+
+
+def configured_database(php: str) -> dict[str, str]:
+    """Read effective DB constants from the existing PHP config without printing credentials."""
+    code = (
+        'require $argv[1]; '
+        'echo json_encode(["host" => DB_HOST, "name" => DB_NAME, '
+        '"user" => DB_USER, "pass" => DB_PASS, "port" => DB_PORT]);'
+    )
+    result = subprocess.run(
+        [php, "-r", code, str(CONFIG)], capture_output=True, text=True,
+        env=os.environ.copy(), check=False,
+    )
+    if result.returncode:
+        raise TestFailure("Impossible de lire config.php: " + result.stderr.strip())
+    try:
+        values = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise TestFailure("config.php n’a pas fourni de paramètres DB lisibles.") from error
+    return {key: str(value) for key, value in values.items()}
 
 
 class TestFailure(RuntimeError):
@@ -34,17 +56,24 @@ class TestFailure(RuntimeError):
 
 
 def main() -> int:
-    host = os.environ.get("DB_HOST", "127.0.0.1")
-    user = os.environ.get("DB_USER")
-    password = os.environ.get("DB_PASS")
-    port = os.environ.get("DB_PORT", "3306")
-    if not user or password is None:
-        print("ERREUR — renseigne DB_USER et DB_PASS; aucune base n’a été créée.", file=sys.stderr)
-        return 2
     mysql = shutil.which("mysql")
     php = shutil.which("php")
     if not mysql or not php:
         print("ERREUR — les exécutables mysql et php sont requis.", file=sys.stderr)
+        return 2
+    try:
+        configured = configured_database(php)
+    except TestFailure as error:
+        print(f"ERREUR — {error}; aucune base n’a été créée.", file=sys.stderr)
+        return 2
+    # Explicit environment values override the app config; otherwise reuse its existing local
+    # connection settings, keeping the user from having to copy credentials into this script.
+    host = os.environ.get("DB_HOST", configured["host"])
+    user = os.environ.get("DB_USER", configured["user"])
+    password = os.environ.get("DB_PASS", configured["pass"])
+    port = os.environ.get("DB_PORT", configured["port"])
+    if not user or not password:
+        print("ERREUR — config.php ne fournit pas DB_USER/DB_PASS; aucune base n’a été créée.", file=sys.stderr)
         return 2
     if not SCHEMA.is_file() or not PUBLIC.is_dir():
         print(f"ERREUR — dépôt DataMining introuvable depuis {ROOT}.", file=sys.stderr)
