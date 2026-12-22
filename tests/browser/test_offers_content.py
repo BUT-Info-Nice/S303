@@ -84,6 +84,23 @@ def main() -> int:
                 if request.method not in {"GET", "HEAD", "OPTIONS"}
                 else None,
             )
+            page.on(
+                "requestfailed",
+                lambda request: errors.append(
+                    f"Ressource échouée : {request.method} {request.url} ({request.failure})."
+                )
+                if "ERR_ABORTED" not in (request.failure or "")
+                else None,
+            )
+            page.on(
+                "response",
+                lambda response: errors.append(
+                    f"Ressource HTTP {response.status} : {response.url}"
+                )
+                if response.status >= 400
+                and urlsplit(response.url).path != "/api/offers"
+                else None,
+            )
 
         page = context.new_page()
         observe(page)
@@ -116,6 +133,41 @@ def main() -> int:
             if page.title() == "Tarification — DataMining":
                 checks += 1
                 print("OK  rechargement direct /offres")
+
+            primary_nav = page.locator("nav.primary-nav")
+            if primary_nav.count() and primary_nav.get_by_role("link").count() >= 7:
+                checks += 1
+                print("OK  navigation principale et destinations présentes")
+            else:
+                errors.append("Navigation principale incomplète sur /offres.")
+            if page.locator(".breadcrumb a").count() and page.locator(".breadcrumb .crumb-current").inner_text().strip() == "Tarification":
+                checks += 1
+                print("OK  fil d’Ariane Tarification")
+            else:
+                errors.append("Fil d’Ariane Tarification absent ou incorrect.")
+
+            # Theme preference must toggle and persist on reload.
+            original_theme = page.locator("html").get_attribute("data-theme") or "light"
+            theme_button = page.locator("[data-theme-toggle]").first
+            theme_button.click()
+            expected_theme = "dark" if original_theme == "light" else "light"
+            page.wait_for_function(
+                "expected => document.documentElement.getAttribute('data-theme') === expected",
+                arg=expected_theme,
+            )
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function(
+                "expected => document.documentElement.getAttribute('data-theme') === expected",
+                arg=expected_theme,
+            )
+            checks += 1
+            print("OK  thème basculé et conservé après rechargement")
+            theme_button = page.locator("[data-theme-toggle]").first
+            theme_button.click()
+            page.wait_for_function(
+                "expected => document.documentElement.getAttribute('data-theme') === expected",
+                arg=original_theme,
+            )
 
             # The full active API catalogue is the source of truth for all categories,
             # card values, table rows, unit labels, and service-price badges.
@@ -170,6 +222,10 @@ def main() -> int:
                     card_ids_seen.add(offer_id)
                     raw = by_id[offer_id]
                     text = clean(card.inner_text())
+                    is_featured = "featured" in (card.get_attribute("class") or "").split()
+                    expected_featured = raw.get("featured") in (1, "1", True)
+                    if is_featured != expected_featured:
+                        errors.append(f"Carte {offer_id}: badge recommandé incohérent avec l’API.")
                     price_text = f"{format_number(page, raw['prix_ht'])} € HT/mois"
                     if price_text not in text:
                         errors.append(f"Carte {offer_id}: prix/période affiché incorrect.")
@@ -215,6 +271,10 @@ def main() -> int:
                     if not raw:
                         continue
                     cells = [clean(cell) for cell in row.locator("td").all_inner_texts()]
+                    row_featured = "current" in (row.get_attribute("class") or "").split()
+                    expected_featured = raw.get("featured") in (1, "1", True)
+                    if row_featured != expected_featured:
+                        errors.append(f"Ligne {offer_id}: badge recommandé incohérent avec l’API.")
                     if len(cells) != 6 or str(raw.get("nom")) not in cells[0]:
                         errors.append(f"Ligne {offer_id}: nombre de cellules ou nom incorrect.")
                         continue
@@ -274,15 +334,22 @@ def main() -> int:
                 choose = page.locator("#offers-grid .offer-card").filter(
                     has=page.get_by_text("HW-S", exact=True)
                 ).get_by_role("link", name="Choisir", exact=True)
-                choose.click()
+                choose.focus()
+                page.keyboard.press("Enter")
                 page.wait_for_url("**/espace-client", timeout=10_000)
                 if page.title() == "Espace client — Connexion — DataMining":
                     checks += 1
-                    print("OK  CTA Choisir → connexion, sans panier/commande")
+                    print("OK  CTA Choisir au clavier → connexion, sans panier/commande")
                 else:
                     errors.append("CTA Choisir ne mène pas à la connexion.")
                 page.go_back(wait_until="domcontentloaded")
                 page.wait_for_url("**/offres")
+                page.go_forward(wait_until="domcontentloaded")
+                page.wait_for_url("**/espace-client")
+                page.go_back(wait_until="domcontentloaded")
+                page.wait_for_url("**/offres")
+                checks += 1
+                print("OK  historique précédent/suivant après CTA")
                 configure = page.locator("#offers-grid .offer-card").filter(
                     has=page.get_by_text("SD-X", exact=True)
                 ).get_by_role("link", name="Configurer", exact=True)
