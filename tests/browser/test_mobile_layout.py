@@ -30,6 +30,16 @@ ROUTES = (
     "/contact",
     "/espace-client",
 )
+SCREENSHOT_PAGES = (
+    "home",
+    "offres",
+    "serveurs",
+    "domaines",
+    "docs",
+    "contact",
+    "espace-client",
+    "dashboard",
+)
 
 
 def capture_full_page(page, output: Path, delay_ms: int = 120) -> int:
@@ -70,6 +80,17 @@ def main() -> int:
         type=Path,
         default=Path("artifacts/mobile"),
         help="Dossier des captures pleine hauteur.",
+    )
+    parser.add_argument(
+        "--capture-pages",
+        nargs="+",
+        choices=SCREENSHOT_PAGES,
+        default=list(SCREENSHOT_PAGES),
+        metavar="PAGE",
+        help=(
+            "Pages à capturer/transférer (tests effectués sur toutes les pages). "
+            "Ex. --capture-pages home contact dashboard"
+        ),
     )
     parser.add_argument(
         "--ssh-profile",
@@ -161,7 +182,7 @@ def main() -> int:
                 if multi_column:
                     errors.append(f"{path}: grille(s) non empilée(s) sur mobile : {multi_column}.")
 
-                if not args.no_screenshots:
+                if not args.no_screenshots and screenshot_name(path) in args.capture_pages:
                     image_path = args.screenshot_dir / f"{screenshot_name(path)}.png"
                     page_height = capture_full_page(page, image_path)
                     screenshots.append(image_path)
@@ -197,12 +218,21 @@ def main() -> int:
                   viewport: window.innerWidth,
                   main: document.querySelector('main')?.scrollWidth || 0,
                   mainClient: document.querySelector('main')?.clientWidth || 0,
+                  tabs: document.querySelector('.client-shell .nav-tabs')?.scrollWidth || 0,
+                  tabsClient: document.querySelector('.client-shell .nav-tabs')?.clientWidth || 0,
+                  tableOverflow: Array.from(document.querySelectorAll(
+                    '.client-shell .tab-panel:not([hidden]) .card > div[style*="overflow-x"]'
+                  )).some(el => el.scrollWidth > el.clientWidth + 1),
                 })""")
                 if metrics["width"] > metrics["viewport"] + 1:
                     errors.append("Dashboard: débordement horizontal sur mobile.")
                 if metrics["main"] > metrics["mainClient"] + 1:
                     errors.append("Dashboard: contenu principal trop large sur mobile.")
-                if not args.no_screenshots:
+                if metrics["tabs"] > metrics["tabsClient"] + 1:
+                    errors.append("Dashboard: onglets rognés horizontalement sur mobile.")
+                if metrics["tableOverflow"]:
+                    errors.append("Dashboard: le tableau mobile dépasse encore sa carte.")
+                if not args.no_screenshots and "dashboard" in args.capture_pages:
                     image_path = args.screenshot_dir / "dashboard.png"
                     page_height = capture_full_page(page, image_path)
                     screenshots.append(image_path)

@@ -441,6 +441,102 @@
     gap: 4px;
   }
 }
+@media (max-width: 480px) {
+  .client-shell .nav-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .client-shell .nav-tabs button {
+    min-width: 0;
+    padding: 10px 8px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .client-shell .nav-tabs .tab-indicator {
+    display: none;
+  }
+  .client-shell .tab-panel .card > div[style*="overflow-x: auto"] {
+    overflow: visible !important;
+  }
+  .client-shell .tab-panel .table {
+    display: block;
+    width: 100%;
+  }
+  .client-shell .tab-panel .table thead {
+    display: none;
+  }
+  .client-shell .tab-panel .table tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .client-shell .tab-panel .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+  .client-shell .tab-panel .table tbody td {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px;
+    overflow-wrap: anywhere;
+    border: 0;
+    font-size: 12px;
+  }
+  .client-shell .tab-panel .table tbody td::before {
+    color: var(--text-faint);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .client-shell #dash-table tbody td:nth-child(1)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(1)::before {
+    content: "Service";
+  }
+  .client-shell #dash-table tbody td:nth-child(2)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(2)::before {
+    content: "Forfait";
+  }
+  .client-shell #dash-table tbody td:nth-child(3)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(3)::before {
+    content: "Statut";
+  }
+  .client-shell #dash-table tbody td:nth-child(4)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(4)::before {
+    content: "Renouvellement";
+  }
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(1)::before {
+    content: "Facture";
+  }
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(2)::before {
+    content: "Émis le";
+  }
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(3)::before {
+    content: "Échéance";
+  }
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(4)::before {
+    content: "Montant TTC";
+  }
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(5)::before {
+    content: "Statut";
+  }
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(6)::before {
+    content: "Action";
+  }
+  .client-shell .tab-panel .table tbody td[colspan] {
+    display: block;
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .client-shell .tab-panel .table tbody td[colspan]::before {
+    content: none;
+  }
+}
 
 /* Facture (prévisualisation PDF) */
 .invoice-paper {
