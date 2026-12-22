@@ -12,6 +12,7 @@ be allowed to CREATE/DROP databases. The mysql client and PHP CLI with pdo_mysql
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -56,6 +57,13 @@ class TestFailure(RuntimeError):
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--database",
+        default=os.environ.get("CAT07_TEST_DB"),
+        help="Base de test précréée et vide; sans option, le script en crée une temporaire.",
+    )
+    args = parser.parse_args()
     mysql = shutil.which("mysql")
     php = shutil.which("php")
     if not mysql or not php:
@@ -79,9 +87,11 @@ def main() -> int:
         print(f"ERREUR — dépôt DataMining introuvable depuis {ROOT}.", file=sys.stderr)
         return 2
 
-    db_name = "dm_cat07_test_" + uuid.uuid4().hex[:12]
+    db_name = args.database or ("dm_cat07_test_" + uuid.uuid4().hex[:12])
     if not re.fullmatch(r"[a-zA-Z0-9_]+", db_name):
-        raise AssertionError("Nom de base temporaire non sûr")
+        print("ERREUR — nom de base invalide; seuls lettres, chiffres et underscore sont permis.", file=sys.stderr)
+        return 2
+    owns_database = args.database is None
     mysql_env = os.environ.copy()
     mysql_env["MYSQL_PWD"] = password
     common = [mysql, "--host", host, "--port", str(port), "--user", user, "--default-character-set=utf8mb4"]
@@ -109,17 +119,36 @@ def main() -> int:
 
     try:
         print(f"Base isolée temporaire : {db_name}")
-        created = mysql_run(f"CREATE DATABASE `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-        if created.returncode:
-            raise TestFailure("CREATE DATABASE refusé: " + (created.stderr.strip() or created.stdout.strip()))
-        db_created = True
+        if owns_database:
+            created = mysql_run(f"CREATE DATABASE `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+            if created.returncode:
+                raise TestFailure("CREATE DATABASE refusé: " + (created.stderr.strip() or created.stdout.strip()))
+            db_created = True
+        else:
+            present = mysql_run(
+                "SELECT COUNT(*) FROM information_schema.schemata "
+                f"WHERE schema_name = '{db_name}'"
+            )
+            if present.returncode or present.stdout.strip() != "1":
+                raise TestFailure(f"La base précréée {db_name} est introuvable ou inaccessible.")
+            tables = mysql_run(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                f"WHERE table_schema = '{db_name}'"
+            )
+            if tables.returncode or tables.stdout.strip() != "0":
+                raise TestFailure(f"La base précréée {db_name} n’est pas vide; arrêt sans modification.")
+            print(f"Utilisation de la base précréée vide : {db_name}")
 
-        # The canonical SQL script names the development database. Rewrite only its CREATE/USE
-        # directives, leaving all schema and seed data unchanged.
+        # The canonical SQL script names the development database. Omit only its CREATE/USE
+        # directives; the mysql client is explicitly connected to the isolated schema below.
         schema = SCHEMA.read_text(encoding="utf-8")
-        schema = re.sub(r"(?im)^CREATE DATABASE IF NOT EXISTS `datamining`", f"CREATE DATABASE IF NOT EXISTS `{db_name}`", schema)
-        schema = re.sub(r"(?im)^USE `datamining`\s*;", f"USE `{db_name}`;", schema)
-        imported = mysql_run("", stdin=schema)
+        schema = re.sub(
+            r"(?im)^CREATE DATABASE IF NOT EXISTS `datamining`\s+CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\s*",
+            "",
+            schema,
+        )
+        schema = re.sub(r"(?im)^USE `datamining`\s*;[^\n]*\n", "", schema)
+        imported = mysql_run("", database=db_name, stdin=schema)
         if imported.returncode:
             raise TestFailure("Import du schéma de test impossible: " + (imported.stderr.strip() or imported.stdout.strip()))
 
@@ -195,8 +224,11 @@ def main() -> int:
                 result_code = 1
             else:
                 print("OK  base temporaire supprimée; base partagée inchangée")
+        elif args.database:
+            print(f"Base de test persistante conservée vide : {db_name}")
     if result_code == 0:
-        print("SUCCÈS — CAT-07 exécuté sur base temporaire isolée; hw-s restauré avant suppression.")
+        cleanup = "base temporaire supprimée" if db_created else "base isolée précréée conservée"
+        print(f"SUCCÈS — CAT-07 exécuté isolément; hw-s restauré; {cleanup}.")
     return result_code
 
 
