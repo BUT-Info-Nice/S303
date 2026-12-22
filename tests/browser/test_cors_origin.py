@@ -54,6 +54,19 @@ def main() -> int:
         context = browser.new_context()
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
+        page.on(
+            "console",
+            lambda message: errors.append(f"Console: {message.text}")
+            if message.type == "error"
+            else None,
+        )
+        page.on(
+            "requestfailed",
+            lambda request: errors.append(
+                f"Requête navigateur échouée: {request.method} {request.url} "
+                f"({request.failure})"
+            ),
+        )
         context.route(
             f"{probe_origin}/**",
             lambda route: route.fulfill(
@@ -176,6 +189,39 @@ def main() -> int:
                 )
         except Exception as error:
             errors.append(f"Vérification du preflight CORS impossible : {error}")
+
+        # Compare the raw HTTP responses (which bypass browser CORS enforcement) so
+        # a failure identifies whether headers differ on the deployed server or only
+        # Chromium's origin/security policy.
+        try:
+            for label, method, url, headers in (
+                (
+                    "GET",
+                    "GET",
+                    api_base + "/csrf",
+                    {"Origin": probe_origin},
+                ),
+                (
+                    "OPTIONS preflight",
+                    "OPTIONS",
+                    api_base + "/auth/login",
+                    {
+                        "Origin": probe_origin,
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": "content-type,x-csrf-token",
+                    },
+                ),
+            ):
+                response = context.request.fetch(url, method=method, headers=headers)
+                response_headers = response.headers
+                print(
+                    f"INFO  HTTP brut {label}: status={response.status}, "
+                    f"allow-origin={response_headers.get('access-control-allow-origin')!r}, "
+                    f"allow-methods={response_headers.get('access-control-allow-methods')!r}, "
+                    f"allow-headers={response_headers.get('access-control-allow-headers')!r}"
+                )
+        except Exception as error:
+            errors.append(f"Lecture diagnostique des en-têtes CORS impossible : {error}")
 
         browser.close()
 
