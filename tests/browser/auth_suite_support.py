@@ -64,7 +64,15 @@ def main(case: str) -> int:
             command.extend(["--admin", admin_user])
         if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
             command.append("--admin-via-sudo")
-        return subprocess.run(command, text=True, check=False).returncode
+        result = subprocess.run(command, text=True, capture_output=True, check=False)
+        if result.stdout:
+            print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+        if result.stderr:
+            print(result.stderr, end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr)
+        if result.returncode or "OK  AUTH-12 —" not in result.stdout:
+            print("ÉCHEC AUTH-12 — le runner isolé n’a pas confirmé le scénario compte inactif; vérifier que le scénario auth12 a bien été sélectionné.", file=sys.stderr)
+            return result.returncode or 1
+        return 0
     failures: list[str] = []
     checks = 0
 
