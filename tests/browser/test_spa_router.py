@@ -272,6 +272,64 @@ def main() -> int:
                 "(définir SAE_TEST_EMAIL et SAE_TEST_PASSWORD)"
             )
 
+        # WEB-17: native links (anchors, mailto, external URLs, modified clicks).
+        try:
+            page.goto(urljoin(base, "/docs"), wait_until="domcontentloaded")
+            page.locator("#doc-start").wait_for(timeout=8_000)
+            page.get_by_role("link", name="Offres et services", exact=True).click()
+            page.wait_for_function("location.hash === '#doc-catalog'")
+            page.wait_for_function(
+                "Math.abs(document.querySelector('#doc-catalog').getBoundingClientRect().top) < 120"
+            )
+
+            page.goto(urljoin(base, "/contact"), wait_until="domcontentloaded")
+            mail_link = page.locator('a[href^="mailto:"]').first
+            mailto = mail_link.get_attribute("href")
+            if not mailto or not mailto.startswith("mailto:"):
+                errors.append("WEB-17: lien mailto absent ou invalide.")
+            page.evaluate("""() => {
+              const link = document.querySelector('a[href^="mailto:"]');
+              document.addEventListener('click', event => {
+                if (event.target.closest('a[href^="mailto:"]')) {
+                  link.dataset.routerPrevented = String(event.defaultPrevented);
+                  event.preventDefault();
+                }
+              });
+            }""")
+            mail_link.click()
+            if mail_link.get_attribute("data-router-prevented") != "false":
+                errors.append("WEB-17: le routeur intercepte le lien mailto.")
+
+            page.evaluate("""() => {
+              const link = document.createElement('a');
+              link.href = 'https://example.org/';
+              link.target = '_blank';
+              link.textContent = 'Lien externe de test';
+              document.body.append(link);
+            }""")
+            page.context.route(
+                "https://example.org/**",
+                lambda route: route.fulfill(status=200, body="External link test"),
+            )
+            before_external = page.url
+            with page.expect_popup() as external_popup:
+                page.get_by_role("link", name="Lien externe de test").click()
+            external = external_popup.value
+            if not external.url.startswith("https://example.org/") or page.url != before_external:
+                errors.append("WEB-17: le lien externe n’a pas gardé son comportement natif.")
+            external.close()
+
+            with page.expect_popup() as internal_popup:
+                page.get_by_role("link", name="Docs", exact=True).click(modifiers=["Control"])
+            internal = internal_popup.value
+            if urlsplit(internal.url).path != "/docs":
+                errors.append("WEB-17: Ctrl-clic n’ouvre pas la route interne attendue.")
+            internal.close()
+            checks += 1
+            print("OK  WEB-17 ancres, mailto, lien externe et Ctrl-clic interne")
+        except Exception as error:
+            errors.append(f"WEB-17, liens non interceptés: {error}")
+
         # Legacy HTML entry points should redirect to their clean equivalents.
         try:
             response = page.goto(urljoin(base, "contact.html"), wait_until="domcontentloaded")
