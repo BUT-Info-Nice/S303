@@ -65,20 +65,6 @@ def main(case: str) -> int:
         if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
             command.append("--admin-via-sudo")
         return subprocess.run(command, text=True, check=False).returncode
-    if case == "AUTH-19":
-        import subprocess
-        from pathlib import Path
-        runner = Path(__file__).with_name("test_cat07_isolated_db.py")
-        command = [sys.executable, str(runner), "--scenario", "auth19"]
-        admin_user = os.getenv("CAT07_ADMIN_DB_USER")
-        if admin_user:
-            command.extend(["--admin", admin_user])
-        if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
-            command.append("--admin-via-sudo")
-        result = subprocess.run(command, text=True, check=False)
-        if result.returncode:
-            return result.returncode
-
     failures: list[str] = []
     checks = 0
 
@@ -107,6 +93,18 @@ def main(case: str) -> int:
                 ok("formulaire d’inscription accessible", page.locator("#nom").count() == 1 and page.locator("#email").count() == 1 and page.locator("#password-confirm").count() == 1)
             finally:
                 browser.close()
+        import subprocess
+        from pathlib import Path
+        runner = Path(__file__).with_name("test_cat07_isolated_db.py")
+        command = [sys.executable, str(runner), "--scenario", "auth19"]
+        admin_user = os.getenv("CAT07_ADMIN_DB_USER")
+        if admin_user:
+            command.extend(["--admin", admin_user])
+        if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
+            command.append("--admin-via-sudo")
+        result = subprocess.run(command, text=True, check=False)
+        if result.returncode:
+            return result.returncode
     elif case == "AUTH-09":
         for path in ("/api/auth/me", "/api/dashboard", "/api/cart"):
             status, _ = anonymous_get(path)
