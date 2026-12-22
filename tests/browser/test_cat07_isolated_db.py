@@ -57,7 +57,8 @@ def main() -> int:
     parser_msg = "CAT-07 — base de test jetable, avec utilisateur temporaire limité à son schéma."
     import argparse
     parser = argparse.ArgumentParser(description=parser_msg)
-    parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur; sinon demandé de façon interactive.")
+    parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur TCP; sinon demandé de façon interactive.")
+    parser.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local (Debian/MariaDB root-auth-socket).")
     args = parser.parse_args()
 
     mysql = shutil.which("mysql")
@@ -71,13 +72,20 @@ def main() -> int:
         print(f"ERREUR — {error}; aucune base n’a été créée.", file=sys.stderr)
         return 2
 
-    admin_user = args.admin_user or input("Compte MySQL autorisé à créer base/utilisateur : ").strip()
-    admin_pass = os.environ.get("CAT07_ADMIN_DB_PASS")
-    if admin_pass is None:
-        admin_pass = getpass.getpass("Mot de passe administrateur MySQL (saisie masquée) : ")
-    if not admin_user or not admin_pass:
-        print("ERREUR — compte administrateur incomplet; aucune base n’a été créée.", file=sys.stderr)
-        return 2
+    if args.admin_via_sudo:
+        if not shutil.which("sudo"):
+            print("ERREUR — sudo est introuvable; aucune base n’a été créée.", file=sys.stderr)
+            return 2
+        admin_user = "root"
+        admin_pass = None
+    else:
+        admin_user = args.admin_user or input("Compte MySQL administrateur TCP : ").strip()
+        admin_pass = os.environ.get("CAT07_ADMIN_DB_PASS")
+        if admin_pass is None:
+            admin_pass = getpass.getpass("Mot de passe administrateur MySQL (saisie masquée) : ")
+        if not admin_user or not admin_pass:
+            print("ERREUR — compte administrateur incomplet; aucune base n’a été créée.", file=sys.stderr)
+            return 2
 
     host = os.environ.get("DB_HOST", config["host"])
     port = os.environ.get("DB_PORT", config["port"])
@@ -87,9 +95,16 @@ def main() -> int:
     test_pass = secrets.token_hex(24)
     sql_user = test_user.replace("'", "''")
     db_sql = f"`{db_name}`"
-    admin_cmd = [mysql, "--host", host, "--port", str(port), "--user", admin_user, "--default-character-set=utf8mb4"]
-    admin_env = os.environ.copy()
-    admin_env["MYSQL_PWD"] = admin_pass
+    if args.admin_via_sudo:
+        # On Debian/MariaDB, root commonly authenticates over the Unix socket via sudo,
+        # not over TCP as root@127.0.0.1 (which is intentionally denied).
+        admin_cmd = [shutil.which("sudo") or "sudo", mysql, "--user", "root", "--default-character-set=utf8mb4"]
+        admin_env = os.environ.copy()
+        admin_env.pop("MYSQL_PWD", None)
+    else:
+        admin_cmd = [mysql, "--host", host, "--port", str(port), "--user", admin_user, "--default-character-set=utf8mb4"]
+        admin_env = os.environ.copy()
+        admin_env["MYSQL_PWD"] = admin_pass
     db_cmd = [mysql, "--host", host, "--port", str(port), "--user", test_user, "--default-character-set=utf8mb4"]
     test_env = os.environ.copy()
     test_env["MYSQL_PWD"] = test_pass
