@@ -97,7 +97,7 @@
       '<span class="crumb-current">Page introuvable</span></div>' +
       '<section class="card not-found-card" aria-labelledby="not-found-title">' +
       '<div class="c-body"><span class="not-found-code">ERREUR 404</span>' +
-      '<h1 id="not-found-title">On ne trouve pas cette page</h1>' +
+      '<h1 id="not-found-title">Page introuvable</h1>' +
       '<p class="muted">L’adresse a peut-être changé ou le lien est incomplet. ' +
       'Essayez une recherche ou choisissez une destination ci-dessous.</p>' +
       '<form class="not-found-search" id="not-found-search" role="search">' +

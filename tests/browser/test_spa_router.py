@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 try:
     from playwright.sync_api import sync_playwright
@@ -59,14 +60,15 @@ def main() -> int:
             if "ERR_ABORTED" not in (request.failure or "")
             else None,
         )
-        page.on(
-            "response",
-            lambda response: errors.append(
-                f"HTTP {response.status}: {response.url}"
+        def record_bad_response(response) -> None:
+            expected_spa_404 = (
+                response.status == 404
+                and urlsplit(response.url).path == "/page-inexistante"
             )
-            if response.status >= 400
-            else None,
-        )
+            if response.status >= 400 and not expected_spa_404:
+                errors.append(f"HTTP {response.status}: {response.url}")
+
+        page.on("response", record_bad_response)
 
         for path, expected_title in ROUTES.items():
             response = page.goto(urljoin(base, path.lstrip("/")), wait_until="domcontentloaded")
@@ -92,20 +94,51 @@ def main() -> int:
             except Exception as error:
                 errors.append(f"Route {path}: rendu bloqué ou incomplet ({error})")
 
-        # WEB-15: missing paths should show a useful, searchable recovery page.
+        # WEB-15: unknown paths must recover helpfully without leaking server details.
         try:
-            response = page.goto(urljoin(base, "page-inexistante"), wait_until="domcontentloaded")
-            if response is None or response.status >= 400:
-                errors.append("Page inexistante: le shell de la SPA n’a pas été servi.")
+            js_errors_before = sum(
+                item.startswith(("JavaScript:", "Console:")) for item in errors
+            )
+            response = page.goto(
+                urljoin(base, "page-inexistante"), wait_until="domcontentloaded"
+            )
+            if response is None or response.status not in (200, 404):
+                status = response.status if response else "-"
+                errors.append(f"Page inexistante: statut HTTP inattendu ({status}).")
             page.locator("#not-found-title").wait_for(timeout=8_000)
+            if page.locator("#not-found-title").inner_text() != "Page introuvable":
+                errors.append("Page inexistante: le message « Page introuvable » est absent.")
             if page.title() != "Page introuvable — DataMining":
                 errors.append("Page inexistante: titre incorrect.")
+            home_content = (
+                page.locator("#offers-grid").count()
+                or "Architecture & fiabilité" in page.locator("body").inner_text()
+            )
+            if home_content:
+                errors.append(
+                    "Page inexistante: l’accueil est affiché à la place du 404."
+                )
+            body_text = page.locator("body").inner_text()
+            server_path = re.search(
+                r"/var/www/|/home/[\w.-]+/|/etc/(?:apache|php)|Fatal error|Stack trace|Traceback",
+                body_text,
+                re.IGNORECASE,
+            )
+            if server_path:
+                errors.append(
+                    "Page inexistante: un chemin serveur ou une trace interne est exposé."
+                )
             if not page.locator('meta[name="robots"][content="noindex, follow"]').count():
                 errors.append("Page inexistante: balise robots noindex absente.")
             page.locator("#not-found-query").fill("domaine")
             page.locator('#not-found-results a[href="/domaines"]').wait_for(timeout=3_000)
+            js_errors_after = sum(
+                item.startswith(("JavaScript:", "Console:")) for item in errors
+            )
+            if js_errors_after != js_errors_before:
+                errors.append("Page inexistante: une erreur JavaScript/console a été détectée.")
             checks += 1
-            print("OK  404 personnalisée, recherche et accès rapide")
+            print("OK  page introuvable, aucune fuite, recherche et reprise")
         except Exception as error:
             errors.append(f"WEB-15, page inexistante: {error}")
 
