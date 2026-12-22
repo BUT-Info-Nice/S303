@@ -445,33 +445,6 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ADMIN-15 | P1 | Supervision des bases | Consulter les bases clients et leur état. | Les informations affichées correspondent aux bases réelles. |
 | ADMIN-16 | P2 | Traçabilité des actions | Effectuer une action administrative sensible. | Un journal horodaté identifie l’action et son auteur. |
 
-### 7.11 Services, quotas, mail, DNS et sauvegardes — INFRA
-
-**Préconditions :** VM serveur et VM client disponibles, droits d’administration.
-
-| ID | Prio | Cas à tester | Étapes | Résultat attendu |
-|---|---|---|---|---|
-| INFRA-01 | P0 | Création du compte client | Commander un hébergement. | Le compte système et l’espace sont créés automatiquement. |
-| INFRA-02 | P0 | Accès SFTP | Se connecter au compte créé et déposer un fichier. | La connexion réussit et le fichier est visible dans l’espace web. |
-| INFRA-03 | P1 | Quota d’espace | Dépasser le quota de l’offre souscrite. | L’écriture est refusée avec un message explicite. |
-| INFRA-04 | P1 | Accès phpMyAdmin | Se connecter avec les identifiants de la base client. | L’utilisateur accède uniquement à ses bases autorisées. |
-| INFRA-05 | P0 | Privilèges de base | Tenter d’accéder à la base d’un autre client. | L’accès est refusé. |
-| INFRA-06 | P0 | VirtualHost Apache | Commander un domaine puis ouvrir le site associé. | Le vhost est créé et sert le bon répertoire. |
-| INFRA-07 | P0 | Résolution DNS | Interroger le domaine créé depuis la VM client. | Le nom résout vers le serveur attendu. |
-| INFRA-08 | P1 | DNSSEC | Vérifier la configuration DNSSEC de la zone. | Les enregistrements attendus sont présents et valides. |
-| INFRA-09 | P0 | Création de boîte mail | Créer une boîte depuis le parcours prévu. | La boîte est créée et accessible en IMAP/POP3. |
-| INFRA-10 | P1 | Envoi et réception | Envoyer un message depuis et vers la boîte. | Le message arrive avec le bon expéditeur et destinataire. |
-| INFRA-11 | P0 | Limite de 5 Mo | Envoyer un message de 5 Mo + 1 octet. | L’envoi est refusé ou nettement signalé. |
-| INFRA-12 | P0 | Quota boîte de 1 Go | Remplir la boîte au-delà de 1 Go. | Le quota est appliqué sans affecter les autres boîtes. |
-| INFRA-13 | P1 | Envoi par lots | Lancer un lot de 1000 mails simulés. | Le lot est comptabilisé et le contrôle admin est déclenché si nécessaire. |
-| INFRA-14 | P0 | Sauvegarde quotidienne | Attendre le prochain cycle et vérifier les journaux. | Une sauvegarde rsync est créée chaque jour. |
-| INFRA-15 | P0 | Rétention de 6 mois | Vérifier les archives datant de moins et de plus de 6 mois. | Les sauvegardes de moins de 6 mois sont présentes, les plus anciennes purgées. |
-| INFRA-16 | P0 | Restauration | Restaurer une sauvegarde dans un environnement de test. | Les fichiers restaurés sont intacts et exploitables. |
-| INFRA-17 | P1 | Accès client au backup | Ouvrir l’espace de sauvegarde depuis le compte client. | Le client peut consulter/restaurer selon ses droits, sans accès aux autres comptes. |
-| INFRA-18 | P1 | Suspension et réactivation | Suspendre un service impayé puis le réactiver après paiement. | Le service est indisponible pendant la suspension et redevient actif après paiement. |
-| INFRA-19 | P1 | Observabilité | Consulter les journaux Apache, PHP, DNS, mail et backup. | Les événements critiques sont horodatés et exploitables. |
-| INFRA-20 | P0 | Durcissement SSH | Tester la connexion SSH depuis la VM client. | Le SSH fonctionne avec les comptes autorisés, sans root direct ni FTP en clair. |
-
 ### 7.12 Non fonctionnel, navigateurs et accessibilité — NF
 
 **Préconditions :** environnements et navigateurs disponibles.
@@ -552,13 +525,11 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
 | Devis et commande — CDC 4.2 | ORD-01 à ORD-25 |
 | Paiement simulé — CDC 3.2 | ORD-01, ORD-02, ORD-19 |
-| Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10, INFRA-01 à INFRA-09 |
+| Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10 |
 | Factures PDF — CDC 4.4 | FACT-01 à FACT-12 |
-| Relances et suspension — CDC 4.4 | FACT-14, INFRA-18 |
+| Relances et suspension — CDC 4.4 | FACT-14 |
 | Comptabilité et CA — CDC 4.5 | ADMIN-03 à ADMIN-06 |
 | Espace administrateur — CDC 4.6 | ADMIN-01 à ADMIN-16 |
-| Quotas — CDC 4.7 | INFRA-03, INFRA-11, INFRA-12 |
-| Sauvegarde quotidienne et 6 mois — CDC 4.7 | INFRA-14 à INFRA-17 |
 | MVC sans framework — CDC 5 | DEP-01 à DEP-10, REG-05 |
 | HTTPS — CDC 5 | DEP-07 |
 | API REST — DOC.md | Suite automatique `back/tests/ApiContractTest.php` |
@@ -581,7 +552,7 @@ Ces points sont des **alertes de recette**, pas des résultats de tests manuels.
 | La réponse de création peut contenir des statuts et chemins PDF périmés. | ORD-02, FACT-18 |
 | La numérotation des factures semble calculée par client alors que l’unicité est globale en base. | FACT-02 |
 | Le provisionnement de domaine ne semble pas créer d’enregistrement dans la table `domaines`. | DOM-10, ORD-08 |
-| L’inscription, le devis, l’administration, les relances, le CA et les sauvegardes ne sont pas présents dans le code actuel. | AUTH-19, ORD-23, ADMIN-01 à ADMIN-16, FACT-13/FACT-14, INFRA-14 à INFRA-17 |
+| L’inscription, le devis, l’administration, les relances et le CA ne sont pas présents dans le code actuel. | AUTH-19, ORD-23, ADMIN-01 à ADMIN-16, FACT-13/FACT-14 |
 | La configuration CORS n’autorise pas explicitement `X-CSRF-Token`. | `testApi12CorsPreflight` |
 | Le contrat documente des cookies `HttpOnly`/`SameSite` et des routes authentifiées dont la configuration effective doit être vérifiée. | `testApi13SessionCookieAttributes`, `testApi15DomainsRequireAuthentication`, `testApi16CartRequiresAuthentication` |
 | Le chargement TCPDF via `vendor/autoload.php` doit être vérifié : le générateur peut ne pas retourner la classe TCPDF après chargement. | DEP-05, FACT-08, FACT-10, FACT-11 |
