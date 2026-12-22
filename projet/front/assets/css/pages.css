@@ -186,8 +186,10 @@
   padding-top: 28px;
 }
 .docs-heading {
-  max-width: 850px;
+  width: 100%;
+  max-width: none;
   margin: 0 0 28px;
+  text-align: left;
 }
 .docs-eyebrow {
   margin-bottom: 8px;
