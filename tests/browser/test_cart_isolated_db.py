@@ -508,7 +508,7 @@ def main() -> int:
                     path.unlink()
                     pdf_request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
                     try:
-                        with urllib.request.urlopen(pdf_request, timeout=15) as response:
+                        with opener_a.open(pdf_request, timeout=15) as response:
                             content = response.read(); pdf_status = response.status
                     except urllib.error.HTTPError as error:
                         content, pdf_status = error.read(), error.code
@@ -526,7 +526,7 @@ def main() -> int:
                         raise TestFailure("Impossible de placer le chemin traversant dans la facture isolée.")
                     req = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
                     try:
-                        with urllib.request.urlopen(req, timeout=10) as response: pdf_status, body = response.status, response.read()
+                        with opener_a.open(req, timeout=10) as response: pdf_status, body = response.status, response.read()
                     except urllib.error.HTTPError as error: pdf_status, body = error.code, error.read()
                     ok = pdf_status == 403 and b"CREATE TABLE" not in body
                 elif number == 18:
