@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import time
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -114,6 +115,7 @@ def main() -> int:
     test_env["MYSQL_PWD"] = test_pass
     created = False
     server: subprocess.Popen | None = None
+    invoice_tmp: str | None = None
     original_active: int | None = None
     outcome = 1
 
@@ -179,6 +181,25 @@ def main() -> int:
             except json.JSONDecodeError:
                 return error.code, {}
 
+    def api_authenticated_post(base: str, path: str, data: dict, opener: urllib.request.OpenerDirector) -> tuple[int, dict]:
+        csrf_req = urllib.request.Request(base + "/api/csrf", headers={"Accept": "application/json"})
+        with opener.open(csrf_req, timeout=5) as response:
+            csrf = json.loads(response.read().decode("utf-8")).get("csrfToken", "")
+        payload = dict(data)
+        payload["_csrf"] = csrf
+        request = urllib.request.Request(
+            base + path, data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST",
+        )
+        try:
+            with opener.open(request, timeout=12) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            try:
+                return error.code, json.loads(error.read().decode("utf-8"))
+            except json.JSONDecodeError:
+                return error.code, {}
+
     def api_domain_check(base: str, name: str) -> dict:
         query = urllib.parse.urlencode({"name": name})
         req = urllib.request.Request(base + "/api/services/domains/check?" + query, headers={"Accept": "application/json"})
@@ -220,7 +241,8 @@ def main() -> int:
             sock.bind(("127.0.0.1", 0))
             api_port = sock.getsockname()[1]
         php_env = os.environ.copy()
-        php_env.update({"DB_HOST": host, "DB_NAME": db_name, "DB_USER": test_user, "DB_PASS": test_pass, "DB_PORT": str(port), "APP_DEBUG": "0"})
+        invoice_tmp = tempfile.mkdtemp(prefix="sae-auth-invoices-")
+        php_env.update({"DB_HOST": host, "DB_NAME": db_name, "DB_USER": test_user, "DB_PASS": test_pass, "DB_PORT": str(port), "APP_DEBUG": "0", "INVOICE_DIR": invoice_tmp})
         server = subprocess.Popen(
             [php, "-S", f"127.0.0.1:{api_port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")],
             cwd=ROOT / "projet/back", env=php_env,
@@ -294,7 +316,26 @@ def main() -> int:
                 row = test_sql(f"SELECT COUNT(*) FROM clients WHERE email = '{test_email}'")
                 if row.returncode or row.stdout.strip() != "1":
                     raise TestFailure("AUTH-19 compte absent de la base temporaire après inscription.")
-                print("OK  AUTH-19 — compte créé, données sensibles absentes de la réponse, session connectée")
+
+                # Full acceptance check: one demo offer is ordered in this disposable
+                # database only. Provisionner is currently a DB simulation; invoice output
+                # is redirected to invoice_tmp and deleted in finally.
+                cart_status, cart_payload = api_authenticated_post(base, "/api/cart", {"offreId": "hw-s", "options": {}}, registration_opener)
+                if cart_status != 200 or not cart_payload.get("cart"):
+                    raise TestFailure(f"AUTH-19 ajout d’offre au panier refusé: HTTP {cart_status}, {cart_payload}")
+                order_status, order_payload = api_authenticated_post(base, "/api/orders", {}, registration_opener)
+                if order_status != 200 or not order_payload.get("order", {}).get("reference") or not order_payload.get("services"):
+                    raise TestFailure(f"AUTH-19 commande/provisionnement simulé attendu, reçu HTTP {order_status}: {order_payload}")
+                client_id_row = test_sql(f"SELECT id FROM clients WHERE email = '{test_email}'")
+                if client_id_row.returncode or not client_id_row.stdout.strip().isdigit():
+                    raise TestFailure("AUTH-19 client temporaire introuvable pour vérifier la commande.")
+                client_id = int(client_id_row.stdout.strip())
+                order_row = test_sql(f"SELECT COUNT(*) FROM commandes WHERE client_id = {client_id}")
+                service_row = test_sql(f"SELECT COUNT(*) FROM services WHERE client_id = {client_id}")
+                invoice_row = test_sql(f"SELECT COUNT(*) FROM factures WHERE client_id = {client_id}")
+                if any(result.returncode for result in (order_row, service_row, invoice_row)) or order_row.stdout.strip() != "1" or service_row.stdout.strip() != "1" or invoice_row.stdout.strip() != "1":
+                    raise TestFailure("AUTH-19 commande, service et facture attendus dans le schéma isolé.")
+                print("OK  AUTH-19 — compte créé et connecté; offre hw-s commandée, service provisionné et facture créée dans la base temporaire")
         elif args.scenario == "cat07":
             hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
             if not hw_s:
@@ -383,6 +424,8 @@ def main() -> int:
             except OSError as error:
                 print(f"AVERTISSEMENT — compteur temporaire à nettoyer manuellement: {limiter} ({error})", file=sys.stderr)
                 outcome = 1
+        if invoice_tmp:
+            shutil.rmtree(invoice_tmp, ignore_errors=True)
         if created:
             cleanup = admin_sql(f"DROP DATABASE IF EXISTS {db_sql}; DROP USER IF EXISTS '{sql_user}'@'127.0.0.1';")
             if cleanup.returncode:

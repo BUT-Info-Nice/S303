@@ -18,7 +18,7 @@ define('APP_URL', getenv('APP_URL') ?: 'http://localhost:8080');
 define('TVA_RATE', 20.0);
 
 // Stockage des factures PDF
-define('INVOICE_DIR', __DIR__ . '/../storage/invoices');
+define('INVOICE_DIR', getenv('INVOICE_DIR') ?: __DIR__ . '/../storage/invoices');
 
 // Clé de session (à changer en prod)
 define('APP_KEY', getenv('APP_KEY') ?: 'dm-secret-changer-en-production');
