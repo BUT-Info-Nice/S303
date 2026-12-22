@@ -46,6 +46,7 @@ class Router
             $regex = '#^' . $regex . '$#';
             if (preg_match($regex, $path, $matches)) {
                 $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
+                $params = array_map('rawurldecode', $params);
                 $handler = $route['handler'];
                 if (is_array($handler)) {
                     [$class, $method] = $handler;
