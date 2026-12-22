@@ -1,6 +1,7 @@
 """Playwright checks for FACT-01..FACT-18; API responses are isolated fixtures."""
 from __future__ import annotations
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -31,9 +32,13 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def run(case: str) -> int:
+    env = os.environ.copy()
+    # Match the existing suite convention: use local sudo mysql instead of prompting
+    # for TCP MySQL administrator credentials. Explicit env overrides remain honored.
+    env.setdefault("CART_ADMIN_VIA_SUDO", "1")
     backend = subprocess.run(
         [sys.executable, str(ROOT / "tests/browser/test_cart_isolated_db.py"), "--case", case],
-        cwd=ROOT, check=False,
+        cwd=ROOT, env=env, check=False,
     )
     if backend.returncode:
         return backend.returncode
