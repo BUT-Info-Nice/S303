@@ -55,6 +55,10 @@ def main() -> int:
 
         def api_mock(route: Route) -> None:
             path = urlsplit(route.request.url).path
+            # The glob also matches static scripts under /assets/js/api/; let those pass through.
+            if not path.startswith("/api/"):
+                route.continue_()
+                return
             api_calls.append(f"{route.request.method} {path}")
             if path.endswith("/api/dashboard"):
                 route.fulfill(status=401, content_type="application/json", body=json.dumps({"error": "Session requise."}))
@@ -86,6 +90,10 @@ def main() -> int:
             client_page.on("request", lambda req: mutations.append(f"{req.method} {req.url}") if req.method not in {"GET", "HEAD", "OPTIONS"} else None)
             def client_api(route: Route) -> None:
                 path = urlsplit(route.request.url).path
+                # Do not intercept /assets/js/api/*.js when matching API routes.
+                if not path.startswith("/api/"):
+                    route.continue_()
+                    return
                 if path.endswith("/api/dashboard"):
                     route.fulfill(status=200, content_type="application/json", body=json.dumps(DASHBOARD))
                 elif path.endswith("/api/offers"):
