@@ -76,6 +76,11 @@ def main() -> int:
         default=os.getenv("SAE_SSH_PROFILE"),
         help="Profil SSH facultatif pour transférer toutes les captures en lot.",
     )
+    parser.add_argument(
+        "--no-transfer",
+        action="store_true",
+        help="Garder toutes les captures localement et terminer sans transfert SSH/SCP.",
+    )
     args = parser.parse_args()
     if args.width < 320 or args.height < 480:
         parser.error("Le viewport mobile doit mesurer au moins 320 × 480 px.")
@@ -207,7 +212,9 @@ def main() -> int:
             print("SKIP dashboard mobile authentifié (définir SAE_TEST_EMAIL et SAE_TEST_PASSWORD)")
         browser.close()
 
-    if args.ssh_profile and screenshots:
+    if args.no_transfer:
+        print("Transfert SSH/SCP ignoré (--no-transfer); captures conservées localement.")
+    elif args.ssh_profile and screenshots:
         try:
             print(f"Transfert de {len(screenshots)} capture(s) via le profil SSH « {args.ssh_profile} »…")
             transfer_files(args.ssh_profile, screenshots)

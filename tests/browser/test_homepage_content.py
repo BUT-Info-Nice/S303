@@ -49,6 +49,11 @@ def main() -> int:
         default=int(os.getenv("SAE_SCREENSHOT_SSH_PORT", "22")),
         help="Port SSH pour la destination SCP directe (défaut : 22).",
     )
+    parser.add_argument(
+        "--no-transfer",
+        action="store_true",
+        help="Garder le screenshot local et terminer sans transfert SSH/SCP.",
+    )
     args = parser.parse_args()
     if not 1 <= args.scp_port <= 65535:
         parser.error("Le port SCP doit être compris entre 1 et 65535.")
@@ -151,7 +156,9 @@ def main() -> int:
         browser.close()
 
     print(f"Screenshot : {output} (1440 × {page_height} px)")
-    if args.ssh_profile:
+    if args.no_transfer:
+        print("Transfert SSH/SCP ignoré (--no-transfer); capture conservée localement.")
+    elif args.ssh_profile:
         print(f"Transfert avec le profil SSH « {args.ssh_profile} » …")
         try:
             transfer_file(args.ssh_profile, output)
