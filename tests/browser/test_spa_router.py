@@ -27,6 +27,7 @@ ROUTES = {
     "/docs": "Documentation — DataMining",
     "/contact": "Contact & support — DataMining",
     "/espace-client": "Espace client — Connexion — DataMining",
+    "/inscription": "Espace client — Inscription — DataMining",
 }
 LEGACY_ROUTES = {
     "index.html": "/",
@@ -36,6 +37,7 @@ LEGACY_ROUTES = {
     "docs.html": "/docs",
     "contact.html": "/contact",
     "client/login.html": "/espace-client",
+    "client/register.html": "/inscription",
 }
 
 

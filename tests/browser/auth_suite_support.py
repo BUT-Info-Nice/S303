@@ -95,7 +95,7 @@ def main(case: str) -> int:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page()
             try:
-                page.goto(urljoin(BASE + "/", "client/register.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.goto(urljoin(BASE + "/", "inscription"), wait_until="domcontentloaded", timeout=35_000)
                 page.locator("#register-form").wait_for(timeout=12_000)
                 ok("formulaire d’inscription accessible", page.locator("#nom").count() == 1 and page.locator("#email").count() == 1 and page.locator("#password-confirm").count() == 1)
             finally:

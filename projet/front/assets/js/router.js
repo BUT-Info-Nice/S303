@@ -11,12 +11,14 @@
     '/contact': '/assets/js/views/contact.js',
     '/espace-client': '/assets/js/views/login.js',
     '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js',
+    '/inscription': '/assets/js/views/register.js',
   };
   var aliases = {
     '/index.html': '/', '/offres.html': '/offres', '/serveurs.html': '/serveurs',
     '/domaines.html': '/domaines', '/docs.html': '/docs', '/contact.html': '/contact',
     '/client/login.html': '/espace-client',
     '/client/dashboard.html': '/espace-client/tableau-de-bord',
+    '/client/register.html': '/inscription',
   };
   var activeRequest = 0;
   var root = document.documentElement;
