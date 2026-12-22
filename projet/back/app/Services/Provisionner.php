@@ -51,6 +51,28 @@ class Provisionner
         }
 
         $ressource = $this->ressourcePour($offre, $ligne['options'] ?? null);
+        $renouvellement = date(
+            'Y-m-d',
+            strtotime($offre['type'] === 'domaine' ? '+1 year' : '+1 month')
+        );
+
+        if ($offre['type'] === 'domaine') {
+            $extension = (string) ($ressource['extension'] ?? 'fr');
+            $label = (string) (($ligne['options']['nom'] ?? '') ?: 'client-' . $clientId . '-' . bin2hex(random_bytes(4)));
+            $domainModel = new Domaine();
+            $check = $domainModel->check($label, $extension);
+            if (!$check['available']) {
+                throw new RuntimeException('Le nom de domaine demandé est invalide ou déjà enregistré.');
+            }
+            $domainModel->create([
+                'client_id' => $clientId,
+                'nom' => $label,
+                'extension' => $extension,
+                'statut' => 'enregistre',
+                'renouvellement' => $renouvellement,
+            ]);
+            $ressource['nom'] = $label;
+        }
 
         // Sur le serveur réel : exécution des commandes shell ici
         // $this->execShell($this->commandeShell($offre, $ressource));
@@ -62,7 +84,7 @@ class Provisionner
             'nom' => $nom,
             'ressource' => json_encode($ressource),
             'statut' => 'actif',
-            'renouvellement' => date('Y-m-d', strtotime('+1 month')),
+            'renouvellement' => $renouvellement,
         ]);
 
         return $this->serviceModel->find($id);
@@ -105,7 +127,7 @@ class Provisionner
             case 'espace': return 'Espace web ' . $offre['nom'];
             case 'serveur': return 'Serveur dédié ' . $offre['nom'];
             case 'base': return 'Base de données ' . ($ressource['nom_base'] ?? '');
-            case 'domaine': return 'Domaine ' . ($ressource['extension'] ?? '');
+            case 'domaine': return 'Domaine ' . ($ressource['nom'] ?? '') . '.' . ($ressource['extension'] ?? 'fr');
             case 'mail': return 'Envoi mails par lots';
             default: return $offre['nom'];
         }

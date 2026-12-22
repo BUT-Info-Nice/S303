@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import getpass
 import json
 import os
@@ -379,7 +380,12 @@ def main() -> int:
                 elif number == 21:
                     ok = status == 200 and bool(re.fullmatch(r"DM-[A-F0-9]{8}", result_order.get("reference", ""))) and int(scalar("SELECT COUNT(DISTINCT reference) FROM commandes")) == int(scalar("SELECT COUNT(*) FROM commandes"))
                 elif number == 22:
-                    ok = status == 200 and len(services) == 1 and services[0].get("renouvellement") == time.strftime("%Y-%m-%d", time.localtime(time.time()+365*86400))
+                    today = date.today()
+                    try:
+                        next_year = today.replace(year=today.year + 1)
+                    except ValueError:
+                        next_year = today.replace(year=today.year + 1, day=28)
+                    ok = status == 200 and len(services) == 1 and services[0].get("renouvellement") == next_year.isoformat()
                 elif number == 3:
                     ok = status == 200 and float(result_order.get("total_ht", 0)) == 5 and float(result_order.get("total_ttc", 0)) == 6 and float(invoice.get("montant_ttc", 0)) == 6
                 elif number == 4:
@@ -400,8 +406,14 @@ def main() -> int:
                     ok=status==200 and services[0].get("statut")=="actif" and bool(r.get("nom_base"))
                 elif number == 8:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
-                    domain=scalar("SELECT COUNT(*) FROM domaines WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"')")
-                    ok=status==200 and r.get("extension")=="fr" and int(domain)>0
+                    domain=scalar("SELECT CONCAT(nom,'|',extension,'|',statut,'|',renouvellement) FROM domaines WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"')")
+                    today=date.today()
+                    try:
+                        next_year=today.replace(year=today.year+1)
+                    except ValueError:
+                        next_year=today.replace(year=today.year+1,day=28)
+                    parts=domain.split("|")
+                    ok=status==200 and r.get("extension")=="fr" and len(parts)==4 and parts[1]=="fr" and parts[2]=="enregistre" and parts[3]==next_year.isoformat() and r.get("nom")==parts[0] and services[0].get("renouvellement")==parts[3]
                 elif number == 9:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
                     ok=status==200 and r.get("lot")==2000
