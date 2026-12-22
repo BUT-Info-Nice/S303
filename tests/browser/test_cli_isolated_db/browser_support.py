@@ -1,0 +1,147 @@
+"""Local, API-mocked Playwright checks for dashboard UI cases CLI-02..CLI-08."""
+from __future__ import annotations
+import json
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+import sys
+
+BROWSER_DIR = Path(__file__).resolve().parents[1]
+if str(BROWSER_DIR) not in sys.path:
+    sys.path.insert(0, str(BROWSER_DIR))
+from test_card_isolated_db.terminal import red
+
+try:
+    from playwright.sync_api import Route, sync_playwright
+except ImportError as error:
+    raise SystemExit("Playwright requis : pip install playwright && python -m playwright install chromium") from error
+
+ROOT = Path(__file__).resolve().parents[3]
+FRONT = ROOT / "projet/front"
+CLIENT_ID = 817
+DASHBOARD = {
+    "client": {"id": CLIENT_ID, "nom": "Client CLI Test", "email": "cli-test@example.invalid"},
+    "stats": {"espace_utilise": 12, "espace_total": 100, "courriels_utilises": 2,
+              "courriels_total": 10, "factures_impayees": 1},
+    "services": [
+        {"id": n, "client_id": CLIENT_ID, "nom": f"Service test {n}", "offre_id": "hw-s",
+         "statut": "actif", "renouvellement": "2027-01-15"}
+        for n in range(1, 8)
+    ],
+    "invoices": [{"id": 9182, "client_id": CLIENT_ID, "numero": "FACT-CLI-9182",
+                  "date_emission": "2026-12-01", "echeance": "2026-12-31",
+                  "montant_ttc": 12.0, "statut": "payee"}],
+}
+OFFERS = {"offers": [{"id": "hw-s", "nom": "HW-S"}]}
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(FRONT), **kwargs)
+    def log_message(self, format, *args):
+        pass
+
+
+def check(ok: bool, message: str) -> None:
+    if not ok:
+        raise AssertionError(message)
+
+
+def run_case(case: str) -> int:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}/"
+    api_calls: list[str] = []
+    pdf_requests: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            context = browser.new_context(viewport={"width": 1365, "height": 900})
+            page = context.new_page()
+
+            def mock(route: Route) -> None:
+                request = route.request
+                path = urlsplit(request.url).path
+                if not path.startswith("/api/"):
+                    route.continue_()
+                    return
+                api_calls.append(request.method + " " + path)
+                if path == "/api/dashboard":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(DASHBOARD))
+                elif path == "/api/offers":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(OFFERS))
+                elif path == "/api/invoices":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices": DASHBOARD["invoices"]}))
+                elif path == "/api/csrf":
+                    route.fulfill(status=200, content_type="application/json", body='{"csrfToken":"cli-test-token"}')
+                elif path == "/api/auth/logout":
+                    route.fulfill(status=200, content_type="application/json", body='{"message":"ok"}')
+                elif path == "/api/invoices/9182/pdf":
+                    pdf_requests.append(request.method + " " + path)
+                    route.fulfill(status=200, content_type="application/pdf", body=b"%PDF-1.4 isolated fixture")
+                else:
+                    route.fulfill(status=404, content_type="application/json", body='{"error":"Not found"}')
+
+            context.route("**/api/**", mock)
+            page.goto(base + "client/dashboard.html", wait_until="domcontentloaded")
+            page.locator("#client-name").get_by_text("Client CLI Test").wait_for(timeout=10000)
+
+            if case == "CLI-02":
+                check(any(call == "GET /api/dashboard" for call in api_calls), "dashboard n'a pas appelé son API")
+                check(page.locator("#client-email").inner_text().strip() == "cli-test@example.invalid", "e-mail client différent des données API")
+                check("12" in page.locator("#storage-usage").inner_text() and "100" in page.locator("#storage-usage").inner_text(), "statistiques d'espace non liées à la réponse API")
+                check("1" in page.locator("#unpaid-count").inner_text(), "statistique de factures impayées incorrecte")
+            elif case == "CLI-03":
+                for tab in ("overview", "services", "invoices", "settings"):
+                    page.locator(f'[data-tab="{tab}"]').click()
+                    check(page.locator(f'[data-tab="{tab}"]').get_attribute("class").find("active") >= 0, f"onglet {tab} non actif")
+                    check(page.locator(f'[data-panel="{tab}"]').is_visible(), f"panneau {tab} masqué")
+                    check(page.locator(".tab-panel:visible").count() == 1, "plusieurs panneaux visibles")
+            elif case == "CLI-04":
+                for tab in ("overview", "services", "invoices", "settings"):
+                    page.locator(f'[data-sidebar-tab="{tab}"]').click()
+                    check(page.locator(f'[data-sidebar-tab="{tab}"]').get_attribute("class").find("active") >= 0, f"lien latéral {tab} non actif")
+                    check(page.locator(f'[data-tab="{tab}"]').get_attribute("class").find("active") >= 0, f"onglet {tab} non synchronisé")
+            elif case == "CLI-05":
+                rows = page.locator("#all-services-body tr")
+                check(rows.count() == len(DASHBOARD["services"]), "nombre de services affichés incorrect")
+                first = rows.nth(0).inner_text()
+                check("Service test 1" in first and "HW-S" in first and "Actif" in first and "15/01/2027" in first, f"ligne service incorrecte: {first}")
+            elif case == "CLI-06":
+                page.get_by_role("link", name="Nouveau service").click()
+                page.wait_for_url("**/offres.html", timeout=10000)
+                check(urlsplit(page.url).path.endswith("/offres.html"), "le CTA ne conduit pas au catalogue")
+                check(not any(call.split(" ", 1)[0] in {"POST", "PUT", "DELETE"} for call in api_calls), "le parcours a simulé une mutation")
+            elif case == "CLI-07":
+                page.locator('[data-tab="invoices"]').click()
+                row = page.locator("#invoices-body tr").first
+                row.wait_for()
+                visible = row.inner_text()
+                invoices = page.evaluate("fetch('/api/invoices').then(r => r.json())")
+                invoice = invoices["invoices"][0]
+                status_label = {"payee": "payée", "impayee": "impayée", "en_attente": "en attente"}.get(invoice["statut"], invoice["statut"])
+                check(invoice["numero"] in visible and "12" in visible and status_label in visible.lower(), f"facture affichée différente de l'API: {visible}")
+            elif case == "CLI-08":
+                page.locator('[data-tab="invoices"]').click()
+                with page.expect_popup() as popup_info, page.expect_response(
+                    lambda response: "/api/invoices/9182/pdf" in response.url
+                ) as pdf_response:
+                    page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]').click()
+                popup = popup_info.value
+                check(urlsplit(popup.url).path == "/api/invoices/9182/pdf", "PDF ouvert avec une URL inattendue")
+                check(pdf_response.value.status == 200 and pdf_response.value.headers.get("content-type", "").startswith("application/pdf"), "réponse PDF incorrecte")
+                check(pdf_requests == ["GET /api/invoices/9182/pdf"], "le bon PDF n'a pas été demandé")
+            else:
+                raise ValueError("Cas CLI navigateur inconnu: " + case)
+            browser.close()
+        print(f"OK  {case} — contrôle navigateur exécuté avec API simulée et sans écriture DB")
+        return 0
+    except Exception as error:
+        print(red(f"ÉCHEC {case} — {type(error).__name__}: {error}", sys.stderr), file=sys.stderr)
+        return 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
