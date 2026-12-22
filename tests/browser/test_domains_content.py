@@ -138,6 +138,13 @@ def main() -> int:
 
         page = context.new_page()
         observe(page)
+        xss_dialogs: list[str] = []
+
+        def dismiss_test_dialog(dialog) -> None:
+            xss_dialogs.append(dialog.message)
+            dialog.dismiss()
+
+        page.on("dialog", dismiss_test_dialog)
         page.route("**/api/services/domains/check**", domain_mock)
         response = page.goto(urljoin(base_url, "domaines"), wait_until="domcontentloaded", timeout=45_000)
         if response is None or response.status >= 400:
@@ -258,17 +265,27 @@ def main() -> int:
                     checks += 1
                     print(f"OK  {value}: résultat attendu et bouton réactivé")
 
-            # XSS-like input and echoed API text must remain inert text, never executable HTML.
-            page.evaluate("window.__domainTestAlerts = 0; window.alert = () => window.__domainTestAlerts++")
+            # Submit an actual XSS-shaped input; a mocked API echoes an untrusted value.
+            # Native dialogs are auto-dismissed and recorded so an execution cannot hang the run.
             xss_value = '<img src=x onerror="alert(1)">.fr'
             input_field.fill(xss_value)
             button.click()
             page.get_by_text("Disponible — 10 € HT/mois", exact=True).wait_for(timeout=10_000)
-            if result.locator("img,script,svg[onload]").count() == 0 and page.evaluate("window.__domainTestAlerts") == 0:
+            result_html = result.inner_html().lower()
+            xss_was_submitted = bool(domain_requests and domain_requests[-1] == xss_value)
+            if (
+                xss_was_submitted
+                and result.locator("img,script,svg[onload]").count() == 0
+                and "<img" not in result_html
+                and not xss_dialogs
+            ):
                 checks += 1
                 print("OK  charge XSS de test et contenu API rendu inertes")
             else:
-                errors.append("Charge XSS : contenu actif ou alerte exécutée.")
+                errors.append(
+                    "Charge XSS : entrée non transmise, balisage actif rendu ou dialogue exécuté "
+                    f"(requête={xss_was_submitted}, dialogs={xss_dialogs}, HTML={result_html!r})."
+                )
 
             sql_value = "test' OR '1'='1.fr"
             input_field.fill(sql_value)
