@@ -150,7 +150,9 @@ def run_case(case: str) -> int:
                     ) as pdf_response:
                         page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]').click()
                 popup = popup_info.value
-                check(urlsplit(popup.url).path == "/api/invoices/9182/pdf", "PDF ouvert avec une URL inattendue")
+                response_path = urlsplit(pdf_response.value.url).path
+                check(response_path == "/api/invoices/9182/pdf", "requête du PDF envoyée vers une URL inattendue")
+                check(not popup.is_closed(), "la fenêtre du PDF s'est fermée immédiatement")
                 check(pdf_response.value.status == 200 and pdf_response.value.headers.get("content-type", "").startswith("application/pdf"), "réponse PDF incorrecte")
                 check(pdf_requests == ["GET /api/invoices/9182/pdf"], "le bon PDF n'a pas été demandé")
             else:
