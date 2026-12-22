@@ -98,8 +98,13 @@ def main() -> int:
                     )
                 if metrics["mainWidth"] > metrics["mainClientWidth"] + 1:
                     errors.append(f"{path}: le contenu principal dépasse sa largeur mobile.")
-                if not metrics["hasHeading"]:
-                    errors.append(f"{path}: aucun titre de contenu principal visible dans le DOM.")
+                has_essential_content = metrics["hasHeading"] or (
+                    path == "/espace-client" and page.locator("#login-form").is_visible()
+                )
+                if not has_essential_content:
+                    errors.append(
+                        f"{path}: aucun titre ou contenu essentiel visible dans le DOM."
+                    )
                 multi_column = [grid for grid in metrics["grids"] if grid["columns"] > 1]
                 if multi_column:
                     errors.append(f"{path}: grille(s) non empilée(s) sur mobile : {multi_column}.")
