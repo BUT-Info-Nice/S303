@@ -42,7 +42,13 @@ def anonymous_get(path: str) -> tuple[int, dict]:
 
 def main(case: str) -> int:
     if case in {"AUTH-06", "AUTH-07"}:
-        return skip(case, "le test de brute-force touche un compteur partagé; à exécuter uniquement sur environnement/base isolés")
+        import subprocess
+        from pathlib import Path
+        scenario = case.lower().replace("-", "")
+        runner = Path(__file__).with_name("test_cat07_isolated_db.py")
+        command = [sys.executable, str(runner), "--scenario", scenario]
+        result = subprocess.run(command, text=True, check=False)
+        return result.returncode
     if case == "AUTH-16":
         return skip(case, "la comparaison d’ID de session pré/post-login nécessite instrumentation du cookie côté serveur; ne pas prétendre la valider depuis le seul navigateur")
     if case == "AUTH-12":

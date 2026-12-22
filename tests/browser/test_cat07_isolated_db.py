@@ -4,13 +4,14 @@
 No production API is called. The script prompts locally for an existing MySQL administrator
 (or accepts CAT07_ADMIN_DB_USER / CAT07_ADMIN_DB_PASS from a secure local environment), creates
 one uniquely named test database plus a temporary role with ALL privileges only on that DB,
-starts a local PHP API using that role, runs CAT-07 or DOM-02, then drops both resources.
+starts a local PHP API using that role, runs a selected CAT/DOM/AUTH scenario, then drops temporary resources.
 The app's ordinary DB_USER cannot grant itself privileges; an existing MySQL administrator is
 required for the short setup/cleanup operations.
 """
 from __future__ import annotations
 
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -58,7 +59,7 @@ def main() -> int:
     parser_msg = "Tests API isolés dans une base jetable, avec utilisateur temporaire limité à son schéma."
     import argparse
     parser = argparse.ArgumentParser(description=parser_msg)
-    parser.add_argument("--scenario", choices=("cat07", "dom02", "dom11"), default="cat07", help="Scénario isolé à exécuter.")
+    parser.add_argument("--scenario", choices=("cat07", "dom02", "dom11", "auth06", "auth07"), default="cat07", help="Scénario isolé à exécuter.")
     parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur TCP; sinon demandé de façon interactive.")
     parser.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local (Debian/MariaDB root-auth-socket).")
     args = parser.parse_args()
@@ -92,6 +93,7 @@ def main() -> int:
     host = os.environ.get("DB_HOST", config["host"])
     port = os.environ.get("DB_PORT", config["port"])
     suffix = uuid.uuid4().hex[:12]
+    auth_emails = [f"auth-{suffix}@example.invalid", f"auth-reset-{suffix}@example.invalid"]
     db_name = f"dm_cat07_test_{suffix}"
     test_user = f"dm_cat07_{suffix}"
     test_pass = secrets.token_hex(24)
@@ -138,6 +140,25 @@ def main() -> int:
         if not isinstance(payload, dict) or not isinstance(payload.get("offers"), list):
             raise TestFailure("Réponse API de liste inattendue (clé offers absente).")
         return payload["offers"]
+
+    def api_auth_status(base: str, email: str, password: str, opener: urllib.request.OpenerDirector) -> tuple[int, dict]:
+        csrf_req = urllib.request.Request(base + "/api/csrf", headers={"Accept": "application/json"})
+        with opener.open(csrf_req, timeout=5) as response:
+            csrf = json.loads(response.read().decode("utf-8")).get("csrfToken", "")
+        request = urllib.request.Request(
+            base + "/api/auth/login",
+            data=json.dumps({"email": email, "password": password}).encode(),
+            headers={"Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": csrf},
+            method="POST",
+        )
+        try:
+            with opener.open(request, timeout=5) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            try:
+                return error.code, json.loads(error.read().decode("utf-8"))
+            except json.JSONDecodeError:
+                return error.code, {}
 
     def api_domain_check(base: str, name: str) -> dict:
         query = urllib.parse.urlencode({"name": name})
@@ -200,7 +221,35 @@ def main() -> int:
         if initial is None:
             raise TestFailure("API locale non disponible après 12 secondes.")
         hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
-        if args.scenario == "cat07":
+        if args.scenario in {"auth06", "auth07"}:
+            from http.cookiejar import CookieJar
+            opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+            email = f"auth-{suffix}@example.invalid"
+            if args.scenario == "auth06":
+                statuses = [api_auth_status(base, email, "wrong-password", opener)[0] for _ in range(6)]
+                if statuses[:5] != [401] * 5 or statuses[5] != 429:
+                    raise TestFailure(f"AUTH-06 attendu 5 x HTTP 401 puis HTTP 429, reçu: {statuses}")
+                print("OK  AUTH-06 — 5 échecs permis, 6e tentative limitée (HTTP 429)")
+            else:
+                # The known demo password/hash is used only inside the disposable schema,
+                # under a freshly generated identity; the shared demo account is untouched.
+                test_email = f"auth-reset-{suffix}@example.invalid"
+                inserted_client = test_sql(
+                    "INSERT INTO clients (nom, email, mot_de_passe, telephone) VALUES "
+                    f"('AUTH isolated test', '{test_email}', '$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy', '0600000000')"
+                )
+                if inserted_client.returncode:
+                    raise TestFailure("Création du client de test AUTH dans la base jetable impossible: " + inserted_client.stderr.strip())
+                isolated_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+                statuses_before = [api_auth_status(base, test_email, "incorrect-auth-test", isolated_opener)[0] for _ in range(3)]
+                valid_status, _ = api_auth_status(base, test_email, "sae2026", isolated_opener)
+                # Successful authentication clears the per-email limiter; one later bad
+                # attempt must therefore be an ordinary credential failure, not a lockout.
+                after_success, _ = api_auth_status(base, test_email, "incorrect-auth-test", isolated_opener)
+                if statuses_before != [401] * 3 or valid_status != 200 or after_success != 401:
+                    raise TestFailure(f"AUTH-07 échec: avant={statuses_before}, succès={valid_status}, après={after_success}")
+                print("OK  AUTH-07 — identité jetable: 3 échecs, connexion réussie, nouvel échec accepté")
+        elif args.scenario == "cat07":
             hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
             if not hw_s:
                 raise TestFailure("hw-s absent du catalogue initial de la base fraîche.")
@@ -271,7 +320,7 @@ def main() -> int:
             print("OK  domaine témoin supprimé de la base isolée")
         outcome = 0
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
-        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11"}[args.scenario]
+        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11", "auth06": "AUTH-06", "auth07": "AUTH-07"}[args.scenario]
         print(f"ÉCHEC {case_id} — {error}", file=sys.stderr)
     finally:
         if server is not None:
@@ -281,6 +330,13 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait(timeout=3)
+        for auth_email in auth_emails:
+            limiter = ROOT / "projet/back/storage/rate-limits" / (hashlib.sha256(("login:" + auth_email).strip().lower().encode()).hexdigest() + ".json")
+            try:
+                limiter.unlink(missing_ok=True)
+            except OSError as error:
+                print(f"AVERTISSEMENT — compteur temporaire à nettoyer manuellement: {limiter} ({error})", file=sys.stderr)
+                outcome = 1
         if created:
             cleanup = admin_sql(f"DROP DATABASE IF EXISTS {db_sql}; DROP USER IF EXISTS '{sql_user}'@'127.0.0.1';")
             if cleanup.returncode:
@@ -291,7 +347,7 @@ def main() -> int:
             else:
                 print("OK  base et utilisateur temporaires supprimés; base partagée inchangée")
     if outcome == 0:
-        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11"}[args.scenario]
+        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11", "auth06": "AUTH-06", "auth07": "AUTH-07"}[args.scenario]
         print(f"SUCCÈS — {case_id} exécuté sur base isolée; aucune mutation de la base partagée.")
     return outcome
 
