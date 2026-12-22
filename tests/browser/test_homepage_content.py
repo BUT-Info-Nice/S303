@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ssh_manager import transfer_file
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError as error:  # pragma: no cover - depends on optional browser-test extra
@@ -30,16 +32,22 @@ def main() -> int:
         default="artifacts/homepage-full.png",
         help="Chemin du screenshot PNG à joindre au compte-rendu.",
     )
-    parser.add_argument(
+    transfer = parser.add_mutually_exclusive_group()
+    transfer.add_argument(
+        "--ssh-profile",
+        default=os.getenv("SAE_SSH_PROFILE"),
+        help="Profil défini par tests/browser/ssh_manager.py.",
+    )
+    transfer.add_argument(
         "--scp-destination",
         default=os.getenv("SAE_SCREENSHOT_DEST"),
-        help="Destination SCP, ex. user@100.64.0.1:/home/user/ (ou SAE_SCREENSHOT_DEST).",
+        help="Destination SCP directe, ex. jojokes@100.64.0.1:/home/jojokes/.",
     )
     parser.add_argument(
         "--scp-port",
         type=int,
         default=int(os.getenv("SAE_SCREENSHOT_SSH_PORT", "22")),
-        help="Port SSH de destination (défaut : 22).",
+        help="Port SSH pour la destination SCP directe (défaut : 22).",
     )
     args = parser.parse_args()
     if not 1 <= args.scp_port <= 65535:
@@ -143,7 +151,15 @@ def main() -> int:
         browser.close()
 
     print(f"Screenshot : {output} (1440 × {page_height} px)")
-    if args.scp_destination:
+    if args.ssh_profile:
+        print(f"Transfert avec le profil SSH « {args.ssh_profile} » …")
+        try:
+            transfer_file(args.ssh_profile, output)
+            print("Transfert SCP terminé.")
+        except (ValueError, subprocess.CalledProcessError, FileNotFoundError) as error:
+            print(f"ÉCHEC du transfert SCP : {error}", file=sys.stderr)
+            return 1
+    elif args.scp_destination:
         print(f"Transfert SCP vers {args.scp_destination} …")
         try:
             subprocess.run(
