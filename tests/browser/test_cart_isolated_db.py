@@ -387,7 +387,7 @@ def main() -> int:
                 elif number == 2:
                     db_status = scalar("SELECT statut FROM commandes WHERE id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
                     invoice_status = scalar("SELECT statut FROM factures WHERE commande_id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
-                    ok = status == 200 and db_status == "provisionnee" and invoice_status == "payee" and all(s.get("statut") == "actif" for s in services)
+                    ok = status == 200 and result_order.get("statut") == "provisionnee" and invoice.get("statut") == "payee" and db_status == "provisionnee" and invoice_status == "payee" and all(s.get("statut") == "actif" for s in services)
                 elif number == 5:
                     r = services[0].get("ressource", {})
                     if isinstance(r,str): r=json.loads(r)

@@ -32,18 +32,22 @@ class OrderController extends Controller
         $commandeModel->update($commande['id'], ['statut' => 'payee']);
         $provisionner = new Provisionner();
         $servicesCrees = $provisionner->provisionnerCommande($commande, $lignes);
+        // createWithLignes() returned the initial state; reload the final provisioned state.
+        $commande = $commandeModel->find($commande['id']);
 
-        // Génère la facture
+        // Paiement simulé : le statut payé ne dépend pas de la disponibilité du générateur PDF.
         $factureModel = new Facture();
         $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], 'ponctuelle');
+        $factureModel->update($facture['id'], ['statut' => 'payee']);
         try {
             $pdf = (new FacturePdf())->generer($facture, $client, [
                 ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
             ]);
-            $factureModel->update($facture['id'], ['pdf_path' => $pdf, 'statut' => 'payee']);
+            $factureModel->update($facture['id'], ['pdf_path' => $pdf]);
         } catch (Throwable $e) {
-            // TCPDF non disponible : on garde la facture sans PDF
+            // PDF facultatif en environnement sans TCPDF; la facture reste payée.
         }
+        $facture = $factureModel->find($facture['id']);
 
         // Vide le panier
         $_SESSION['panier'] = [];
