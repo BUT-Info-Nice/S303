@@ -35,7 +35,8 @@
       }); status.value = invoice.statut; actions.appendChild(status);
       actionButton(actions, 'Mettre à jour', function () { return request('admin/invoices/' + invoice.id + '/status', { statut: status.value }); });
       var amount = document.createElement('input'); amount.type = 'number'; amount.min = '0.01'; amount.step = '0.01'; amount.max = String(invoice.montant_ttc); amount.value = String(invoice.montant_ttc); amount.className = 'input'; amount.setAttribute('aria-label','Montant TTC de l’avoir'); actions.appendChild(amount);
-      var reason = document.createElement('input'); reason.type = 'text'; reason.maxLength = 500; reason.required = true; reason.placeholder = 'Motif de l’avoir'; reason.className = 'input'; actions.appendChild(reason);
+      var reasonLabel = document.createElement('label'); reasonLabel.className = 'sr-only'; reasonLabel.htmlFor = 'credit-reason-' + invoice.id; reasonLabel.textContent = 'Motif de l’avoir'; actions.appendChild(reasonLabel);
+      var reason = document.createElement('input'); reason.id = 'credit-reason-' + invoice.id; reason.type = 'text'; reason.maxLength = 500; reason.required = true; reason.placeholder = 'Motif de l’avoir'; reason.className = 'input'; actions.appendChild(reason);
       actionButton(actions, 'Émettre un avoir', function () {
         if (!reason.value.trim()) throw new Error('Indiquez le motif de l’avoir.');
         return request('admin/invoices/' + invoice.id + '/credits', { montant_ttc: Number(amount.value), motif: reason.value.trim() });
