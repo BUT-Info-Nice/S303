@@ -223,6 +223,11 @@ def main() -> int:
                   tableOverflow: Array.from(document.querySelectorAll(
                     '.client-shell .tab-panel:not([hidden]) .card > div[style*="overflow-x"]'
                   )).some(el => el.scrollWidth > el.clientWidth + 1),
+                  emptyRowHasColumnLabel: Array.from(document.querySelectorAll(
+                    '.client-shell .tab-panel:not([hidden]) td[colspan]'
+                  )).some(el => !['none', 'normal', '""'].includes(
+                    getComputedStyle(el, '::before').content
+                  )),
                 })""")
                 if metrics["width"] > metrics["viewport"] + 1:
                     errors.append("Dashboard: débordement horizontal sur mobile.")
@@ -232,6 +237,8 @@ def main() -> int:
                     errors.append("Dashboard: onglets rognés horizontalement sur mobile.")
                 if metrics["tableOverflow"]:
                     errors.append("Dashboard: le tableau mobile dépasse encore sa carte.")
+                if metrics["emptyRowHasColumnLabel"]:
+                    errors.append("Dashboard: ligne vide avec une étiquette de colonne parasite.")
                 if not args.no_screenshots and "dashboard" in args.capture_pages:
                     image_path = args.screenshot_dir / "dashboard.png"
                     page_height = capture_full_page(page, image_path)

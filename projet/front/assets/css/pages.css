@@ -494,38 +494,38 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
-  .client-shell #dash-table tbody td:nth-child(1)::before,
-  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(1)::before {
+  .client-shell #dash-table tbody td:not([colspan]):nth-child(1)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:not([colspan]):nth-child(1)::before {
     content: "Service";
   }
-  .client-shell #dash-table tbody td:nth-child(2)::before,
-  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(2)::before {
+  .client-shell #dash-table tbody td:not([colspan]):nth-child(2)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:not([colspan]):nth-child(2)::before {
     content: "Forfait";
   }
-  .client-shell #dash-table tbody td:nth-child(3)::before,
-  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(3)::before {
+  .client-shell #dash-table tbody td:not([colspan]):nth-child(3)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:not([colspan]):nth-child(3)::before {
     content: "Statut";
   }
-  .client-shell #dash-table tbody td:nth-child(4)::before,
-  .client-shell .tab-panel[data-panel="services"] .table tbody td:nth-child(4)::before {
+  .client-shell #dash-table tbody td:not([colspan]):nth-child(4)::before,
+  .client-shell .tab-panel[data-panel="services"] .table tbody td:not([colspan]):nth-child(4)::before {
     content: "Renouvellement";
   }
-  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(1)::before {
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:not([colspan]):nth-child(1)::before {
     content: "Facture";
   }
-  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(2)::before {
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:not([colspan]):nth-child(2)::before {
     content: "Émis le";
   }
-  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(3)::before {
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:not([colspan]):nth-child(3)::before {
     content: "Échéance";
   }
-  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(4)::before {
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:not([colspan]):nth-child(4)::before {
     content: "Montant TTC";
   }
-  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(5)::before {
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:not([colspan]):nth-child(5)::before {
     content: "Statut";
   }
-  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:nth-child(6)::before {
+  .client-shell .tab-panel[data-panel="invoices"] .table tbody td:not([colspan]):nth-child(6)::before {
     content: "Action";
   }
   .client-shell .tab-panel .table tbody td[colspan] {
