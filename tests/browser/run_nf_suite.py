@@ -197,7 +197,7 @@ def nf10(page: Page) -> None:
     page.route("**/api/dashboard", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(payload)))
     page.route("**/api/offers", lambda route: route.fulfill(status=200, content_type="application/json", body='{"offers":[]}'))
     page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "client/dashboard.html"), wait_until="domcontentloaded", timeout=45_000)
-    page.get_by_text("Fixture service 01", exact=True).wait_for(timeout=15_000)
+    page.locator("#dashboard-services-body").get_by_text("Fixture service 01", exact=True).wait_for(timeout=15_000)
     rows = page.locator("#dashboard-services-body tr")
     check("fixture grande liste visible", rows.count() == 5, f"lignes page 1={rows.count()}")
     check("pagination affichée pour 36 services", not page.locator("#services-pagination").is_hidden())
@@ -217,7 +217,8 @@ def nf11(page: Page) -> None:
     page.route("**/api/dashboard", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(payload)))
     page.route("**/api/offers", lambda route: route.fulfill(status=200, content_type="application/json", body='{"offers":[]}'))
     page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "client/dashboard.html"), wait_until="domcontentloaded", timeout=45_000)
-    page.get_by_text("Client NF Date", exact=True).wait_for(timeout=15_000)
+    page.locator("#client-name").wait_for(state="visible", timeout=15_000)
+    page.wait_for_function("document.querySelector('#client-name')?.textContent === 'Client NF Date'", timeout=15_000)
     page.get_by_role("button", name="Factures").click()
     page.get_by_text("NF-DATE-01", exact=True).wait_for(timeout=15_000)
     invoice_row = page.locator("#invoices-body tr").first
