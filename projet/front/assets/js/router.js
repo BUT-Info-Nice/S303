@@ -11,6 +11,7 @@
     '/contact': '/assets/js/views/contact.js',
     '/espace-client': '/assets/js/views/login.js',
     '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js',
+    '/espace-client/commande': '/assets/js/views/checkout.js',
     '/inscription': '/assets/js/views/register.js',
   };
   var aliases = {
@@ -18,6 +19,7 @@
     '/domaines.html': '/domaines', '/docs.html': '/docs', '/contact.html': '/contact',
     '/client/login.html': '/espace-client',
     '/client/dashboard.html': '/espace-client/tableau-de-bord',
+    '/client/checkout.html': '/espace-client/commande',
     '/client/register.html': '/inscription',
   };
   var activeRequest = 0;

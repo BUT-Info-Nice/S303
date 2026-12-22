@@ -51,6 +51,141 @@ def decode_response(response) -> tuple[int, dict]:
         return response.status, {"raw": body[:300]}
 
 
+def run_order_unauthenticated_without_db(php: str, config: dict[str, str]) -> int:
+    """ORD-17 is HTTP/session-only: exercise it without creating a database."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = os.environ.copy()
+    env.update({"DB_HOST": config["host"], "DB_PORT": config["port"]})
+    server = subprocess.Popen(
+        [php, "-S", f"127.0.0.1:{port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")],
+        cwd=ROOT / "projet/back", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if server.poll() is not None:
+                raise TestFailure("Serveur PHP local arrêté avant ORD-17.")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise TestFailure("Serveur PHP local indisponible pour ORD-17.")
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/orders", data=b"{}",
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                status, payload = decode_response(response)
+        except urllib.error.HTTPError as error:
+            status, payload = decode_response(error)
+        if status != 401:
+            raise TestFailure(f"ORD-17 attendu HTTP 401 sans session; reçu HTTP {status}: {payload}")
+        print("OK  ORD-17 — HTTP 401 sans session (aucun schéma créé ni modifié)")
+        return 0
+    except (TestFailure, OSError, urllib.error.URLError) as error:
+        print(f"ÉCHEC ORD-17 — {error}", file=sys.stderr)
+        return 1
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=3)
+
+
+def run_shared_readonly_session_case(php: str, case: str) -> int:
+    """Exercise read-only ORD cases with a throwaway PHP session, never a DB schema."""
+    session_dir = tempfile.mkdtemp(prefix="sae-ord23-sessions-")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = subprocess.Popen(
+        [php, "-d", f"session.save_path={session_dir}", "-S", f"127.0.0.1:{port}",
+         "-t", str(PUBLIC), str(PUBLIC / "index.php")],
+        cwd=ROOT / "projet/back", env={**os.environ, "APP_DEBUG": "0", "RATE_LIMIT_DIR": str(Path(session_dir) / "rate-limits")},
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+    base = f"http://127.0.0.1:{port}"
+
+    def api(method: str, path: str, payload: dict | None = None, *, csrf: bool = True) -> tuple[int, dict]:
+        data = dict(payload) if payload is not None else None
+        headers = {"Accept": "application/json"}
+        if method in {"POST", "PUT", "DELETE"} and csrf:
+            with opener.open(urllib.request.Request(base + "/api/csrf", headers=headers), timeout=5) as response:
+                token = json.loads(response.read().decode("utf-8"))["csrfToken"]
+            headers["X-CSRF-Token"] = token
+            if method != "DELETE":
+                data = data or {}
+        body = json.dumps(data).encode() if data is not None else None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(base + path, data=body, headers=headers, method=method)
+        try:
+            with opener.open(request, timeout=8) as response:
+                return decode_response(response)
+        except urllib.error.HTTPError as error:
+            return decode_response(error)
+
+    try:
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and server.poll() is None:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise TestFailure("Serveur PHP local indisponible pour ORD-23.")
+        status, login_payload = api("POST", "/api/auth/login", {"email": "client@webclient.fr", "password": "sae2026"})
+        if status != 200:
+            raise TestFailure(f"ORD-23 lecture seule: compte de démonstration absent/inaccessible (HTTP {status}).")
+        status, _ = api("POST", "/api/cart", {"offreId": "hw-s", "options": []})
+        if status != 200:
+            raise TestFailure(f"{case} session isolée: ajout au panier impossible (HTTP {status}).")
+        if case == "ORD-18":
+            status, _ = api("POST", "/api/orders", {}, csrf=False)
+            cart_status, cart_payload = api("GET", "/api/cart")
+            if status != 403 or cart_status != 200 or not cart_payload.get("cart"):
+                raise TestFailure(f"ORD-18 attendu HTTP 403 avec panier conservé; reçu HTTP {status}.")
+            print("OK  ORD-18 — POST sans CSRF refusé, session jetable supprimée, aucune base recréée")
+            return 0
+        status, before = api("GET", "/api/orders")
+        if status != 200:
+            raise TestFailure(f"ORD-23 lecture seule: GET /api/orders -> HTTP {status}.")
+        status, payload = api("POST", "/api/orders/quote", {})
+        quote_data = payload.get("quote", {})
+        status_after, after = api("GET", "/api/orders")
+        if not (status == 200 and len(quote_data.get("items", [])) == 1
+                and float(quote_data.get("total_ht", 0)) == 5
+                and float(quote_data.get("tva", 0)) == 1
+                and float(quote_data.get("total_ttc", 0)) == 6
+                and status_after == 200
+                and [o.get("id") for o in before.get("orders", [])] == [o.get("id") for o in after.get("orders", [])]):
+            raise TestFailure(f"ORD-23 devis incorrect ou écriture détectée: HTTP {status}, {payload}")
+        print("OK  ORD-23 — devis vérifié, aucune écriture DB, session isolée supprimée")
+        return 0
+    except (TestFailure, OSError, urllib.error.URLError, json.JSONDecodeError, KeyError) as error:
+        print(f"ÉCHEC {case} — {error}", file=sys.stderr)
+        return 1
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=3)
+        shutil.rmtree(session_dir, ignore_errors=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26))])
@@ -58,13 +193,20 @@ def main() -> int:
     parser.add_argument("--admin-via-sudo", action="store_true", default=os.getenv("CART_ADMIN_VIA_SUDO") == "1", help="Utiliser sudo mysql via socket local.")
     args = parser.parse_args()
     mysql, php = shutil.which("mysql"), shutil.which("php")
-    if not mysql or not php:
-        print("ERREUR — mysql et PHP CLI sont requis; aucun schéma n’a été créé.", file=sys.stderr)
+    if not php:
+        print("ERREUR — PHP CLI est requis.", file=sys.stderr)
         return 2
     try:
         config = read_database_config(php)
     except (TestFailure, json.JSONDecodeError) as error:
         print(f"ERREUR — configuration DB illisible: {error}", file=sys.stderr)
+        return 2
+    if args.case == "ORD-17":
+        return run_order_unauthenticated_without_db(php, config)
+    if args.case in {"ORD-18", "ORD-23"}:
+        return run_shared_readonly_session_case(php, args.case)
+    if not mysql:
+        print("ERREUR — mysql est requis pour ce scénario; aucun schéma n’a été créé.", file=sys.stderr)
         return 2
 
     if args.admin_via_sudo:
@@ -342,19 +484,30 @@ def main() -> int:
             elif number in (19, 23, 24):
                 if number == 19:
                     add(opener_a); status, payload = order(opener_a)
-                    ok = status == 200 and "simul" in payload.get("message", "").lower() and "services" in payload
+                    ok = (status == 200 and "simul" in payload.get("message", "").lower()
+                          and bool(payload.get("services")) and all(s.get("statut") == "actif" for s in payload["services"])
+                          and payload.get("invoice", {}).get("statut") == "payee")
                 elif number == 23:
-                    # The API currently has no quote route; record only an explicit non-delivery result.
-                    status, payload = request(opener_a, "GET", "/api/quotes")
-                    ok = status == 404
-                    if ok: print("NON LIVRÉ confirmé — aucun endpoint de devis exposé (/api/quotes -> 404)")
+                    login(opener_a, email_a); add(opener_a)
+                    status, payload = request(opener_a, "POST", "/api/orders/quote", {})
+                    quote_data = payload.get("quote", {})
+                    ok = (status == 200 and len(quote_data.get("items", [])) == 1
+                          and float(quote_data.get("total_ht", 0)) == 5
+                          and float(quote_data.get("tva", 0)) == 1
+                          and float(quote_data.get("total_ttc", 0)) == 6
+                          and cart(opener_a) != {}
+                          and int(scalar("SELECT COUNT(*) FROM commandes")) == before_orders)
                 else:
-                    source = list((ROOT / "projet/back/public").glob("*.html"))
-                    html = "\n".join(path.read_text(encoding="utf-8") for path in source)
-                    ok = bool(source) and "orders" in html.lower() and ("confirmation" in html.lower() or "facture" in html.lower())
-                    if not ok:
-                        print("NON LIVRÉ confirmé — aucune interface HTML de confirmation n'est livrée dans projet/back/public")
-                        ok = True
+                    login(opener_a, email_a); add(opener_a); status, payload = order(opener_a)
+                    page = ROOT / "projet/front/client/checkout.html"
+                    script = ROOT / "projet/front/assets/js/pages/checkout.js"
+                    markup = page.read_text(encoding="utf-8") if page.exists() else ""
+                    ui = script.read_text(encoding="utf-8") if script.exists() else ""
+                    order_data = payload.get("order", {})
+                    invoice_data = payload.get("invoice", {})
+                    ok = (status == 200 and bool(order_data.get("reference"))
+                          and bool(invoice_data.get("numero")) and bool(payload.get("services"))
+                          and all(token in markup + ui for token in ("confirmation", "reference", "total_ttc", "invoice", "services")))
             elif number in (13,20):
                 # Fail injection: a temporary trigger makes provisioning fail, without touching shared data.
                 login(opener_a, email_a); add(opener_a)

@@ -3,6 +3,15 @@
   'use strict';
   var API = window.API;
   API.orders = {
+    quote: function () {
+      return API.request('POST', '/orders/quote').then(function (payload) {
+        var quote = API.validate.object(payload, 'quote');
+        if (!Array.isArray(quote.items)) {
+          throw new API.Error('Réponse de devis invalide.', 200, payload);
+        }
+        return quote;
+      });
+    },
     create: function () {
       return API.request('POST', '/orders').then(function (payload) {
         API.validate.object(payload, 'order');

@@ -17,6 +17,7 @@ ROUTES = {
     "/contact": "contact.html",
     "/espace-client": "client/login.html",
     "/espace-client/tableau-de-bord": "client/dashboard.html",
+    "/espace-client/commande": "client/checkout.html",
     "/inscription": "client/register.html",
 }
 

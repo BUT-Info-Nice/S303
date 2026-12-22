@@ -54,6 +54,7 @@ try {
     $router->delete('/cart', [CartController::class, 'clear']);
 
     // ---------- Commandes (provisionnement automatique) ----------
+    $router->post('/orders/quote', [OrderController::class, 'quote']);
     $router->post('/orders', [OrderController::class, 'create']);
     $router->get('/orders', [OrderController::class, 'index']);
     $router->get('/orders/{id}', [OrderController::class, 'show']);

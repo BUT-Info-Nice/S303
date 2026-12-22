@@ -4,6 +4,44 @@
  */
 class OrderController extends Controller
 {
+    /** Prépare un récapitulatif sans écrire en base et sans vider le panier. */
+    public function quote(Request $request, array $params): void
+    {
+        $this->requireAuth();
+        $this->requireCsrf();
+        Auth::start();
+        $cart = $_SESSION['panier'] ?? [];
+        if (!$cart) {
+            $this->error('Le panier est vide.', 400);
+        }
+
+        $items = [];
+        $totalHt = 0.0;
+        foreach ($cart as $line) {
+            $quantity = max(1, (int) ($line['qte'] ?? 1));
+            $unitHt = (float) ($line['prix_ht'] ?? 0);
+            $lineHt = round($unitHt * $quantity, 2);
+            $totalHt += $lineHt;
+            $items[] = [
+                'offre_id' => (string) $line['offre_id'],
+                'qte' => $quantity,
+                'prix_unitaire_ht' => $unitHt,
+                'total_ht' => $lineHt,
+                'options' => $line['options'] ?? [],
+            ];
+        }
+        $tva = round($totalHt * TVA_RATE / 100, 2);
+        $this->json(['quote' => [
+            'items' => $items,
+            'total_ht' => round($totalHt, 2),
+            'tva' => $tva,
+            'total_ttc' => round($totalHt + $tva, 2),
+            'currency' => 'EUR',
+            'issued_at' => date(DATE_ATOM),
+            'message' => 'Devis estimatif généré avant la commande.',
+        ]]);
+    }
+
     public function create(Request $request, array $params): void
     {
         $client = $this->requireAuth();
@@ -63,7 +101,7 @@ class OrderController extends Controller
             'order' => $commande,
             'services' => $servicesCrees,
             'invoice' => $facture,
-            'message' => 'Commande payée et services provisionnés automatiquement.',
+            'message' => 'Paiement simulé : commande payée et services provisionnés automatiquement.',
         ]);
     }
 

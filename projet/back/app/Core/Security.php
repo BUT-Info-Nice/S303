@@ -235,7 +235,7 @@ class Security
     /** Retourne le chemin privé du compteur pour une clé donnée. */
     private static function rateLimitFile(string $key): string
     {
-        $directory = __DIR__ . '/../../storage/rate-limits';
+        $directory = getenv('RATE_LIMIT_DIR') ?: __DIR__ . '/../../storage/rate-limits';
         if (!is_dir($directory) && !mkdir($directory, 0770, true) && !is_dir($directory)) {
             throw new RuntimeException('Impossible de créer le stockage de limitation.');
         }
