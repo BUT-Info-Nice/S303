@@ -67,12 +67,12 @@ def main() -> int:
         try:
             response = page.goto(url, wait_until="domcontentloaded", timeout=45_000)
             page.locator("main").wait_for(timeout=15_000)
-            page.locator("[data-site-header] nav").wait_for(timeout=15_000)
-            page.locator("[data-site-footer]").wait_for(timeout=15_000)
+            page.locator("header.topbar .primary-nav").wait_for(timeout=15_000)
+            page.locator("footer.site").wait_for(timeout=15_000)
             ok("accès direct /docs.html, titre et contenu principal", bool(response and response.ok) and "documentation" in page.title().lower() and page.locator("main h1").count() == 1)
-            ok("en-tête visible", page.locator("[data-site-header]").is_visible())
-            ok("pied de page visible", page.locator("[data-site-footer]").is_visible())
-            ok("navigation principale présente", page.locator("[data-site-header] nav a").count() > 0)
+            ok("en-tête visible", page.locator("header.topbar").is_visible())
+            ok("pied de page visible", page.locator("footer.site").is_visible())
+            ok("navigation principale présente", page.locator("header.topbar .primary-nav a").count() > 0)
             ok("fil d’Ariane Documentation", "Documentation" in clean(page.locator(".breadcrumb").inner_text()))
 
             page.reload(wait_until="domcontentloaded")
