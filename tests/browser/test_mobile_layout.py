@@ -81,13 +81,19 @@ def main() -> int:
         action="store_true",
         help="Garder toutes les captures localement et terminer sans transfert SSH/SCP.",
     )
+    parser.add_argument(
+        "--no-screenshots",
+        action="store_true",
+        help="Vérifier les pages sans les faire défiler ni enregistrer d’images.",
+    )
     args = parser.parse_args()
     if args.width < 320 or args.height < 480:
         parser.error("Le viewport mobile doit mesurer au moins 320 × 480 px.")
 
     base = args.base_url.rstrip("/") + "/"
     args.screenshot_dir = args.screenshot_dir.expanduser().resolve()
-    args.screenshot_dir.mkdir(parents=True, exist_ok=True)
+    if not args.no_screenshots:
+        args.screenshot_dir.mkdir(parents=True, exist_ok=True)
     screenshots: list[Path] = []
     errors: list[str] = []
     checks = 0
@@ -155,13 +161,15 @@ def main() -> int:
                 if multi_column:
                     errors.append(f"{path}: grille(s) non empilée(s) sur mobile : {multi_column}.")
 
-                image_path = args.screenshot_dir / f"{screenshot_name(path)}.png"
-                page_height = capture_full_page(page, image_path)
-                screenshots.append(image_path)
-                print(
-                    f"CAPTURE {path}: {image_path} "
-                    f"({args.width} × {page_height} px, viewport {args.width} × {args.height})"
-                )
+                if not args.no_screenshots:
+                    image_path = args.screenshot_dir / f"{screenshot_name(path)}.png"
+                    page_height = capture_full_page(page, image_path)
+                    screenshots.append(image_path)
+                    print(
+                        f"CAPTURE {path}: {image_path} "
+                        f"({args.width} × {page_height} px, "
+                        f"viewport {args.width} × {args.height})"
+                    )
                 if not any(error.startswith(f"{path}:") for error in errors):
                     checks += 1
                     elapsed = time.perf_counter() - case_started
@@ -194,13 +202,15 @@ def main() -> int:
                     errors.append("Dashboard: débordement horizontal sur mobile.")
                 if metrics["main"] > metrics["mainClient"] + 1:
                     errors.append("Dashboard: contenu principal trop large sur mobile.")
-                image_path = args.screenshot_dir / "dashboard.png"
-                page_height = capture_full_page(page, image_path)
-                screenshots.append(image_path)
-                print(
-                    f"CAPTURE dashboard: {image_path} "
-                    f"({args.width} × {page_height} px, viewport {args.width} × {args.height})"
-                )
+                if not args.no_screenshots:
+                    image_path = args.screenshot_dir / "dashboard.png"
+                    page_height = capture_full_page(page, image_path)
+                    screenshots.append(image_path)
+                    print(
+                        f"CAPTURE dashboard: {image_path} "
+                        f"({args.width} × {page_height} px, "
+                        f"viewport {args.width} × {args.height})"
+                    )
                 if not any(error.startswith("Dashboard:") for error in errors):
                     checks += 1
                     elapsed = time.perf_counter() - case_started
@@ -212,7 +222,9 @@ def main() -> int:
             print("SKIP dashboard mobile authentifié (définir SAE_TEST_EMAIL et SAE_TEST_PASSWORD)")
         browser.close()
 
-    if args.no_transfer:
+    if args.no_screenshots:
+        print("Captures ignorées (--no-screenshots).")
+    elif args.no_transfer:
         print("Transfert SSH/SCP ignoré (--no-transfer); captures conservées localement.")
     elif args.ssh_profile and screenshots:
         try:

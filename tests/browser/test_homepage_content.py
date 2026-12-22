@@ -54,11 +54,17 @@ def main() -> int:
         action="store_true",
         help="Garder le screenshot local et terminer sans transfert SSH/SCP.",
     )
+    parser.add_argument(
+        "--no-screenshots",
+        action="store_true",
+        help="Vérifier le contenu sans créer ni transférer de screenshot.",
+    )
     args = parser.parse_args()
     if not 1 <= args.scp_port <= 65535:
         parser.error("Le port SCP doit être compris entre 1 et 65535.")
     output = Path(args.output).expanduser().resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
+    if not args.no_screenshots:
+        output.parent.mkdir(parents=True, exist_ok=True)
     errors: list[str] = []
     checks = 0
 
@@ -136,27 +142,34 @@ def main() -> int:
         else:
             errors.append("Section En chiffres absente ou invisible.")
 
-        # Visit the entire document to trigger lazy content before capturing evidence.
-        stable = 0
-        previous_height = 0
-        while stable < 3:
-            height = page.evaluate("document.documentElement.scrollHeight")
-            step = 720
-            for position in range(0, height + step, step):
-                page.evaluate("position => window.scrollTo(0, position)", position)
-                page.wait_for_timeout(120)
-            page.wait_for_timeout(200)
-            new_height = page.evaluate("document.documentElement.scrollHeight")
-            stable = stable + 1 if new_height == previous_height else 0
-            previous_height = new_height
-        page.evaluate("window.scrollTo(0, 0)")
-        page.wait_for_timeout(200)
-        page.screenshot(path=str(output), full_page=True, animations="disabled")
         page_height = page.evaluate("document.documentElement.scrollHeight")
+        if not args.no_screenshots:
+            # Visit the entire document to trigger lazy content before capturing evidence.
+            stable = 0
+            previous_height = 0
+            while stable < 3:
+                height = page.evaluate("document.documentElement.scrollHeight")
+                step = 720
+                for position in range(0, height + step, step):
+                    page.evaluate("position => window.scrollTo(0, position)", position)
+                    page.wait_for_timeout(120)
+                page.wait_for_timeout(200)
+                new_height = page.evaluate("document.documentElement.scrollHeight")
+                stable = stable + 1 if new_height == previous_height else 0
+                previous_height = new_height
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(200)
+            page.screenshot(path=str(output), full_page=True, animations="disabled")
+            page_height = page.evaluate("document.documentElement.scrollHeight")
         browser.close()
 
-    print(f"Screenshot : {output} (1440 × {page_height} px)")
-    if args.no_transfer:
+    if args.no_screenshots:
+        print("Captures ignorées (--no-screenshots).")
+    else:
+        print(f"Screenshot : {output} (1440 × {page_height} px)")
+    if args.no_screenshots:
+        pass
+    elif args.no_transfer:
         print("Transfert SSH/SCP ignoré (--no-transfer); capture conservée localement.")
     elif args.ssh_profile:
         print(f"Transfert avec le profil SSH « {args.ssh_profile} » …")
