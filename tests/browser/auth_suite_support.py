@@ -47,6 +47,11 @@ def main(case: str) -> int:
         scenario = case.lower().replace("-", "")
         runner = Path(__file__).with_name("test_cat07_isolated_db.py")
         command = [sys.executable, str(runner), "--scenario", scenario]
+        admin_user = os.getenv("CAT07_ADMIN_DB_USER")
+        if admin_user:
+            command.extend(["--admin", admin_user])
+        if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
+            command.append("--admin-via-sudo")
         result = subprocess.run(command, text=True, check=False)
         return result.returncode
     if case == "AUTH-16":

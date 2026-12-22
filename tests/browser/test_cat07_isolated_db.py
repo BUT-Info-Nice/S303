@@ -60,7 +60,7 @@ def main() -> int:
     import argparse
     parser = argparse.ArgumentParser(description=parser_msg)
     parser.add_argument("--scenario", choices=("cat07", "dom02", "dom11", "auth06", "auth07"), default="cat07", help="Scénario isolé à exécuter.")
-    parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur TCP; sinon demandé de façon interactive.")
+    parser.add_argument("--admin", "--admin-user", dest="admin_user", default=os.environ.get("CAT07_ADMIN_DB_USER"), metavar="UTILISATEUR", help="Compte MySQL administrateur TCP; le mot de passe sera demandé de façon masquée. Alias: --admin-user.")
     parser.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local (Debian/MariaDB root-auth-socket).")
     args = parser.parse_args()
 

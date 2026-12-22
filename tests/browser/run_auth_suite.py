@@ -2,6 +2,7 @@
 """Run the individual AUTH-01..AUTH-20 checks and summarize pass/skip/not-delivered results."""
 from __future__ import annotations
 
+import argparse
 import getpass
 import os
 import subprocess
@@ -9,11 +10,20 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LIVE = {"AUTH-01", "AUTH-08", "AUTH-10", "AUTH-15", "AUTH-20"}
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Lance la suite AUTH et les cas isolés sur une base jetable.")
+    admin = parser.add_mutually_exclusive_group()
+    admin.add_argument("--admin", metavar="UTILISATEUR", help="Compte MySQL administrateur TCP pour les cas AUTH isolés (mot de passe demandé masqué).")
+    admin.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local pour les cas AUTH isolés.")
+    args = parser.parse_args()
     env = os.environ.copy()
+    if args.admin:
+        env["CAT07_ADMIN_DB_USER"] = args.admin
+    if args.admin_via_sudo:
+        env["CAT07_ADMIN_VIA_SUDO"] = "1"
+
     if not env.get("SAE_TEST_PASSWORD"):
         email = env.get("SAE_TEST_EMAIL", "client@webclient.fr")
         env["SAE_TEST_PASSWORD"] = getpass.getpass(
