@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Terminal smoke test for the deployed client-side router (requires Playwright)."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from urllib.parse import urljoin
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError as error:  # pragma: no cover - depends on optional browser-test extra
+    raise SystemExit(
+        "Playwright Python is missing. Install it with: "
+        "python -m pip install -e '.[browser-test]' && "
+        "python -m playwright install chromium"
+    ) from error
+
+
+ROUTES = {
+    "/": "DataMining — Hébergement web, serveurs dédiés & noms de domaine",
+    "/offres": "Tarification — DataMining",
+    "/serveurs": "Serveurs dédiés — DataMining",
+    "/domaines": "Domaines & mail — DataMining",
+    "/docs": "Documentation — DataMining",
+    "/contact": "Contact & support — DataMining",
+    "/espace-client": "Espace client — Connexion — DataMining",
+}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base-url",
+        default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"),
+        help="Site à tester (ou définir SAE_BASE_URL).",
+    )
+    parser.add_argument("--headed", action="store_true", help="Afficher Chromium pendant le test.")
+    args = parser.parse_args()
+    base = args.base_url.rstrip("/") + "/"
+    errors: list[str] = []
+    checks = 0
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=not args.headed)
+        page = browser.new_page()
+        page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
+        page.on(
+            "console",
+            lambda message: errors.append(f"Console: {message.text}")
+            if message.type == "error"
+            else None,
+        )
+        page.on(
+            "requestfailed",
+            lambda request: errors.append(
+                f"Requête échouée: {request.method} {request.url} ({request.failure})"
+            ),
+        )
+        page.on(
+            "response",
+            lambda response: errors.append(
+                f"HTTP {response.status}: {response.url}"
+            )
+            if response.status >= 400
+            else None,
+        )
+
+        for path, expected_title in ROUTES.items():
+            response = page.goto(urljoin(base, path.lstrip("/")), wait_until="domcontentloaded")
+            if response is None or response.status >= 400:
+                status = response.status if response else "-"
+                errors.append(f"Route {path}: réponse absente ou HTTP {status}")
+            try:
+                page.locator("header.topbar").wait_for(timeout=12_000)
+                page.locator("main").wait_for(timeout=2_000)
+                page.wait_for_function(
+                    "document.title !== 'DataMining' && "
+                    "!document.body.innerText.includes('Chargement de DataMining')",
+                    timeout=12_000,
+                )
+                actual_title = page.title()
+                if actual_title != expected_title:
+                    errors.append(
+                        f"Route {path}: titre attendu {expected_title!r}, reçu {actual_title!r}"
+                    )
+                checks += 1
+                print(f"OK  accès direct {path} — {actual_title}")
+            except Exception as error:
+                errors.append(f"Route {path}: rendu bloqué ou incomplet ({error})")
+
+        # Test History API navigation and back/forward without full document reload.
+        try:
+            page.goto(urljoin(base, "/"), wait_until="domcontentloaded")
+            page.locator("header.topbar").wait_for(timeout=12_000)
+            nav_count = page.evaluate("performance.getEntriesByType('navigation').length")
+            page.get_by_role("link", name="Contact", exact=True).click()
+            page.wait_for_url("**/contact")
+            page.locator("#contact-support-title").wait_for(timeout=8_000)
+            if page.evaluate("performance.getEntriesByType('navigation').length") != nav_count:
+                errors.append(
+                    "Navigation vers /contact: le document a été rechargé au lieu "
+                    "d’utiliser le routeur."
+                )
+            page.go_back()
+            page.wait_for_url("**/")
+            page.locator("#offers-grid").wait_for(timeout=8_000)
+            page.go_forward(wait_until="domcontentloaded")
+            page.wait_for_url("**/contact")
+            page.locator("#contact-support-title").wait_for(timeout=8_000)
+            checks += 1
+            print("OK  navigation SPA, historique précédent/suivant")
+        except Exception as error:
+            errors.append(f"Historique SPA: {error}")
+
+        # Legacy HTML entry points should redirect to their clean equivalents.
+        try:
+            response = page.goto(urljoin(base, "contact.html"), wait_until="domcontentloaded")
+            page.wait_for_url("**/contact")
+            if response is None:
+                errors.append("Redirection contact.html: réponse HTTP initiale absente.")
+            checks += 1
+            print("OK  redirection /contact.html → /contact")
+        except Exception as error:
+            errors.append(f"Redirection URL historique: {error}")
+
+        # Source templates are build-only; PHP API remains separate.
+        for path, expected_status in (("templates/home.html", 403), ("api/csrf", 200)):
+            try:
+                response = page.request.get(urljoin(base, path))
+                if response.status != expected_status:
+                    errors.append(f"/{path}: HTTP {response.status}, attendu {expected_status}")
+                else:
+                    checks += 1
+                    print(f"OK  /{path} — HTTP {response.status}")
+                if path == "api/csrf" and response.ok:
+                    payload = response.json()
+                    if not payload.get("csrfToken"):
+                        errors.append("/api/csrf: csrfToken absent de la réponse JSON.")
+            except Exception as error:
+                errors.append(f"/{path}: {error}")
+        browser.close()
+
+    if errors:
+        print(
+            f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s):",
+            file=sys.stderr,
+        )
+        for error in errors:
+            print(f"- {error}", file=sys.stderr)
+        return 1
+    print(f"\nSUCCÈS — {checks} contrôles navigateur; aucune erreur JS, console ou réseau.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

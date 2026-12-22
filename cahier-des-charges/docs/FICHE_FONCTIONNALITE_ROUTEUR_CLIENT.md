@@ -115,6 +115,15 @@ La fonctionnalité est acceptée lorsque les tests suivants réussissent sur Apa
 - **Serveur :** configuration Apache `configtest`; statut HTTP et type de contenu pour les routes propres, `/api` et les ressources réelles; réponse 404 pour une ressource statique réellement absente.
 - **Responsive/accessibilité :** largeurs mobile et desktop, ordre de tabulation, focus après route, titre et annonces de page.
 
+Un smoke test Playwright terminal est fourni dans `tests/browser/test_spa_router.py`; il vérifie les accès directs, les titres, l’historique SPA, les anciennes URL, les erreurs console/réseau, le refus du gabarit source et `/api/csrf`. Installation et exécution :
+
+```bash
+python -m pip install -e '.[browser-test]'
+python -m playwright install chromium
+SAE_BASE_URL=http://datamining.sae.fr python tests/browser/test_spa_router.py
+# Pour voir le navigateur : ajouter --headed
+```
+
 Les tests locaux ne valent pas preuve du déploiement distant. Consigner séparément navigateur, VM, date, résultat API simulé/réel et sortie console dans `projet/tests-manuels/MATRICE_EXECUTION.csv`.
 
 ## 10. Déploiement, retour arrière et exploitation
