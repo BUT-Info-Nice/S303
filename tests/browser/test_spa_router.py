@@ -46,13 +46,18 @@ def main() -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=not args.headed)
         page = browser.new_page()
+        expecting_unauth_dashboard = False
         page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
-        page.on(
-            "console",
-            lambda message: errors.append(f"Console: {message.text}")
-            if message.type == "error"
-            else None,
-        )
+        def record_console_error(message) -> None:
+            expected_unauthorized = (
+                expecting_unauth_dashboard
+                and message.type == "error"
+                and "status of 401 (Unauthorized)" in message.text
+            )
+            if message.type == "error" and not expected_unauthorized:
+                errors.append(f"Console: {message.text}")
+
+        page.on("console", record_console_error)
         page.on(
             "requestfailed",
             lambda request: errors.append(
@@ -61,7 +66,6 @@ def main() -> int:
             if "ERR_ABORTED" not in (request.failure or "")
             else None,
         )
-        expecting_unauth_dashboard = False
 
         def record_bad_response(response) -> None:
             response_path = urlsplit(response.url).path
@@ -224,12 +228,12 @@ def main() -> int:
             page.wait_for_url(
                 re.compile(r".*/espace-client\?session=expired$"), timeout=15_000
             )
-            expecting_unauth_dashboard = False
             page.locator("#login-form").wait_for(timeout=8_000)
             expired_message = page.get_by_text(
                 "Votre session a expiré. Veuillez vous reconnecter.", exact=True
             )
             expired_message.wait_for(timeout=3_000)
+            expecting_unauth_dashboard = False
             checks += 1
             print("OK  dashboard sans session → connexion avec message explicite")
         except Exception as error:
