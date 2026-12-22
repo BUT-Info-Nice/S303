@@ -105,6 +105,11 @@ def main(case: str) -> int:
                 page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
                 form = page.locator("#login-form")
                 form.wait_for(timeout=12_000)
+                page.wait_for_function(
+                    "!document.documentElement.hasAttribute('data-route-loading') "
+                    "&& window.API && window.API.auth && typeof window.API.auth.login === 'function'",
+                    timeout=15_000,
+                )
                 email = page.locator("#email")
                 password = page.locator("#password")
                 if case == "AUTH-02":
@@ -118,7 +123,16 @@ def main(case: str) -> int:
                 elif case in {"AUTH-03", "AUTH-04"}:
                     email.fill("unknown-auth@example.invalid" if case == "AUTH-04" else EMAIL)
                     password.fill("invalid-auth-test")
+                    # If the app submit handler failed to attach, block native GET fallback so
+                    # test credentials can never be copied into the address bar/query string.
+                    form.evaluate(
+                        "f => f.addEventListener('submit', e => { "
+                        "if (!e.defaultPrevented) { e.preventDefault(); window.__authSubmitHandlerMissing = true; } "
+                        "}, {once:true})"
+                    )
                     form.evaluate("f => f.requestSubmit()")
+                    if page.evaluate("window.__authSubmitHandlerMissing === true"):
+                        raise RuntimeError("Le gestionnaire de connexion n’est pas attaché; soumission GET bloquée pour éviter toute fuite.")
                     alert = page.get_by_role("alert")
                     alert.wait_for(state="visible", timeout=10_000)
                     ok("erreur d’identifiants générique, sans fuite", "Identifiants invalides." in alert.inner_text() and "invalid-auth-test" not in alert.inner_text())
