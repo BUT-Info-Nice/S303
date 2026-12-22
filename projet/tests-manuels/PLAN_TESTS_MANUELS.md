@@ -210,7 +210,7 @@ Avant chaque campagne ou scénario destructeur :
 | WEB-13 | P1 | Console navigateur | Ouvrir la console et parcourir toutes les pages. | Aucune erreur JavaScript non gérée ni ressource 404. |
 | WEB-14 | P1 | Libellés et focus | Parcourir les formulaires et boutons au clavier. | Les champs ont un libellé, le focus est visible et l’ordre est cohérent. |
 | WEB-15 | P2 | Page inexistante | Ouvrir `/page-inexistante`, saisir « domaine » dans la recherche de récupération. | Le routeur affiche une page 404 utile, des liens de reprise, un résultat Domaines et `noindex`; aucune page blanche ni fuite de chemin serveur. |
-| WEB-16 | P1 | Historique SPA | Depuis une route propre, naviguer vers deux pages puis utiliser Précédent et Suivant; recharger une route imbriquée. | L’URL, le titre et la vue restent synchronisés; les routes imbriquées fonctionnent après rechargement. |
+| WEB-16 | P1 | Historique et route imbriquée | Depuis une route propre, naviguer puis utiliser Précédent/Suivant; recharger `/espace-client/tableau-de-bord` sans session et avec un compte de recette. | Sans session, redirection vers Connexion; avec session, le tableau de bord reste chargé après rechargement. URL, titre et vue restent cohérents. |
 | WEB-17 | P2 | Liens non interceptés | Tester un lien d’ancre, `mailto:`, lien externe, Ctrl/Cmd-clic et ouverture dans un nouvel onglet. | Le comportement natif s’applique; seules les routes locales gérées sont routées côté client. |
 
 ### 7.2.1 Couverture obligatoire de chaque page livrée — PAGE

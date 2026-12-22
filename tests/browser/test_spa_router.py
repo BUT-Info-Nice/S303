@@ -41,6 +41,7 @@ def main() -> int:
     base = args.base_url.rstrip("/") + "/"
     errors: list[str] = []
     checks = 0
+    skipped = 0
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=not args.headed)
@@ -60,12 +61,17 @@ def main() -> int:
             if "ERR_ABORTED" not in (request.failure or "")
             else None,
         )
+        expecting_unauth_dashboard = False
+
         def record_bad_response(response) -> None:
-            expected_spa_404 = (
-                response.status == 404
-                and urlsplit(response.url).path == "/page-inexistante"
+            response_path = urlsplit(response.url).path
+            expected_spa_404 = response.status == 404 and response_path == "/page-inexistante"
+            expected_unauthorized = (
+                expecting_unauth_dashboard
+                and response.status == 401
+                and response_path.startswith("/api/")
             )
-            if response.status >= 400 and not expected_spa_404:
+            if response.status >= 400 and not (expected_spa_404 or expected_unauthorized):
                 errors.append(f"HTTP {response.status}: {response.url}")
 
         page.on("response", record_bad_response)
@@ -134,7 +140,10 @@ def main() -> int:
             page.locator('#not-found-results a[href="/domaines"]').wait_for(timeout=3_000)
             page.locator("footer.site").wait_for(timeout=5_000)
             search_button = page.locator(".not-found-search-controls button")
-            if float(search_button.evaluate("el => getComputedStyle(el).minWidth.replace('px', '')")) < 120:
+            min_width = float(
+                search_button.evaluate("el => getComputedStyle(el).minWidth.replace('px', '')")
+            )
+            if min_width < 120:
                 errors.append("Page inexistante: le bouton Rechercher est trop étroit.")
             js_errors_after = sum(
                 item.startswith(("JavaScript:", "Console:")) for item in errors
@@ -204,6 +213,61 @@ def main() -> int:
         except Exception as error:
             errors.append(f"Historique SPA: {error}")
 
+        # WEB-16: nested dashboard route reloads and enforces authentication.
+        try:
+            page.context.clear_cookies()
+            expecting_unauth_dashboard = True
+            page.goto(
+                urljoin(base, "espace-client/tableau-de-bord"),
+                wait_until="domcontentloaded",
+            )
+            page.wait_for_url(
+                re.compile(r".*/espace-client\?session=expired$"), timeout=15_000
+            )
+            expecting_unauth_dashboard = False
+            page.locator("#login-form").wait_for(timeout=8_000)
+            expired_message = page.get_by_text(
+                "Votre session a expiré. Veuillez vous reconnecter.", exact=True
+            )
+            expired_message.wait_for(timeout=3_000)
+            checks += 1
+            print("OK  dashboard sans session → connexion avec message explicite")
+        except Exception as error:
+            expecting_unauth_dashboard = False
+            errors.append(f"WEB-16, accès dashboard sans session: {error}")
+
+        test_email = os.getenv("SAE_TEST_EMAIL")
+        test_password = os.getenv("SAE_TEST_PASSWORD")
+        if test_email and test_password:
+            try:
+                page.get_by_label("Adresse courriel", exact=True).fill(test_email)
+                page.get_by_label("Mot de passe", exact=True).fill(test_password)
+                page.get_by_role("button", name="Se connecter", exact=True).click()
+                page.wait_for_url("**/espace-client/tableau-de-bord", timeout=15_000)
+                page.locator(".client-shell").wait_for(timeout=12_000)
+                page.wait_for_function(
+                    "!document.documentElement.hasAttribute('data-route-loading')",
+                    timeout=12_000,
+                )
+                page.reload(wait_until="domcontentloaded")
+                page.wait_for_url("**/espace-client/tableau-de-bord")
+                page.locator(".client-shell").wait_for(timeout=12_000)
+                page.wait_for_function(
+                    "document.querySelector('#client-email') && "
+                    "document.querySelector('#client-email').textContent.trim() !== '—'",
+                    timeout=12_000,
+                )
+                checks += 1
+                print("OK  dashboard avec session active après rechargement")
+            except Exception as error:
+                errors.append(f"WEB-16, dashboard avec session active: {error}")
+        else:
+            skipped += 1
+            print(
+                "SKIP dashboard avec session active "
+                "(définir SAE_TEST_EMAIL et SAE_TEST_PASSWORD)"
+            )
+
         # Legacy HTML entry points should redirect to their clean equivalents.
         try:
             response = page.goto(urljoin(base, "contact.html"), wait_until="domcontentloaded")
@@ -240,7 +304,13 @@ def main() -> int:
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
-    print(f"\nSUCCÈS — {checks} contrôles navigateur; aucune erreur JS, console ou réseau.")
+    if skipped:
+        print(
+            f"\nSUCCÈS PARTIEL — {checks} contrôles navigateur; "
+            f"{skipped} scénario(s) ignoré(s), sans erreur JS, console ou réseau."
+        )
+    else:
+        print(f"\nSUCCÈS — {checks} contrôles navigateur; aucune erreur JS, console ou réseau.")
     return 0
 
 
