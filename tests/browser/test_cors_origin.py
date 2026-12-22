@@ -53,6 +53,7 @@ def main() -> int:
     errors: list[str] = []
     console_errors: list[str] = []
     failed_requests: list[str] = []
+    browser_cors_failures: list[str] = []
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -116,7 +117,6 @@ def main() -> int:
                     f"Contexte cross-origin inattendu : origin={actual_origin!r}, "
                     f"attendu {probe_origin!r}."
                 )
-            console_start = len(console_errors)
             cross_origin_get = page.evaluate(
                 """async (url) => {
                   try {
@@ -134,12 +134,10 @@ def main() -> int:
                 }""",
                 api_base + "/csrf",
             )
-            if not cross_origin_get["ok"] and pna_denial_since(console_errors, console_start):
-                pna_blocks += 1
-                checks += 1
-                print("INFO  GET cross-origin bloqué par Chromium PNA (espace d’adresses local).")
-            elif not cross_origin_get["ok"]:
-                errors.append(f"Origine croisée GET : requête bloquée ({cross_origin_get['error']}).")
+            if not cross_origin_get["ok"]:
+                browser_cors_failures.append(
+                    f"GET cross-origin: {cross_origin_get['error']}"
+                )
             elif cross_origin_get["status"] != 200 or not cross_origin_get["hasToken"]:
                 errors.append(
                     "Origine croisée GET : réponse API inattendue "
@@ -159,7 +157,6 @@ def main() -> int:
         # A JSON POST plus X-CSRF-Token forces a real browser OPTIONS preflight.
         # The deliberately empty login payload cannot authenticate or mutate data.
         try:
-            console_start = len(console_errors)
             preflight_result = page.evaluate(
                 """async (url) => {
                   try {
@@ -183,14 +180,9 @@ def main() -> int:
                 }""",
                 api_base + "/auth/login",
             )
-            if not preflight_result["ok"] and pna_denial_since(console_errors, console_start):
-                pna_blocks += 1
-                checks += 1
-                print("INFO  POST cross-origin bloqué par Chromium PNA (espace d’adresses local).")
-            elif not preflight_result["ok"]:
-                errors.append(
-                    "Origine croisée POST : preflight ou réponse bloqué "
-                    f"({preflight_result['error']})."
+            if not preflight_result["ok"]:
+                browser_cors_failures.append(
+                    f"POST cross-origin: {preflight_result['error']}"
                 )
             elif preflight_result["allowOrigin"] != "*":
                 errors.append(
@@ -254,6 +246,16 @@ def main() -> int:
                     )
         except Exception as error:
             errors.append(f"Lecture diagnostique des en-têtes CORS impossible : {error}")
+
+        # Chromium dispatches console events asynchronously after fetch rejects.
+        page.wait_for_timeout(200)
+        if browser_cors_failures and pna_denial_since(console_errors, 0):
+            pna_blocks = len(browser_cors_failures)
+            checks += pna_blocks
+            for failure in browser_cors_failures:
+                print(f"INFO  {failure} — blocage Private Network Access confirmé.")
+        else:
+            errors.extend(browser_cors_failures)
 
         # PNA messages are reported separately from CORS. Other browser failures
         # remain test errors; generic net::ERR_FAILED console lines duplicate the
