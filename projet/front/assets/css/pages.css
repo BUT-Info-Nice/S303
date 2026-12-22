@@ -928,7 +928,7 @@
   padding-inline: 20px;
   border-radius: var(--r-md);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 .not-found-results {
