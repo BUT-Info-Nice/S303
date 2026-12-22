@@ -38,11 +38,14 @@ SAE_BASE_URL=http://127.0.0.1:8080/ python tests/browser/run_nf_suite.py
 # Sélection modulaire
 python tests/browser/run_nf_suite.py --tests NF-01 NF-02 NF-04 NF-06
 python tests/browser/run_nf_suite.py --tests NF-08 --api-threshold-ms 2000
+
+# Rejouer les cas précédemment en échec (NF-09 sera BLOQUÉ sur datamining.sae.fr)
+python tests/browser/run_nf_suite.py --tests NF-05 NF-08 NF-09 NF-12 NF-14
 ```
 
 ### NF-09 : garde-fou charge
 
-NF-09 est limité à `localhost`, `127.0.0.1` ou `::1`, et exige un opt-in explicite. Il crée 1 à 50 contextes navigateur et navigue vers la cible séquentiellement; aucune écriture HTTP n’est autorisée.
+NF-09 est limité à `localhost`, `127.0.0.1` ou `::1`, et exige un opt-in explicite. Une cible non locale ou l’absence d’opt-in est reportée comme `ATTENTION/BLOQUÉ` (pas comme échec), sans requête de charge. En cible autorisée, le runner crée 1 à 50 contextes et lance les navigations simultanément; les méthodes autres que GET/HEAD/OPTIONS sont bloquées.
 
 ```bash
 SAE_BASE_URL=http://127.0.0.1:8080/ \
@@ -54,4 +57,4 @@ Ne pas changer la cible vers la VM réelle ou un service tiers. Ce cas ne rempla
 
 ## Interprétation / limites
 
-Chaque contrôle rapporte OK/ÉCHEC et le code final est non nul en cas d’échec. Les cas NF-01/02/03 lancent respectivement Chromium, Firefox et WebKit. Les vérifications de contraste (NF-05) échantillonnent les textes visibles du DOM; elles ne remplacent pas un audit WCAG complet. NF-07 ajoute une latence aux URL `/api/` mais ne façonne pas réellement le débit réseau. NF-10 utilise une réponse synthétique et vérifie le rendu client, mais la vérification de pagination sur des dizaines de commandes/factures dépend d’un endpoint paginé de test qui n’est pas fourni par le dépôt. NF-11 vérifie les éléments `<time>` exposés, sans créer de facture. NF-13 vérifie la page client sans authentification et n’imprime ni facture réelle ni papier. Ces cas n’affirment pas la validation d’un parcours métier indisponible sans fixtures/compte dédié.
+Chaque contrôle rapporte OK/ÉCHEC et le code final est non nul en cas d’échec. Les cas NF-01/02/03 lancent respectivement Chromium, Firefox et WebKit. Les vérifications de contraste (NF-05) échantillonnent les textes visibles dans les thèmes clair et sombre; elles ne remplacent pas un audit WCAG complet. NF-07 simule 250 ms de délai sur les URL `/api/`, sans modeler le débit réseau. NF-10 injecte 36 services et 36 factures de démonstration via interception Playwright et contrôle la pagination des services. NF-11 injecte des dates de facture/renouvellement autour d’un changement de mois en fuseau Europe/Paris. NF-13 reste explicitement BLOQUÉ tant qu’aucune facture browser authentifiée/fixture PDF isolée n’est disponible; l’ancien smoke de la page de connexion n’est pas compté comme validation PDF. NF-14 vérifie désormais l’avertissement `<noscript>` explicite.

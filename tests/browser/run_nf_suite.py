@@ -7,6 +7,8 @@ opted in; see README.md. Browser interactions that could submit forms are interc
 from __future__ import annotations
 
 import argparse
+import asyncio
+import json
 import os
 import sys
 import time
@@ -14,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 try:
+    from playwright.async_api import async_playwright
     from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 except ImportError as exc:
     raise SystemExit("Playwright absent. Install: python -m pip install -e '.[browser-test]'") from exc
@@ -37,6 +40,10 @@ CASES = {
     14: "Sans JavaScript — contenu essentiel ou avertissement explicite",
 }
 MAIN_PAGES = ("", "offres.html", "serveurs.html", "domaines.html", "contact.html")
+
+
+class SkipCase(Exception):
+    """A deliberately guarded test that cannot safely run on this target."""
 
 
 def check(label: str, condition: bool, detail: str = "") -> None:
@@ -80,17 +87,37 @@ def nf04(page: Page) -> None:
 
 def nf05(page: Page) -> None:
     page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
-    results = page.evaluate("""() => {
-      const rgb = c => { const m=c.match(/[\\d.]+/g)||[]; return m.length>=3?m.slice(0,3).map(Number):null };
-      const lum = c => { const a=rgb(c); if(!a)return null; const v=a.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}); return .2126*v[0]+.7152*v[1]+.0722*v[2] };
-      const ratio=(a,b)=>{a=lum(a);b=lum(b);if(a===null||b===null)return null;return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
-      const els=[...document.querySelectorAll('main h1,main h2,main p,main a,main button,main label,[role=alert]')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
-      return els.slice(0,250).map(e=>({text:(e.innerText||e.getAttribute('aria-label')||e.tagName).trim().slice(0,70),ratio:ratio(getComputedStyle(e).color,getComputedStyle(e).backgroundColor),size:parseFloat(getComputedStyle(e).fontSize),weight:parseInt(getComputedStyle(e).fontWeight)||400}));
-    }""")
-    evaluated = [r for r in results if r["ratio"] is not None]
-    check("échantillon de textes essentiels mesuré", bool(evaluated), f"éléments={len(results)}")
-    failures = [r for r in evaluated if r["ratio"] < (3 if r["size"] >= 24 or (r["size"] >= 18.66 and r["weight"] >= 700) else 4.5)]
-    check("contraste minimum WCAG AA dans l’échantillon", not failures, repr(failures[:5]))
+    page.locator("main h1").wait_for(timeout=15_000)
+    for theme in ("light", "dark"):
+        page.evaluate("theme => document.documentElement.setAttribute('data-theme', theme)", theme)
+        results = page.evaluate("""() => {
+          const color = value => {
+            const canvas=document.createElement('canvas');
+            canvas.width=canvas.height=1;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            ctx.clearRect(0,0,1,1); ctx.fillStyle=value; ctx.fillRect(0,0,1,1);
+            return Array.from(ctx.getImageData(0,0,1,1).data).map((channel,index)=>index===3?channel/255:channel);
+          };
+          const blend = (fg, bg) => fg.map((v,i) => i === 3 ? 1 : v*fg[3]+bg[i]*(1-fg[3]));
+          const bgFor = el => {
+            let bg=[255,255,255,1], chain=[];
+            for(let n=el;n&&n.nodeType===1;n=n.parentElement) chain.unshift(n);
+            for(const n of chain){const c=color(getComputedStyle(n).backgroundColor);if(c)bg=blend(c,bg)}
+            return bg;
+          };
+          const luminance = c => {const v=c.slice(0,3).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+          const els=[...document.querySelectorAll('main h1,main h2,main p,main a,main button,main label,[role=alert]')]
+            .filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&(e.innerText||e.getAttribute('aria-label')||'').trim());
+          return els.slice(0,250).map(e=>{
+            const style=getComputedStyle(e), fg=color(style.color), bg=bgFor(e);
+            if(!fg)return null;
+            const effective=blend(fg,bg), a=luminance(effective), b=luminance(bg);
+            return {text:(e.innerText||e.getAttribute('aria-label')).trim().slice(0,70),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),size:parseFloat(style.fontSize),weight:parseInt(style.fontWeight)||400};
+          }).filter(Boolean);
+        }""")
+        check(f"échantillon de textes {theme} mesuré", bool(results), f"aucun texte essentiel trouvé dans main ({len(results)})")
+        failures = [r for r in results if r["ratio"] < (3 if r["size"] >= 24 or (r["size"] >= 18.66 and r["weight"] >= 700) else 4.5)]
+        check(f"contraste WCAG AA de l’échantillon {theme}", not failures, repr(failures[:5]))
 
 
 def nf06(page: Page) -> None:
@@ -112,72 +139,105 @@ def nf07(page: Page) -> None:
 
 
 def nf08(page: Page, threshold_ms: float) -> None:
-    timings: list[tuple[str, float]] = []
-    page.on("response", lambda r: timings.append((r.url, r.request.timing.get("responseEnd", 0))) if "/api/" in r.url else None)
-    page.goto(DEFAULT_URL, wait_until="networkidle", timeout=45_000)
-    api = [(u, ms) for u, ms in timings if ms > 0]
-    check("au moins une réponse API mesurée", bool(api), "aucune route API appelée durant le chargement")
-    slow = [(u, round(ms)) for u, ms in api if ms > threshold_ms]
-    check(f"routes API sous {threshold_ms:g} ms", not slow, repr(slow))
+    page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
+    result = page.evaluate("""async () => {
+      const started=performance.now();
+      try {
+        const response=await fetch('/api/offers',{headers:{Accept:'application/json'},cache:'no-store'});
+        const body=await response.text();
+        return {status:response.status,elapsed:performance.now()-started,bytes:body.length};
+      } catch(error) { return {status:0,elapsed:performance.now()-started,error:String(error)}; }
+    }""")
+    check("route GET /api/offers mesurée", result["status"] > 0, repr(result))
+    check("GET /api/offers répond sans erreur HTTP", 200 <= result["status"] < 400, repr(result))
+    check(f"GET /api/offers sous {threshold_ms:g} ms", result["elapsed"] <= threshold_ms, f"{result['elapsed']:.1f} ms")
+    print(f"INFO réponse {result['status']}, {result['bytes']} octet(s), {result['elapsed']:.1f} ms")
+
+
+async def nf09_async(args: argparse.Namespace) -> None:
+    host = (urlsplit(args.url).hostname or "").lower()
+    if host not in {"localhost", "127.0.0.1", "::1"}:
+        raise SkipCase(f"cible non locale ({host}); charge non exécutée pour protéger le serveur réel")
+    if os.environ.get("SAE_NF_ALLOW_LOCAL_LOAD") != "1":
+        raise SkipCase("opt-in absent; définir SAE_NF_ALLOW_LOCAL_LOAD=1 sur un environnement de test local")
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        contexts = []
+        try:
+            async def read_only(route):
+                if route.request.method not in {"GET", "HEAD", "OPTIONS"}:
+                    await route.abort()
+                else:
+                    await route.continue_()
+            for _ in range(args.users):
+                context = await browser.new_context()
+                await context.route("**/*", read_only)
+                contexts.append(context)
+            pages = [await context.new_page() for context in contexts]
+            started = time.monotonic()
+            responses = await asyncio.gather(*(page.goto(args.url, wait_until="domcontentloaded", timeout=60_000) for page in pages))
+            elapsed = time.monotonic() - started
+            check("toutes les sessions locales ont chargé la page", all(response and response.status < 400 for response in responses))
+            check("toutes les sessions ont du contenu", all((await page.locator("body").inner_text()).strip() for page in pages))
+            print(f"INFO {args.users} navigations concurrentes en {elapsed:.2f}s; mesures via navigateur, pas un benchmark de capacité complet")
+        finally:
+            for context in contexts: await context.close()
+            await browser.close()
 
 
 def nf09(args: argparse.Namespace) -> None:
-    host = (urlsplit(args.url).hostname or "").lower()
-    check("charge limitée au serveur local", host in {"localhost", "127.0.0.1", "::1"}, host)
-    check("autorisation explicite INFRA/NF load test", os.environ.get("SAE_NF_ALLOW_LOCAL_LOAD") == "1")
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        contexts = []
-        try:
-            for i in range(args.users):
-                c = browser.new_context()
-                c.route("**/*", lambda route: route.abort() if route.request.method not in {"GET", "HEAD", "OPTIONS"} else route.continue_())
-                contexts.append(c)
-            pages = [c.new_page() for c in contexts]
-            started = time.monotonic()
-            for page in pages:
-                page.goto(args.url, wait_until="domcontentloaded", timeout=60_000)
-            duration = time.monotonic() - started
-            check("toutes les sessions locales ont chargé la page", all(p.locator("body").inner_text().strip() for p in pages))
-            print(f"INFO {args.users} sessions séquentielles navigateur: {duration:.2f}s (ceci n’est pas un générateur de charge backend)")
-        finally:
-            for c in contexts: c.close()
-            browser.close()
+    asyncio.run(nf09_async(args))
 
 
 def nf10(page: Page) -> None:
-    # Stable synthetic fixture: no create/delete calls and no shared DB writes.
-    page.route("**/api/**", lambda route: route.fulfill(status=200, content_type="application/json", body='{"items":[],"data":[],"total":0,"page":1,"pages":1}'))
-    page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "client/login.html"), wait_until="domcontentloaded", timeout=45_000)
-    check("écran client répond avec données API simulées", page.locator("body").inner_text().strip() != "")
-    print("INFO données synthétiques uniquement; vérification de pagination métier à compléter avec endpoint paginé connu.")
+    # Isolated in-browser fixture: no database writes and no real session/API access.
+    services = [{"id": i, "nom": f"Fixture service {i:02d}", "offre_id": "hw-s", "statut": "actif", "renouvellement": "2026-12-31"} for i in range(1, 37)]
+    invoices = [{"id": i, "numero": f"NF-{i:04d}", "date_emission": "2026-12-01", "echeance": "2026-12-31", "montant_ttc": 6, "statut": "payee"} for i in range(1, 37)]
+    payload = {"client":{"id":1,"nom":"Client NF Fixture","email":"nf@example.invalid"},"stats":{"espace_utilise":1,"espace_total":10,"courriels_utilises":0,"courriels_total":3,"factures_impayees":0,"montant_impaye":0},"services":services,"invoices":invoices}
+    page.route("**/api/dashboard", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(payload)))
+    page.route("**/api/offers", lambda route: route.fulfill(status=200, content_type="application/json", body='{"offers":[]}'))
+    page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "client/dashboard.html"), wait_until="domcontentloaded", timeout=45_000)
+    page.get_by_text("Fixture service 01", exact=True).wait_for(timeout=15_000)
+    rows = page.locator("#dashboard-services-body tr")
+    check("fixture grande liste visible", rows.count() == 5, f"lignes page 1={rows.count()}")
+    check("pagination affichée pour 36 services", not page.locator("#services-pagination").is_hidden())
+    page.get_by_role("link", name="Page suivante").click()
+    check("pagination passe à la page 2", "Page 2 sur" in page.locator("#pg-range").inner_text())
+    check("deuxième page contient cinq services", page.locator("#dashboard-services-body tr").count() == 5)
+    page.get_by_role("link", name="Dernière page").click()
+    check("dernière page contient un service et atteint page 8", page.locator("#dashboard-services-body tr").count() == 1 and "Page 8 sur 8" in page.locator("#pg-range").inner_text())
+    check("toutes les 36 factures synthétiques rendues", page.locator("#invoices-body tr").count() == 36)
 
 
 def nf11(page: Page) -> None:
-    page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
-    dates = page.locator("time[datetime]").evaluate_all("els=>els.map(e=>e.dateTime)")
-    check("dates exposées via time[datetime] au format parseable", all(page.evaluate("d=>!Number.isNaN(Date.parse(d))", d) for d in dates), repr(dates))
-    print(f"INFO {len(dates)} date(s) temporelle(s) vérifiée(s); aucune date de facture n’est créée.")
+    invoice = {"id":1,"numero":"NF-DATE-01","date_emission":"2026-01-31","echeance":"2026-02-01","montant_ttc":6,"statut":"payee"}
+    service = {"id":1,"nom":"Service date limite","offre_id":"hw-s","statut":"actif","renouvellement":"2026-03-01"}
+    payload = {"client":{"id":1,"nom":"Client NF Date","email":"date@example.invalid"},"stats":{"espace_utilise":0,"espace_total":10,"courriels_utilises":0,"courriels_total":3,"factures_impayees":0,"montant_impaye":0},"services":[service],"invoices":[invoice]}
+    page.context.set_default_timeout(15_000)
+    page.route("**/api/dashboard", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(payload)))
+    page.route("**/api/offers", lambda route: route.fulfill(status=200, content_type="application/json", body='{"offers":[]}'))
+    page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "client/dashboard.html"), wait_until="domcontentloaded", timeout=45_000)
+    page.get_by_text("Client NF Date", exact=True).wait_for(timeout=15_000)
+    page.get_by_role("button", name="Factures").click()
+    page.get_by_text("NF-DATE-01", exact=True).wait_for(timeout=15_000)
+    invoice_row = page.locator("#invoices-body tr").first
+    check("émission et échéance autour du changement de mois rendues sans décalage", "31/01/2026" in invoice_row.inner_text() and "01/02/2026" in invoice_row.inner_text(), invoice_row.inner_text())
+    page.get_by_role("button", name="Overview").click()
+    check("renouvellement au premier jour du mois suivant rendu correctement", "01/03/2026" in page.locator("#dashboard-services-body").inner_text(), page.locator("#dashboard-services-body").inner_text())
 
 
 def nf12(page: Page) -> None:
     page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "contact.html"), wait_until="domcontentloaded", timeout=45_000)
+    field = page.get_by_role("searchbox", name="Rechercher un service")
+    field.wait_for(state="visible", timeout=15_000)
     text = "Élodie Noël — Société déjà vu, cœur, façade, €"
-    fields = page.locator("input:not([type=hidden]),textarea")
-    if fields.count():
-        fields.first.fill(text)
-        check("saisie UTF-8 conservée dans le navigateur", fields.first.input_value() == text)
-        print("INFO aucune soumission de formulaire envoyée.")
-    else:
-        check("contact expose un champ saisissable", False)
+    field.fill(text)
+    check("saisie UTF-8 conservée dans le champ de recherche", field.input_value() == text)
+    print("INFO saisie locale seulement; aucune action de commande/formulaire envoyée.")
 
 
 def nf13(page: Page) -> None:
-    page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "client/login.html"), wait_until="domcontentloaded", timeout=45_000)
-    # Browser print CSS is inspected without logging in, creating invoices, or printing to a device.
-    media = page.evaluate("""() => {const s=[...document.styleSheets];let found=false;for(const x of s){try{for(const r of x.cssRules)if(r.conditionText?.includes('print')||r.media?.mediaText==='print')found=true}catch{}}return found}""")
-    check("page client charge pour contrôle impression", bool(page.locator("body").inner_text().strip()))
-    print(f"INFO règles @media print détectées: {bool(media)}; aucune facture réelle ouverte ni imprimante utilisée.")
+    raise SkipCase("aucune facture de test authentifiée/fichier PDF browser fixture fourni; le précédent smoke sur login ne validait pas l’impression. Utiliser le générateur fixture FACT-09 pour la partie PDF.")
 
 
 def nf14(args: argparse.Namespace) -> None:
@@ -189,7 +249,7 @@ def nf14(args: argparse.Namespace) -> None:
             response = page.goto(args.url, wait_until="domcontentloaded", timeout=45_000)
             check("site répond avec JavaScript désactivé", response is not None and response.status < 400)
             text = page.locator("body").inner_text().strip()
-            check("contenu essentiel ou explication de limitation", bool(text) and (len(text) > 80 or "javascript" in text.lower()), f"texte={text[:100]!r}")
+            check("avertissement explicite JavaScript requis", "javascript est désactivé" in text.lower(), f"texte={text[:180]!r}")
         finally:
             context.close(); browser.close()
 
@@ -207,6 +267,7 @@ def main() -> int:
     if any(n not in CASES for n in selected): parser.error("identifiants NF valides : NF-01 à NF-14")
     DEFAULT_URL = args.url
     failures=[]
+    skipped=[]
     print("Sélection : " + ", ".join(f"NF-{n:02d}" for n in selected))
     for n in selected:
         print(f"\n===== NF-{n:02d} — {CASES[n]} =====", flush=True)
@@ -222,17 +283,21 @@ def main() -> int:
             else:
                 with sync_playwright() as p:
                     browser=p.chromium.launch()
-                    context=browser.new_context(viewport={"width":1365,"height":900},locale="fr-FR")
+                    context=browser.new_context(viewport={"width":1365,"height":900},locale="fr-FR",timezone_id="Europe/Paris")
                     try:
                         page=context.new_page()
                         {4:nf04,5:nf05,6:nf06,7:nf07,8:lambda x:nf08(x,args.api_threshold_ms),10:nf10,11:nf11,12:nf12,13:nf13}[n](page)
                     finally: context.close(); browser.close()
+        except SkipCase as exc:
+            skipped.append((n, str(exc)))
+            print(f"ATTENTION NF-{n:02d} — non exécuté: {exc}")
         except Exception as exc:
             failures.append((n, f"{type(exc).__name__}: {exc}"))
             print(f"ÉCHEC NF-{n:02d}: {type(exc).__name__}: {exc}", file=sys.stderr)
     print("\n===== BILAN NF =====")
-    print(f"Cas lancés : {len(selected)} | échecs : {len(failures)}")
-    for n, error in failures: print(f"- NF-{n:02d}: {error}")
+    print(f"Cas lancés : {len(selected)} | échecs : {len(failures)} | non exécutés (garde-fou/fixture): {len(skipped)}")
+    for n, reason in skipped: print(f"- NF-{n:02d}: BLOQUÉ — {reason}")
+    for n, error in failures: print(f"- NF-{n:02d}: ÉCHEC — {error}")
     return 1 if failures else 0
 
 if __name__ == "__main__": raise SystemExit(main())
