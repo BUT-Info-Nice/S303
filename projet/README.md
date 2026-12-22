@@ -58,7 +58,8 @@ Le front communique avec le back via **fetch** sur `/api/*` (défini dans `asset
 | GET | `/api/dashboard` | Synthèse espace client |
 | GET | `/api/invoices` · `/api/invoices/{id}/pdf` | Factures + PDF |
 | POST | `/api/invoices/{id}/send` | Enregistrer une notification de remise de facture |
-| GET/POST | `/api/admin/invoices*` | Administration protégée : relances, statut, avoirs |
+| GET/POST/DELETE | `/api/admin/*` | Console admin bearer-token : indicateurs, clients/services, catalogue, paiements, notifications, blocage de campagne, supervision du schéma et audit |
+| GET/POST | `/api/admin/invoices*` | Relances, statuts et avoirs protégés |
 | GET | `/api/search?q=` | Recherche globale |
 
 ## Cas d’utilisation, scénarios et parcours réellement livrés
@@ -89,7 +90,7 @@ La vue de l’architecture d’information dans [`DA.md`](../cahier-des-charges/
 - **Commande et paiement** : le parcours marque le paiement comme simulé ; il n'intègre aucun prestataire ni donnée de carte.
 - **Provisionnement** : `Provisionner.php` enregistre des lignes de services en base, mais les commandes système sont commentées. Il ne crée pas réellement de comptes, boîtes mail, bases d'hébergement, zones DNS ou vhosts.
 - **Factures** : données de facture en base ; PDF complet avec TCPDF, génération PDF minimal intégrée si TCPDF est absent. Les statuts applicatifs ne prouvent pas un encaissement réel; le fallback minimal n'est pas le modèle graphique complet. L'envoi client consigne une notification dans `back/storage/notifications/factures.jsonl` (ce n'est pas un transport SMTP).
-- **Administration de facturation** : configurer `FACTURE_ADMIN_TOKEN` côté serveur avec un secret aléatoire (`openssl rand -hex 32`), puis ouvrir `front/admin/factures.html` et saisir le jeton. Ne jamais inclure le jeton dans le dépôt. Les avoirs nécessitent la migration `back/migrations/20261222_facturation_avoirs.sql` sur une base existante.
+- **Console d’administration** : configurer `FACTURE_ADMIN_TOKEN` côté serveur avec un secret aléatoire (`openssl rand -hex 32`) et, facultativement, `FACTURE_ADMIN_ACTOR` pour nommer l’opérateur dans l’audit. Ouvrir `front/admin/index.html` et saisir le jeton; le jeton reste en mémoire et est envoyé par Bearer à l’API. Ne jamais l’inclure dans le dépôt. Appliquer `back/migrations/20261222_facturation_avoirs.sql` (avoirs) et `back/migrations/20261220_admin_console.sql` (journal et blocage de campagnes) aux bases existantes. La console précise ses limites : les notifications sont journalisées sans transport SMTP, le blocage de campagne ne pilote aucune passerelle externe, et la base client reste une ressource logique dans le schéma partagé.
 - **Infrastructure** : le script d’installation prévoit une sauvegarde rsync quotidienne et une rétention d’environ 180 jours, ainsi que des quotas mail. Leur mise en œuvre effective doit être vérifiée sur la VM déployée ; le dépôt ne prouve pas qu’un serveur de production est actif.
 
 ## Déploiement

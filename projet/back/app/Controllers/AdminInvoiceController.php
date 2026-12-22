@@ -7,6 +7,13 @@ class AdminInvoiceController extends Controller
         AdminAccess::require($request);
     }
 
+    private function audit(string $action, int $invoiceId, array $details = []): void
+    {
+        $query = Database::instance()->prepare('INSERT INTO admin_audit_log (actor, action, entity, entity_id, details) VALUES (?, ?, ?, ?, ?)');
+        $query->execute([getenv('FACTURE_ADMIN_ACTOR') ?: 'admin-token', $action, 'invoice', (string) $invoiceId,
+            json_encode($details, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+    }
+
     public function index(Request $request, array $params): void
     {
         $this->authorize($request);
@@ -53,6 +60,7 @@ class AdminInvoiceController extends Controller
                 'recipient' => $invoice['client_email'], 'reminder_number' => $count,
                 'service_suspension_count' => $suspended,
             ]);
+            $this->audit('invoice_reminded', $id, ['reminder_number' => $count, 'services_suspended' => $suspended]);
             $db->commit();
             $this->json(['invoice_id' => $id, 'rappel_count' => $count,
                 'services_suspended' => $suspended, 'notification' => 'recorded']);
@@ -79,6 +87,7 @@ class AdminInvoiceController extends Controller
         if ($file !== false && $directory !== false && str_starts_with($file, $directory . DIRECTORY_SEPARATOR)) {
             @unlink($file);
         }
+        $this->audit('invoice_status_changed', $id, ['from' => $invoice['statut'], 'to' => $status]);
         (new FactureNotification())->record([
             'type' => 'invoice_status_changed', 'invoice_id' => $id,
             'from' => $invoice['statut'], 'to' => $status,
@@ -106,6 +115,7 @@ class AdminInvoiceController extends Controller
             'motif' => $reason,
         ]);
         $credit = $model->find($creditId);
+        $this->audit('credit_note_issued', $id, ['credit_id' => $creditId, 'number' => $credit['numero'], 'amount_ttc' => $credit['montant_ttc']]);
         (new FactureNotification())->record([
             'type' => 'credit_note_issued', 'invoice_id' => $id, 'credit_id' => $creditId,
             'recipient' => null, 'number' => $credit['numero'],
