@@ -196,7 +196,8 @@ async def nf09_async(args: argparse.Namespace) -> None:
             await asyncio.gather(*(page.wait_for_load_state("networkidle", timeout=20_000) for page in pages), return_exceptions=True)
             elapsed = time.monotonic() - started
             check("toutes les sessions autorisées ont chargé la page", all(response and response.status < 400 for response in responses))
-            check("toutes les sessions ont du contenu", all((await page.locator("body").inner_text()).strip() for page in pages))
+            page_texts = await asyncio.gather(*(page.locator("body").inner_text() for page in pages))
+            check("toutes les sessions ont du contenu", all(text.strip() for text in page_texts))
             check("aucune réponse HTTP 5xx observée", not server_errors, "; ".join(server_errors[:10]))
             print(f"INFO {args.users} navigations concurrentes en {elapsed:.2f}s; requêtes mutatives et hôtes tiers bloqués")
         finally:
