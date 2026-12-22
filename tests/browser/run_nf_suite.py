@@ -54,6 +54,10 @@ def check(label: str, condition: bool, detail: str = "") -> None:
     print(f"OK  {label}")
 
 
+def wait_spa(page: Page) -> None:
+    page.wait_for_function("!document.documentElement.hasAttribute('data-route-loading') && !!document.querySelector('header.topbar') && !!document.querySelector('main h1')", timeout=20_000)
+
+
 def safe_page(context: BrowserContext, path: str, *, wait: str = "domcontentloaded") -> Page:
     page = context.new_page()
     # Prevent all state-changing requests even if a page tries to submit a form.
@@ -69,33 +73,62 @@ def smoke(browser: Browser, engine_name: str) -> None:
     try:
         for path in MAIN_PAGES:
             page = safe_page(context, path)
+            wait_spa(page)
             check(f"{engine_name}: {path or 'accueil'} a un titre et du contenu", bool(page.title().strip()) and bool(page.locator("body").inner_text().strip()))
-            check(f"{engine_name}: {path or 'accueil'} sans débordement horizontal",
-                  page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            nav_links = page.locator("header.topbar nav a[href]")
+            check(f"{engine_name}: navigation principale présente", nav_links.count() >= 5)
+            if not path:
+                offers = page.get_by_role("link", name="Offres", exact=True).first
+                offers.click()
+                page.wait_for_function("location.pathname.replace(/\\/$/, '') === '/offres'", timeout=15_000)
+                wait_spa(page)
+                check(f"{engine_name}: navigation par clic accueil → offres", urlsplit(page.url).path.rstrip("/") == "/offres" and page.get_by_role("heading", level=1).count() == 1)
+                page.go_back(wait_until="domcontentloaded")
+                wait_spa(page)
+            for width in (320, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.wait_for_timeout(100)
+                check(f"{engine_name}: {path or 'accueil'} sans débordement à {width}px",
+                      page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
             page.close()
     finally:
         context.close()
 
 
 def nf04(page: Page) -> None:
-    page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
-    page.locator("main h1").wait_for(state="visible", timeout=15_000)
-    main = page.locator("main").first
-    main.focus()
-    page.keyboard.press("Tab")
-    focused = page.evaluate("({tag:document.activeElement.tagName, name:document.activeElement.getAttribute('aria-label')||document.activeElement.innerText||document.activeElement.name})")
     interactive = {"A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"}
-    check("Tab depuis le contenu rendu place le focus sur un élément interactif", focused["tag"] in interactive, repr(focused))
-    page.evaluate("window.__nfFirstFocus = document.activeElement")
-    page.keyboard.press("Tab")
-    next_focus = page.evaluate("({tag:document.activeElement.tagName, name:document.activeElement.getAttribute('aria-label')||document.activeElement.innerText||document.activeElement.name, changed:window.__nfFirstFocus !== document.activeElement})")
-    check("le focus clavier progresse vers un autre contrôle", next_focus["changed"] and next_focus["tag"] in interactive, repr(next_focus))
-    check("éléments interactifs présents", page.locator("a[href],button,input,select,textarea,[tabindex]:not([tabindex='-1'])").count() > 0)
+    for path in MAIN_PAGES:
+        page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
+        page.locator("main h1").wait_for(state="visible", timeout=15_000)
+        wait_spa(page)
+        expected = page.evaluate("""() => {
+          const nodes=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])')]
+            .filter(e=>e.tabIndex>=0&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.disabled);
+          nodes.forEach((e,i)=>e.setAttribute('data-nf-tab-index',String(i)));
+          return nodes.length;
+        }""")
+        check(f"{path or 'accueil'} expose des contrôles clavier", expected > 0)
+        page.evaluate("document.activeElement.blur()")
+        reached: set[str] = set()
+        for _ in range(expected + 2):
+            page.keyboard.press("Tab")
+            focus = page.evaluate("""() => ({
+              index:document.activeElement.getAttribute('data-nf-tab-index'),
+              tag:document.activeElement.tagName,
+              visible:!!document.activeElement.getClientRects().length,
+              focusVisible:document.activeElement.matches(':focus-visible')
+            })""")
+            if focus["index"] is None or focus["index"] in reached:
+                break
+            reached.add(focus["index"])
+            check(f"{path or 'accueil'} focus visible sur {focus['tag']}", focus["visible"] and focus["focusVisible"])
+        check(f"{path or 'accueil'} tous les {expected} contrôles atteignables par Tab", len(reached) == expected, f"atteints={len(reached)}")
 
 
 def nf05(page: Page) -> None:
     page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
     page.locator("main h1").wait_for(timeout=15_000)
+    wait_spa(page)
     for theme in ("light", "dark"):
         page.evaluate("theme => document.documentElement.setAttribute('data-theme', theme)", theme)
         results = page.evaluate("""() => {
@@ -116,7 +149,7 @@ def nf05(page: Page) -> None:
           const luminance = c => {const v=c.slice(0,3).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]};
           const els=[...document.querySelectorAll('main h1,main h2,main p,main a,main button,main label,[role=alert]')]
             .filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&(e.innerText||e.getAttribute('aria-label')||'').trim());
-          return els.slice(0,250).map(e=>{
+          return els.map(e=>{
             const style=getComputedStyle(e), fg=color(style.color), bg=bgFor(e);
             if(!fg)return null;
             const effective=blend(fg,bg), a=luminance(effective), b=luminance(bg);
@@ -129,37 +162,61 @@ def nf05(page: Page) -> None:
 
 
 def nf06(page: Page) -> None:
-    page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
-    check("landmark main", page.get_by_role("main").count() == 1)
-    check("titre principal", page.get_by_role("heading", level=1).count() >= 1)
-    unlabeled = page.locator("input:not([type=hidden]):not([aria-label]):not([aria-labelledby])").evaluate_all("els=>els.filter(e=>!e.labels||!e.labels.length).length")
-    check("champs de formulaire avec libellé", unlabeled == 0, f"champs sans label={unlabeled}")
-    alerts = page.locator("[role=alert]").count()
-    print(f"INFO éléments d’alerte accessibles présents sur état nominal: {alerts}")
+    for path in MAIN_PAGES:
+        page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
+        page.locator("main h1").wait_for(state="visible", timeout=15_000)
+        wait_spa(page)
+        label_issues = page.evaluate("""() => {
+          const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+          const controls=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')].filter(visible);
+          const name=e=>(e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.innerText||e.getAttribute('title')||e.innerText||e.labels?.[0]?.innerText||'').trim();
+          return {
+            unnamed:controls.filter(e=>!name(e)).map(e=>e.outerHTML.slice(0,120)),
+            unlabeled:[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(visible).filter(e=>!e.labels?.length&&!e.getAttribute('aria-label')&&!e.getAttribute('aria-labelledby')).map(e=>e.outerHTML.slice(0,120)),
+            images:[...document.images].filter(visible).filter(e=>!e.hasAttribute('alt')).map(e=>e.outerHTML.slice(0,120))
+          };
+        }""")
+        check(f"{path or 'accueil'} a un seul landmark main", page.get_by_role("main").count() == 1)
+        check(f"{path or 'accueil'} expose exactement un H1", page.get_by_role("heading", level=1).count() == 1)
+        check(f"{path or 'accueil'} contrôles ont un nom accessible", not label_issues["unnamed"], repr(label_issues["unnamed"][:5]))
+        check(f"{path or 'accueil'} champs de formulaire étiquetés", not label_issues["unlabeled"], repr(label_issues["unlabeled"][:5]))
+        check(f"{path or 'accueil'} images informatives ont un alt", not label_issues["images"], repr(label_issues["images"][:5]))
+    print("INFO audit DOM automatisé, ne remplace pas l’essai avec lecteur d’écran.")
 
 
 def nf07(page: Page) -> None:
-    page.route("**/api/**", lambda route: (time.sleep(.25), route.continue_()))
-    page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
-    page.wait_for_timeout(1000)
-    check("contenu de base visible sous latence API simulée", bool(page.locator("main").inner_text().strip()))
-    check("pas de page bloquée sur un spinner", page.locator("main").evaluate("e=>!e.innerText.toLowerCase().includes('chargement…')"))
+    def delayed_api(route):
+        time.sleep(.25)
+        route.continue_()
+    page.route("**/api/**", delayed_api)
+    for path in MAIN_PAGES:
+        page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
+        page.locator("main h1").wait_for(state="visible", timeout=15_000)
+        wait_spa(page)
+        page.wait_for_timeout(700)
+        content = page.locator("main").inner_text().strip()
+        check(f"{path or 'accueil'} contenu essentiel visible sous latence API", bool(content))
+        check(f"{path or 'accueil'} état de chargement terminé", "chargement…" not in content.lower())
 
 
 def nf08(page: Page, threshold_ms: float) -> None:
     page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
-    result = page.evaluate("""async () => {
-      const started=performance.now();
-      try {
-        const response=await fetch('/api/offers',{headers:{Accept:'application/json'},cache:'no-store'});
-        const body=await response.text();
-        return {status:response.status,elapsed:performance.now()-started,bytes:body.length};
-      } catch(error) { return {status:0,elapsed:performance.now()-started,error:String(error)}; }
+    results = page.evaluate("""async () => {
+      const routes=['/api/offers','/api/csrf','/api/search?q='+encodeURIComponent('domaine')];
+      return await Promise.all(routes.map(async path=>{
+        const start=performance.now();
+        try {
+          const response=await fetch(path,{headers:{Accept:'application/json'},cache:'no-store'});
+          const body=await response.text();
+          return {path,status:response.status,elapsed:performance.now()-start,bytes:body.length};
+        } catch(error) { return {path,status:0,elapsed:performance.now()-start,error:String(error)}; }
+      }));
     }""")
-    check("route GET /api/offers mesurée", result["status"] > 0, repr(result))
-    check("GET /api/offers répond sans erreur HTTP", 200 <= result["status"] < 400, repr(result))
-    check(f"GET /api/offers sous {threshold_ms:g} ms", result["elapsed"] <= threshold_ms, f"{result['elapsed']:.1f} ms")
-    print(f"INFO réponse {result['status']}, {result['bytes']} octet(s), {result['elapsed']:.1f} ms")
+    check("trois routes GET/API mesurées", len(results) == 3, repr(results))
+    for result in results:
+        check(f"{result['path']} répond sans erreur HTTP", 200 <= result["status"] < 400, repr(result))
+        check(f"{result['path']} sous {threshold_ms:g} ms", result["elapsed"] <= threshold_ms, f"{result['elapsed']:.1f} ms")
+        print(f"INFO {result['path']}: HTTP {result['status']}, {result['bytes']} octet(s), {result['elapsed']:.1f} ms")
 
 
 async def nf09_async(args: argparse.Namespace) -> None:
@@ -191,15 +248,21 @@ async def nf09_async(args: argparse.Namespace) -> None:
             server_errors: list[str] = []
             for page in pages:
                 page.on("response", lambda response: server_errors.append(f"HTTP {response.status} {response.url}") if response.status >= 500 else None)
+            async def virtual_user(page):
+                outcomes = []
+                for path in ("offres.html", "client/login.html"):
+                    target = urljoin(args.url.rstrip("/") + "/", path)
+                    response = await page.goto(target, wait_until="domcontentloaded", timeout=60_000)
+                    await page.wait_for_load_state("networkidle", timeout=20_000)
+                    body = await page.locator("body").inner_text()
+                    outcomes.append((response is not None and response.status < 400, bool(body.strip())))
+                return outcomes
             started = time.monotonic()
-            responses = await asyncio.gather(*(page.goto(args.url, wait_until="domcontentloaded", timeout=60_000) for page in pages))
-            await asyncio.gather(*(page.wait_for_load_state("networkidle", timeout=20_000) for page in pages), return_exceptions=True)
+            journeys = await asyncio.gather(*(virtual_user(page) for page in pages))
             elapsed = time.monotonic() - started
-            check("toutes les sessions autorisées ont chargé la page", all(response and response.status < 400 for response in responses))
-            page_texts = await asyncio.gather(*(page.locator("body").inner_text() for page in pages))
-            check("toutes les sessions ont du contenu", all(text.strip() for text in page_texts))
+            check("20 sessions ont chargé catalogue et connexion", len(journeys) == args.users and all(ok and has_content for journey in journeys for ok, has_content in journey))
             check("aucune réponse HTTP 5xx observée", not server_errors, "; ".join(server_errors[:10]))
-            print(f"INFO {args.users} navigations concurrentes en {elapsed:.2f}s; requêtes mutatives et hôtes tiers bloqués")
+            print(f"INFO {args.users} sessions concurrentes × catalogue + connexion en {elapsed:.2f}s; requêtes mutatives et hôtes tiers bloqués")
         finally:
             for context in contexts: await context.close()
             await browser.close()
@@ -248,13 +311,22 @@ def nf11(page: Page) -> None:
 
 
 def nf12(page: Page) -> None:
+    text = "Élodie Noël — Société déjà vu, cœur, façade, €"
+    requests: list[str] = []
+    def search_fixture(route):
+        requests.append(route.request.url)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"results":[{"label":text,"keywords":"accent UTF-8","href":"/contact.html"}]}))
+    page.route("**/api/search**", search_fixture)
     page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", "contact.html"), wait_until="domcontentloaded", timeout=45_000)
     field = page.get_by_role("searchbox", name="Rechercher un service")
     field.wait_for(state="visible", timeout=15_000)
-    text = "Élodie Noël — Société déjà vu, cœur, façade, €"
     field.fill(text)
-    check("saisie UTF-8 conservée dans le champ de recherche", field.input_value() == text)
-    print("INFO saisie locale seulement; aucune action de commande/formulaire envoyée.")
+    check("saisie UTF-8 conservée dans le champ", field.input_value() == text)
+    page.get_by_text(text, exact=True).wait_for(state="visible", timeout=10_000)
+    check("résultat UTF-8 rendu sans corruption", text in page.locator("#search-results").inner_text())
+    query = page.evaluate("url => new URL(url).searchParams.get('q')", requests[0]) if requests else None
+    check("requête API simulée conserve les caractères UTF-8 après décodage", query == text.lower(), repr(query))
+    print("INFO réponses API simulées par fixture locale; aucune donnée utilisateur écrite en base.")
 
 
 def nf13(page: Page) -> None:
