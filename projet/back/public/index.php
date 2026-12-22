@@ -33,6 +33,7 @@ try {
     });
 
     // ---------- Auth ----------
+    $router->post('/auth/register', [AuthController::class, 'register']);
     $router->post('/auth/login', [AuthController::class, 'login']);
     $router->get('/auth/me', [AuthController::class, 'me']);
     $router->post('/auth/logout', [AuthController::class, 'logout']);

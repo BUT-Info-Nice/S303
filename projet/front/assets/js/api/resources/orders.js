@@ -1,0 +1,23 @@
+/* Orders API endpoints */
+(function (window) {
+  'use strict';
+  var API = window.API;
+  API.orders = {
+    create: function () {
+      return API.request('POST', '/orders').then(function (payload) {
+        API.validate.object(payload, 'order');
+        return payload;
+      });
+    },
+    list: function () {
+      return API.request('GET', '/orders').then(function (payload) {
+        return API.validate.array(payload, 'orders');
+      });
+    },
+    get: function (id) {
+      return API.request('GET', '/orders/' + encodeURIComponent(id)).then(function (payload) {
+        return API.validate.object(payload, 'order');
+      });
+    },
+  };
+})(window);

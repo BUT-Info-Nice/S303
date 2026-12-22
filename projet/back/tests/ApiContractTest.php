@@ -398,11 +398,11 @@ final class ApiContractTest extends TestCase
             ],
         ]);
 
-        $this->assertStatus($response, 204, 'API-12: le preflight CORS doit retourner 204');
-        $this->assertContains(
-            'x-csrf-token',
-            strtolower($response['headers']['access-control-allow-headers'][0] ?? ''),
-            'API-12: X-CSRF-Token doit être autorisé par CORS'
+        $this->assertStatus($response, 204, 'API-12: OPTIONS doit retourner 204');
+        $this->assertSame(
+            [],
+            $response['headers']['access-control-allow-origin'] ?? [],
+            'API-12: une origine externe non autorisée ne doit pas recevoir Access-Control-Allow-Origin'
         );
     }
 

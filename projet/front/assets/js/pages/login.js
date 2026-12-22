@@ -1,5 +1,5 @@
 /* login.js — Authentification exclusivement via l'API */
-(function(){
+(function () {
   'use strict';
 
   var api = window.API;
@@ -7,50 +7,61 @@
   var alertBox = document.getElementById('login-alert');
   var submit = form ? form.querySelector('button[type="submit"]') : null;
 
-  function showAlert(message){
-    if(!alertBox){ return; }
+  function showAlert(message) {
+    if (!alertBox) {
+      return;
+    }
     alertBox.textContent = message;
     alertBox.classList.remove('hide');
   }
 
-  function hideAlert(){
-    if(alertBox){
+  function hideAlert() {
+    if (alertBox) {
       alertBox.textContent = '';
       alertBox.classList.add('hide');
     }
   }
 
-  if(window.URLSearchParams && new URLSearchParams(window.location.search).get('session') === 'expired'){
+  if (
+    window.URLSearchParams &&
+    new URLSearchParams(window.location.search).get('session') === 'expired'
+  ) {
     showAlert('Votre session a expiré. Veuillez vous reconnecter.');
   }
 
-  if(!form){ return; }
+  if (!form) {
+    return;
+  }
 
-  form.addEventListener('submit', function(event){
+  form.addEventListener('submit', function (event) {
     event.preventDefault();
     hideAlert();
 
     var email = document.getElementById('email').value.trim();
     var password = document.getElementById('password').value;
-    if(!email || !password){
+    if (!email || !password) {
       showAlert('Renseignez votre adresse courriel et votre mot de passe.');
       return;
     }
-    if(submit){
+    if (submit) {
       submit.disabled = true;
       submit.textContent = 'Connexion…';
     }
 
-    api.auth.login(email, password).then(function(){
-      document.getElementById('password').value = '';
-      window.location.assign('dashboard.html');
-    }).catch(function(error){
-      showAlert('Connexion impossible : ' + api.error.message(error));
-    }).finally(function(){
-      if(submit){
-        submit.disabled = false;
-        submit.textContent = 'Se connecter';
-      }
-    });
+    api.auth
+      .login(email, password)
+      .then(function () {
+        document.getElementById('password').value = '';
+        window.location.assign('/espace-client/tableau-de-bord');
+      })
+      .catch(function (error) {
+        showAlert('Connexion impossible : ' + api.error.message(error));
+      })
+      .finally(function () {
+        if (submit) {
+          submit.disabled = false;
+          submit.textContent = 'Se connecter';
+        }
+      });
   });
 })();

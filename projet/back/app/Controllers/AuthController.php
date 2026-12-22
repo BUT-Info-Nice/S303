@@ -4,6 +4,50 @@
  */
 class AuthController extends Controller
 {
+    public function register(Request $request, array $params): void
+    {
+        $this->requireCsrf();
+        $name = trim((string) $request->input('nom', ''));
+        $email = strtolower(trim((string) $request->input('email', '')));
+        $password = (string) $request->input('password', '');
+        $telephone = trim((string) $request->input('telephone', ''));
+        $nameLength = preg_match_all('/./us', $name);
+
+        if ($name === '' || $nameLength === false || $nameLength > 120 || !Security::noCrlf($name)
+            || !Security::isValidEmail($email) || !Security::isStrongPassword($password)
+            || strlen($telephone) > 30 || !Security::noCrlf($telephone)) {
+            $this->error('Informations d’inscription invalides. Vérifiez votre nom, votre courriel et la politique du mot de passe.', 422);
+        }
+
+        $clientModel = new Client();
+        if ($clientModel->findByEmail($email)) {
+            $this->error('Cette adresse courriel est déjà utilisée.', 409);
+        }
+
+        try {
+            $clientId = $clientModel->create([
+                'nom' => $name,
+                'email' => $email,
+                'mot_de_passe' => password_hash($password, PASSWORD_DEFAULT),
+                'telephone' => $telephone !== '' ? $telephone : null,
+            ]);
+        } catch (PDOException $error) {
+            // UNIQUE(email) also protects simultaneous registration attempts.
+            if ((string) $error->getCode() === '23000') {
+                $this->error('Cette adresse courriel est déjà utilisée.', 409);
+            }
+            throw $error;
+        }
+
+        $client = $clientModel->find($clientId);
+        if (!$client) {
+            $this->error('Création du compte impossible.', 500);
+        }
+        session_regenerate_id(true);
+        Auth::login($client);
+        $this->json(['client' => $this->sanitize($client), 'message' => 'Compte créé et connexion réussie'], 201);
+    }
+
     public function login(Request $request, array $params): void
     {
         // CSRF obligatoire pour la connexion
@@ -25,7 +69,7 @@ class AuthController extends Controller
         $clientModel = new Client();
         $client = $clientModel->findByEmail($email);
 
-        if (!$client || !$clientModel->verifyPassword($client, $password)) {
+        if (!$client || empty($client['est_actif']) || !$clientModel->verifyPassword($client, $password)) {
             $this->error('Identifiants invalides.', 401);
         }
 

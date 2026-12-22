@@ -137,16 +137,16 @@ CREATE TABLE IF NOT EXISTS `pages_recherche` (
 INSERT IGNORE INTO `clients` (`nom`, `email`, `mot_de_passe`, `telephone`) VALUES
   ('Client Alpha', 'client@webclient.fr', '$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy', '0600000000');
 
-INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
-  ('hw-s', 'espace', 'HW-S', 'Espace web de base', 5.00, 10, 3, 0, 0),
-  ('m', 'espace', 'M', 'Espace web intermédiaire', 20.00, 100, 20, 1, 0),
-  ('xxl', 'espace', 'XXL', 'Espace web haute capacité', 100.00, 1000, 200, 5, 1),
-  ('sd-s', 'serveur', 'SD-S', 'Serveur dédié petit', 200.00, 0, 0, 0, 0),
-  ('sd-l', 'serveur', 'SD-L', 'Serveur dédié moyen', 300.00, 0, 0, 0, 1),
-  ('sd-x', 'serveur', 'SD-X', 'Serveur dédié puissant', 400.00, 0, 0, 0, 0),
-  ('base', 'base', 'Base de données', 'MySQL ou PostgreSQL', 10.00, 0, 0, 1, 0),
-  ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 0, 0, 0, 0),
-  ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 0, 0, 0, 0);
+INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `periode`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
+  ('hw-s', 'espace', 'HW-S', 'Espace web de base', 5.00, 'mensuel', 10, 3, 0, 0),
+  ('m', 'espace', 'M', 'Espace web intermédiaire', 20.00, 'mensuel', 100, 20, 1, 0),
+  ('xxl', 'espace', 'XXL', 'Espace web haute capacité', 100.00, 'mensuel', 1000, 200, 5, 1),
+  ('sd-s', 'serveur', 'SD-S', 'Serveur dédié petit', 200.00, 'mensuel', 0, 0, 0, 0),
+  ('sd-l', 'serveur', 'SD-L', 'Serveur dédié moyen', 300.00, 'mensuel', 0, 0, 0, 1),
+  ('sd-x', 'serveur', 'SD-X', 'Serveur dédié puissant', 400.00, 'mensuel', 0, 0, 0, 0),
+  ('base', 'base', 'Base de données', 'MySQL ou PostgreSQL', 10.00, 'mensuel', 0, 0, 1, 0),
+  ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 'annuel', 0, 0, 0, 0),
+  ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 'mensuel', 0, 0, 0, 0);
 
 INSERT IGNORE INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
   ('Formules d\'espace web', 'hébergement espace web offert tarification', '/offres.html'),

@@ -1,8 +1,8 @@
 # Plan de tests manuels — DataMining
 
 **Projet :** SAE S3.01 — Société de Data Mining  
-**Version du plan :** 1.2  
-**Date :** 2026-12-07  
+**Version du plan :** 1.3<br>
+**Mis à jour :** 2026-12-20
 **Statut :** prêt à exécuter  
 **Suite associée :** [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
 
@@ -181,7 +181,7 @@ Avant chaque campagne ou scénario destructeur :
 | DEP-01 | P0 | Accès à la page d’accueil | Ouvrir l’URL du site dans un navigateur. | La page répond en HTTP 200, sans page blanche ni erreur PHP. |
 | DEP-02 | P0 | Disponibilité de l’API | Appeler `GET /api/csrf`. | HTTP 200, JSON contenant `csrfToken` non vide. |
 | DEP-03 | P0 | Import de la base | Importer `database.sql`, puis ouvrir phpMyAdmin. | Les tables et les données de démonstration existent sans erreur. |
-| DEP-04 | P0 | Routage des pages statiques | Ouvrir toutes les pages du front, y compris `client/login.html`. | Chaque URL charge la bonne page et les ressources CSS/JS. |
+| DEP-04 | P0 | Routage direct des pages | Ouvrir les routes propres en direct et recharger; vérifier aussi les anciennes URL `.html`. | Chaque route directe charge la bonne vue et ses ressources; le fallback ne détourne ni `/api` ni les ressources statiques. |
 | DEP-05 | P0 | Dépendance TCPDF | Vérifier la présence de TCPDF, puis générer une facture PDF. | Le PDF est généré sans exception et reste stocké dans `INVOICE_DIR`. |
 | DEP-06 | P1 | En-têtes de sécurité | Inspecter les en-têtes d’une réponse API. | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` et `Permissions-Policy` sont présents. |
 | DEP-07 | P1 | Transport HTTPS | Ouvrir le site depuis la VM client en HTTPS. | La connexion est sécurisée ou l’environnement de démonstration documente clairement l’exception. |
@@ -196,7 +196,7 @@ Avant chaque campagne ou scénario destructeur :
 | ID | Prio | Cas à tester | Étapes | Résultat attendu |
 |---|---|---|---|---|
 | WEB-01 | P1 | Contenu de l’accueil | Ouvrir `index.html`. | Le titre, les offres, l’architecture, les statistiques et les appels à l’action sont présents. |
-| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien ouvre la page attendue, sans lien mort. |
+| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien affiche la bonne vue, conserve une URL propre sans `.html` et ne recharge pas le document. |
 | WEB-03 | P2 | Thème clair/sombre | Basculer le thème, recharger la page, changer de page. | Le thème change, l’icône se synchronise et le choix est conservé. |
 | WEB-04 | P1 | Recherche globale positive | Saisir « domaine », « serveur » ou « facture ». | Des résultats pertinents apparaissent, limités à 9, et un clic ouvre la bonne cible. |
 | WEB-05 | P2 | Recherche sans résultat | Saisir une chaîne inexistante. | Un message « Aucun résultat » clair s’affiche. |
@@ -209,7 +209,52 @@ Avant chaque campagne ou scénario destructeur :
 | WEB-12 | P2 | Débordement horizontal | Parcourir les pages au mobile et au desktop. | Aucun débordement anormal, sauf tableaux explicitement défilables. |
 | WEB-13 | P1 | Console navigateur | Ouvrir la console et parcourir toutes les pages. | Aucune erreur JavaScript non gérée ni ressource 404. |
 | WEB-14 | P1 | Libellés et focus | Parcourir les formulaires et boutons au clavier. | Les champs ont un libellé, le focus est visible et l’ordre est cohérent. |
-| WEB-15 | P2 | Page inexistante | Ouvrir une page front inexistante. | Une erreur 404 est affichée sans fuite de chemin serveur. |
+| WEB-15 | P2 | Page inexistante | Ouvrir `/page-inexistante`, saisir « domaine » dans la recherche de récupération. | Le routeur affiche une page 404 utile, des liens de reprise, un résultat Domaines et `noindex`; aucune page blanche ni fuite de chemin serveur. |
+| WEB-16 | P1 | Historique et route imbriquée | Depuis une route propre, naviguer puis utiliser Précédent/Suivant; recharger `/espace-client/tableau-de-bord` sans session et avec un compte de recette. | Sans session, redirection vers Connexion; avec session, le tableau de bord reste chargé après rechargement. URL, titre et vue restent cohérents. |
+| WEB-17 | P2 | Liens non interceptés | Tester un lien d’ancre, `mailto:`, lien externe, Ctrl/Cmd-clic et ouverture dans un nouvel onglet. | Le comportement natif s’applique; seules les routes locales gérées sont routées côté client. |
+
+### 7.2.1 Couverture obligatoire de chaque page livrée — PAGE
+
+Cette sous-suite impose une recette **page par page**, en complément des tests WEB/CAT/DOM/AUTH/CLI/FACT ci-dessous. Elle couvre les huit documents HTML actuellement livrés, sans en omettre :
+
+| ID | Page à tester | URL relative |
+|---|---|---|
+| PAGE-01 | Accueil | `index.html` |
+| PAGE-02 | Offres / Tarification | `offres.html` |
+| PAGE-03 | Serveurs dédiés | `serveurs.html` |
+| PAGE-04 | Domaines & mail | `domaines.html` |
+| PAGE-05 | Documentation | `docs.html` |
+| PAGE-06 | Contact & support | `contact.html` |
+| PAGE-07 | Connexion client | `client/login.html` |
+| PAGE-08 | Tableau de bord client | `client/dashboard.html` |
+
+**Règle d’exécution :** faire les contrôles communs ci-dessous séparément sur chacune des huit pages, puis les contrôles spécifiques de la ligne PAGE correspondante. Consigner l’URL, le navigateur, la taille d’écran, le compte/données utilisés et le résultat pour chaque page dans la colonne `Resultat_reel` de la matrice. Un seul sous-contrôle en échec rend le cas PAGE concerné `Échoué`; un contrôle impossible est `Bloqué`, jamais « Réussi ». Les états d’API en erreur/vides se testent sur une instance de recette ou avec interception réseau contrôlée, jamais en coupant le service de l’environnement partagé.
+
+#### Contrôles communs à répéter pour chaque PAGE-01 à PAGE-08
+
+1. Ouvrir directement l’URL, recharger la page et utiliser Précédent/Suivant. Vérifier le bon document, le titre principal, l’absence de page blanche et la conservation d’une navigation cohérente.
+2. Contrôler l’en-tête, la marque, le fil d’Ariane, l’élément de navigation actif, les liens du menu et du pied de page. Ouvrir chaque destination interne et revenir. Sur Connexion, l’absence de recherche globale est attendue; le bouton de thème reste présent.
+3. Dans les outils réseau, vérifier les ressources locales CSS/JS/images : aucune réponse 404/5xx, contenu mixte HTTP/HTTPS ni chargement bloqué. Dans la console, relever toute erreur ou exception JavaScript.
+4. Basculer le thème clair/sombre, vérifier le contraste et la lisibilité, changer de page puis recharger. Le thème choisi doit rester cohérent; réinitialiser `localStorage.dm-theme` avant un nouvel essai si nécessaire.
+5. Parcourir tous les contrôles avec Tab/Shift+Tab, activer liens/boutons avec Entrée/Espace, vérifier focus visible, libellés accessibles et absence de piège clavier. Tester Échap lorsqu’une modale est ouverte.
+6. Refaire le rendu aux largeurs 320, 375, 768, 1024 et 1440 px. Vérifier absence de chevauchement, découpe, texte illisible et défilement horizontal non prévu; tester aussi l’orientation paysage sur petit écran.
+7. Pour chaque contenu alimenté par l’API : observer chargement, succès, réponse vide et erreur/timeout. Les états doivent être explicites; pas de `undefined`, données inventées ni fausse confirmation d’action.
+8. Vérifier les liens externes et `mailto:` sans prétendre qu’un e-mail a été envoyé. Vérifier qu’aucune page/commande non livrée n’est annoncée comme fonctionnelle.
+
+#### Scénarios spécifiques de chaque page
+
+| ID | Page et priorité | Étapes manuelles spécifiques | Résultat attendu |
+|---|---|---|---|
+| PAGE-01 | Accueil — P1 | Avec l’API nominale, relever les cartes (identifiants `hw-s`, `xxl`, `sd-x`), prix HT, périodes, caractéristiques et statistiques; suivre les deux CTA du hero et les CTA de chaque carte. Sur recette, répéter API en erreur et liste vide. Vérifier la carte de sauvegarde présentée comme information statique. | Les seules offres retournées sont celles attendues; aucune valeur manquante n’est inventée; CTA destination exacte et aucune commande créée. Erreur/vide remplacent proprement les cartes/statistiques. |
+| PAGE-02 | Offres / Tarification — P1 | Vérifier cartes mises en avant, tableau et catégories; comparer chaque cellule au JSON `GET /api/offers`; vérifier unités HT/mois ou HT/an, mention TVA, liens Choisir/CTA; tester offres manquantes/inactives et API indisponible sur recette. | Le tableau représente les offres admissibles sans doublon/valeur `undefined`; tarifs et périodicités concordent avec l’API; CTA aboutit à la destination prévue sans panier/commande cachés. |
+| PAGE-03 | Serveurs dédiés — P1 | Comparer la grille à `GET /api/offers` filtré `type=serveur`; vérifier ressources nulles affichées « Non renseigné »; ouvrir Configurer pour chaque offre, vérifier le nom dans la modale; essayer Annuler, clic sur le fond, Échap, puis Continuer. Tester liste vide et erreur API sur recette. | Aucune offre non serveur; nom et ressources correspondent à l’API; les trois fermetures ferment sans navigation; Continuer mène à Connexion; aucune configuration n’est enregistrée/transmise. Erreur/vide lisible. |
+| PAGE-04 | Domaines & mail — P1 | Comparer le prix/période de domaine à l’API; soumettre champ vide, espaces, domaine valide libre, domaine déjà présent, extension invalide, caractères spéciaux et charge de test (`<script>`, SQL inerte) sur recette; observer bouton pendant la requête; simuler API en erreur et tarif absent. | Message distinct pour entrée vide, disponible, pris, invalide et erreur; bouton désactivé pendant l’appel puis réactivé; texte d’entrée rendu comme texte, jamais exécuté; le résultat local ne prétend pas vérifier un registre externe ni réserver un domaine. |
+| PAGE-05 | Documentation — P2 | Cliquer chaque entrée du sommaire et chaque lien; vérifier que chaque ancre cible existe, que l’état actif suit le défilement et que l’URL/fragment est cohérent; naviguer au clavier; contrôler les tableaux/blocs de code sur mobile. | Toutes les ancres arrivent à la bonne section, aucune ancre morte; menu lisible au clavier et sur petit écran; exemples et limites ne promettent pas des fonctions non livrées. |
+| PAGE-06 | Contact & support — P1 | Ouvrir chaque FAQ puis la refermer à la souris et au clavier; vérifier chaque lien interne; inspecter les `mailto:` (destinataire, sujet, encodage) sans envoyer de données sensibles; vérifier les coordonnées et l’absence de formulaire fictif. | FAQ utilisable, liens exacts, `mailto:` bien formé; aucune fausse confirmation d’envoi/ticket; horaires et coordonnées lisibles et cohérents. |
+| PAGE-07 | Connexion client — P0 | Tester soumission vide, format e-mail invalide, mauvais couple, compte de démo valide, réponse CSRF en erreur, timeout/500 simulé; observer bouton désactivé puis réactivé, message d’erreur et absence d’écho du mot de passe; tester `?session=expired`, lien Mot de passe oublié, choix d’offre, thème/navigation. | Validation navigateur/API claire; succès ouvre le tableau de bord avec session; échec ne connecte pas et n’expose pas de détail serveur; session expirée annoncée; liens mailto/catalogue corrects. Confirmer que le lien mot de passe oublié ne prétend pas réinitialiser le compte automatiquement. |
+| PAGE-08 | Tableau de bord — P0 | Sans session, accéder directement à l’URL; avec client A, vérifier identité, quotas, impayés, services, factures et paramètres par rapport à l’API; naviguer sidebar/boutons/fragment et flèches clavier; vérifier pagination à 0, 1, 5, 6+ services; contrôler état vide, API offres en erreur, PDF existant/inexistant/non autorisé, session expirée et déconnexion réussie/échouée. Refaire l’isolation avec client B. | Anonyme redirigé vers connexion; seules les données du client authentifié apparaissent; onglets/pagination synchronisés et états vides/erreurs explicites; paramètres restent en lecture seule; PDF protégé par propriétaire; logout invalide la session. Toute mutation non livrée est signalée, pas simulée comme réussie. |
+
+**Pages requises par le cahier des charges mais absentes du front actuel :** aucune page Admin, inscription, panier/checkout ou formulaire de modification de profil n’est livrée sous `projet/front/`. Ne pas inventer une URL ni marquer ces scénarios « Réussi » : les exigences associées restent à l’état `Non livré`/écart dans les sections ADMIN, CART et ORD jusqu’à implémentation.
 
 ### 7.3 Catalogue, offres et tarifs — CAT
 

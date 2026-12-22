@@ -19,7 +19,7 @@ class CartController extends Controller
     public function get(Request $request, array $params): void
     {
         $this->requireAuth();
-        $this->json(['cart' => $this->panier()]);
+        $this->json(['cart' => (object) $this->panier()]);
     }
 
     public function add(Request $request, array $params): void
@@ -50,7 +50,7 @@ class CartController extends Controller
             $panier[$key]['qte'] += 1;
         }
         $this->sauvegarder($panier);
-        $this->json(['cart' => $panier, 'message' => 'Ajouté au panier']);
+        $this->json(['cart' => (object) $panier, 'message' => 'Ajouté au panier']);
     }
 
     public function remove(Request $request, array $params): void
@@ -61,7 +61,7 @@ class CartController extends Controller
         $panier = $this->panier();
         unset($panier[$itemId]);
         $this->sauvegarder($panier);
-        $this->json(['cart' => $panier]);
+        $this->json(['cart' => (object) $panier]);
     }
 
     public function clear(Request $request, array $params): void
@@ -69,6 +69,6 @@ class CartController extends Controller
         $this->requireAuth();
         $this->requireCsrf();
         $this->sauvegarder([]);
-        $this->json(['cart' => []]);
+        $this->json(['cart' => (object) []]);
     }
 }

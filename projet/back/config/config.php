@@ -18,15 +18,13 @@ define('APP_URL', getenv('APP_URL') ?: 'http://localhost:8080');
 define('TVA_RATE', 20.0);
 
 // Stockage des factures PDF
-define('INVOICE_DIR', __DIR__ . '/../storage/invoices');
+define('INVOICE_DIR', getenv('INVOICE_DIR') ?: __DIR__ . '/../storage/invoices');
 
 // Clé de session (à changer en prod)
 define('APP_KEY', getenv('APP_KEY') ?: 'dm-secret-changer-en-production');
 
-// Cors / API
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-CSRF-Token');
+// The front-end and API share one origin and use relative /api URLs.
+// Do not emit permissive CORS headers: cross-origin browser access is not supported.
 
 // Chargement automatique des classes (pseudo-autoloader maison, sans framework)
 // Cherche dans tous les sous-répertoires d'app/ : Core, Controllers, Models, Services.
