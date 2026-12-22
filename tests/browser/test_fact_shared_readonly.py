@@ -129,7 +129,7 @@ try {
             try: server.wait(timeout=3)
             except subprocess.TimeoutExpired: server.kill(); server.wait(timeout=3)
         if fixture:
-            cleanup = r'''require $argv[1]; $ids=json_decode($argv[2],true); $pdo=new PDO('mysql:host='.DB_HOST.';port='.DB_PORT.';dbname='.DB_NAME.';charset=utf8mb4',DB_USER,DB_PASS,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]); $q=$pdo->prepare('DELETE FROM clients WHERE id IN (?,?)'); $q->execute([(int)$ids[0],(int)$ids[1]]); echo 'ok';'''
+            cleanup = r'''require $argv[1]; $ids=json_decode($argv[2],true); $pdo=new PDO('mysql:host='.DB_HOST.';port='.DB_PORT.';dbname='.DB_NAME.';charset=utf8mb4',DB_USER,DB_PASS,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]); $q=$pdo->prepare('DELETE FROM clients WHERE id IN (?,?)'); $q->execute([(int)$ids[0],(int)$ids[1]]); echo json_encode(['ok'=>true]);'''
             try:
                 php_json(php, cleanup, str(CONFIG), json.dumps([fixture["client_a_id"],fixture["client_b_id"]]), env=env)
             except Exception as error:
