@@ -9,7 +9,7 @@ from posixpath import normpath
 
 FRONT = Path(__file__).resolve().parents[1]
 ROUTES = {
-    "/": "index.html",
+    "/": "templates/home.html",
     "/offres": "offres.html",
     "/serveurs": "serveurs.html",
     "/domaines": "domaines.html",
@@ -59,7 +59,7 @@ def build(route: str, relative_path: str) -> None:
         f"(window.SAEViews = window.SAEViews || {{}})[{json.dumps(route, ensure_ascii=False)}] = "
         f"{json.dumps(payload, ensure_ascii=False)};\n"
     )
-    output_name = "home" if relative_path == "index.html" else Path(relative_path).stem
+    output_name = "home" if relative_path == "templates/home.html" else Path(relative_path).stem
     output = FRONT / "assets/js/views" / f"{output_name}.js"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(generated, encoding="utf-8")

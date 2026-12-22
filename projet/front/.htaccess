@@ -1,13 +1,26 @@
-# Clean client-side routes: serve the static application shell, never route pages to PHP.
+# Clean client-side routes: serve one static shell; PHP remains mounted only at /api.
 RewriteEngine On
 
-# The API is mounted separately by Apache; do not let the front-end fallback catch it.
-RewriteRule ^api(?:/|$) - [END]
+# The API is mounted separately by Apache; never send it through the front-end fallback.
+RewriteRule ^api(?:/|$) - [L]
 
-# Keep real static files (including legacy .html entry points) and directories accessible.
+# Source templates are build inputs, not public documents.
+RewriteRule ^templates(?:/|$) - [F,END]
+
+# Redirect legacy page-file URLs to their canonical client-side routes.
+RewriteRule ^index\.html$ / [R=301,END]
+RewriteRule ^offres\.html$ /offres [R=301,END]
+RewriteRule ^serveurs\.html$ /serveurs [R=301,END]
+RewriteRule ^domaines\.html$ /domaines [R=301,END]
+RewriteRule ^docs\.html$ /docs [R=301,END]
+RewriteRule ^contact\.html$ /contact [R=301,END]
+RewriteRule ^client/login\.html$ /espace-client [R=301,END]
+RewriteRule ^client/dashboard\.html$ /espace-client/tableau-de-bord [R=301,END]
+
+# Keep real static assets and directories available as-is.
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [END]
 
-# Clean routes (and unknown extensionless paths for the client-side 404) load the static shell.
+# Extensionless UI routes are handled by the JavaScript client router.
 RewriteRule ^[^.]*$ index.html [END]

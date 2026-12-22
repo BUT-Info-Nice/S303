@@ -38,7 +38,7 @@ Les liens et URL du site exposent les noms de fichiers (`contact.html`, `client/
 
 | URL canonique | Module JavaScript de vue (contenu source HTML conservé pour compatibilité) | Fonction |
 | --- | --- | --- |
-| `/` | `index.html` → `assets/js/views/home.js` | Accueil |
+| `/` | `templates/home.html` → `assets/js/views/home.js` | Accueil |
 | `/offres` | `offres.html` → `assets/js/views/offres.js` | Catalogue des offres |
 | `/serveurs` | `serveurs.html` → `assets/js/views/serveurs.js` | Serveurs |
 | `/domaines` | `domaines.html` → `assets/js/views/domaines.js` | Domaines |
@@ -47,7 +47,7 @@ Les liens et URL du site exposent les noms de fichiers (`contact.html`, `client/
 | `/espace-client` | `client/login.html` → `assets/js/views/login.js` | Connexion client |
 | `/espace-client/tableau-de-bord` | `client/dashboard.html` → `assets/js/views/dashboard.js` | Tableau de bord |
 
-Les liens historiques `.html` sont acceptés depuis une vue gérée et leur adresse est normalisée vers le chemin canonique. Les fichiers `.html` historiques restent également accessibles directement en statique. Les routes propres inconnues affichent un état « page introuvable » sans appel à l’API.
+Les liens historiques `.html` sont acceptés depuis une vue gérée et leur adresse est normalisée vers le chemin canonique. Les accès directs aux anciens chemins reçoivent une redirection HTTP vers l’URL propre. Les routes inconnues affichent un état « page introuvable » sans appel à l’API.
 
 ## 4. Parcours et comportement attendu
 
@@ -64,7 +64,7 @@ Les liens historiques `.html` sont acceptés depuis une vue gérée et leur adre
 - **Apache** sert une coquille HTML minimale, les feuilles CSS et les ressources JavaScript. Les chemins canoniques de l’interface retombent sur cette coquille.
 - **JavaScript** possède la table de routes et les modules de vue; ces modules créent le contenu des pages dans le DOM, gèrent History et affichent les erreurs de route.
 - **PHP** reste au point de montage `/api`; aucun contrôleur PHP ou gabarit PHP de page n’est ajouté. Les routes propres ne servent jamais une page métier produite par PHP.
-- Les pages historiques `.html` restent présentes comme sources de vue et accès statiques de rétrocompatibilité; `scripts/build-views.py` les transforme en modules `.js` générés. Le routeur télécharge du JavaScript, jamais des fragments HTML.
+- Les pages `.html` restent les sources de vue du build; `scripts/build-views.py` les transforme en modules `.js` générés. Apache redirige les anciennes URL vers les routes propres et interdit l’accès HTTP aux gabarits source de `templates/`. Le routeur télécharge du JavaScript, jamais des fragments HTML.
 - Le routeur dépend du même domaine (same-origin), des scripts JavaScript statiques et de l’API History des navigateurs modernes.
 - JavaScript est nécessaire aux chemins propres et à l’affichage des vues. Si JavaScript est désactivé, la coquille ne peut pas afficher les pages; les anciennes URL `.html` restent des accès de secours.
 
@@ -104,7 +104,7 @@ La fonctionnalité est acceptée lorsque les tests suivants réussissent sur Apa
 6. Connexion, tableau de bord, catalogue dynamique, vérification de domaine, modal serveur, recherche, thème, ancres Docs, liens e-mail et footer sont retestés après navigation SPA.
 7. Une ressource de vue en erreur affiche un message; un chemin inconnu affiche « Page introuvable ».
 8. La console ne contient pas d’exception non gérée et les navigations n’ajoutent pas de 404 d’actifs.
-9. Les URL `.html` historiques continuent de charger les pages telles quelles.
+9. Les URL `.html` historiques répondent par une redirection vers leur URL canonique; aucune page métier HTML n’est renvoyée par ces chemins.
 10. Aucun PHP de rendu de page ni framework n’a été ajouté.
 
 ## 9. Plan de tests
@@ -123,7 +123,7 @@ Les tests locaux ne valent pas preuve du déploiement distant. Consigner sépar�
 2. Déployer les fichiers front avec la procédure existante.
 3. Exécuter `apache2ctl configtest`; ne recharger Apache que si la validation réussit.
 4. Tester une route directe, un actif, une ancienne URL `.html` et `/api` depuis le client.
-5. En cas d’échec, retirer/désactiver la règle de repli et le script d’entrée du routeur; les pages `.html` existantes restent le retour arrière.
+5. En cas d’échec, restaurer l’ancienne `index.html` et retirer les règles de redirection/fallback ainsi que le script d’entrée; les pages source `.html` permettent de revenir au fonctionnement multipage.
 
 Exemple de vérification après déploiement :
 
