@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless Playwright WEB-10 check for essential content on a phone viewport."""
+"""Headless Playwright responsive-layout check for phone or tablet viewports."""
 from __future__ import annotations
 
 import argparse
@@ -78,8 +78,8 @@ def main() -> int:
     parser.add_argument(
         "--screenshot-dir",
         type=Path,
-        default=Path("artifacts/mobile"),
-        help="Dossier des captures pleine hauteur.",
+        default=None,
+        help="Dossier des captures pleine hauteur (défaut : artifacts/mobile ou artifacts/tablet).",
     )
     parser.add_argument(
         "--capture-pages",
@@ -112,6 +112,11 @@ def main() -> int:
         parser.error("Le viewport mobile doit mesurer au moins 320 × 480 px.")
 
     base = args.base_url.rstrip("/") + "/"
+    viewport_label = (
+        "mobile" if args.width <= 480 else "tablette" if args.width <= 900 else "desktop"
+    )
+    if args.screenshot_dir is None:
+        args.screenshot_dir = Path("artifacts/mobile" if args.width <= 480 else "artifacts/tablet")
     args.screenshot_dir = args.screenshot_dir.expanduser().resolve()
     if not args.no_screenshots:
         args.screenshot_dir.mkdir(parents=True, exist_ok=True)
@@ -179,8 +184,10 @@ def main() -> int:
                         f"{path}: aucun titre ou contenu essentiel visible dans le DOM."
                     )
                 multi_column = [grid for grid in metrics["grids"] if grid["columns"] > 1]
-                if multi_column:
-                    errors.append(f"{path}: grille(s) non empilée(s) sur mobile : {multi_column}.")
+                if args.width <= 480 and multi_column:
+                    errors.append(
+                        f"{path}: grille(s) non empilée(s) sur mobile : {multi_column}."
+                    )
 
                 if not args.no_screenshots and screenshot_name(path) in args.capture_pages:
                     image_path = args.screenshot_dir / f"{screenshot_name(path)}.png"
@@ -194,7 +201,10 @@ def main() -> int:
                 if not any(error.startswith(f"{path}:") for error in errors):
                     checks += 1
                     elapsed = time.perf_counter() - case_started
-                    print(f"OK  mobile {path} — {args.width}×{args.height} px — {elapsed:.2f} s")
+                    print(
+                        f"OK  {viewport_label} {path} — "
+                        f"{args.width}×{args.height} px — {elapsed:.2f} s"
+                    )
             except Exception as error:
                 errors.append(f"{path}: {error}")
 
@@ -233,12 +243,13 @@ def main() -> int:
                     errors.append("Dashboard: débordement horizontal sur mobile.")
                 if metrics["main"] > metrics["mainClient"] + 1:
                     errors.append("Dashboard: contenu principal trop large sur mobile.")
-                if metrics["tabs"] > metrics["tabsClient"] + 1:
-                    errors.append("Dashboard: onglets rognés horizontalement sur mobile.")
-                if metrics["tableOverflow"]:
-                    errors.append("Dashboard: le tableau mobile dépasse encore sa carte.")
-                if metrics["emptyRowHasColumnLabel"]:
-                    errors.append("Dashboard: ligne vide avec une étiquette de colonne parasite.")
+                if args.width <= 480:
+                    if metrics["tabs"] > metrics["tabsClient"] + 1:
+                        errors.append("Dashboard: onglets rognés horizontalement sur mobile.")
+                    if metrics["tableOverflow"]:
+                        errors.append("Dashboard: le tableau mobile dépasse encore sa carte.")
+                    if metrics["emptyRowHasColumnLabel"]:
+                        errors.append("Dashboard: ligne vide avec une étiquette de colonne parasite.")
                 if not args.no_screenshots and "dashboard" in args.capture_pages:
                     image_path = args.screenshot_dir / "dashboard.png"
                     page_height = capture_full_page(page, image_path)
@@ -251,7 +262,7 @@ def main() -> int:
                 if not any(error.startswith("Dashboard:") for error in errors):
                     checks += 1
                     elapsed = time.perf_counter() - case_started
-                    print(f"OK  mobile dashboard authentifié — {elapsed:.2f} s")
+                    print(f"OK  {viewport_label} dashboard authentifié — {elapsed:.2f} s")
             except Exception as error:
                 errors.append(f"Dashboard mobile authentifié: {error}")
         else:
@@ -282,8 +293,9 @@ def main() -> int:
             print(f"- {error}", file=sys.stderr)
         return 1
     print(
-        f"\nSUCCÈS — {checks} page(s) mobile vérifiée(s), "
-        f"{skipped} scénario(s) ignoré(s) en {elapsed:.2f} s."
+        f"\nSUCCÈS — {checks} page(s) vérifiée(s) en {viewport_label} "
+        f"({args.width}×{args.height}), {skipped} scénario(s) ignoré(s) "
+        f"en {elapsed:.2f} s."
     )
     return 0
 
