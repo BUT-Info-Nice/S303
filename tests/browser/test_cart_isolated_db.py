@@ -277,8 +277,19 @@ def main() -> int:
             login(opener_a, email_a)
             hostile = "<script>alert(1)</script>\"; DROP TABLE clients;--"
             status, payload = add(opener_a, "domaine", {"extension": hostile})
-            row = next(iter(payload.get("cart", {}).values()), {})
-            ok = status == 200 and row.get("options", {}).get("extension") == hostile and sql("SELECT COUNT(*) FROM clients").stdout.strip() == "2"
+            rows = payload.get("cart", {})
+            row = next(iter(rows.values()), {}) if isinstance(rows, dict) else {}
+            clients_check = sql("SELECT COUNT(*) FROM clients")
+            clients_count = clients_check.stdout.strip() if clients_check.returncode == 0 else "erreur SQL"
+            if status in {200, 201}:
+                options_safe = len(rows) == 1 and row.get("options", {}).get("extension") == hostile
+            elif status in {400, 422}:
+                options_safe = cart(opener_a) == {}
+            else:
+                options_safe = False
+            ok = options_safe and clients_count == "2"
+            if not ok:
+                raise TestFailure(f"CART-13 options hostiles: HTTP {status}, réponse={payload}, nombre de clients={clients_count}")
         else:  # CART-14
             login(opener_a, email_a)
             status, payload = request(opener_a, "POST", "/api/orders", {})
