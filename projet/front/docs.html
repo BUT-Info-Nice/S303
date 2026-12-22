@@ -394,7 +394,7 @@ API.offers.list()
       window.DATAMINING_CONFIG = { apiBase: '/api' };
       window.DATAMINING = window.DATAMINING || {};
       // Maintenir le repère du sommaire pendant la lecture, y compris au clavier.
-      document.addEventListener('DOMContentLoaded', function () {
+      function initDocsSidebar() {
         var links = Array.prototype.slice.call(document.querySelectorAll('.docs-side a'));
         var sections = links.map(function (link) {
           return document.querySelector(link.getAttribute('href'));
@@ -416,9 +416,18 @@ API.offers.list()
             }
           });
         }
-        window.addEventListener('scroll', updateActiveSection, { passive: true });
+        if (window.docsSidebarScrollHandler) {
+          window.removeEventListener('scroll', window.docsSidebarScrollHandler);
+        }
+        window.docsSidebarScrollHandler = updateActiveSection;
+        window.addEventListener('scroll', window.docsSidebarScrollHandler, { passive: true });
         updateActiveSection();
-      });
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDocsSidebar);
+      } else {
+        initDocsSidebar();
+      }
     </script>
     <script src="assets/js/api.js"></script>
     <script src="assets/js/api/validation.js"></script>

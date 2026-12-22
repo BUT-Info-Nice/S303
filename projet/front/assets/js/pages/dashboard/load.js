@@ -21,7 +21,7 @@
   D.loadDashboard = function () {
     D.hideAlert();
     window.DATAMINING.onUnauthorized = function () {
-      window.location.replace('login.html?session=expired');
+      window.location.replace('/espace-client?session=expired');
     };
 
     D.api.dashboard
@@ -32,7 +32,7 @@
       })
       .catch(function (error) {
         if (D.api.error.isUnauthorized(error)) {
-          window.location.replace('login.html?session=expired');
+          window.location.replace('/espace-client?session=expired');
           return;
         }
         D.api.error.report(error);
@@ -86,12 +86,12 @@
       D.api.auth
         .logout()
         .then(function () {
-          window.location.replace('login.html');
+          window.location.replace('/espace-client');
         })
         .catch(function (error) {
           link.removeAttribute('aria-disabled');
           if (D.api.error.isUnauthorized(error)) {
-            window.location.replace('login.html?session=expired');
+            window.location.replace('/espace-client?session=expired');
             return;
           }
           D.showAlert('Déconnexion impossible : ' + D.api.error.message(error));

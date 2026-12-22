@@ -52,7 +52,7 @@
       .login(email, password)
       .then(function () {
         document.getElementById('password').value = '';
-        window.location.assign('dashboard.html');
+        window.location.assign('/espace-client/tableau-de-bord');
       })
       .catch(function (error) {
         showAlert('Connexion impossible : ' + api.error.message(error));

@@ -1,0 +1,13 @@
+# Clean client-side routes: serve the static application shell, never route pages to PHP.
+RewriteEngine On
+
+# The API is mounted separately by Apache; do not let the front-end fallback catch it.
+RewriteRule ^api(?:/|$) - [END]
+
+# Keep real static files (including legacy .html entry points) and directories accessible.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [END]
+
+# Clean routes (and unknown extensionless paths for the client-side 404) load the static shell.
+RewriteRule ^[^.]*$ index.html [END]

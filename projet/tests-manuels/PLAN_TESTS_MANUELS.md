@@ -181,7 +181,7 @@ Avant chaque campagne ou scénario destructeur :
 | DEP-01 | P0 | Accès à la page d’accueil | Ouvrir l’URL du site dans un navigateur. | La page répond en HTTP 200, sans page blanche ni erreur PHP. |
 | DEP-02 | P0 | Disponibilité de l’API | Appeler `GET /api/csrf`. | HTTP 200, JSON contenant `csrfToken` non vide. |
 | DEP-03 | P0 | Import de la base | Importer `database.sql`, puis ouvrir phpMyAdmin. | Les tables et les données de démonstration existent sans erreur. |
-| DEP-04 | P0 | Routage des pages statiques | Ouvrir toutes les pages du front, y compris `client/login.html`. | Chaque URL charge la bonne page et les ressources CSS/JS. |
+| DEP-04 | P0 | Routage direct des pages | Ouvrir les routes propres en direct et recharger; vérifier aussi les anciennes URL `.html`. | Chaque route directe charge la bonne vue et ses ressources; le fallback ne détourne ni `/api` ni les ressources statiques. |
 | DEP-05 | P0 | Dépendance TCPDF | Vérifier la présence de TCPDF, puis générer une facture PDF. | Le PDF est généré sans exception et reste stocké dans `INVOICE_DIR`. |
 | DEP-06 | P1 | En-têtes de sécurité | Inspecter les en-têtes d’une réponse API. | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` et `Permissions-Policy` sont présents. |
 | DEP-07 | P1 | Transport HTTPS | Ouvrir le site depuis la VM client en HTTPS. | La connexion est sécurisée ou l’environnement de démonstration documente clairement l’exception. |
@@ -196,7 +196,7 @@ Avant chaque campagne ou scénario destructeur :
 | ID | Prio | Cas à tester | Étapes | Résultat attendu |
 |---|---|---|---|---|
 | WEB-01 | P1 | Contenu de l’accueil | Ouvrir `index.html`. | Le titre, les offres, l’architecture, les statistiques et les appels à l’action sont présents. |
-| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien ouvre la page attendue, sans lien mort. |
+| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien affiche la bonne vue, conserve une URL propre sans `.html` et ne recharge pas le document. |
 | WEB-03 | P2 | Thème clair/sombre | Basculer le thème, recharger la page, changer de page. | Le thème change, l’icône se synchronise et le choix est conservé. |
 | WEB-04 | P1 | Recherche globale positive | Saisir « domaine », « serveur » ou « facture ». | Des résultats pertinents apparaissent, limités à 9, et un clic ouvre la bonne cible. |
 | WEB-05 | P2 | Recherche sans résultat | Saisir une chaîne inexistante. | Un message « Aucun résultat » clair s’affiche. |
@@ -209,7 +209,9 @@ Avant chaque campagne ou scénario destructeur :
 | WEB-12 | P2 | Débordement horizontal | Parcourir les pages au mobile et au desktop. | Aucun débordement anormal, sauf tableaux explicitement défilables. |
 | WEB-13 | P1 | Console navigateur | Ouvrir la console et parcourir toutes les pages. | Aucune erreur JavaScript non gérée ni ressource 404. |
 | WEB-14 | P1 | Libellés et focus | Parcourir les formulaires et boutons au clavier. | Les champs ont un libellé, le focus est visible et l’ordre est cohérent. |
-| WEB-15 | P2 | Page inexistante | Ouvrir une page front inexistante. | Une erreur 404 est affichée sans fuite de chemin serveur. |
+| WEB-15 | P2 | Page inexistante | Ouvrir une URL d’interface inconnue sans extension. | Le routeur affiche « Page introuvable »; aucune page blanche ni fuite de chemin serveur. |
+| WEB-16 | P1 | Historique SPA | Depuis une route propre, naviguer vers deux pages puis utiliser Précédent et Suivant; recharger une route imbriquée. | L’URL, le titre et la vue restent synchronisés; les routes imbriquées fonctionnent après rechargement. |
+| WEB-17 | P2 | Liens non interceptés | Tester un lien d’ancre, `mailto:`, lien externe, Ctrl/Cmd-clic et ouverture dans un nouvel onglet. | Le comportement natif s’applique; seules les routes locales gérées sont routées côté client. |
 
 ### 7.2.1 Couverture obligatoire de chaque page livrée — PAGE
 
