@@ -394,7 +394,7 @@ def main() -> int:
                     ok = status == 200 and services[0].get("statut") == "actif" and int(r.get("espace_mo",0)) == 10 and int(r.get("courriels",0)) == 3
                 elif number == 6:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
-                    ok=status==200 and bool(r.get("cpus")) and bool(r.get("ram_go")) and bool(r.get("stockage_go")) and r.get("root") is True
+                    ok=status==200 and int(r.get("cpus",0))==2 and int(r.get("ram_go",0))==8 and int(r.get("stockage_go",0))==100 and r.get("root") is True
                 elif number == 7:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
                     ok=status==200 and services[0].get("statut")=="actif" and bool(r.get("nom_base"))

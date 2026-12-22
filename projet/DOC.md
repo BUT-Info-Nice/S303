@@ -526,9 +526,9 @@ API.auth.login(email, pass).catch(err => {
 | `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 courriels |
 | `m` | espace | M | 20 €/mois | 100 Mo, 20 courriels, 1 base |
 | `xxl` | espace | XXL | 100 €/mois | 1000 Mo, 200 courriels, 5 bases |
-| `sd-s` | serveur | SD-S | 200 €/mois | 2c / 8 Go |
-| `sd-l` | serveur | SD-L | 300 €/mois | 4c / 16 Go |
-| `sd-x` | serveur | SD-X | 400 €/mois | 8c / 64 Go |
+| `sd-s` | serveur | SD-S | 200 €/mois | 2 cœurs, 8 Go RAM, 100 Go SSD |
+| `sd-l` | serveur | SD-L | 300 €/mois | 4 cœurs, 16 Go RAM, 200 Go SSD |
+| `sd-x` | serveur | SD-X | 400 €/mois | 8 cœurs, 64 Go RAM, 500 Go SSD |
 | `base` | base | Base de données | 10 €/mois | MySQL/PostgreSQL |
 | `domaine` | domaine | Nom de domaine | 10 €/an | .fr / .com / .eu |
 | `mail-lot` | mail | Envoi mails par lots | 5 € | par 1000 |

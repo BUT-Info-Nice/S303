@@ -148,6 +148,12 @@ INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `per
   ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 'annuel', 0, 0, 0, 0),
   ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 'mensuel', 0, 0, 0, 0);
 
+-- Caractéristiques matérielles déclarées pour les offres serveur.
+-- COALESCE préserve toute valeur personnalisée déjà configurée.
+UPDATE `offres` SET `cpus` = COALESCE(`cpus`, 2), `ram_go` = COALESCE(`ram_go`, 8), `stockage_go` = COALESCE(`stockage_go`, 100) WHERE `id` = 'sd-s' AND `type` = 'serveur';
+UPDATE `offres` SET `cpus` = COALESCE(`cpus`, 4), `ram_go` = COALESCE(`ram_go`, 16), `stockage_go` = COALESCE(`stockage_go`, 200) WHERE `id` = 'sd-l' AND `type` = 'serveur';
+UPDATE `offres` SET `cpus` = COALESCE(`cpus`, 8), `ram_go` = COALESCE(`ram_go`, 64), `stockage_go` = COALESCE(`stockage_go`, 500) WHERE `id` = 'sd-x' AND `type` = 'serveur';
+
 INSERT IGNORE INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
   ('Formules d\'espace web', 'hébergement espace web offert tarification', '/offres.html'),
   ('Serveurs dédiés', 'dédié sds sd-l sdx serveur', '/serveurs.html'),
