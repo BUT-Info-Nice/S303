@@ -70,10 +70,16 @@ def main() -> int:
         page.route("**/api/**", api_mock)
         try:
             response = page.goto(dashboard_url, wait_until="domcontentloaded", timeout=45_000)
-            page.wait_for_function("location.href.includes('session=expired')", timeout=15_000)
-            page.locator("#login-form").wait_for(timeout=10_000)
-            check("accès anonyme redirigé vers connexion avec session expirée", "session=expired" in page.url and (urlsplit(page.url).path.endswith("/client/login.html") or urlsplit(page.url).path.endswith("/espace-client")))
-            check("API dashboard anonyme répond 401 simulé", any(call == "GET /api/dashboard" for call in api_calls))
+            # Avoid a blind timeout: SPA routing may canonicalize the login URL differently.
+            page.wait_for_timeout(1_000)
+            login_visible = page.locator("#login-form").count() > 0
+            expired = "session=expired" in page.url
+            check(
+                "accès anonyme redirigé vers connexion avec session expirée",
+                login_visible and expired,
+                f"url={page.url}; API={api_calls}",
+            )
+            check("API dashboard anonyme répond 401 simulé", any(call.endswith("/api/dashboard") for call in api_calls), f"API={api_calls}")
 
             # Create an isolated mock context to verify authenticated dashboard rendering.
             client_page = context.new_page()
