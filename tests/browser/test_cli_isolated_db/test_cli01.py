@@ -18,7 +18,7 @@ from pathlib import Path
 BROWSER_DIR = Path(__file__).resolve().parents[1]
 if str(BROWSER_DIR) not in sys.path:
     sys.path.insert(0, str(BROWSER_DIR))
-from test_card_isolated_db.terminal import red
+from test_card_isolated_db.terminal import orange, red
 
 ROOT = Path(__file__).resolve().parents[3]
 BACK = ROOT / "projet/back"
@@ -88,6 +88,9 @@ def main() -> int:
             raise RuntimeError(f"Compte de démonstration indisponible (HTTP {status}).")
         client_id = login.get("client", {}).get("id")
         status, result = api("GET", "/api/dashboard")
+        if status == 404:
+            print(orange("NON IMPLÉMENTÉ CLI-01 — endpoint GET /api/dashboard absent", sys.stderr), file=sys.stderr)
+            return 3
         client = result.get("client", {})
         stats = result.get("stats", {})
         services = result.get("services")

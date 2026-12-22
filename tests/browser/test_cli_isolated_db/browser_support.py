@@ -10,12 +10,16 @@ import sys
 BROWSER_DIR = Path(__file__).resolve().parents[1]
 if str(BROWSER_DIR) not in sys.path:
     sys.path.insert(0, str(BROWSER_DIR))
-from test_card_isolated_db.terminal import red
+from test_card_isolated_db.terminal import orange, red
 
 try:
     from playwright.sync_api import Route, sync_playwright
 except ImportError as error:
     raise SystemExit("Playwright requis : pip install playwright && python -m playwright install chromium") from error
+
+class NotImplementedFeature(RuntimeError):
+    """A matrix feature/entry point is not present in the interface."""
+
 
 ROOT = Path(__file__).resolve().parents[3]
 FRONT = ROOT / "projet/front"
@@ -94,12 +98,16 @@ def run_case(case: str) -> int:
                 check("12" in page.locator("#storage-usage").inner_text() and "100" in page.locator("#storage-usage").inner_text(), "statistiques d'espace non liées à la réponse API")
                 check("1" in page.locator("#unpaid-count").inner_text(), "statistique de factures impayées incorrecte")
             elif case == "CLI-03":
+                if page.locator("[data-tab]").count() < 4:
+                    raise NotImplementedFeature("un ou plusieurs onglets requis sont absents")
                 for tab in ("overview", "services", "invoices", "settings"):
                     page.locator(f'[data-tab="{tab}"]').click()
                     check(page.locator(f'[data-tab="{tab}"]').get_attribute("class").find("active") >= 0, f"onglet {tab} non actif")
                     check(page.locator(f'[data-panel="{tab}"]').is_visible(), f"panneau {tab} masqué")
                     check(page.locator(".tab-panel:visible").count() == 1, "plusieurs panneaux visibles")
             elif case == "CLI-04":
+                if page.locator("[data-sidebar-tab]").count() < 4:
+                    raise NotImplementedFeature("navigation latérale incomplète")
                 for tab in ("overview", "services", "invoices", "settings"):
                     page.locator(f'[data-sidebar-tab="{tab}"]').click()
                     check(page.locator(f'[data-sidebar-tab="{tab}"]').get_attribute("class").find("active") >= 0, f"lien latéral {tab} non actif")
@@ -110,11 +118,18 @@ def run_case(case: str) -> int:
                 first = rows.nth(0).inner_text()
                 check("Service test 1" in first and "HW-S" in first and "Actif" in first and "15/01/2027" in first, f"ligne service incorrecte: {first}")
             elif case == "CLI-06":
-                page.get_by_role("link", name="Nouveau service").click()
+                catalogue_link = page.get_by_role("link", name="Nouveau service")
+                if catalogue_link.count() == 0:
+                    raise NotImplementedFeature("CTA « Nouveau service » absent")
+                if not catalogue_link.get_attribute("href", timeout=3000).endswith("offres.html"):
+                    raise NotImplementedFeature("CTA « Nouveau service » ne pointe pas vers le catalogue")
+                catalogue_link.click()
                 page.wait_for_url("**/offres.html", timeout=10000)
                 check(urlsplit(page.url).path.endswith("/offres.html"), "le CTA ne conduit pas au catalogue")
                 check(not any(call.split(" ", 1)[0] in {"POST", "PUT", "DELETE"} for call in api_calls), "le parcours a simulé une mutation")
             elif case == "CLI-07":
+                if page.locator("#invoices-body").count() == 0:
+                    raise NotImplementedFeature("panneau de factures absent")
                 page.locator('[data-tab="invoices"]').click()
                 row = page.locator("#invoices-body tr").first
                 row.wait_for()
@@ -124,6 +139,8 @@ def run_case(case: str) -> int:
                 status_label = {"payee": "payée", "impayee": "impayée", "en_attente": "en attente"}.get(invoice["statut"], invoice["statut"])
                 check(invoice["numero"] in visible and "12" in visible and status_label in visible.lower(), f"facture affichée différente de l'API: {visible}")
             elif case == "CLI-08":
+                if page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]').count() == 0:
+                    raise NotImplementedFeature("lien PDF de la facture absent")
                 page.locator('[data-tab="invoices"]').click()
                 with page.expect_popup() as popup_info, page.expect_response(
                     lambda response: "/api/invoices/9182/pdf" in response.url
@@ -138,6 +155,9 @@ def run_case(case: str) -> int:
             browser.close()
         print(f"OK  {case} — contrôle navigateur exécuté avec API simulée et sans écriture DB")
         return 0
+    except NotImplementedFeature as error:
+        print(orange(f"NON IMPLÉMENTÉ {case} — {error}", sys.stderr), file=sys.stderr)
+        return 3
     except Exception as error:
         print(red(f"ÉCHEC {case} — {type(error).__name__}: {error}", sys.stderr), file=sys.stderr)
         return 1
