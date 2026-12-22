@@ -16,7 +16,11 @@
   D.setText = function (id, value) {
     var node = document.getElementById(id);
     if (node) {
-      node.textContent = value;
+      if (node.matches('input, textarea, select')) {
+        node.value = value == null ? '' : String(value);
+      } else {
+        node.textContent = value;
+      }
     }
   };
 

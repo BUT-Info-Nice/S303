@@ -44,6 +44,16 @@ OFFERS = {"offers": [{"id": "hw-s", "nom": "HW-S"}]}
 class QuietHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(FRONT), **kwargs)
+    def translate_path(self, path):
+        aliases = {
+            "/espace-client": "client/login.html",
+            "/espace-client/tableau-de-bord": "client/dashboard.html",
+            "/espace-client/commande": "client/checkout.html",
+            "/offres": "offres.html",
+            "/contact": "contact.html",
+        }
+        mapped = aliases.get(urlsplit(path).path)
+        return str(FRONT / mapped) if mapped else super().translate_path(path)
     def log_message(self, format, *args):
         pass
 
@@ -60,6 +70,34 @@ def run_case(case: str) -> int:
     base = f"http://127.0.0.1:{server.server_port}/"
     api_calls: list[str] = []
     pdf_requests: list[str] = []
+    search_queries: list[str] = []
+    dashboard_data = json.loads(json.dumps(DASHBOARD))
+    if case == "CLI-13":
+        dashboard_data["services"] = []
+        dashboard_data["invoices"] = []
+        dashboard_data["stats"] = {"espace_utilise": 0, "espace_total": 0,
+                                    "courriels_utilises": 0, "courriels_total": 0,
+                                    "factures_impayees": 0}
+    elif case == "CLI-14":
+        dashboard_data["services"] = [
+            {"id": n, "client_id": CLIENT_ID, "nom": f"Espace {n}", "offre_id": "hw-s",
+             "statut": "actif", "renouvellement": "2027-01-15",
+             "ressource": json.dumps({"espace_mo": 10, "espace_utilise_mo": 0,
+                                       "courriels": 3, "courriels_utilises": 0})}
+            for n in (1, 2)
+        ]
+        dashboard_data["stats"].update({"espace_utilise": 0, "espace_total": 20,
+                                        "courriels_utilises": 0, "courriels_total": 6})
+    elif case == "CLI-15":
+        dashboard_data["stats"]["factures_impayees"] = 2
+        dashboard_data["invoices"] = [
+            {"id": n, "client_id": CLIENT_ID, "numero": f"FACT-UNPAID-{n}",
+             "date_emission": "2026-12-01", "echeance": "2026-12-31",
+             "montant_ttc": 12, "statut": "impayee"}
+            for n in (1, 2)
+        ]
+    elif case == "CLI-17":
+        dashboard_data["stats"].update({"espace_utilise": None, "courriels_utilises": None})
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
@@ -74,11 +112,17 @@ def run_case(case: str) -> int:
                     return
                 api_calls.append(request.method + " " + path)
                 if path == "/api/dashboard":
-                    route.fulfill(status=200, content_type="application/json", body=json.dumps(DASHBOARD))
+                    if case == "CLI-16":
+                        route.fulfill(status=401, content_type="application/json", body='{"error":"Session requise"}')
+                    else:
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps(dashboard_data))
                 elif path == "/api/offers":
                     route.fulfill(status=200, content_type="application/json", body=json.dumps(OFFERS))
                 elif path == "/api/invoices":
-                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices": DASHBOARD["invoices"]}))
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices": dashboard_data["invoices"]}))
+                elif path == "/api/search":
+                    search_queries.append(request.url)
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"results": [{"label": "Service test 1", "keywords": "hosting espace", "href": "/offres"}]}))
                 elif path == "/api/csrf":
                     route.fulfill(status=200, content_type="application/json", body='{"csrfToken":"cli-test-token"}')
                 elif path == "/api/auth/logout":
@@ -91,6 +135,15 @@ def run_case(case: str) -> int:
 
             context.route("**/api/**", mock)
             page.goto(base + "client/dashboard.html", wait_until="domcontentloaded")
+            if case == "CLI-16":
+                page.wait_for_url("**/espace-client*", timeout=10000)
+                check("session=expired" in page.url, "la redirection n'indique pas l'expiration de session")
+                check(page.locator("#login-form").count() == 1, "session expirée non redirigée vers la connexion")
+                check(any(call == "GET /api/dashboard" for call in api_calls), "aucun appel dashboard n'a déclenché la protection")
+                check("Client CLI Test" not in page.locator("body").inner_text(), "données client visibles sans session")
+                browser.close()
+                print("OK  CLI-16 — dashboard protégé, redirection 401 sans données client")
+                return 0
             page.locator("#client-name").get_by_text("Client CLI Test").wait_for(timeout=10000)
 
             if case == "CLI-02":
@@ -167,6 +220,50 @@ def run_case(case: str) -> int:
                     check(field.input_value() == value and field.get_attribute("readonly") is not None, f"coordonnée incorrecte ou modifiable: {selector}")
                 support_link = page.locator('[data-panel="settings"] a[href*="contact.html"]')
                 check(support_link.count() == 1 and "contactez le support" in support_link.inner_text().lower(), "lien de support absent")
+            elif case == "CLI-10":
+                page.locator("#logout-link").click()
+                page.wait_for_url("**/espace-client", timeout=10000)
+                check(page.locator("#login-form").count() == 1, "déconnexion sans retour à l'écran de connexion")
+                check("POST /api/auth/logout" in api_calls, "requête de fermeture de session absente")
+            elif case == "CLI-11":
+                rows = page.locator("#dashboard-services-body tr")
+                check(rows.count() == 5 and "Page 1 sur 2" in page.locator("#pg-range").inner_text(), "pagination initiale incorrecte")
+                page.get_by_role("link", name="Page suivante").click()
+                check(rows.count() == 2 and "Service test 6" in rows.nth(0).inner_text(), "page suivante incorrecte")
+                page.get_by_role("link", name="Dernière page").click()
+                check("Page 2 sur 2" in page.locator("#pg-range").inner_text(), "bouton dernière page incorrect")
+                page.get_by_role("link", name="Première page").click()
+                check("Page 1 sur 2" in page.locator("#pg-range").inner_text(), "bouton première page incorrect")
+                page.get_by_role("link", name="Page suivante").click()
+                page.get_by_role("link", name="Page précédente").click()
+                check("Page 1 sur 2" in page.locator("#pg-range").inner_text(), "bouton page précédente incorrect")
+            elif case == "CLI-12":
+                search = page.locator("#global-search")
+                if search.count() == 0:
+                    raise NotImplementedFeature("champ de recherche globale absent")
+                search.fill("service test")
+                result = page.locator("#search-results .search-result")
+                result.wait_for(timeout=5000)
+                check(result.first.inner_text().startswith("Service test 1"), "résultat n'émane pas de l'API mockée")
+                check(bool(search_queries) and "q=service%20test" in search_queries[-1], "requête globale /api/search manquante")
+            elif case == "CLI-13":
+                services_text = page.locator("#all-services-body").inner_text()
+                invoices_text = page.locator("#invoices-body").inner_text()
+                check("Aucun service rattaché" in services_text and "Service test" not in services_text, "état vide services incorrect")
+                check("Aucune facture disponible" in invoices_text, "état vide factures absent")
+            elif case == "CLI-14":
+                check(page.locator("#all-services-body tr").count() == 2, "nombre d'espaces incorrect")
+                check("0 / 20" in page.locator("#storage-usage").inner_text(), "allocation totale espace différente de l'API")
+                check("0 / 6" in page.locator("#mail-usage").inner_text(), "allocation totale courriels différente de l'API")
+            elif case == "CLI-15":
+                warning = page.locator("#unpaid-warning")
+                check(not warning.is_hidden(), "alerte impayés masquée")
+                check("2 factures impayées" in warning.inner_text(), "compteur/alerte différent du nombre d'impayées API")
+            elif case == "CLI-17":
+                for selector in ("#storage-usage", "#mail-usage"):
+                    check("Non disponible" in page.locator(selector).inner_text(), f"consommation absente pas signalée: {selector}")
+                check("Consommation non communiquée par l’API" in page.locator("#storage-note").inner_text(), "note d'incertitude absente")
+                check(page.locator("#storage-note .progress").count() == 0, "pourcentage de consommation inventé")
             else:
                 raise ValueError("Cas CLI navigateur inconnu: " + case)
             browser.close()
