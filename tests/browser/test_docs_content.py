@@ -149,8 +149,19 @@ def main() -> int:
             # Active section tracking should follow scroll when implemented.
             if toc.locator("a.active").count():
                 for target_id in targets[: min(3, len(targets))]:
-                    page.locator(f"#{target_id}").scroll_into_view_if_needed()
-                    page.wait_for_timeout(150)
+                    section = page.locator(f"#{target_id}")
+                    # The sidebar intentionally changes the active item once a section reaches
+                    # the reading threshold near the top, not merely when it enters the viewport.
+                    page.evaluate(
+                        "id => { const node = document.getElementById(id); "
+                        "window.scrollTo(0, window.scrollY + node.getBoundingClientRect().top - 140); }",
+                        target_id,
+                    )
+                    page.wait_for_function(
+                        "href => document.querySelector('.docs-side a.active')?.getAttribute('href') === href",
+                        arg=f"#{target_id}",
+                        timeout=5_000,
+                    )
                     active = toc.locator("a.active").get_attribute("href")
                     ok(f"sommaire actif pendant le défilement vers #{target_id}", active == f"#{target_id}", f"actif={active!r}")
             else:
