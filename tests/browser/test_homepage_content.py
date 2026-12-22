@@ -51,6 +51,7 @@ HOME_OFFERS = {
         "type": "serveur",
         "price": 400,
         "period": "mensuel",
+        "featured": False,
         "description": "Serveur dédié puissant",
     },
 }
@@ -256,7 +257,7 @@ def main() -> int:
                                 f"{format_number(page, expected['bases'])} bases MySQL/PostgreSQL"
                             )
                         for feature in required:
-                            if not any(feature in item for item in features):
+                            if not any(clean(feature) in clean(item) for item in features):
                                 errors.append(f"Carte {offer_id}: caractéristique manquante: {feature}.")
                     expected_cta = "Configurer" if expected["type"] == "serveur" else "Choisir"
                     expected_target = "/serveurs.html" if expected["type"] == "serveur" else "/client/login.html"
