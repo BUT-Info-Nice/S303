@@ -204,7 +204,21 @@ def main(case: str) -> int:
             page = context.new_page()
             try:
                 page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
-                page.locator("#login-form").wait_for(timeout=12_000)
+                form = page.locator("#login-form")
+                form.wait_for(timeout=12_000)
+                # The SPA loads the form's submit handler asynchronously. Wait until the
+                # route is settled before interacting, and block native GET fallback so
+                # credentials can never be copied into the URL.
+                page.wait_for_function(
+                    "!document.documentElement.hasAttribute('data-route-loading') "
+                    "&& window.API && window.API.auth && typeof window.API.auth.login === 'function'",
+                    timeout=15_000,
+                )
+                form.evaluate(
+                    "f => f.addEventListener('submit', e => { "
+                    "if (!e.defaultPrevented) { e.preventDefault(); window.__authSubmitHandlerMissing = true; } "
+                    "}, {once:true})"
+                )
                 session_before = ""
                 if case == "AUTH-16":
                     page.evaluate("async () => { await fetch('/api/csrf', {credentials:'same-origin'}); }")
@@ -213,7 +227,13 @@ def main(case: str) -> int:
                 page.locator("#email").fill(EMAIL)
                 page.locator("#password").fill(PASSWORD)
                 page.locator('#login-form button[type="submit"]').click()
-                page.wait_for_url("**/espace-client/tableau-de-bord", timeout=20_000)
+                if page.evaluate("window.__authSubmitHandlerMissing === true"):
+                    raise RuntimeError("Gestionnaire de connexion absent; soumission native bloquée pour protéger les identifiants.")
+                try:
+                    page.wait_for_url("**/espace-client/tableau-de-bord", timeout=20_000)
+                except Exception as error:
+                    alert_text = page.locator('[role="alert"]').inner_text() if page.locator('[role="alert"]').count() else "aucun message d’erreur affiché"
+                    raise RuntimeError(f"Connexion sans redirection; URL={page.url}, message={alert_text!r}") from error
                 page.locator("#client-email").wait_for(timeout=12_000)
                 ok("connexion valide ouvre le dashboard", page.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
                 if case == "AUTH-16":
