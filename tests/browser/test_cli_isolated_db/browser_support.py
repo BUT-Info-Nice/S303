@@ -142,10 +142,13 @@ def run_case(case: str) -> int:
                 if page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]').count() == 0:
                     raise NotImplementedFeature("lien PDF de la facture absent")
                 page.locator('[data-tab="invoices"]').click()
-                with page.expect_popup() as popup_info, page.expect_response(
-                    lambda response: "/api/invoices/9182/pdf" in response.url
-                ) as pdf_response:
-                    page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]').click()
+                with page.expect_popup() as popup_info:
+                    with context.expect_event(
+                        "response",
+                        predicate=lambda response: "/api/invoices/9182/pdf" in response.url,
+                        timeout=10000,
+                    ) as pdf_response:
+                        page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]').click()
                 popup = popup_info.value
                 check(urlsplit(popup.url).path == "/api/invoices/9182/pdf", "PDF ouvert avec une URL inattendue")
                 check(pdf_response.value.status == 200 and pdf_response.value.headers.get("content-type", "").startswith("application/pdf"), "réponse PDF incorrecte")
