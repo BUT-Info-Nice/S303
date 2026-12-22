@@ -32,9 +32,10 @@ def main() -> int:
         parser.error("--base-url doit être une URL HTTP(S) absolue.")
 
     api_base = f"{base_url}/api"
-    # A synthetic, intercepted document gives Chromium a genuinely different origin;
-    # all API calls still go to the requested test server.
-    probe_origin = f"{parsed.scheme}://cors-probe.invalid"
+    # A data document has an opaque origin (Origin: null), distinct from the site's
+    # origin. This exercises browser CORS while avoiding DNS/TLS dependencies for a
+    # fake second hostname; credentials are omitted because wildcard CORS forbids them.
+    cross_origin_document = "data:text/html,<title>CORS probe</title><main>Origin probe</main>"
     started = time.perf_counter()
     checks = 0
     errors: list[str] = []
@@ -44,15 +45,6 @@ def main() -> int:
         context = browser.new_context()
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
-        context.route(
-            f"{probe_origin}/**",
-            lambda route: route.fulfill(
-                status=200,
-                content_type="text/html; charset=utf-8",
-                body="<!doctype html><title>CORS probe</title><main>Origin probe</main>",
-            ),
-        )
-
         # Same-origin API calls must be visible to the normal page origin.
         try:
             response = page.goto(base_url + "/", wait_until="domcontentloaded", timeout=30_000)
@@ -81,7 +73,12 @@ def main() -> int:
 
         # Cross-origin fetch without credentials tests the declared wildcard policy.
         try:
-            page.goto(probe_origin + "/", wait_until="domcontentloaded", timeout=10_000)
+            page.goto(cross_origin_document, wait_until="load", timeout=10_000)
+            opaque_origin = page.evaluate("location.origin")
+            if opaque_origin != "null":
+                errors.append(
+                    f"Contexte cross-origin inattendu : origin={opaque_origin!r}, attendu 'null'."
+                )
             cross_origin_get = page.evaluate(
                 """async (url) => {
                   try {
