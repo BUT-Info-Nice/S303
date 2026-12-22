@@ -80,7 +80,7 @@ def smoke(browser: Browser, engine_name: str) -> None:
             if not path:
                 offers = page.get_by_role("link", name="Offres", exact=True).first
                 offers.click()
-                page.wait_for_function("location.pathname.replace(/\\/$/, '') === '/offres'", timeout=15_000)
+                page.wait_for_url("**/offres", timeout=15_000)
                 wait_spa(page)
                 check(f"{engine_name}: navigation par clic accueil → offres", urlsplit(page.url).path.rstrip("/") == "/offres" and page.get_by_role("heading", level=1).count() == 1)
                 page.go_back(wait_until="domcontentloaded")
@@ -102,27 +102,34 @@ def nf04(page: Page) -> None:
         page.locator("main h1").wait_for(state="visible", timeout=15_000)
         wait_spa(page)
         expected = page.evaluate("""() => {
-          const nodes=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])')]
-            .filter(e=>e.tabIndex>=0&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.disabled);
+          const selector='a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,object,embed,summary,audio[controls],video[controls],[contenteditable=true],[tabindex]:not([tabindex="-1"])';
+          const nodes=[...document.querySelectorAll(selector)].filter(e=>e.tabIndex>=0&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.disabled);
           nodes.forEach((e,i)=>e.setAttribute('data-nf-tab-index',String(i)));
+          window.__nfFocusIds=new WeakMap(); window.__nfNextFocusId=0;
           return nodes.length;
         }""")
         check(f"{path or 'accueil'} expose des contrôles clavier", expected > 0)
-        page.evaluate("document.activeElement.blur()")
+        # Start just before the first tabbable item so the natural Tab cycle traverses the whole document.
+        page.locator('[data-nf-tab-index="0"]').focus()
+        page.keyboard.press("Shift+Tab")
         reached: set[str] = set()
-        for _ in range(expected + 2):
+        seen_nodes: set[int] = set()
+        for _ in range(expected * 2 + 10):
             page.keyboard.press("Tab")
-            focus = page.evaluate("""() => ({
-              index:document.activeElement.getAttribute('data-nf-tab-index'),
-              tag:document.activeElement.tagName,
-              visible:!!document.activeElement.getClientRects().length,
-              focusVisible:document.activeElement.matches(':focus-visible')
-            })""")
-            if focus["index"] is None or focus["index"] in reached:
+            focus = page.evaluate("""() => {
+              const node=document.activeElement;
+              if(!window.__nfFocusIds.has(node)) window.__nfFocusIds.set(node,window.__nfNextFocusId++);
+              return {index:node.getAttribute('data-nf-tab-index'),id:window.__nfFocusIds.get(node),tag:node.tagName,visible:!!node.getClientRects().length,focusVisible:node.matches(':focus-visible')};
+            }""")
+            if focus["id"] in seen_nodes:
                 break
+            seen_nodes.add(focus["id"])
+            if focus["index"] is None:
+                continue
             reached.add(focus["index"])
             check(f"{path or 'accueil'} focus visible sur {focus['tag']}", focus["visible"] and focus["focusVisible"])
-        check(f"{path or 'accueil'} tous les {expected} contrôles atteignables par Tab", len(reached) == expected, f"atteints={len(reached)}")
+        missing = sorted(set(map(str, range(expected))) - reached)
+        check(f"{path or 'accueil'} tous les {expected} contrôles atteignables par Tab", not missing, f"non atteints={missing}")
 
 
 def nf05(page: Page) -> None:
@@ -162,25 +169,30 @@ def nf05(page: Page) -> None:
 
 
 def nf06(page: Page) -> None:
-    for path in MAIN_PAGES:
-        page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
-        page.locator("main h1").wait_for(state="visible", timeout=15_000)
-        wait_spa(page)
-        label_issues = page.evaluate("""() => {
-          const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
-          const controls=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')].filter(visible);
-          const name=e=>(e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.innerText||e.getAttribute('title')||e.innerText||e.labels?.[0]?.innerText||'').trim();
-          return {
-            unnamed:controls.filter(e=>!name(e)).map(e=>e.outerHTML.slice(0,120)),
-            unlabeled:[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(visible).filter(e=>!e.labels?.length&&!e.getAttribute('aria-label')&&!e.getAttribute('aria-labelledby')).map(e=>e.outerHTML.slice(0,120)),
-            images:[...document.images].filter(visible).filter(e=>!e.hasAttribute('alt')).map(e=>e.outerHTML.slice(0,120))
-          };
-        }""")
-        check(f"{path or 'accueil'} a un seul landmark main", page.get_by_role("main").count() == 1)
-        check(f"{path or 'accueil'} expose exactement un H1", page.get_by_role("heading", level=1).count() == 1)
-        check(f"{path or 'accueil'} contrôles ont un nom accessible", not label_issues["unnamed"], repr(label_issues["unnamed"][:5]))
-        check(f"{path or 'accueil'} champs de formulaire étiquetés", not label_issues["unlabeled"], repr(label_issues["unlabeled"][:5]))
-        check(f"{path or 'accueil'} images informatives ont un alt", not label_issues["images"], repr(label_issues["images"][:5]))
+    for index, path in enumerate(MAIN_PAGES):
+        audit = page if index == 0 else page.context.new_page()
+        try:
+            audit.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
+            audit.locator("main h1").wait_for(state="visible", timeout=20_000)
+            wait_spa(audit)
+            label_issues = audit.evaluate("""() => {
+              const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+              const controls=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')].filter(visible);
+              const name=e=>(e.getAttribute('aria-label')||(e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.innerText)||e.getAttribute('title')||e.innerText||e.labels?.[0]?.innerText||'').trim();
+              return {
+                unnamed:controls.filter(e=>!name(e)).map(e=>e.outerHTML.slice(0,120)),
+                unlabeled:[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(visible).filter(e=>!e.labels?.length&&!e.getAttribute('aria-label')&&!e.getAttribute('aria-labelledby')).map(e=>e.outerHTML.slice(0,120)),
+                images:[...document.images].filter(visible).filter(e=>!e.hasAttribute('alt')).map(e=>e.outerHTML.slice(0,120))
+              };
+            }""")
+            check(f"{path or 'accueil'} a un seul landmark main", audit.get_by_role("main").count() == 1)
+            check(f"{path or 'accueil'} expose exactement un H1", audit.get_by_role("heading", level=1).count() == 1)
+            check(f"{path or 'accueil'} contrôles ont un nom accessible", not label_issues["unnamed"], repr(label_issues["unnamed"][:5]))
+            check(f"{path or 'accueil'} champs de formulaire étiquetés", not label_issues["unlabeled"], repr(label_issues["unlabeled"][:5]))
+            check(f"{path or 'accueil'} images informatives ont un alt", not label_issues["images"], repr(label_issues["images"][:5]))
+        finally:
+            if index:
+                audit.close()
     print("INFO audit DOM automatisé, ne remplace pas l’essai avec lecteur d’écran.")
 
 
@@ -188,15 +200,20 @@ def nf07(page: Page) -> None:
     def delayed_api(route):
         time.sleep(.25)
         route.continue_()
-    page.route("**/api/**", delayed_api)
-    for path in MAIN_PAGES:
-        page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
-        page.locator("main h1").wait_for(state="visible", timeout=15_000)
-        wait_spa(page)
-        page.wait_for_timeout(700)
-        content = page.locator("main").inner_text().strip()
-        check(f"{path or 'accueil'} contenu essentiel visible sous latence API", bool(content))
-        check(f"{path or 'accueil'} état de chargement terminé", "chargement…" not in content.lower())
+    for index, path in enumerate(MAIN_PAGES):
+        current = page if index == 0 else page.context.new_page()
+        current.route("**/api/**", delayed_api)
+        try:
+            current.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
+            current.locator("main h1").wait_for(state="visible", timeout=20_000)
+            wait_spa(current)
+            current.wait_for_timeout(700)
+            content = current.locator("main").inner_text().strip()
+            check(f"{path or 'accueil'} contenu essentiel visible sous latence API", bool(content))
+            check(f"{path or 'accueil'} état de chargement terminé", "chargement…" not in content.lower())
+        finally:
+            if index:
+                current.close()
 
 
 def nf08(page: Page, threshold_ms: float) -> None:
