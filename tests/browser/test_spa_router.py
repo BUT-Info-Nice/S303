@@ -6,6 +6,7 @@ import argparse
 import os
 import re
 import sys
+import time
 from urllib.parse import urljoin, urlsplit
 
 try:
@@ -29,7 +30,13 @@ ROUTES = {
 }
 
 
+def report_ok(message: str, started_at: float) -> None:
+    elapsed = time.perf_counter() - started_at
+    print(f"{message} — {elapsed:.2f} s")
+
+
 def main() -> int:
+    run_started = time.perf_counter()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
@@ -81,6 +88,7 @@ def main() -> int:
         page.on("response", record_bad_response)
 
         for path, expected_title in ROUTES.items():
+            test_started = time.perf_counter()
             response = page.goto(urljoin(base, path.lstrip("/")), wait_until="domcontentloaded")
             if response is None or response.status >= 400:
                 status = response.status if response else "-"
@@ -100,11 +108,12 @@ def main() -> int:
                         f"Route {path}: titre attendu {expected_title!r}, reçu {actual_title!r}"
                     )
                 checks += 1
-                print(f"OK  accès direct {path} — {actual_title}")
+                report_ok(f"OK  accès direct {path} — {actual_title}", test_started)
             except Exception as error:
                 errors.append(f"Route {path}: rendu bloqué ou incomplet ({error})")
 
         # WEB-15: unknown paths must recover helpfully without leaking server details.
+        test_started = time.perf_counter()
         try:
             js_errors_before = sum(
                 item.startswith(("JavaScript:", "Console:")) for item in errors
@@ -155,7 +164,7 @@ def main() -> int:
             if js_errors_after != js_errors_before:
                 errors.append("Page inexistante: une erreur JavaScript/console a été détectée.")
             checks += 1
-            print("OK  404, aucune fuite, recherche, accès rapides et footer")
+            report_ok("OK  404, aucune fuite, recherche, accès rapides et footer", test_started)
         except Exception as error:
             errors.append(f"WEB-15, page inexistante: {error}")
 
@@ -174,6 +183,7 @@ def main() -> int:
             page.locator("header.topbar").wait_for(timeout=12_000)
             document_time = page.evaluate("performance.timeOrigin")
             for label, expected_path in menu_routes:
+                test_started = time.perf_counter()
                 page.locator("nav.primary-nav").get_by_role(
                     "link", name=label, exact=True
                 ).click()
@@ -195,11 +205,14 @@ def main() -> int:
                         f"Menu {label}: navigation complète au lieu d’une transition SPA."
                     )
                 checks += 1
-                print(f"OK  menu {label} → {expected_path} sans rechargement")
+                report_ok(
+                    f"OK  menu {label} → {expected_path} sans rechargement", test_started
+                )
         except Exception as error:
             errors.append(f"WEB-02, liens du menu: {error}")
 
         # History API back/forward must restore both the URL and the previous view.
+        test_started = time.perf_counter()
         try:
             page.goto(urljoin(base, "/"), wait_until="domcontentloaded")
             page.locator("header.topbar").wait_for(timeout=12_000)
@@ -213,11 +226,12 @@ def main() -> int:
             page.wait_for_url("**/contact")
             page.locator("#contact-support-title").wait_for(timeout=8_000)
             checks += 1
-            print("OK  historique précédent/suivant")
+            report_ok("OK  historique précédent/suivant", test_started)
         except Exception as error:
             errors.append(f"Historique SPA: {error}")
 
         # WEB-16: nested dashboard route reloads and enforces authentication.
+        test_started = time.perf_counter()
         try:
             page.context.clear_cookies()
             expecting_unauth_dashboard = True
@@ -235,7 +249,9 @@ def main() -> int:
             expired_message.wait_for(timeout=3_000)
             expecting_unauth_dashboard = False
             checks += 1
-            print("OK  dashboard sans session → connexion avec message explicite")
+            report_ok(
+                "OK  dashboard sans session → connexion avec message explicite", test_started
+            )
         except Exception as error:
             expecting_unauth_dashboard = False
             errors.append(f"WEB-16, accès dashboard sans session: {error}")
@@ -243,6 +259,7 @@ def main() -> int:
         test_email = os.getenv("SAE_TEST_EMAIL")
         test_password = os.getenv("SAE_TEST_PASSWORD")
         if test_email and test_password:
+            test_started = time.perf_counter()
             try:
                 page.get_by_label("Adresse courriel", exact=True).fill(test_email)
                 page.get_by_label("Mot de passe", exact=True).fill(test_password)
@@ -262,7 +279,9 @@ def main() -> int:
                     timeout=12_000,
                 )
                 checks += 1
-                print("OK  dashboard avec session active après rechargement")
+                report_ok(
+                    "OK  dashboard avec session active après rechargement", test_started
+                )
             except Exception as error:
                 errors.append(f"WEB-16, dashboard avec session active: {error}")
         else:
@@ -273,6 +292,7 @@ def main() -> int:
             )
 
         # WEB-17: native links (anchors, mailto, external URLs, modified clicks).
+        test_started = time.perf_counter()
         try:
             page.goto(urljoin(base, "/docs"), wait_until="domcontentloaded")
             page.locator("#doc-start").wait_for(timeout=8_000)
@@ -326,30 +346,34 @@ def main() -> int:
                 errors.append("WEB-17: Ctrl-clic n’ouvre pas la route interne attendue.")
             internal.close()
             checks += 1
-            print("OK  WEB-17 ancres, mailto, lien externe et Ctrl-clic interne")
+            report_ok(
+                "OK  WEB-17 ancres, mailto, lien externe et Ctrl-clic interne", test_started
+            )
         except Exception as error:
             errors.append(f"WEB-17, liens non interceptés: {error}")
 
         # Legacy HTML entry points should redirect to their clean equivalents.
+        test_started = time.perf_counter()
         try:
             response = page.goto(urljoin(base, "contact.html"), wait_until="domcontentloaded")
             page.wait_for_url("**/contact")
             if response is None:
                 errors.append("Redirection contact.html: réponse HTTP initiale absente.")
             checks += 1
-            print("OK  redirection /contact.html → /contact")
+            report_ok("OK  redirection /contact.html → /contact", test_started)
         except Exception as error:
             errors.append(f"Redirection URL historique: {error}")
 
         # Source templates are build-only; PHP API remains separate.
         for path, expected_status in (("templates/home.html", 403), ("api/csrf", 200)):
+            test_started = time.perf_counter()
             try:
                 response = page.request.get(urljoin(base, path))
                 if response.status != expected_status:
                     errors.append(f"/{path}: HTTP {response.status}, attendu {expected_status}")
                 else:
                     checks += 1
-                    print(f"OK  /{path} — HTTP {response.status}")
+                    report_ok(f"OK  /{path} — HTTP {response.status}", test_started)
                 if path == "api/csrf" and response.ok:
                     payload = response.json()
                     if not payload.get("csrfToken"):
@@ -359,20 +383,27 @@ def main() -> int:
         browser.close()
 
     if errors:
+        total_elapsed = time.perf_counter() - run_started
         print(
-            f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s):",
+            f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s) "
+            f"en {total_elapsed:.2f} s:",
             file=sys.stderr,
         )
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
+    total_elapsed = time.perf_counter() - run_started
     if skipped:
         print(
             f"\nSUCCÈS PARTIEL — {checks} contrôles navigateur; "
-            f"{skipped} scénario(s) ignoré(s), sans erreur JS, console ou réseau."
+            f"{skipped} scénario(s) ignoré(s), sans erreur JS, console ou réseau "
+            f"en {total_elapsed:.2f} s."
         )
     else:
-        print(f"\nSUCCÈS — {checks} contrôles navigateur; aucune erreur JS, console ou réseau.")
+        print(
+            f"\nSUCCÈS — {checks} contrôles navigateur; aucune erreur JS, console ou réseau "
+            f"en {total_elapsed:.2f} s."
+        )
     return 0
 
 
