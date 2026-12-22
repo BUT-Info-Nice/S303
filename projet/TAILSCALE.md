@@ -465,7 +465,7 @@ Il faut alors configurer précisément :
 - les méthodes `GET`, `POST`, `DELETE`, `OPTIONS` ;
 - des cookies `SameSite=None; Secure` si les origines sont différentes.
 
-La configuration actuelle utilise `Access-Control-Allow-Origin: *` et n’autorise pas explicitement `X-CSRF-Token`. Elle n’est donc pas adaptée à un front et à une API authentifiés sur deux origines distinctes.
+Le front actuellement déployé et l’API partagent une origine ; le code n’émet donc pas d’en-têtes CORS. Un front distinct nécessiterait une configuration séparée avec liste d’origines de confiance, cookies et protection CSRF adaptés, ainsi qu’une politique Private Network Access si l’API est sur un réseau local.
 
 **Recommandation : même origine derrière Apache/Tailscale Serve.**
 

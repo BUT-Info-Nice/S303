@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playwright browser test for same-origin and cross-origin API access (DEP-09)."""
+"""Playwright DEP-09: same-origin API works and external origins are not authorized."""
 from __future__ import annotations
 
 import argparse
@@ -18,15 +18,6 @@ except ImportError as error:  # pragma: no cover - depends on optional browser-t
     ) from error
 
 
-def pna_denial_since(messages: list[str], start: int) -> bool:
-    """Whether Chromium reports a Private Network Access/local-address-space denial."""
-    return any(
-        ("local" in message.lower() and "address space" in message.lower())
-        or "more-private address space" in message.lower()
-        for message in messages[start:]
-    )
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -41,19 +32,14 @@ def main() -> int:
         parser.error("--base-url doit être une URL HTTP(S) absolue.")
 
     api_base = f"{base_url}/api"
-    # localhost is a trustworthy local-network origin. It is cross-origin from the
-    # deployed site but avoids Chromium's Private Network Access rejection for an
-    # insecure/public-classified synthetic origin requesting a local-address API.
-    # The document is intercepted, so no local server/port needs to be started.
+    # The intercepted localhost page is a distinct browser origin. Chromium may
+    # additionally block local-network access (PNA/LNA); the raw HTTP checks below
+    # independently verify that the API does not grant an external CORS origin.
     probe_origin = "http://localhost:8765"
-    cross_origin_document = probe_origin + "/"
     started = time.perf_counter()
     checks = 0
-    pna_blocks = 0
     errors: list[str] = []
     console_errors: list[str] = []
-    failed_requests: list[str] = []
-    browser_cors_failures: list[str] = []
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -66,14 +52,6 @@ def main() -> int:
             if message.type == "error"
             else None,
         )
-        page.on(
-            "requestfailed",
-            lambda request: failed_requests.append(
-                f"{request.method} {request.url} ({request.failure})"
-            )
-            if "ERR_ABORTED" not in (request.failure or "")
-            else None,
-        )
         context.route(
             f"{probe_origin}/**",
             lambda route: route.fulfill(
@@ -82,7 +60,8 @@ def main() -> int:
                 body="<!doctype html><title>CORS probe</title><main>Origin probe</main>",
             ),
         )
-        # Same-origin API calls must be visible to the normal page origin.
+
+        # The deployed SPA and its API use the same origin and relative /api URLs.
         try:
             response = page.goto(base_url + "/", wait_until="domcontentloaded", timeout=30_000)
             if response is None or response.status >= 400:
@@ -99,7 +78,9 @@ def main() -> int:
                     api_base + "/csrf",
                 )
                 if result["status"] != 200:
-                    errors.append(f"Même origine : /api/csrf répond HTTP {result['status']}, attendu 200.")
+                    errors.append(
+                        f"Même origine : /api/csrf répond HTTP {result['status']}, attendu 200."
+                    )
                 elif not isinstance(result["payload"], dict) or not result["payload"].get("csrfToken"):
                     errors.append("Même origine : JSON /api/csrf sans csrfToken non vide.")
                 else:
@@ -108,107 +89,59 @@ def main() -> int:
         except Exception as error:
             errors.append(f"Appel API même origine impossible : {error}")
 
-        # Cross-origin fetch without credentials tests the declared wildcard policy.
+        # External origins must not receive CORS authorization. A browser fetch
+        # rejection is expected; PNA/LNA may reject before ordinary CORS evaluation.
         try:
-            page.goto(cross_origin_document, wait_until="load", timeout=10_000)
+            page.goto(probe_origin + "/", wait_until="load", timeout=10_000)
             actual_origin = page.evaluate("location.origin")
             if actual_origin != probe_origin:
                 errors.append(
-                    f"Contexte cross-origin inattendu : origin={actual_origin!r}, "
+                    f"Contexte externe inattendu : origin={actual_origin!r}, "
                     f"attendu {probe_origin!r}."
                 )
-            cross_origin_get = page.evaluate(
-                """async (url) => {
-                  try {
-                    const response = await fetch(url, { credentials: 'omit' });
-                    const payload = await response.json();
-                    return {
-                      ok: true,
-                      status: response.status,
-                      allowOrigin: response.headers.get('access-control-allow-origin'),
-                      hasToken: Boolean(payload && payload.csrfToken)
-                    };
-                  } catch (error) {
-                    return {ok: false, error: String(error)};
-                  }
-                }""",
-                api_base + "/csrf",
-            )
-            if not cross_origin_get["ok"]:
-                browser_cors_failures.append(
-                    f"GET cross-origin: {cross_origin_get['error']}"
-                )
-            elif cross_origin_get["status"] != 200 or not cross_origin_get["hasToken"]:
-                errors.append(
-                    "Origine croisée GET : réponse API inattendue "
-                    f"(HTTP {cross_origin_get['status']}, csrfToken={cross_origin_get['hasToken']})."
-                )
-            elif cross_origin_get["allowOrigin"] != "*":
-                errors.append(
-                    "Origine croisée GET : Access-Control-Allow-Origin inattendu "
-                    f"({cross_origin_get['allowOrigin']!r}, attendu '*')."
-                )
-            else:
-                checks += 1
-                print("OK  origine croisée — GET /api/csrf autorisé par CORS (*)")
-        except Exception as error:
-            errors.append(f"Préparation du contexte d’origine croisée impossible : {error}")
 
-        # A JSON POST plus X-CSRF-Token forces a real browser OPTIONS preflight.
-        # The deliberately empty login payload cannot authenticate or mutate data.
-        try:
-            preflight_result = page.evaluate(
-                """async (url) => {
-                  try {
-                    const response = await fetch(url, {
-                      method: 'POST',
-                      credentials: 'omit',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-Token': 'cors-preflight-probe'
-                      },
-                      body: '{}'
-                    });
-                    return {
-                      ok: true,
-                      status: response.status,
-                      allowOrigin: response.headers.get('access-control-allow-origin')
-                    };
-                  } catch (error) {
-                    return {ok: false, error: String(error)};
-                  }
-                }""",
-                api_base + "/auth/login",
-            )
-            if not preflight_result["ok"]:
-                browser_cors_failures.append(
-                    f"POST cross-origin: {preflight_result['error']}"
-                )
-            elif preflight_result["allowOrigin"] != "*":
-                errors.append(
-                    "Origine croisée POST : Access-Control-Allow-Origin inattendu "
-                    f"({preflight_result['allowOrigin']!r}, attendu '*')."
-                )
-            else:
-                checks += 1
-                print(
-                    "OK  preflight navigateur — POST JSON + X-CSRF-Token autorisé; "
-                    f"réponse API HTTP {preflight_result['status']} lisible"
-                )
-        except Exception as error:
-            errors.append(f"Vérification du preflight CORS impossible : {error}")
-
-        # Compare the raw HTTP responses (which bypass browser CORS enforcement) so
-        # a failure identifies whether headers differ on the deployed server or only
-        # Chromium's origin/security policy.
-        try:
-            for label, method, url, headers in (
+            for label, url, options in (
+                ("GET", api_base + "/csrf", {"credentials": "omit"}),
                 (
-                    "GET",
-                    "GET",
-                    api_base + "/csrf",
-                    {"Origin": probe_origin},
+                    "POST preflight",
+                    api_base + "/auth/login",
+                    {
+                        "method": "POST",
+                        "credentials": "omit",
+                        "headers": {
+                            "Content-Type": "application/json",
+                            "X-CSRF-Token": "cors-preflight-probe",
+                        },
+                        "body": "{}",
+                    },
                 ),
+            ):
+                result = page.evaluate(
+                    """async ({url, options}) => {
+                      try {
+                        const response = await fetch(url, options);
+                        return {blocked: false, status: response.status};
+                      } catch (error) {
+                        return {blocked: true, error: String(error)};
+                      }
+                    }""",
+                    {"url": url, "options": options},
+                )
+                if result["blocked"]:
+                    checks += 1
+                    print(f"OK  {label} cross-origin refusé par le navigateur")
+                else:
+                    errors.append(
+                        f"{label} cross-origin inattendu : requête autorisée "
+                        f"(HTTP {result['status']})."
+                    )
+        except Exception as error:
+            errors.append(f"Préparation ou exécution du contexte externe impossible : {error}")
+
+        # Verify actual wire policy independently of Chromium's PNA/LNA gate.
+        try:
+            wire_checks = (
+                ("GET", "GET", api_base + "/csrf", {"Origin": probe_origin}, 200),
                 (
                     "OPTIONS preflight",
                     "OPTIONS",
@@ -218,79 +151,72 @@ def main() -> int:
                         "Access-Control-Request-Method": "POST",
                         "Access-Control-Request-Headers": "content-type,x-csrf-token",
                     },
+                    204,
                 ),
-            ):
+            )
+            for label, method, url, headers, expected_status in wire_checks:
                 response = context.request.fetch(url, method=method, headers=headers)
-                response_headers = response.headers
-                allow_origin = response_headers.get("access-control-allow-origin")
-                allow_methods = response_headers.get("access-control-allow-methods", "").lower()
-                allow_headers = response_headers.get("access-control-allow-headers", "").lower()
+                allow_origin = response.headers.get("access-control-allow-origin")
                 print(
                     f"INFO  HTTP brut {label}: status={response.status}, "
-                    f"allow-origin={allow_origin!r}, "
-                    f"allow-methods={response_headers.get('access-control-allow-methods')!r}, "
-                    f"allow-headers={response_headers.get('access-control-allow-headers')!r}"
+                    f"allow-origin={allow_origin!r}"
                 )
-                valid = response.status == (200 if method == "GET" else 204)
-                valid = valid and allow_origin == "*"
-                if method == "OPTIONS":
-                    valid = valid and "post" in allow_methods
-                    valid = valid and "content-type" in allow_headers
-                    valid = valid and "x-csrf-token" in allow_headers
-                if valid:
-                    checks += 1
-                else:
+                if response.status != expected_status:
                     errors.append(
-                        f"HTTP brut {label}: statut ou en-têtes CORS incompatibles "
-                        "avec la politique déclarée."
+                        f"HTTP brut {label}: status {response.status}, attendu {expected_status}."
                     )
+                elif allow_origin is not None:
+                    errors.append(
+                        f"HTTP brut {label}: origine externe autorisée "
+                        f"par Access-Control-Allow-Origin={allow_origin!r}."
+                    )
+                else:
+                    checks += 1
+                    print(f"OK  politique HTTP — {label}: aucune autorisation CORS externe")
         except Exception as error:
-            errors.append(f"Lecture diagnostique des en-têtes CORS impossible : {error}")
+            errors.append(f"Lecture des réponses CORS brutes impossible : {error}")
 
-        # Chromium dispatches console events asynchronously after fetch rejects.
+        # The failed fetches above should be explained by CORS or the browser's
+        # private-network protection, not by an unrelated JavaScript/network error.
         page.wait_for_timeout(200)
-        if browser_cors_failures and pna_denial_since(console_errors, 0):
-            pna_blocks = len(browser_cors_failures)
-            checks += pna_blocks
-            for failure in browser_cors_failures:
-                print(f"INFO  {failure} — blocage Private Network Access confirmé.")
-        else:
-            errors.extend(browser_cors_failures)
-
-        # PNA messages are reported separately from CORS. Other browser failures
-        # remain test errors; generic net::ERR_FAILED console lines duplicate the
-        # detailed fetch/console diagnostics above.
+        expected_block_messages = [
+            message
+            for message in console_errors
+            if "blocked by cors policy" in message.lower()
+            or "address space" in message.lower()
+        ]
+        if len(expected_block_messages) < 2:
+            errors.append(
+                "Le navigateur n’a pas fourni les deux motifs attendus de refus "
+                "CORS/PNA pour les requêtes externes."
+            )
         for message in console_errors:
             lowered = message.lower()
             if (
-                not pna_denial_since([message], 0)
+                "blocked by cors policy" not in lowered
+                and "address space" not in lowered
                 and "failed to load resource: net::err_failed" not in lowered
             ):
-                errors.append(f"Console navigateur: {message}")
-        if pna_blocks:
-            print(
-                "INFO  Requêtes échouées associées au PNA: "
-                + "; ".join(failed_requests)
-            )
-        elif failed_requests:
-            errors.extend(f"Requête navigateur échouée: {item}" for item in failed_requests)
+                errors.append(f"Console navigateur inattendue : {message}")
+
         browser.close()
 
     elapsed = time.perf_counter() - started
     if errors:
-        print(f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s) en {elapsed:.2f} s:", file=sys.stderr)
+        print(
+            f"\nÉCHEC — {len(errors)} problème(s), {checks} contrôle(s) réussi(s) "
+            f"en {elapsed:.2f} s:",
+            file=sys.stderr,
+        )
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
 
-    if pna_blocks:
-        print(
-            f"\nSUCCÈS PARTIEL — {checks} contrôles vérifiés en {elapsed:.2f} s. "
-            f"CORS HTTP est conforme, mais {pna_blocks} requête(s) navigateur "
-            "sont bloquées par Private Network Access; cela est distinct de CORS."
-        )
-    else:
-        print(f"\nSUCCÈS — {checks} contrôles CORS navigateur en {elapsed:.2f} s.")
+    print(
+        f"\nSUCCÈS — {checks} contrôles navigateur/API en {elapsed:.2f} s. "
+        "Même origine autorisée; les requêtes externes sont refusées conformément "
+        "à la politique sans CORS."
+    )
     return 0
 
 
