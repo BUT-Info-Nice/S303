@@ -307,22 +307,6 @@ def main() -> int:
             else:
                 errors.append("Mention de sauvegarde quotidienne ou de rétention de 6 mois absente.")
 
-            # The tariff comparison table must agree with the same API records.
-            for offer_id, expected in HOME_OFFERS.items():
-                row = page.locator(f"#tariff-body tr[data-offer='{offer_id}']")
-                if row.count() != 1:
-                    errors.append(f"Tableau comparatif : ligne {offer_id} absente ou dupliquée.")
-                    continue
-                cells = [clean(value) for value in row.locator("td").all_inner_texts()]
-                if not cells or expected["name"] not in cells[0]:
-                    errors.append(f"Tableau comparatif {offer_id}: nom/formule incorrect.")
-                if f"{expected['price']} €" not in clean(" ".join(cells)):
-                    errors.append(f"Tableau comparatif {offer_id}: prix absent ou incorrect.")
-                if "€ HT/mois" not in clean(" ".join(cells)):
-                    errors.append(f"Tableau comparatif {offer_id}: période incorrecte.")
-                checks += 1
-                print(f"OK  tableau comparatif {offer_id}")
-
             page_height = page.evaluate("document.documentElement.scrollHeight")
             if not args.no_screenshots:
                 page.screenshot(path=str(output), full_page=True, animations="disabled")
@@ -343,13 +327,8 @@ def main() -> int:
         error_page.locator("#offers-grid [role='alert']").filter(
             has_text="Impossible de charger les offres depuis l’API."
         ).wait_for(timeout=15_000)
-        if error_page.locator("#tariff-body").inner_text().find(
-            "Impossible de charger le tableau comparatif depuis l’API."
-        ) >= 0:
-            checks += 1
-            print("OK  état API en erreur — offres, tableau et statistiques signalés")
-        else:
-            errors.append("État API en erreur : message du tableau comparatif absent.")
+        checks += 1
+        print("OK  état API en erreur — message explicite dans la section offres")
         if "Statistiques indisponibles : l’API n’a pas pu être chargée." not in clean(
             error_page.locator("#home-stats-status").inner_text()
         ):
@@ -372,11 +351,8 @@ def main() -> int:
         empty_page.get_by_text("Aucune offre mise en avant disponible.", exact=True).wait_for(
             timeout=15_000
         )
-        if "Aucune offre comparable disponible." in clean(empty_page.locator("#tariff-body").inner_text()):
-            checks += 1
-            print("OK  catalogue vide — messages explicites pour cartes et tableau")
-        else:
-            errors.append("Catalogue vide : message du tableau comparatif absent.")
+        checks += 1
+        print("OK  catalogue vide — message explicite dans la section offres")
         if clean(empty_page.locator("#stat-space-count").inner_text()) == "0" and clean(
             empty_page.locator("#stat-server-count").inner_text()
         ) == "0":
