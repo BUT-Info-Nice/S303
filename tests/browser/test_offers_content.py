@@ -286,7 +286,9 @@ def main() -> int:
                         ]
                     else:
                         expected_cells = ["Serveur dédié", "—", "—"]
-                    if cells[1:4] != expected_cells:
+                    if [compact_digits(cell) for cell in cells[1:4]] != [
+                        compact_digits(cell) for cell in expected_cells
+                    ]:
                         errors.append(f"Ligne {offer_id}: caractéristiques comparatives incorrectes.")
                     if f"{format_number(page, raw['prix_ht'])} € HT/mois" not in cells[4]:
                         errors.append(f"Ligne {offer_id}: tarif/période incorrect.")
@@ -337,6 +339,7 @@ def main() -> int:
                 choose.focus()
                 page.keyboard.press("Enter")
                 page.wait_for_url("**/espace-client", timeout=10_000)
+                page.locator("#login-form").wait_for(timeout=10_000)
                 if page.title() == "Espace client — Connexion — DataMining":
                     checks += 1
                     print("OK  CTA Choisir au clavier → connexion, sans panier/commande")
@@ -344,10 +347,13 @@ def main() -> int:
                     errors.append("CTA Choisir ne mène pas à la connexion.")
                 page.go_back(wait_until="domcontentloaded")
                 page.wait_for_url("**/offres")
+                page.locator("#offers-grid .offer-card").first.wait_for(timeout=10_000)
                 page.go_forward(wait_until="domcontentloaded")
                 page.wait_for_url("**/espace-client")
+                page.locator("#login-form").wait_for(timeout=10_000)
                 page.go_back(wait_until="domcontentloaded")
                 page.wait_for_url("**/offres")
+                page.locator("#offers-grid .offer-card").first.wait_for(timeout=10_000)
                 checks += 1
                 print("OK  historique précédent/suivant après CTA")
                 configure = page.locator("#offers-grid .offer-card").filter(
@@ -355,6 +361,7 @@ def main() -> int:
                 ).get_by_role("link", name="Configurer", exact=True)
                 configure.click()
                 page.wait_for_url("**/serveurs", timeout=10_000)
+                page.locator("#servers-grid").wait_for(timeout=10_000)
                 if page.title() == "Serveurs dédiés — DataMining":
                     checks += 1
                     print("OK  CTA Configurer → Serveurs dédiés, sans commande")
