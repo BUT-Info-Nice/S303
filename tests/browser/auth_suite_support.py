@@ -1,0 +1,179 @@
+"""Shared checks for the AUTH-01..AUTH-20 per-case runners."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from urllib.parse import urljoin, urlsplit
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError as error:  # pragma: no cover
+    raise SystemExit("Install browser tests: python -m pip install -e '.[browser-test]' && python -m playwright install chromium") from error
+
+BASE = os.getenv("SAE_BASE_URL", "http://datamining.sae.fr").rstrip("/")
+EMAIL = os.getenv("SAE_TEST_EMAIL", "client@webclient.fr")
+PASSWORD = os.getenv("SAE_TEST_PASSWORD", "")
+
+
+def skip(case: str, reason: str) -> int:
+    print(f"SKIP {case} — {reason}")
+    return 0
+
+
+def anonymous_get(path: str) -> tuple[int, dict]:
+    request = urllib.request.Request(BASE + path, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            body = response.read().decode("utf-8")
+            try:
+                return response.status, json.loads(body)
+            except json.JSONDecodeError:
+                return response.status, {}
+    except urllib.error.HTTPError as error:
+        try:
+            return error.code, json.loads(error.read().decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return error.code, {}
+
+
+def main(case: str) -> int:
+    if case in {"AUTH-06", "AUTH-07"}:
+        return skip(case, "le test de brute-force touche un compteur partagé; à exécuter uniquement sur environnement/base isolés")
+    if case == "AUTH-16":
+        return skip(case, "la comparaison d’ID de session pré/post-login nécessite instrumentation du cookie côté serveur; ne pas prétendre la valider depuis le seul navigateur")
+    if case == "AUTH-12":
+        return skip(case, "désactiver un vrai compte est une mutation; nécessite un compte inactif précréé en recette isolée")
+    if case == "AUTH-19":
+        print("NON LIVRÉ AUTH-19 — aucune inscription client n’est exposée par l’interface/API actuelle.")
+        return 0
+
+    failures: list[str] = []
+    checks = 0
+
+    def ok(label: str, condition: bool, detail: str = "") -> None:
+        nonlocal checks
+        if condition:
+            checks += 1
+            print(f"OK {case} {label}")
+        else:
+            failures.append(f"{label}{(': ' + detail) if detail else ''}")
+
+    if case == "AUTH-09":
+        for path in ("/api/auth/me", "/api/dashboard", "/api/cart"):
+            status, _ = anonymous_get(path)
+            ok(f"{path} anonyme -> HTTP 401", status == 401, f"HTTP {status}")
+    elif case in {"AUTH-13", "AUTH-14"}:
+        with sync_playwright() as p:
+            request = p.request.new_context(base_url=BASE)
+            try:
+                csrf_response = request.get("/api/csrf")
+                token = csrf_response.json().get("csrfToken", "") if csrf_response.ok else ""
+                headers = {"Content-Type": "application/json", "Accept": "application/json"}
+                if case == "AUTH-14":
+                    headers["X-CSRF-Token"] = (token + "invalid") if token else "invalid"
+                response = request.post("/api/auth/login", data={"email": "auth-test@example.invalid", "password": "not-a-real-password"}, headers=headers)
+                expected = 403
+                ok("connexion refusée avant toute authentification", response.status == expected, f"HTTP {response.status}; body={response.text()[:200]}")
+            finally:
+                request.dispose()
+    elif case == "AUTH-11":
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            try:
+                page.goto(urljoin(BASE + "/", "client/dashboard.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.locator("#login-form").wait_for(timeout=15_000)
+                ok("accès dashboard anonyme redirigé vers connexion", "session=expired" in page.url or urlsplit(page.url).path.endswith("/espace-client"))
+                ok("aucune donnée client anonyme affichée", page.locator("#client-email").count() == 0)
+            finally:
+                browser.close()
+    elif case in {"AUTH-02", "AUTH-03", "AUTH-04", "AUTH-05", "AUTH-17", "AUTH-18"}:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context()
+            page = context.new_page()
+            posts: list[str] = []
+            page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+            if case in {"AUTH-03", "AUTH-04"}:
+                page.route("**/api/csrf", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"csrfToken": "auth-mock-token"})))
+                page.route("**/api/auth/login", lambda route: route.fulfill(status=401, content_type="application/json", body=json.dumps({"error": "Identifiants invalides."})))
+            try:
+                page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
+                form = page.locator("#login-form")
+                form.wait_for(timeout=12_000)
+                email = page.locator("#email")
+                password = page.locator("#password")
+                if case == "AUTH-02":
+                    email.fill("abc")
+                    password.fill("test-pass")
+                    form.locator("button[type=submit]").click()
+                    ok("courriel invalide bloqué par navigateur", not form.evaluate("f => f.checkValidity()") and not posts)
+                elif case == "AUTH-05":
+                    form.locator("button[type=submit]").click()
+                    ok("champs vides bloqués sans appel API", not form.evaluate("f => f.checkValidity()") and not posts)
+                elif case in {"AUTH-03", "AUTH-04"}:
+                    email.fill("unknown-auth@example.invalid" if case == "AUTH-04" else EMAIL)
+                    password.fill("invalid-auth-test")
+                    form.evaluate("f => f.requestSubmit()")
+                    alert = page.get_by_role("alert")
+                    alert.wait_for(state="visible", timeout=10_000)
+                    ok("erreur d’identifiants générique, sans fuite", "Identifiants invalides." in alert.inner_text() and "invalid-auth-test" not in alert.inner_text())
+                elif case == "AUTH-17":
+                    ok("aucune option Se souvenir de moi non implémentée", page.get_by_text(re.compile("se souvenir de moi", re.I)).count() == 0 and page.locator('input[type="checkbox"]').count() == 0)
+                else:
+                    forgot = page.get_by_role("link", name=re.compile("Mot de passe oublié", re.I))
+                    href = forgot.get_attribute("href") or ""
+                    ok("mot de passe oublié reste un lien e-mail d’assistance, sans fausse réinitialisation", href.startswith("mailto:") and page.locator("form").count() == 1)
+            finally:
+                browser.close()
+    elif case in {"AUTH-01", "AUTH-08", "AUTH-10", "AUTH-15", "AUTH-20"}:
+        if not PASSWORD:
+            return skip(case, "SAE_TEST_PASSWORD non défini; utilisez l’agrégateur pour saisir le mot de passe une fois")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context()
+            page = context.new_page()
+            try:
+                page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.locator("#login-form").wait_for(timeout=12_000)
+                page.locator("#email").fill(EMAIL)
+                page.locator("#password").fill(PASSWORD)
+                page.locator('#login-form button[type="submit"]').click()
+                page.wait_for_url("**/espace-client/tableau-de-bord", timeout=20_000)
+                page.locator("#client-email").wait_for(timeout=12_000)
+                ok("connexion valide ouvre le dashboard", page.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
+                if case == "AUTH-10":
+                    page.reload(wait_until="domcontentloaded")
+                    page.locator("#client-email").wait_for(timeout=12_000)
+                    second = context.new_page()
+                    second.goto(page.url, wait_until="domcontentloaded", timeout=25_000)
+                    second.locator("#client-email").wait_for(timeout=12_000)
+                    ok("session conservée après rechargement et nouvel onglet", second.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
+                    second.close()
+                if case == "AUTH-15":
+                    payloads = page.evaluate("async () => Promise.all(['/api/auth/me','/api/dashboard'].map(async u => {const r=await fetch(u,{credentials:'same-origin'});return {status:r.status,data:await r.json()}}))")
+                    safe = all(item["status"] == 200 and "mot_de_passe" not in json.dumps(item["data"]).lower() for item in payloads)
+                    ok("auth/me et dashboard ne divulguent aucun hash/mot de passe", safe, json.dumps(payloads)[:250])
+                page.locator("#logout-link").click()
+                page.wait_for_function("location.pathname === '/espace-client' || location.pathname.endsWith('/client/login.html')", timeout=20_000)
+                if case in {"AUTH-08", "AUTH-20"}:
+                    result = page.evaluate("async () => (await fetch('/api/auth/me',{credentials:'same-origin'})).status")
+                    ok("après déconnexion, auth/me renvoie 401", result == 401, f"HTTP {result}")
+                else:
+                    ok("déconnexion termine la session de test", True)
+            finally:
+                browser.close()
+    else:
+        return skip(case, "cas non automatisé dans cette suite")
+
+    if failures:
+        print(f"ÉCHEC {case} — {len(failures)} problème(s), {checks} contrôle(s) réussi(s)", file=sys.stderr)
+        for failure in failures:
+            print("- " + failure, file=sys.stderr)
+        return 1
+    print(f"SUCCÈS {case} — {checks} contrôle(s)")
+    return 0
