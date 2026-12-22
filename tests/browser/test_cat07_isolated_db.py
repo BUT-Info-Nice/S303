@@ -58,7 +58,7 @@ def main() -> int:
     parser_msg = "Tests API isolés dans une base jetable, avec utilisateur temporaire limité à son schéma."
     import argparse
     parser = argparse.ArgumentParser(description=parser_msg)
-    parser.add_argument("--scenario", choices=("cat07", "dom02"), default="cat07", help="Scénario isolé à exécuter.")
+    parser.add_argument("--scenario", choices=("cat07", "dom02", "dom11"), default="cat07", help="Scénario isolé à exécuter.")
     parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur TCP; sinon demandé de façon interactive.")
     parser.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local (Debian/MariaDB root-auth-socket).")
     args = parser.parse_args()
@@ -221,7 +221,7 @@ def main() -> int:
             if restored.returncode or not any(offer.get("id") == "hw-s" for offer in api_offers(base)):
                 raise TestFailure("Restauration de hw-s non confirmée dans le catalogue API.")
             print("OK  état restauré — hw-s réapparaît dans GET /api/offers")
-        else:
+        elif args.scenario == "dom02":
             client_result = test_sql("SELECT id FROM clients WHERE email = 'client@webclient.fr'")
             if client_result.returncode or not client_result.stdout.strip().isdigit():
                 raise TestFailure("Client de démonstration absent du schéma isolé.")
@@ -245,9 +245,33 @@ def main() -> int:
             if deleted.returncode:
                 raise TestFailure("Nettoyage de la ligne domaine témoin impossible.")
             print("OK  ligne domaine témoin supprimée de la base isolée")
+        else:
+            client_result = test_sql("SELECT id FROM clients WHERE email = 'client@webclient.fr'")
+            if client_result.returncode or not client_result.stdout.strip().isdigit():
+                raise TestFailure("Client de démonstration absent du schéma isolé.")
+            client_id = int(client_result.stdout.strip())
+            domain_label = "dom11check-" + suffix[:8]
+            inserted = test_sql(
+                "INSERT INTO domaines (client_id, nom, extension, statut) "
+                f"VALUES ({client_id}, '{domain_label}', 'fr', 'enregistre')"
+            )
+            if inserted.returncode:
+                raise TestFailure("Insertion du domaine de test impossible: " + inserted.stderr.strip())
+            same_account = api_domain_check(base, domain_label + ".fr")
+            other_account = api_domain_check(base, domain_label + ".fr")
+            for label, answer in (("client propriétaire", same_account), ("autre client", other_account)):
+                if answer.get("available") is not False:
+                    raise TestFailure(f"DOM-11: domaine déjà enregistré déclaré disponible pour {label}: {answer}")
+            print("OK  DOM-11 — domaine enregistré déclaré pris pour les vérifications répétées")
+            deleted = test_sql(
+                f"DELETE FROM domaines WHERE client_id = {client_id} AND nom = '{domain_label}' AND extension = 'fr'"
+            )
+            if deleted.returncode:
+                raise TestFailure("Nettoyage de la ligne domaine témoin impossible.")
+            print("OK  domaine témoin supprimé de la base isolée")
         outcome = 0
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
-        case_id = "CAT-07" if args.scenario == "cat07" else "DOM-02"
+        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11"}[args.scenario]
         print(f"ÉCHEC {case_id} — {error}", file=sys.stderr)
     finally:
         if server is not None:
@@ -267,7 +291,7 @@ def main() -> int:
             else:
                 print("OK  base et utilisateur temporaires supprimés; base partagée inchangée")
     if outcome == 0:
-        case_id = "CAT-07" if args.scenario == "cat07" else "DOM-02"
+        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11"}[args.scenario]
         print(f"SUCCÈS — {case_id} exécuté sur base isolée; aucune mutation de la base partagée.")
     return outcome
 
