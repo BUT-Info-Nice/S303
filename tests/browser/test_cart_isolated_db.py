@@ -383,7 +383,7 @@ def main() -> int:
                 elif number == 3:
                     ok = status == 200 and float(result_order.get("total_ht", 0)) == 5 and float(result_order.get("total_ttc", 0)) == 6 and float(invoice.get("montant_ttc", 0)) == 6
                 elif number == 4:
-                    ok = status == 200 and float(result_order.get("total_ht", 0)) == 10 and float(result_order.get("total_ttc", 0)) == 12
+                    ok = status == 200 and float(result_order.get("total_ht", 0)) == 10 and float(result_order.get("total_ttc", 0)) == 12 and len(services) == 2
                 elif number == 2:
                     db_status = scalar("SELECT statut FROM commandes WHERE id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
                     invoice_status = scalar("SELECT statut FROM factures WHERE commande_id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""

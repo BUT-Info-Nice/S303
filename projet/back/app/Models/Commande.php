@@ -8,7 +8,10 @@ class Commande extends Model
 
     public function createWithLignes(int $clientId, array $lignes): array
     {
-        $totalHt = array_sum(array_column($lignes, 'prix_ht'));
+        $totalHt = array_sum(array_map(
+            static fn(array $ligne): float => (float) $ligne['prix_ht'] * max(1, (int) ($ligne['qte'] ?? 1)),
+            $lignes
+        ));
         $reference = 'DM-' . strtoupper(bin2hex(random_bytes(4)));
 
         $this->db->beginTransaction();

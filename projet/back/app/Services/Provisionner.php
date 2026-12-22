@@ -26,9 +26,13 @@ class Provisionner
         $crees = [];
 
         foreach ($lignes as $ligne) {
-            $service = $this->provisionnerLigne($clientId, $ligne);
-            if ($service) {
-                $crees[] = $service;
+            // Chaque unité commandée correspond à un service provisionné.
+            $quantite = max(1, (int) ($ligne['qte'] ?? 1));
+            for ($unite = 0; $unite < $quantite; $unite++) {
+                $service = $this->provisionnerLigne($clientId, $ligne);
+                if ($service) {
+                    $crees[] = $service;
+                }
             }
         }
 
