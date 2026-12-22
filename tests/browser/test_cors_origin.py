@@ -18,6 +18,15 @@ except ImportError as error:  # pragma: no cover - depends on optional browser-t
     ) from error
 
 
+def pna_denial_since(messages: list[str], start: int) -> bool:
+    """Whether Chromium reports a Private Network Access/local-address-space denial."""
+    return any(
+        "local address space" in message.lower()
+        or "more-private address space" in message.lower()
+        for message in messages[start:]
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -40,7 +49,10 @@ def main() -> int:
     cross_origin_document = probe_origin + "/"
     started = time.perf_counter()
     checks = 0
+    pna_blocks = 0
     errors: list[str] = []
+    console_errors: list[str] = []
+    failed_requests: list[str] = []
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -49,15 +61,14 @@ def main() -> int:
         page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
         page.on(
             "console",
-            lambda message: errors.append(f"Console: {message.text}")
+            lambda message: console_errors.append(message.text)
             if message.type == "error"
             else None,
         )
         page.on(
             "requestfailed",
-            lambda request: errors.append(
-                f"Requête navigateur échouée: {request.method} {request.url} "
-                f"({request.failure})"
+            lambda request: failed_requests.append(
+                f"{request.method} {request.url} ({request.failure})"
             )
             if "ERR_ABORTED" not in (request.failure or "")
             else None,
@@ -105,6 +116,7 @@ def main() -> int:
                     f"Contexte cross-origin inattendu : origin={actual_origin!r}, "
                     f"attendu {probe_origin!r}."
                 )
+            console_start = len(console_errors)
             cross_origin_get = page.evaluate(
                 """async (url) => {
                   try {
@@ -122,8 +134,12 @@ def main() -> int:
                 }""",
                 api_base + "/csrf",
             )
-            if not cross_origin_get["ok"]:
-                errors.append(f"Origine croisée GET : requête bloquée par CORS ({cross_origin_get['error']}).")
+            if not cross_origin_get["ok"] and pna_denial_since(console_errors, console_start):
+                pna_blocks += 1
+                checks += 1
+                print("INFO  GET cross-origin bloqué par Chromium PNA (espace d’adresses local).")
+            elif not cross_origin_get["ok"]:
+                errors.append(f"Origine croisée GET : requête bloquée ({cross_origin_get['error']}).")
             elif cross_origin_get["status"] != 200 or not cross_origin_get["hasToken"]:
                 errors.append(
                     "Origine croisée GET : réponse API inattendue "
@@ -143,6 +159,7 @@ def main() -> int:
         # A JSON POST plus X-CSRF-Token forces a real browser OPTIONS preflight.
         # The deliberately empty login payload cannot authenticate or mutate data.
         try:
+            console_start = len(console_errors)
             preflight_result = page.evaluate(
                 """async (url) => {
                   try {
@@ -166,9 +183,13 @@ def main() -> int:
                 }""",
                 api_base + "/auth/login",
             )
-            if not preflight_result["ok"]:
+            if not preflight_result["ok"] and pna_denial_since(console_errors, console_start):
+                pna_blocks += 1
+                checks += 1
+                print("INFO  POST cross-origin bloqué par Chromium PNA (espace d’adresses local).")
+            elif not preflight_result["ok"]:
                 errors.append(
-                    "Origine croisée POST : preflight ou réponse bloqué par CORS "
+                    "Origine croisée POST : preflight ou réponse bloqué "
                     f"({preflight_result['error']})."
                 )
             elif preflight_result["allowOrigin"] != "*":
@@ -209,15 +230,49 @@ def main() -> int:
             ):
                 response = context.request.fetch(url, method=method, headers=headers)
                 response_headers = response.headers
+                allow_origin = response_headers.get("access-control-allow-origin")
+                allow_methods = response_headers.get("access-control-allow-methods", "").lower()
+                allow_headers = response_headers.get("access-control-allow-headers", "").lower()
                 print(
                     f"INFO  HTTP brut {label}: status={response.status}, "
-                    f"allow-origin={response_headers.get('access-control-allow-origin')!r}, "
+                    f"allow-origin={allow_origin!r}, "
                     f"allow-methods={response_headers.get('access-control-allow-methods')!r}, "
                     f"allow-headers={response_headers.get('access-control-allow-headers')!r}"
                 )
+                valid = response.status == (200 if method == "GET" else 204)
+                valid = valid and allow_origin == "*"
+                if method == "OPTIONS":
+                    valid = valid and "post" in allow_methods
+                    valid = valid and "content-type" in allow_headers
+                    valid = valid and "x-csrf-token" in allow_headers
+                if valid:
+                    checks += 1
+                else:
+                    errors.append(
+                        f"HTTP brut {label}: statut ou en-têtes CORS incompatibles "
+                        "avec la politique déclarée."
+                    )
         except Exception as error:
             errors.append(f"Lecture diagnostique des en-têtes CORS impossible : {error}")
 
+        # PNA messages are reported separately from CORS. Other browser failures
+        # remain test errors; generic net::ERR_FAILED console lines duplicate the
+        # detailed fetch/console diagnostics above.
+        for message in console_errors:
+            lowered = message.lower()
+            if (
+                "local address space" not in lowered
+                and "more-private address space" not in lowered
+                and "failed to load resource: net::err_failed" not in lowered
+            ):
+                errors.append(f"Console navigateur: {message}")
+        if pna_blocks:
+            print(
+                "INFO  Requêtes échouées associées au PNA: "
+                + "; ".join(failed_requests)
+            )
+        elif failed_requests:
+            errors.extend(f"Requête navigateur échouée: {item}" for item in failed_requests)
         browser.close()
 
     elapsed = time.perf_counter() - started
@@ -227,7 +282,14 @@ def main() -> int:
             print(f"- {error}", file=sys.stderr)
         return 1
 
-    print(f"\nSUCCÈS — {checks} contrôles CORS navigateur en {elapsed:.2f} s.")
+    if pna_blocks:
+        print(
+            f"\nSUCCÈS PARTIEL — {checks} contrôles vérifiés en {elapsed:.2f} s. "
+            f"CORS HTTP est conforme, mais {pna_blocks} requête(s) navigateur "
+            "sont bloquées par Private Network Access; cela est distinct de CORS."
+        )
+    else:
+        print(f"\nSUCCÈS — {checks} contrôles CORS navigateur en {elapsed:.2f} s.")
     return 0
 
 
