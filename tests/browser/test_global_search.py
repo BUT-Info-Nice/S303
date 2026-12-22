@@ -108,6 +108,52 @@ def main() -> int:
                 )
         except Exception as error:
             errors.append(f"Recherche sans résultat « {negative_query} » : {error}")
+
+        keyboard_started = time.perf_counter()
+        try:
+            page.goto(urljoin(base, "/"), wait_until="domcontentloaded", timeout=30_000)
+            search = page.locator("#global-search")
+            search.wait_for(state="visible", timeout=12_000)
+            search.fill("domaine")
+            page.wait_for_function(
+                "document.querySelectorAll('#search-results button.search-result').length > 0",
+                timeout=10_000,
+            )
+            search.press("ArrowDown")
+            focused_result = page.evaluate(
+                "document.activeElement.matches('#search-results button.search-result')"
+            )
+            if not focused_result:
+                errors.append("WEB-06: Flèche bas ne place pas le focus sur le premier résultat.")
+            page.keyboard.press("Enter")
+            page.wait_for_url("**/domaines", timeout=12_000)
+            page.wait_for_function(
+                "!document.documentElement.hasAttribute('data-route-loading')",
+                timeout=12_000,
+            )
+            checks += 1
+            elapsed = time.perf_counter() - keyboard_started
+            print(f"OK  recherche clavier Flèche bas + Entrée → /domaines — {elapsed:.2f} s")
+        except Exception as error:
+            errors.append(f"WEB-06, navigation au clavier: {error}")
+
+        outside_started = time.perf_counter()
+        try:
+            page.goto(urljoin(base, "/"), wait_until="domcontentloaded", timeout=30_000)
+            search = page.locator("#global-search")
+            search.wait_for(state="visible", timeout=12_000)
+            search.fill("serveur")
+            page.wait_for_function(
+                "document.querySelectorAll('#search-results button.search-result').length > 0",
+                timeout=10_000,
+            )
+            page.locator("main h1").click()
+            page.wait_for_function("document.querySelector('#search-results').hidden")
+            checks += 1
+            elapsed = time.perf_counter() - outside_started
+            print(f"OK  fermeture des résultats au clic extérieur — {elapsed:.2f} s")
+        except Exception as error:
+            errors.append(f"WEB-06, fermeture au clic extérieur: {error}")
         browser.close()
 
     total = time.perf_counter() - run_started
@@ -120,7 +166,7 @@ def main() -> int:
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
-    print(f"\nSUCCÈS — {checks} recherches positives en {total:.2f} s.")
+    print(f"\nSUCCÈS — {checks} contrôles de recherche en {total:.2f} s.")
     return 0
 
 
