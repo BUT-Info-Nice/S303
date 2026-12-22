@@ -65,6 +65,12 @@ def wait_spa(page: Page) -> None:
     )
 
 
+def wait_main_content(page: Page) -> None:
+    """Wait for route content without conflating readiness with an H1 audit."""
+    page.locator("main").wait_for(state="visible", timeout=20_000)
+    wait_spa(page)
+
+
 def safe_page(context: BrowserContext, path: str, *, wait: str = "domcontentloaded") -> Page:
     page = context.new_page()
     # Prevent all state-changing requests even if a page tries to submit a form.
@@ -109,8 +115,7 @@ def nf04(page: Page) -> None:
     interactive = {"A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"}
     for path in MAIN_PAGES:
         page.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
-        page.locator("main h1").wait_for(state="visible", timeout=15_000)
-        wait_spa(page)
+        wait_main_content(page)
         expected = page.evaluate("""() => {
           const selector='a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,object,embed,summary,audio[controls],video[controls],[contenteditable=true],[tabindex]:not([tabindex="-1"])';
           const nodes=[...document.querySelectorAll(selector)].filter(e=>e.tabIndex>=0&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.disabled);
@@ -183,8 +188,7 @@ def nf06(page: Page) -> None:
         audit = page if index == 0 else page.context.new_page()
         try:
             audit.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
-            audit.locator("main h1").wait_for(state="visible", timeout=20_000)
-            wait_spa(audit)
+            wait_main_content(audit)
             label_issues = audit.evaluate("""() => {
               const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
               const controls=[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')].filter(visible);
@@ -215,8 +219,7 @@ def nf07(page: Page) -> None:
         current.route("**/api/**", delayed_api)
         try:
             current.goto(urljoin(DEFAULT_URL.rstrip("/") + "/", path), wait_until="domcontentloaded", timeout=45_000)
-            current.locator("main h1").wait_for(state="visible", timeout=20_000)
-            wait_spa(current)
+            wait_main_content(current)
             current.wait_for_timeout(700)
             content = current.locator("main").inner_text().strip()
             check(f"{path or 'accueil'} contenu essentiel visible sous latence API", bool(content))
