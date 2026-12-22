@@ -66,8 +66,23 @@ def main(case: str) -> int:
             command.append("--admin-via-sudo")
         return subprocess.run(command, text=True, check=False).returncode
     if case == "AUTH-19":
-        print("NON LIVRÉ AUTH-19 — aucune inscription client n’est exposée par l’interface/API actuelle.")
-        return 0
+        # Read-only probe only: never submit registration data or create an account.
+        registration_status, _ = anonymous_get("/api/auth/register")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            try:
+                page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
+                links = page.get_by_role("link", name=re.compile(r"inscri|créer un compte|register|sign up", re.I)).count()
+                route_absent = registration_status == 404
+                if route_absent and links == 0:
+                    print("OK AUTH-19 vérification non mutative — route GET /api/auth/register HTTP 404 et aucun lien d’inscription visible")
+                    print("NON LIVRÉ AUTH-19 — la création de compte client n’est pas proposée; aucune tentative de création effectuée.")
+                    return 0
+                print(f"ÉCHEC AUTH-19 — présence potentielle d’une inscription (HTTP {registration_status}, liens visibles={links}); test de création non lancé par sécurité.", file=sys.stderr)
+                return 1
+            finally:
+                browser.close()
 
     failures: list[str] = []
     checks = 0
