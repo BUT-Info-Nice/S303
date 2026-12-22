@@ -34,7 +34,7 @@ CASES = {
     6: "Accessibilité — landmarks, titres, labels et alertes",
     7: "Chargement sous réseau contraint — contenu essentiel utilisable",
     8: "Temps de réponse — API sous le seuil de 2 secondes",
-    9: "Charge modérée — 20 sessions navigateur isolées (localhost uniquement)",
+    9: "Charge modérée — 20 sessions navigateur concurrentes (cible autorisée)",
     10: "Grandes listes — pagination et stabilité avec données de démonstration",
     11: "Dates/fuseaux — cohérence de format en limites de mois",
     12: "UTF-8 — saisie et conservation des accents",
