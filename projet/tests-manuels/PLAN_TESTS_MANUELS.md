@@ -496,7 +496,16 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 #### Commandes d’exécution REG
 
-Lancer depuis la racine du dépôt. Ces commandes lancent les suites ciblées existantes pour les composants du parcours. Elles utilisent des fixtures ou schémas isolés selon leur runner; elles ne remplacent pas le parcours E2E complet sur une base de recette.
+Commande principale, depuis la racine du dépôt; elle lance les suites automatisées disponibles pour AUTH/CART/ORD/FACT et les tests de contrat API, puis rappelle les scénarios manuels restant à compléter :
+
+```bash
+python -m pip install -e '.[browser-test]'  # une fois par environnement
+python tests/browser/run_reg_suite.py --admin-via-sudo
+```
+
+Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--admin NOM_UTILISATEUR` à la place; le mot de passe est demandé de manière masquée. Les bases temporaires sont créées par les runners isolés. Ne jamais exécuter sur la base de production.
+
+Pour exécuter les composants individuellement ou diagnostiquer un cas, utiliser :
 
 ```bash
 # Dépendances Python des tests navigateur (une fois par environnement)

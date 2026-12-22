@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Run available automated regression components for the REG acceptance suite.
+
+This runner reuses the isolated AUTH/CART/ORD/FACT suites and the API contract
+suite. It does not claim the full browser-to-database REG-01 path or deployment
+checks; those are reported as manual follow-ups in orange.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BROWSER = ROOT / "tests" / "browser"
+if str(BROWSER) not in sys.path:
+    sys.path.insert(0, str(BROWSER))
+from test_card_isolated_db.terminal import orange, red
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    auth = parser.add_mutually_exclusive_group(required=True)
+    auth.add_argument("--admin", metavar="UTILISATEUR", help="Compte MySQL admin TCP; mot de passe demandé masqué.")
+    auth.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql pour les schémas jetables.")
+    parser.add_argument("--skip-api", action="store_true", help="Ne pas lancer php projet/back/tests/run-api.php.")
+    args = parser.parse_args()
+
+    env = os.environ.copy()
+    auth_args: list[str]
+    if args.admin:
+        env["CART_ADMIN_DB_USER"] = args.admin
+        auth_args = ["--admin", args.admin]
+    else:
+        env["CART_ADMIN_VIA_SUDO"] = "1"
+        auth_args = ["--admin-via-sudo"]
+
+    commands: list[tuple[str, list[str], dict[str, str] | None]] = []
+    if not args.skip_api:
+        php = shutil.which("php")
+        if not php:
+            print(orange("BLOQUÉ — PHP introuvable; API contract tests non lancés."))
+            return 2
+        commands.append(("REG-06 API contract", [php, str(ROOT / "projet/back/tests/run-api.php")], None))
+
+    commands.extend([
+        ("REG-03/04/06 AUTH", [sys.executable, str(BROWSER / "run_auth_suite.py"), *auth_args, "--from", "AUTH-01"], env),
+        ("REG-02/04/08 CART", [sys.executable, str(BROWSER / "run_cart_suite.py"), *auth_args, "--from", "CART-01"], env),
+        ("REG-01/09/10/11 ORD", [sys.executable, str(BROWSER / "run_ord_suite.py"), *auth_args, "--from", "ORD-01"], env),
+        ("REG-01/03/12/13/15/16 FACT UI", [
+            sys.executable, str(BROWSER / "run_fact_suite.py"), "--tests",
+            "FACT-01", "FACT-02", "FACT-03", "FACT-07", "FACT-09", "FACT-11", "FACT-16", "FACT-18",
+        ], env),
+    ])
+
+    failed: list[tuple[str, int]] = []
+    blocked: list[str] = []
+    passed: list[str] = []
+    for label, command, command_env in commands:
+        print(f"\n===== {label} =====", flush=True)
+        try:
+            result = subprocess.run(command, cwd=ROOT, env=command_env, check=False)
+        except KeyboardInterrupt:
+            print("\nREG interrompue; les sous-suites suivantes n’ont pas été lancées.", file=sys.stderr)
+            return 130
+        if result.returncode == 0:
+            passed.append(label)
+        elif result.returncode == 2:
+            blocked.append(label)
+        else:
+            failed.append((label, result.returncode))
+
+    print("\n===== BILAN REG (composants automatisés) =====")
+    print("Sous-suites réussies : " + (", ".join(passed) if passed else "aucune"))
+    fail_line = "ÉCHECS : " + (", ".join(f"{name} (code {code})" for name, code in failed) if failed else "aucun")
+    print(red(fail_line) if failed else fail_line)
+    block_line = "BLOQUÉES : " + (", ".join(blocked) if blocked else "aucune")
+    print(orange(block_line) if blocked else block_line)
+    print(orange("À compléter manuellement : REG-01 vrai parcours navigateur + base; REG-07 traçabilité CDC; REG-17 nettoyage; REG-18 migration; REG-19 installation neuve."))
+    print("Note : les tests FACT UI utilisent des réponses API simulées; les suites ORD/CART/AUTH utilisent leurs fixtures isolées. Ce bilan ne constitue pas une validation E2E complète.")
+    return 1 if failed else (2 if blocked else 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
