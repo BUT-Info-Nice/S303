@@ -113,7 +113,7 @@
       '<div class="not-found-links" id="not-found-links"></div>' +
       '<p class="not-found-support">Vous cherchiez une page précise ? ' +
       '<a href="mailto:support@datamining.fr?subject=Lien%20introuvable">Contactez le support</a>.</p>' +
-      '</section></main>';
+      '</section></main><div data-site-footer data-root="."></div>';
 
     var links = document.getElementById('not-found-links');
     destinations.forEach(function (item) {
@@ -159,6 +159,9 @@
     }
     form.addEventListener('submit', searchDestinations);
     input.addEventListener('input', searchDestinations);
+    var footerScript = document.createElement('script');
+    footerScript.src = '/assets/js/components/site-shell.js';
+    document.body.appendChild(footerScript);
     var main = document.querySelector('main');
     if (main) main.focus({ preventScroll: true });
   }

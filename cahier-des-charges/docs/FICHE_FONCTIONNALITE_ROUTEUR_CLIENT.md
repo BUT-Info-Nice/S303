@@ -115,7 +115,7 @@ La fonctionnalité est acceptée lorsque les tests suivants réussissent sur Apa
 - **Serveur :** configuration Apache `configtest`; statut HTTP et type de contenu pour les routes propres, `/api` et les ressources réelles; réponse 404 pour une ressource statique réellement absente.
 - **Responsive/accessibilité :** largeurs mobile et desktop, ordre de tabulation, focus après route, titre et annonces de page.
 
-Un smoke test Playwright terminal est fourni dans `tests/browser/test_spa_router.py`; il vérifie les accès directs, les sept liens du menu un par un (WEB-02), les titres, l’historique SPA, les anciennes URL, les erreurs console/réseau, le refus du gabarit source, `/api/csrf` et WEB-15 : message « Page introuvable », absence de contenu d’accueil et de fuite de chemins internes, recherche de reprise. Le test accepte le statut 200 du fallback SPA ou 404 si le serveur le fournit. Installation et exécution :
+Un smoke test Playwright terminal est fourni dans `tests/browser/test_spa_router.py`; il vérifie les accès directs, les sept liens du menu un par un (WEB-02), les titres, l’historique SPA, les anciennes URL, les erreurs console/réseau, le refus du gabarit source, `/api/csrf` et WEB-15 : message « Page introuvable », absence de contenu d’accueil et de fuite de chemins internes, recherche de reprise, footer partagé et bouton de recherche lisible. Le test accepte le statut 200 du fallback SPA ou 404 si le serveur le fournit. Installation et exécution :
 
 ```bash
 python -m pip install -e '.[browser-test]'

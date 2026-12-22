@@ -132,13 +132,17 @@ def main() -> int:
                 errors.append("Page inexistante: balise robots noindex absente.")
             page.locator("#not-found-query").fill("domaine")
             page.locator('#not-found-results a[href="/domaines"]').wait_for(timeout=3_000)
+            page.locator("footer.site").wait_for(timeout=5_000)
+            search_button = page.locator(".not-found-search-controls button")
+            if float(search_button.evaluate("el => getComputedStyle(el).minWidth.replace('px', '')")) < 120:
+                errors.append("Page inexistante: le bouton Rechercher est trop étroit.")
             js_errors_after = sum(
                 item.startswith(("JavaScript:", "Console:")) for item in errors
             )
             if js_errors_after != js_errors_before:
                 errors.append("Page inexistante: une erreur JavaScript/console a été détectée.")
             checks += 1
-            print("OK  page introuvable, aucune fuite, recherche et reprise")
+            print("OK  404, aucune fuite, recherche, accès rapides et footer")
         except Exception as error:
             errors.append(f"WEB-15, page inexistante: {error}")
 
