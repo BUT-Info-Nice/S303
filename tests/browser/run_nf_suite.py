@@ -24,6 +24,7 @@ except ImportError as exc:
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_URL = os.environ.get("SAE_BASE_URL", "http://datamining.sae.fr/")
+IGNORE_HTTPS_ERRORS = False
 CASES = {
     1: "Chrome récent — rendu et navigation des pages principales",
     2: "Firefox récent — rendu et navigation des pages principales",
@@ -64,7 +65,7 @@ def safe_page(context: BrowserContext, path: str, *, wait: str = "domcontentload
 
 
 def smoke(browser: Browser, engine_name: str) -> None:
-    context = browser.new_context(viewport={"width": 1365, "height": 900}, locale="fr-FR")
+    context = browser.new_context(viewport={"width": 1365, "height": 900}, locale="fr-FR", ignore_https_errors=IGNORE_HTTPS_ERRORS)
     try:
         for path in MAIN_PAGES:
             page = safe_page(context, path)
@@ -183,7 +184,7 @@ async def nf09_async(args: argparse.Namespace) -> None:
                 else:
                     await route.continue_()
             for _ in range(args.users):
-                context = await browser.new_context()
+                context = await browser.new_context(ignore_https_errors=IGNORE_HTTPS_ERRORS)
                 await context.route("**/*", read_only)
                 contexts.append(context)
             pages = [await context.new_page() for context in contexts]
@@ -268,7 +269,7 @@ def nf13(page: Page) -> None:
 def nf14(args: argparse.Namespace) -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        context = browser.new_context(java_script_enabled=False)
+        context = browser.new_context(java_script_enabled=False, ignore_https_errors=IGNORE_HTTPS_ERRORS)
         try:
             page = context.new_page()
             response = page.goto(args.url, wait_until="domcontentloaded", timeout=45_000)
@@ -280,18 +281,24 @@ def nf14(args: argparse.Namespace) -> None:
 
 
 def main() -> int:
-    global DEFAULT_URL
+    global DEFAULT_URL, IGNORE_HTTPS_ERRORS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--tests", nargs="+", help="Ex. NF-04 NF-06")
     parser.add_argument("--users", type=int, default=20)
     parser.add_argument("--allow-remote-load", action="store_true", help="Autorise NF-09 uniquement vers https://datamining.sae.fr/; toute autre cible distante reste interdite.")
+    parser.add_argument("--ignore-https-errors", action="store_true", help="Ignore le certificat TLS non approuvé pour les tests fonctionnels uniquement. Ne valide pas TLS.")
     parser.add_argument("--api-threshold-ms", type=float, default=2000)
     args = parser.parse_args()
     if not 1 <= args.users <= 50: parser.error("--users doit être compris entre 1 et 50")
+    if args.ignore_https_errors and (urlsplit(args.url).hostname or "").lower() not in {"datamining.sae.fr", "localhost", "127.0.0.1", "::1"}:
+        parser.error("--ignore-https-errors est limité à datamining.sae.fr ou localhost")
     selected = [int(x.upper().removeprefix("NF-")) for x in args.tests] if args.tests else list(CASES)
     if any(n not in CASES for n in selected): parser.error("identifiants NF valides : NF-01 à NF-14")
     DEFAULT_URL = args.url
+    IGNORE_HTTPS_ERRORS = args.ignore_https_errors
+    if IGNORE_HTTPS_ERRORS:
+        print("ATTENTION — validation du certificat TLS désactivée pour les contrôles fonctionnels; cela ne valide pas HTTPS/TLS.")
     failures=[]
     skipped=[]
     print("Sélection : " + ", ".join(f"NF-{n:02d}" for n in selected))
@@ -311,7 +318,7 @@ def main() -> int:
             else:
                 with sync_playwright() as p:
                     browser=p.chromium.launch()
-                    context=browser.new_context(viewport={"width":1365,"height":900},locale="fr-FR",timezone_id="Europe/Paris")
+                    context=browser.new_context(viewport={"width":1365,"height":900},locale="fr-FR",timezone_id="Europe/Paris",ignore_https_errors=IGNORE_HTTPS_ERRORS)
                     try:
                         page=context.new_page()
                         {4:nf04,5:nf05,6:nf06,7:nf07,8:lambda x:nf08(x,args.api_threshold_ms),10:nf10,11:nf11,12:nf12,13:nf13}[n](page)
@@ -334,4 +341,9 @@ def main() -> int:
     for n, error in failures: print(f"- NF-{n:02d}: ÉCHEC — {error}")
     return 1 if failures else 0
 
-if __name__ == "__main__": raise SystemExit(main())
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("\nINTERRUPTION — suite stoppée par l’utilisateur; cas en cours non validé.", file=sys.stderr)
+        raise SystemExit(130)

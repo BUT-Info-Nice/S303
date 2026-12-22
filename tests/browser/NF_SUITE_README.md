@@ -57,10 +57,10 @@ Pour exécuter le run distant explicitement autorisé vers le seul hôte approuv
 
 ```bash
 python tests/browser/run_nf_suite.py --tests NF-09 --users 20 \\
-  --allow-remote-load --url https://datamining.sae.fr/
+  --allow-remote-load --ignore-https-errors --url https://datamining.sae.fr/
 ```
 
-Ce run est en lecture seule (hôte différent et méthodes mutatives bloqués), mais il génère bien 20 navigations simultanées sur le serveur. Ne pas l’exécuter pendant un incident ou une période de pointe. Il ne remplace pas un outil de charge concurrent (k6/Locust) ni une mesure complète de capacité backend.
+Ce run est en lecture seule (hôte différent et méthodes mutatives bloqués), mais il génère bien 20 navigations simultanées sur le serveur. `--ignore-https-errors` est requis uniquement si le certificat lab n’est pas approuvé; il permet les contrôles fonctionnels mais ne valide pas TLS et ne corrige pas le certificat. Ne pas l’exécuter pendant un incident ou une période de pointe. Il ne remplace pas un outil de charge concurrent (k6/Locust) ni une mesure complète de capacité backend.
 
 ## Interprétation / limites
 
