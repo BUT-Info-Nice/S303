@@ -596,13 +596,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
   margin-top: 20px;
   min-width: 0;
 }
 .contact-prep,
 .contact-resources {
   min-width: 0;
+}
+.contact-resources {
+  display: flex;
+  flex-direction: column;
 }
 .contact-prep-list {
   display: grid;
@@ -667,7 +671,10 @@
   font-size: 13px;
 }
 .contact-resource-list {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
   gap: 10px;
 }
 .contact-resource-link {
