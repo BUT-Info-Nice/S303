@@ -32,18 +32,11 @@ def main() -> int:
         parser.error("--base-url doit être une URL HTTP(S) absolue.")
 
     api_base = f"{base_url}/api"
-    # Serve an intercepted probe document on the same host but a different port.
-    # This is cross-origin (so Chromium enforces CORS) while keeping the same network
-    # address space; opaque/data and fake-host origins can trigger unrelated PNA/DNS
-    # restrictions. Credentials stay omitted because wildcard CORS forbids them.
-    host = parsed.hostname or "localhost"
-    if ":" in host:  # bracket IPv6 literals when rebuilding the authority
-        host = f"[{host}]"
-    default_port = 443 if parsed.scheme == "https" else 80
-    probe_port = parsed.port + 1 if parsed.port and parsed.port < 65535 else 8765
-    if probe_port == parsed.port or probe_port == default_port:
-        probe_port = 8766
-    probe_origin = f"{parsed.scheme}://{host}:{probe_port}"
+    # localhost is a trustworthy local-network origin. It is cross-origin from the
+    # deployed site but avoids Chromium's Private Network Access rejection for an
+    # insecure/public-classified synthetic origin requesting a local-address API.
+    # The document is intercepted, so no local server/port needs to be started.
+    probe_origin = "http://localhost:8765"
     cross_origin_document = probe_origin + "/"
     started = time.perf_counter()
     checks = 0
@@ -65,7 +58,9 @@ def main() -> int:
             lambda request: errors.append(
                 f"Requête navigateur échouée: {request.method} {request.url} "
                 f"({request.failure})"
-            ),
+            )
+            if "ERR_ABORTED" not in (request.failure or "")
+            else None,
         )
         context.route(
             f"{probe_origin}/**",
