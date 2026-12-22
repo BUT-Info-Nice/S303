@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -71,6 +72,11 @@ def format_number(page: Page, value: int | float) -> str:
         "value => Number(value).toLocaleString('fr-FR', {maximumFractionDigits: 2})",
         value,
     )
+
+
+def canonical_stats(text: str) -> str:
+    # Group separators vary by browser locale/data version (e.g. "1 000" vs "1000").
+    return re.sub(r"(?<=\d)\s+(?=\d)", "", clean(text))
 
 
 def main() -> int:
@@ -285,8 +291,8 @@ def main() -> int:
                     ) or "—",
                 }
                 for element_id, expected_text in expected_stats.items():
-                    actual_text = clean(page.locator(f"#{element_id}").inner_text())
-                    if actual_text != expected_text:
+                    actual_text = canonical_stats(page.locator(f"#{element_id}").inner_text())
+                    if actual_text != canonical_stats(expected_text):
                         errors.append(
                             f"Statistique #{element_id}: {actual_text!r}, attendu {expected_text!r}."
                         )
