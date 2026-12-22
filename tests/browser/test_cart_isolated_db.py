@@ -298,11 +298,15 @@ def main() -> int:
     except (TestFailure, json.JSONDecodeError) as error:
         print(f"ERREUR — configuration DB illisible: {error}", file=sys.stderr)
         return 2
+    if args.case in {"FACT-05", "FACT-06", "FACT-07", "FACT-08"}:
+        fixture_env = os.environ.copy()
+        fixture_env["FACT_READONLY_CASE"] = args.case
+        return subprocess.run([sys.executable, str(ROOT / "tests/browser/test_fact_shared_readonly.py")], cwd=ROOT, env=fixture_env, check=False).returncode
     if args.case == "FACT-09":
         return subprocess.run([sys.executable, str(ROOT / "tests/browser/test_fact_isolated_db_pdf.py")], cwd=ROOT, check=False).returncode
     if args.case == "ORD-17":
         return run_order_unauthenticated_without_db(php, config)
-    if args.case in {"ORD-18", "ORD-23", "FACT-05", "FACT-06", "FACT-07", "FACT-08", "FACT-09"}:
+    if args.case in {"ORD-18", "ORD-23"}:
         return run_shared_readonly_session_case(php, args.case)
     if not mysql:
         print("ERREUR — mysql est requis pour ce scénario; aucun schéma n’a été créé.", file=sys.stderr)
