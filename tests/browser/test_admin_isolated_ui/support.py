@@ -30,7 +30,7 @@ def run(case):
     if not path.startswith('/api/'):route.continue_();return
     try:payload=req.post_data_json or {}
     except Exception:payload={}
-    auth=req.headers.get('authorization','');calls.append((req.method,path,payload,auth))
+    auth=req.headers.get('authorization','');query=urlsplit(req.url).query;logged_path=path+('?' + query if query else '');calls.append((req.method,logged_path,payload,auth))
     if path.startswith('/api/admin/') and auth!='Bearer '+TOKEN:
      route.fulfill(status=403,content_type='application/json',body='{"error":"Accès administrateur refusé."}');return
     data=None;status=200
@@ -79,7 +79,7 @@ def run(case):
      with page.expect_response(lambda r:'/api/admin/payments?statut=impayee' in r.url):page.locator('#payment-filter').select_option('impayee')
      check(any(c[1]=='/api/admin/payments?statut=impayee' for c in calls),'filtre des paiements absent');check('F-2026-9182' in page.locator('#payments-body').inner_text(),'facture filtrée absente')
     elif case=='ADMIN-12':
-     page.get_by_role('link',name='Avoirs').click();page.get_by_role('link',name='Ouvrir la gestion des factures et avoirs').click();page.get_by_label('Jeton administrateur').fill(TOKEN);page.get_by_role('button',name='Charger les factures').click();page.get_by_text('F-2026-9182').wait_for(timeout=5000);page.get_by_label('Montant TTC de l’avoir').fill('6.00');page.get_by_label('Motif de l’avoir').fill('Ajustement de test');page.get_by_role('button',name='Émettre un avoir').click();check(any(c[0]=='POST' and c[1].endswith('/credits') for c in calls),'émission d’avoir absente')
+     page.get_by_role('link',name='Avoirs',exact=True).click();page.get_by_role('link',name='Ouvrir la gestion des factures et avoirs',exact=True).click();page.get_by_label('Jeton administrateur').fill(TOKEN);page.get_by_role('button',name='Charger les factures').click();page.get_by_text('F-2026-9182').wait_for(timeout=5000);page.get_by_label('Montant TTC de l’avoir').fill('6.00');page.get_by_label('Motif de l’avoir').fill('Ajustement de test');page.get_by_role('button',name='Émettre un avoir').click();check(any(c[0]=='POST' and c[1].endswith('/credits') for c in calls),'émission d’avoir absente')
     elif case=='ADMIN-13':
      page.locator('#notification-message').fill('Information sur votre service.');page.locator('#notification-form button[type=submit]').click();page.get_by_text('journal local uniquement').wait_for(timeout=5000);check(any(c[1]=='/api/admin/notifications' for c in calls),'notification non enregistrée')
     elif case=='ADMIN-14':
