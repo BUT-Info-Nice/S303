@@ -234,8 +234,24 @@ def main(case: str) -> int:
                 except Exception as error:
                     alert_text = page.locator('[role="alert"]').inner_text() if page.locator('[role="alert"]').count() else "aucun message d’erreur affiché"
                     raise RuntimeError(f"Connexion sans redirection; URL={page.url}, message={alert_text!r}") from error
-                page.locator("#client-email").wait_for(timeout=12_000)
-                ok("connexion valide ouvre le dashboard", page.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
+                # The dashboard shell contains a placeholder in #client-email before
+                # its asynchronous API request completes. Wait for the authenticated
+                # identity itself, not merely for that always-present node.
+                try:
+                    page.wait_for_function(
+                        "expected => (document.querySelector('#client-email')?.textContent || '').trim().toLowerCase() === expected",
+                        EMAIL.lower(),
+                        timeout=15_000,
+                    )
+                except Exception as error:
+                    actual = page.locator("#client-email").inner_text().strip() if page.locator("#client-email").count() else "<absent>"
+                    alert = page.locator("#dashboard-alert").inner_text().strip() if page.locator("#dashboard-alert").count() else ""
+                    raise RuntimeError(
+                        f"Dashboard non alimenté par l’identité attendue; URL={page.url}, "
+                        f"#client-email={actual!r}, alerte={alert!r}"
+                    ) from error
+                actual_email = page.locator("#client-email").inner_text().strip().lower()
+                ok("connexion valide ouvre le dashboard", actual_email == EMAIL.lower(), f"attendu={EMAIL.lower()!r}, reçu={actual_email!r}")
                 if case == "AUTH-16":
                     after_cookies = context.cookies()
                     session_after = next((cookie["value"] for cookie in after_cookies if cookie["name"] == "PHPSESSID"), "")
