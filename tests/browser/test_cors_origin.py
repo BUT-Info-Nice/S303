@@ -32,10 +32,19 @@ def main() -> int:
         parser.error("--base-url doit être une URL HTTP(S) absolue.")
 
     api_base = f"{base_url}/api"
-    # A data document has an opaque origin (Origin: null), distinct from the site's
-    # origin. This exercises browser CORS while avoiding DNS/TLS dependencies for a
-    # fake second hostname; credentials are omitted because wildcard CORS forbids them.
-    cross_origin_document = "data:text/html,<title>CORS probe</title><main>Origin probe</main>"
+    # Serve an intercepted probe document on the same host but a different port.
+    # This is cross-origin (so Chromium enforces CORS) while keeping the same network
+    # address space; opaque/data and fake-host origins can trigger unrelated PNA/DNS
+    # restrictions. Credentials stay omitted because wildcard CORS forbids them.
+    host = parsed.hostname or "localhost"
+    if ":" in host:  # bracket IPv6 literals when rebuilding the authority
+        host = f"[{host}]"
+    default_port = 443 if parsed.scheme == "https" else 80
+    probe_port = parsed.port + 1 if parsed.port and parsed.port < 65535 else 8765
+    if probe_port == parsed.port or probe_port == default_port:
+        probe_port = 8766
+    probe_origin = f"{parsed.scheme}://{host}:{probe_port}"
+    cross_origin_document = probe_origin + "/"
     started = time.perf_counter()
     checks = 0
     errors: list[str] = []
@@ -45,6 +54,14 @@ def main() -> int:
         context = browser.new_context()
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(f"JavaScript: {error}"))
+        context.route(
+            f"{probe_origin}/**",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="text/html; charset=utf-8",
+                body="<!doctype html><title>CORS probe</title><main>Origin probe</main>",
+            ),
+        )
         # Same-origin API calls must be visible to the normal page origin.
         try:
             response = page.goto(base_url + "/", wait_until="domcontentloaded", timeout=30_000)
@@ -74,10 +91,11 @@ def main() -> int:
         # Cross-origin fetch without credentials tests the declared wildcard policy.
         try:
             page.goto(cross_origin_document, wait_until="load", timeout=10_000)
-            opaque_origin = page.evaluate("location.origin")
-            if opaque_origin != "null":
+            actual_origin = page.evaluate("location.origin")
+            if actual_origin != probe_origin:
                 errors.append(
-                    f"Contexte cross-origin inattendu : origin={opaque_origin!r}, attendu 'null'."
+                    f"Contexte cross-origin inattendu : origin={actual_origin!r}, "
+                    f"attendu {probe_origin!r}."
                 )
             cross_origin_get = page.evaluate(
                 """async (url) => {
