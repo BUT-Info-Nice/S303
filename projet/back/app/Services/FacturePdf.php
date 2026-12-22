@@ -12,8 +12,21 @@ class FacturePdf
             mkdir(INVOICE_DIR, 0777, true);
         }
 
-        // Charge TCPDF (fourni par composer ou vendor/)
-        $tcpdf = $this->chargerTcpdf();
+        // Test-only failure injection exercises the order-without-PDF degradation path.
+        if (getenv('FACTURE_PDF_FORCE_FAILURE') === '1') {
+            throw new RuntimeException('Échec PDF simulé (FACTURE_PDF_FORCE_FAILURE).');
+        }
+        // Charge TCPDF (fourni par composer ou vendor/). When it is absent,
+        // keep PDF delivery available with a small built-in, valid PDF writer.
+        try {
+            $tcpdf = $this->chargerTcpdf();
+        } catch (RuntimeException $error) {
+            $path = INVOICE_DIR . '/' . $facture['numero'] . '.pdf';
+            if (file_put_contents($path, $this->genererPdfMinimal($facture, $client, $lignes)) === false) {
+                throw new RuntimeException('Impossible d’écrire le PDF de la facture.');
+            }
+            return $path;
+        }
 
         $pdf = new $tcpdf(['orientation' => 'P', 'unit' => 'mm', 'format' => 'A4']);
         $pdf->SetCreator('DataMining');
@@ -90,6 +103,69 @@ class FacturePdf
         return $path;
     }
 
+    /** Minimal one-page PDF fallback for installations without TCPDF. */
+    private function genererPdfMinimal(array $facture, array $client, array $lignes): string
+    {
+        $rows = [
+            'DM DataMining',
+            'Societe de Data Mining - Hebergement web',
+            'FACTURE N ' . ($facture['numero'] ?? ''),
+            'Statut: ' . strtoupper((string) ($facture['statut'] ?? '')),
+            'CLIENT',
+            (string) ($client['nom'] ?? ''),
+            (string) ($client['email'] ?? ''),
+            'FACTURE',
+            'Emis le: ' . (string) ($facture['date_emission'] ?? ''),
+            'Echeance: ' . (string) ($facture['echeance'] ?? ''),
+            'Service | Qte | PU HT | Total HT',
+        ];
+        foreach ($lignes as $line) {
+            $rows[] = (string) ($line['description'] ?? 'Service facture') . ' | '
+                . (string) ($line['qte'] ?? 1) . ' | '
+                . number_format((float) ($line['prix_ht'] ?? 0), 2, '.', '') . ' | '
+                . number_format((float) ($line['total_ht'] ?? 0), 2, '.', '');
+        }
+        $ht = (float) ($facture['montant_ht'] ?? 0);
+        $ttc = (float) ($facture['montant_ttc'] ?? 0);
+        $rows[] = 'Sous-total HT: ' . number_format($ht, 2, '.', '') . ' EUR';
+        $rows[] = 'TVA 20 %: ' . number_format($ttc - $ht, 2, '.', '') . ' EUR';
+        $rows[] = 'Total TTC: ' . number_format($ttc, 2, '.', '') . ' EUR';
+
+        $commands = ['BT', '/F1 10 Tf'];
+        foreach ($rows as $index => $row) {
+            $text = function_exists('iconv') ? iconv('UTF-8', 'Windows-1252//TRANSLIT', $row) : $row;
+            if ($text === false) {
+                $text = preg_replace('/[^\x20-\x7E]/', '?', $row) ?? '';
+            }
+            $text = str_replace(["\\", '(', ')'], ["\\\\", "\\(", "\\)"], $text);
+            $commands[] = '1 0 0 1 48 ' . (790 - $index * 22) . ' Tm (' . $text . ') Tj';
+        }
+        $commands[] = 'ET';
+        $nl = "\n";
+        $stream = implode($nl, $commands) . $nl;
+        $objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+            '<< /Length ' . strlen($stream) . ' >>' . $nl . 'stream' . $nl . $stream . 'endstream',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        ];
+        $pdf = '%PDF-1.4' . $nl . '%' . chr(226) . chr(227) . chr(207) . chr(211) . $nl;
+        $offsets = [0];
+        foreach ($objects as $index => $object) {
+            $offsets[] = strlen($pdf);
+            $pdf .= ($index + 1) . ' 0 obj' . $nl . $object . $nl . 'endobj' . $nl;
+        }
+        $xref = strlen($pdf);
+        $pdf .= 'xref' . $nl . '0 ' . (count($objects) + 1) . $nl . '0000000000 65535 f ' . $nl;
+        foreach (array_slice($offsets, 1) as $offset) {
+            $pdf .= sprintf('%010d 00000 n ', $offset) . $nl;
+        }
+        $pdf .= 'trailer' . $nl . '<< /Size ' . (count($objects) + 1) . ' /Root 1 0 R >>' . $nl
+            . 'startxref' . $nl . $xref . $nl . '%%EOF' . $nl;
+        return $pdf;
+    }
+
     private function chargerTcpdf(): string
     {
         $candidats = [
@@ -109,7 +185,6 @@ class FacturePdf
                 }
             }
         }
-        // Fallback : si TCPDF n'est pas disponible, on génère un texte simple
         throw new RuntimeException('TCPDF n\'est pas installé. Exécutez : composer require tecnickcom/tcpdf');
     }
 }

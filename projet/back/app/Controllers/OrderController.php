@@ -76,13 +76,16 @@ class OrderController extends Controller
             $factureModel = new Facture();
             $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], 'ponctuelle');
             $factureModel->update($facture['id'], ['statut' => 'payee']);
+            $pdfError = null;
             try {
                 $pdf = (new FacturePdf())->generer($facture, $client, [
                     ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
                 ]);
                 $factureModel->update($facture['id'], ['pdf_path' => $pdf]);
             } catch (Throwable $e) {
-                // PDF facultatif en environnement sans TCPDF; la facture reste payée.
+                // The order and invoice remain committed, but report PDF failure explicitly.
+                $pdfError = 'La facture est créée, mais son PDF n’a pas pu être généré.';
+                error_log('[orders] génération PDF impossible: ' . $e->getMessage());
             }
             $facture = $factureModel->find($facture['id']);
             $db->commit();
@@ -101,6 +104,7 @@ class OrderController extends Controller
             'order' => $commande,
             'services' => $servicesCrees,
             'invoice' => $facture,
+            'pdf_error' => $pdfError,
             'message' => 'Paiement simulé : commande payée et services provisionnés automatiquement.',
         ]);
     }

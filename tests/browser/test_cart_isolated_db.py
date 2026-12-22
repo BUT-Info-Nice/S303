@@ -121,11 +121,12 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
     base = f"http://127.0.0.1:{port}"
 
-    def api(method: str, path: str, payload: dict | None = None, *, csrf: bool = True) -> tuple[int, dict]:
+    def api(method: str, path: str, payload: dict | None = None, *, csrf: bool = True, session=None) -> tuple[int, dict]:
+        session = session or opener
         data = dict(payload) if payload is not None else None
         headers = {"Accept": "application/json"}
         if method in {"POST", "PUT", "DELETE"} and csrf:
-            with opener.open(urllib.request.Request(base + "/api/csrf", headers=headers), timeout=5) as response:
+            with session.open(urllib.request.Request(base + "/api/csrf", headers=headers), timeout=5) as response:
                 token = json.loads(response.read().decode("utf-8"))["csrfToken"]
             headers["X-CSRF-Token"] = token
             if method != "DELETE":
@@ -135,7 +136,7 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(base + path, data=body, headers=headers, method=method)
         try:
-            with opener.open(request, timeout=8) as response:
+            with session.open(request, timeout=8) as response:
                 return decode_response(response)
         except urllib.error.HTTPError as error:
             return decode_response(error)
@@ -159,15 +160,34 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
             if status != 200 or not isinstance(invoices, list):
                 raise TestFailure(f"GET /api/invoices inattendu: HTTP {status}, {listed}")
             if case == "FACT-07":
-                raise NonImplementedFeature("second client credential is not configured; refusing to create a database for this read-only IDOR check")
+                email_b = os.getenv("FACT_CLIENT_B_EMAIL", "").strip()
+                password_b = os.getenv("FACT_CLIENT_B_PASSWORD", "")
+                if not email_b or not password_b:
+                    raise NonImplementedFeature("définir FACT_CLIENT_B_EMAIL et FACT_CLIENT_B_PASSWORD pour tester l'IDOR sans créer de base")
+                if not invoices:
+                    raise NonImplementedFeature("client A ne possède pas de facture de référence pour ce contrôle en lecture seule")
+                other = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+                status, client_b = api("POST", "/api/auth/login", {"email": email_b, "password": password_b}, session=other)
+                if status != 200:
+                    raise TestFailure(f"Connexion Client B impossible: HTTP {status}")
+                invoice_id = int(invoices[0].get("id", 0))
+                status, denied = api("GET", f"/api/invoices/{invoice_id}", session=other)
+                if status != 404:
+                    raise TestFailure(f"FACT-07 attendu HTTP 404 pour la facture de Client A; reçu HTTP {status}: {denied}")
+                print("OK  FACT-07 — Client B reçoit HTTP 404 pour la facture de A; aucun schéma créé")
+                return 0
             if case == "FACT-05":
                 client_id = login_payload.get("client", {}).get("id")
                 if any(str(item.get("client_id")) != str(client_id) for item in invoices):
                     raise TestFailure("La liste expose une facture qui n'appartient pas au client connecté.")
                 print("OK  FACT-05 — GET factures réel, propriété vérifiée; aucune base recréée")
                 return 0
+            requested_id = os.getenv("FACT_TEST_INVOICE_ID", "").strip()
+            if requested_id:
+                invoices = [item for item in invoices if str(item.get("id")) == requested_id]
             if not invoices:
-                print(orange(f"NON LIVRÉ {case} — compte de démonstration sans facture de référence; aucun schéma créé"))
+                hint = f" (FACT_TEST_INVOICE_ID={requested_id} absent de la liste)" if requested_id else ""
+                print(orange(f"NON LIVRÉ {case} — compte de démonstration sans facture de référence{hint}; aucun schéma créé"))
                 return 3
             invoice_id = int(invoices[0].get("id", 0))
             if case == "FACT-06":
@@ -278,6 +298,8 @@ def main() -> int:
     except (TestFailure, json.JSONDecodeError) as error:
         print(f"ERREUR — configuration DB illisible: {error}", file=sys.stderr)
         return 2
+    if args.case == "FACT-09":
+        return subprocess.run([sys.executable, str(ROOT / "tests/browser/test_fact_isolated_db_pdf.py")], cwd=ROOT, check=False).returncode
     if args.case == "ORD-17":
         return run_order_unauthenticated_without_db(php, config)
     if args.case in {"ORD-18", "ORD-23", "FACT-05", "FACT-06", "FACT-07", "FACT-08", "FACT-09"}:
@@ -418,6 +440,8 @@ def main() -> int:
         invoice_dir = tempfile.mkdtemp(prefix="sae-cart-invoices-")
         php_env = os.environ.copy()
         php_env.update({"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": db_name, "DB_USER": db_user, "DB_PASS": db_pass, "APP_DEBUG": "0", "INVOICE_DIR": invoice_dir})
+        if args.case == "FACT-11":
+            php_env["FACTURE_PDF_FORCE_FAILURE"] = "1"
         server = subprocess.Popen([php, "-S", f"127.0.0.1:{api_port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")], cwd=ROOT / "projet/back", env=php_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         base = f"http://127.0.0.1:{api_port}"
         deadline = time.monotonic() + 12
@@ -444,11 +468,10 @@ def main() -> int:
             if number in {13, 14, 15, 17}:
                 features = {13: "aucune route d'envoi de facture", 14: "aucun endpoint de relance/suspension", 15: "aucune action client de changement de paiement", 17: "aucun endpoint d'administration pour les avoirs"}
                 raise NonImplementedFeature(features[number])
-            if number == 11:
-                raise NonImplementedFeature("test TCPDF absent non isolable sans modifier le chargement Composer de l'application")
             if number == 16:
                 raise NonImplementedFeature("l'API de commande crée uniquement des factures ponctuelles; aucun formulaire type/période")
             login(opener_a, email_a)
+            before_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
             if number == 2:
                 add(opener_a); status_a, response_a = order(opener_a)
                 login(opener_b, email_b); add(opener_b); status_b, response_b = order(opener_b)
@@ -477,7 +500,7 @@ def main() -> int:
                 elif number == 10:
                     path = Path(invoice.get("pdf_path") or "")
                     if not path.is_file():
-                        raise NonImplementedFeature("TCPDF indisponible: aucun PDF à supprimer/régénérer dans le stockage isolé")
+                        raise TestFailure("La commande ne crée aucun PDF, même avec le fallback intégré.")
                     path.unlink()
                     pdf_request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
                     try:
@@ -487,6 +510,12 @@ def main() -> int:
                         content, pdf_status = error.read(), error.code
                     refreshed = scalar(f"SELECT pdf_path FROM factures WHERE id={invoice_id}")
                     ok = pdf_status == 200 and content.startswith(b"%PDF") and bool(refreshed) and Path(refreshed).is_file()
+                elif number == 11:
+                    invoice_count = int(scalar("SELECT COUNT(*) FROM factures"))
+                    db_invoice = scalar(f"SELECT COALESCE(pdf_path, '') FROM factures WHERE id={invoice_id}") if invoice_id else ""
+                    ok = (status == 200 and invoice_id > 0 and invoice.get("statut") == "payee"
+                          and invoice_count == before_invoices + 1 and not db_invoice
+                          and bool(payload.get("pdf_error")))
                 elif number == 12:
                     sql_result = sql(f"UPDATE factures SET pdf_path='/etc/passwd' WHERE id={invoice_id}")
                     if sql_result.returncode:

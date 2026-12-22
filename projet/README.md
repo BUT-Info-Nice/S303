@@ -35,7 +35,7 @@ projet/
     │   ├── Core/          # Router, Controller, Model, Database, Request, Response, View, Auth, Security
     │   ├── Controllers/   # Auth, Offer, Service, Cart, Order, Dashboard, Invoice
     │   ├── Models/        # Client, Offre, Commande, Service, Domaine, Facture
-    │   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF facultatif)
+    │   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF + fallback PDF minimal)
     └── config/
         ├── config.php     # Configuration
         └── database.sql   # Schéma base de données + données de démo
@@ -86,7 +86,7 @@ La vue de l’architecture d’information dans [`DA.md`](../cahier-des-charges/
 - **MVC sans framework** : le backend livré est une API PHP maison.
 - **Commande et paiement** : le parcours marque le paiement comme simulé ; il n'intègre aucun prestataire ni donnée de carte.
 - **Provisionnement** : `Provisionner.php` enregistre des lignes de services en base, mais les commandes système sont commentées. Il ne crée pas réellement de comptes, boîtes mail, bases d'hébergement, zones DNS ou vhosts.
-- **Factures** : données de facture en base ; génération PDF seulement si TCPDF est installé. Les statuts applicatifs ne prouvent pas un encaissement réel.
+- **Factures** : données de facture en base ; PDF complet avec TCPDF, génération PDF minimal intégrée si TCPDF est absent. Les statuts applicatifs ne prouvent pas un encaissement réel; le fallback minimal n'est pas le modèle graphique complet.
 - **Infrastructure** : le script d’installation prévoit une sauvegarde rsync quotidienne et une rétention d’environ 180 jours, ainsi que des quotas mail. Leur mise en œuvre effective doit être vérifiée sur la VM déployée ; le dépôt ne prouve pas qu’un serveur de production est actif.
 
 ## Déploiement

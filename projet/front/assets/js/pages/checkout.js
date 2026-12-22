@@ -55,6 +55,9 @@
     appendLine(confirmationDetails, 'Total TTC', money(order.total_ttc));
     appendLine(confirmationDetails, 'Statut de commande', order.statut);
     appendLine(confirmationDetails, 'Paiement', payload.message);
+    if (payload.pdf_error) {
+      appendLine(confirmationDetails, 'PDF', 'Non généré — ' + payload.pdf_error);
+    }
     (payload.services || []).forEach(function (service) {
       appendLine(confirmationDetails, 'Service', service.nom + ' — ' + service.statut);
     });

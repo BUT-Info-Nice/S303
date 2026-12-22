@@ -587,7 +587,7 @@ Elle couvre notamment les codes HTTP, le JSON/UTF-8, le CSRF, l’IDOR, les inje
 | `401` | Session absente/expiree → se reconnecter |
 | `429` | Trop de tentatives de connexion → attendre la fin de la fenêtre |
 | `404` sur `/api/orders/{id}` | Commande rattachée à un autre client (IDOR protégé) |
-| PDF vide / erreur 500 | TCPDF non installé → `composer require tecnickcom/tcpdf` |
+| PDF indisponible | Le générateur utilise un fallback PDF minimal si TCPDF manque; installer `composer require tecnickcom/tcpdf` pour retrouver le modèle graphique complet. |
 
 ---
 

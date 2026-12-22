@@ -134,7 +134,7 @@
 3. Il peut revenir au tableau de bord et consulter les autres onglets.
 4. Il clique sur Déconnexion; le front appelle l’API avec le jeton CSRF, puis revient à Connexion si l’appel aboutit.
 
-**Limites :** la facture et son statut proviennent de l’application; ils ne prouvent pas qu’un paiement bancaire a été reçu. TCPDF est une dépendance de génération PDF; son installation et la livraison d’un document valide ne sont pas confirmées par le dépôt seul.
+**Limites :** la facture et son statut proviennent de l’application; ils ne prouvent pas qu’un paiement bancaire a été reçu. TCPDF produit le modèle graphique complet; si la dépendance manque, un fallback PDF minimal permet le téléchargement, sans garantir l'habillage de l'annexe A.
 
 **État de test :** `CLI-07`, `CLI-08`, `CLI-10`, `AUTH-08` et `DEP-05` non exécutés.
 

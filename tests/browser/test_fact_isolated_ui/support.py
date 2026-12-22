@@ -40,12 +40,15 @@ def run(case: str) -> int:
         [sys.executable, str(ROOT / "tests/browser/test_cart_isolated_db.py"), "--case", case],
         cwd=ROOT, env=env, check=False,
     )
-    if backend.returncode:
+    backend_fixture_missing = backend.returncode == 3 and case in {"FACT-06", "FACT-08"}
+    if backend.returncode and not backend_fixture_missing:
         return backend.returncode
-    # These cases have a real browser surface as well as the backend integration assertions.
-    if case not in {"FACT-01", "FACT-03", "FACT-05", "FACT-08", "FACT-18"}:
+    if backend_fixture_missing:
+        print(orange(f"NON LIVRÉ {case} — pas de facture de référence dans la base réelle; contrôle UI/API simulé ci-dessous"), file=sys.stderr)
+    # These cases have a real browser surface as well as backend integration assertions.
+    if case not in {"FACT-01", "FACT-03", "FACT-05", "FACT-06", "FACT-08", "FACT-11", "FACT-18"}:
         print(f"OK  {case} — contrôle backend terminé; scénario web correspondant absent ou non disponible")
-        return 0
+        return 3 if backend_fixture_missing else 0
     try:
         from playwright.sync_api import Route, sync_playwright
     except ImportError:
@@ -57,13 +60,15 @@ def run(case: str) -> int:
     base = f"http://127.0.0.1:{server.server_port}"
     calls: list[tuple[str, str, dict]] = []
     cart = {}
-    invoice = {"id": 9182, "numero": "F-2026-9182", "statut": "payee", "montant_ht": "10.00",
+    invoice = {"id": 9182, "client_id": 71, "type": "ponctuelle", "numero": "F-2026-9182", "statut": "payee", "montant_ht": "10.00",
                "montant_ttc": "12.00", "date_emission": "2026-12-20", "echeance": "2027-01-19",
                "pdf_path": None, "commande_id": 42}
     order_payload = {"order": {"id": 42, "reference": "DM-ABCD1234", "total_ht": "10.00",
                                "total_ttc": "12.00", "statut": "provisionnee"},
                      "services": [{"id": 17, "nom": "HW-S", "statut": "actif"}],
                      "invoice": invoice, "message": "Paiement simulé"}
+    if case == "FACT-11":
+        order_payload["pdf_error"] = "La facture est créée, mais son PDF n’a pas pu être généré."
     dashboard = {"client": {"id": 71, "nom": "FACT test", "email": "fact@example.invalid"},
                  "stats": {"factures_impayees": 0}, "services": [], "invoices": [invoice]}
     try:
@@ -103,7 +108,7 @@ def run(case: str) -> int:
                 else:
                     route.fulfill(status=404, content_type="application/json", body='{"error":"Not found"}')
             context.route("**/api/**", mock)
-            if case in {"FACT-01", "FACT-03", "FACT-18"}:
+            if case in {"FACT-01", "FACT-03", "FACT-11", "FACT-18"}:
                 page.goto(base + "/client/checkout.html", wait_until="domcontentloaded")
                 page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=8000)
                 page.locator("#add-offer").click()
@@ -119,6 +124,9 @@ def run(case: str) -> int:
                     page.locator("#confirmation").wait_for(state="visible", timeout=8000)
                     text = page.locator("#confirmation-details").inner_text()
                     check("DM-ABCD1234" in text and "F-2026-9182" in text and "payee" in text, "confirmation ne reflète pas commande/facture")
+                    if case == "FACT-11":
+                        check("PDF" in text and "Non généré" in text and "pas pu être généré" in text,
+                              "l'échec PDF n'est pas explicitement présenté après création réussie")
                     check(any(m == "POST" and path == "/api/orders" for m,path,_ in calls), "confirmation sans POST commande")
                     if case == "FACT-18":
                         check("payee" in text and "F-2026-9182" in text, "réponse de création obsolète ou facture manquante")
@@ -130,6 +138,13 @@ def run(case: str) -> int:
                 row.wait_for()
                 check("F-2026-9182" in row.inner_text() and "12" in row.inner_text(), "liste facture différente de la réponse API")
                 check(any(m == "GET" and path == "/api/dashboard" for m,path,_ in calls), "dashboard non chargé")
+            elif case == "FACT-06":
+                page.goto(base + "/client/dashboard.html", wait_until="domcontentloaded")
+                page.locator("#client-name").wait_for(timeout=8000)
+                detail = page.evaluate("fetch('/api/invoices/9182').then(async r => ({status:r.status, body:await r.json()}))")
+                fields = {"id", "client_id", "numero", "montant_ht", "montant_ttc", "type", "statut", "date_emission", "echeance"}
+                check(detail["status"] == 200 and fields.issubset(detail["body"].get("invoice", {})),
+                      "réponse simulée du détail facture incomplète")
             elif case == "FACT-08":
                 page.goto(base + "/client/dashboard.html", wait_until="domcontentloaded")
                 page.locator("#client-name").wait_for(timeout=8000)
@@ -159,7 +174,7 @@ def run(case: str) -> int:
                 raise MissingUI(unavailable.get(case, "parcours non disponible"))
             browser.close()
         print(f"OK  {case} — interaction navigateur vérifiée avec réponses API simulées; aucune base créée")
-        return 0
+        return 3 if backend_fixture_missing else 0
     except MissingUI as error:
         print(orange(f"NON LIVRÉ {case} — {error}", sys.stderr), file=sys.stderr)
         return 3
