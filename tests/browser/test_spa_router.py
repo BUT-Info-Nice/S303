@@ -28,6 +28,15 @@ ROUTES = {
     "/contact": "Contact & support — DataMining",
     "/espace-client": "Espace client — Connexion — DataMining",
 }
+LEGACY_ROUTES = {
+    "index.html": "/",
+    "offres.html": "/offres",
+    "serveurs.html": "/serveurs",
+    "domaines.html": "/domaines",
+    "docs.html": "/docs",
+    "contact.html": "/contact",
+    "client/login.html": "/espace-client",
+}
 
 
 def report_ok(message: str, started_at: float) -> None:
@@ -114,6 +123,22 @@ def main() -> int:
                     )
                 checks += 1
                 report_ok(f"OK  accès direct {path} — {actual_title}", test_started)
+
+                # DEP-04: the server fallback must also work on a hard reload.
+                reload_started = time.perf_counter()
+                reload_response = page.reload(wait_until="domcontentloaded")
+                if reload_response is None or reload_response.status >= 400:
+                    status = reload_response.status if reload_response else "-"
+                    errors.append(f"Reload {path}: réponse absente ou HTTP {status}")
+                page.wait_for_function(
+                    "document.title !== 'DataMining' && "
+                    "!document.documentElement.hasAttribute('data-route-loading')",
+                    timeout=12_000,
+                )
+                if page.title() != expected_title:
+                    errors.append(f"Reload {path}: titre incorrect après rechargement.")
+                checks += 1
+                report_ok(f"OK  rechargement direct {path}", reload_started)
             except Exception as error:
                 errors.append(f"Route {path}: rendu bloqué ou incomplet ({error})")
 
@@ -365,17 +390,35 @@ def main() -> int:
         except Exception as error:
             errors.append(f"WEB-17, liens non interceptés: {error}")
 
-        # Legacy HTML entry points should redirect to their clean equivalents.
-        test_started = time.perf_counter()
-        try:
-            response = page.goto(urljoin(base, "contact.html"), wait_until="domcontentloaded")
-            page.wait_for_url("**/contact")
-            if response is None:
-                errors.append("Redirection contact.html: réponse HTTP initiale absente.")
-            checks += 1
-            report_ok("OK  redirection /contact.html → /contact", test_started)
-        except Exception as error:
-            errors.append(f"Redirection URL historique: {error}")
+        # DEP-04: every public legacy HTML entry point redirects to its clean route.
+        for legacy_path, canonical_path in LEGACY_ROUTES.items():
+            test_started = time.perf_counter()
+            try:
+                response = page.goto(
+                    urljoin(base, legacy_path), wait_until="domcontentloaded"
+                )
+                page.wait_for_url(f"**{canonical_path}", timeout=8_000)
+                page.locator("header.topbar").wait_for(timeout=8_000)
+                page.locator("main").wait_for(timeout=2_000)
+                if response is None or response.status >= 400:
+                    status = response.status if response else "-"
+                    errors.append(
+                        f"URL historique /{legacy_path}: réponse absente ou HTTP {status}."
+                    )
+                expected_title = ROUTES[canonical_path]
+                if page.title() != expected_title:
+                    errors.append(
+                        f"URL historique /{legacy_path}: titre {page.title()!r}, "
+                        f"attendu {expected_title!r}."
+                    )
+                checks += 1
+                report_ok(
+                    f"OK  /{legacy_path} → {canonical_path}", test_started
+                )
+            except Exception as error:
+                errors.append(
+                    f"Redirection URL historique /{legacy_path}: {error}"
+                )
 
         # Source templates are build-only; PHP API remains separate.
         for path, expected_status in (("templates/home.html", 403), ("api/csrf", 200)):
