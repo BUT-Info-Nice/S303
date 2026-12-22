@@ -150,10 +150,10 @@ def main() -> int:
             raise TestFailure(f"GET /api/cart inattendu: HTTP {status}, {payload}")
         return payload["cart"]
 
-    def add(opener: urllib.request.OpenerDirector, offer: str = "hw-s", options=None, **extra) -> tuple[int, dict]:
+    def add(opener: urllib.request.OpenerDirector, offer: str = "hw-s", options=None, *, csrf: bool = True, **extra) -> tuple[int, dict]:
         payload = {"offreId": offer, "options": [] if options is None else options}
         payload.update(extra)
-        return request(opener, "POST", "/api/cart", payload)
+        return request(opener, "POST", "/api/cart", payload, csrf=csrf)
 
     try:
         print(f"Création des ressources isolées : {db_name} / {db_user}")
@@ -233,8 +233,11 @@ def main() -> int:
             ok = status == 401
         elif case == "CART-06":
             login(opener_a, email_a)
-            status, _ = add(opener_a, csrf=False)
-            ok = status == 403 and cart(opener_a) == {}
+            status, payload = add(opener_a, csrf=False)
+            after = cart(opener_a)
+            ok = status == 403 and after == {}
+            if not ok:
+                raise TestFailure(f"CART-06 attendu POST /api/cart sans CSRF -> HTTP 403 et panier vide; reçu HTTP {status}, réponse={payload}, panier={after}")
         elif case in {"CART-07", "CART-08"}:
             login(opener_a, email_a)
             status, payload = add(opener_a)
