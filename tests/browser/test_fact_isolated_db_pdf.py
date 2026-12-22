@@ -44,13 +44,25 @@ echo (new FacturePdf())->generer($f,$c,$l);'''
         if not pdf_path.is_file() or not pdf_path.read_bytes().startswith(b"%PDF"):
             raise RuntimeError("Le générateur n'a pas produit un PDF valide.")
         if PdfReader is not None:
-            text = " ".join((page.extract_text() or "") for page in PdfReader(pdf_path).pages)
+            reader = PdfReader(pdf_path)
+            page_count = len(reader.pages)
+            text = " ".join((page.extract_text() or "") for page in reader.pages)
         else:
             extracted = subprocess.run([extractor, pdf_path.as_posix(), "-"], capture_output=True,
                                        text=True, check=False)
             if extracted.returncode:
                 raise RuntimeError("Extraction du PDF impossible: " + extracted.stderr.strip())
             text = extracted.stdout
+            pdfinfo = shutil.which("pdfinfo")
+            if not pdfinfo:
+                raise RuntimeError("Vérification du nombre de pages requiert pypdf ou pdfinfo (poppler-utils).")
+            info = subprocess.run([pdfinfo, pdf_path.as_posix()], capture_output=True, text=True, check=False)
+            if info.returncode:
+                raise RuntimeError("Lecture des métadonnées PDF impossible: " + info.stderr.strip())
+            page_line = next((line for line in info.stdout.splitlines() if line.startswith("Pages:")), "")
+            page_count = int(page_line.split(":", 1)[1].strip()) if page_line else 0
+        if page_count != 1:
+            raise RuntimeError(f"La facture doit tenir sur une page; pages générées: {page_count}.")
         text = unicodedata.normalize("NFKD", " ".join(text.split())).encode("ascii", "ignore").decode().lower()
         expected = ["dm datamining", "f-2026-0099", "demo invoice client", "finance@example.invalid",
                     "emis le", "echeance", "service", "qte", "pu ht", "total ht",
@@ -58,7 +70,7 @@ echo (new FacturePdf())->generer($f,$c,$l);'''
         missing = [token for token in expected if token.lower() not in text]
         if missing:
             raise RuntimeError("Champs absents du PDF extrait: " + ", ".join(missing))
-        print("OK  FACT-09 — PDF réel généré/extrait et champs du modèle présents; aucune base créée")
+        print("OK  FACT-09 — PDF réel généré/extrait, une page, champs du modèle présents; aucune base créée")
         return 0
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(red(f"ÉCHEC FACT-09 — {error}", sys.stderr), file=sys.stderr)

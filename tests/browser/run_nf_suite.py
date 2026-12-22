@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -249,7 +250,13 @@ def nf12(page: Page) -> None:
 
 
 def nf13(page: Page) -> None:
-    raise SkipCase("aucune facture de test authentifiée/fichier PDF browser fixture fourni; le précédent smoke sur login ne validait pas l’impression. Utiliser le générateur fixture FACT-09 pour la partie PDF.")
+    # Reuse the existing isolated FACT-09 invoice fixture generator; it never touches the DB.
+    helper = ROOT / "tests/browser/test_fact_isolated_db_pdf.py"
+    result = subprocess.run([sys.executable, str(helper)], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=60)
+    if result.stdout:
+        print(result.stdout.rstrip())
+    check("PDF facture généré et contrôlé depuis la fixture FACT-09", result.returncode == 0, f"code retour {result.returncode}")
+    print("INFO contrôle PDF isolé sans compte client, base partagée ni imprimante réelle.")
 
 
 def nf14(args: argparse.Namespace) -> None:
@@ -282,8 +289,10 @@ def main() -> int:
     failures=[]
     skipped=[]
     print("Sélection : " + ", ".join(f"NF-{n:02d}" for n in selected))
+    durations: list[tuple[int, float]] = []
     for n in selected:
         print(f"\n===== NF-{n:02d} — {CASES[n]} =====", flush=True)
+        case_started = time.monotonic()
         try:
             if n in (1,2,3):
                 with sync_playwright() as p:
@@ -307,8 +316,14 @@ def main() -> int:
         except Exception as exc:
             failures.append((n, f"{type(exc).__name__}: {exc}"))
             print(f"ÉCHEC NF-{n:02d}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        finally:
+            elapsed = time.monotonic() - case_started
+            durations.append((n, elapsed))
+            print(f"TEMPS NF-{n:02d}: {elapsed:.2f} s")
     print("\n===== BILAN NF =====")
     print(f"Cas lancés : {len(selected)} | échecs : {len(failures)} | non exécutés (garde-fou/fixture): {len(skipped)}")
+    print(f"Temps total : {sum(duration for _, duration in durations):.2f} s")
+    for n, duration in durations: print(f"Durée NF-{n:02d}: {duration:.2f} s")
     for n, reason in skipped: print(f"- NF-{n:02d}: BLOQUÉ — {reason}")
     for n, error in failures: print(f"- NF-{n:02d}: ÉCHEC — {error}")
     return 1 if failures else 0
