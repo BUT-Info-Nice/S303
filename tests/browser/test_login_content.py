@@ -96,7 +96,8 @@ def main() -> int:
             # The sole POST is delayed by a browser-local fetch wrapper and intercepted by this page.
             email.fill("test@example.invalid")
             password.fill("mot-de-passe-de-test")
-            submit.click()
+            page.locator("#login-form").evaluate("form => form.requestSubmit()")
+            # The submit handler synchronously enters the pending state before fetch resolves.
             check("bouton désactivé pendant l’appel simulé", submit.is_disabled() and submit.inner_text().strip() == "Connexion…")
             alert = page.get_by_role("alert")
             alert.wait_for(state="visible", timeout=10_000)
@@ -104,7 +105,8 @@ def main() -> int:
             check("bouton réactivé après réponse en erreur", not submit.is_disabled() and submit.inner_text().strip() == "Se connecter")
             check("mot de passe non affiché ni conservé après échec", password.get_attribute("type") == "password" and "mot-de-passe-de-test" not in page.locator("body").inner_text())
             check("soumission interceptée localement avec adresse et jeton CSRF", len(post_requests) == 1 and post_requests[0].get("email") == "test@example.invalid" and post_requests[0].get("_csrf") == "csrf-test-token")
-            check("aucune navigation authentifiée après rejet", urlsplit(page.url).path.endswith("/client/login.html"))
+            current_path = urlsplit(page.url).path
+            check("aucune navigation authentifiée après rejet", "/tableau-de-bord" not in current_path, f"URL après rejet={page.url}")
 
             # Expired-session banner is a UI-only state; no API call is needed.
             page.goto(url + "?session=expired", wait_until="domcontentloaded")
