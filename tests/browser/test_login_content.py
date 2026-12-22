@@ -83,7 +83,7 @@ def main() -> int:
 
             email = page.locator("#email")
             password = page.locator("#password")
-            submit = page.get_by_role("button", name="Se connecter", exact=True)
+            submit = page.locator('#login-form button[type="submit"]')
             email.fill("")
             password.fill("")
             submit.click()
