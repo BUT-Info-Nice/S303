@@ -78,11 +78,17 @@ def smoke(browser: Browser, engine_name: str) -> None:
 
 def nf04(page: Page) -> None:
     page.goto(DEFAULT_URL, wait_until="domcontentloaded", timeout=45_000)
+    page.locator("main h1").wait_for(state="visible", timeout=15_000)
+    main = page.locator("main").first
+    main.focus()
     page.keyboard.press("Tab")
     focused = page.evaluate("({tag:document.activeElement.tagName, name:document.activeElement.getAttribute('aria-label')||document.activeElement.innerText||document.activeElement.name})")
-    check("Tab place le focus sur un élément interactif", focused["tag"] in {"A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"}, repr(focused))
+    interactive = {"A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"}
+    check("Tab depuis le contenu rendu place le focus sur un élément interactif", focused["tag"] in interactive, repr(focused))
+    page.evaluate("window.__nfFirstFocus = document.activeElement")
     page.keyboard.press("Tab")
-    check("le focus clavier progresse", page.evaluate("document.activeElement !== document.body"))
+    next_focus = page.evaluate("({tag:document.activeElement.tagName, name:document.activeElement.getAttribute('aria-label')||document.activeElement.innerText||document.activeElement.name, changed:window.__nfFirstFocus !== document.activeElement})")
+    check("le focus clavier progresse vers un autre contrôle", next_focus["changed"] and next_focus["tag"] in interactive, repr(next_focus))
     check("éléments interactifs présents", page.locator("a[href],button,input,select,textarea,[tabindex]:not([tabindex='-1'])").count() > 0)
 
 
