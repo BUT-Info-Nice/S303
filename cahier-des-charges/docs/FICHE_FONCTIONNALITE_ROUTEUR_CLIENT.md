@@ -77,7 +77,7 @@ Les liens historiques `.html` sont acceptés depuis une vue gérée et leur adre
 | ROUTE-03 | Les clics internes same-origin vers une route gérée changent d’URL avec `pushState` sans navigation complète. | P0 |
 | ROUTE-04 | Les boutons précédent/suivant mettent à jour URL et vue de façon synchronisée. | P0 |
 | ROUTE-05 | Les URL historiques `.html` demeurent accessibles; les liens internes historiques sont normalisés pendant une navigation SPA. | P1 |
-| ROUTE-06 | Les routes inconnues affichent une page d’erreur utile et ne produisent pas de page blanche. | P1 |
+| ROUTE-06 | Les routes inconnues affichent une page d’erreur utile, des options de reprise et `noindex, follow`; aucune page blanche. | P1 |
 | ROUTE-07 | Les titres, attributs de page, styles partagés et initialisation JavaScript de la vue sont conservés. | P0 |
 | ROUTE-08 | Les liens externes, `mailto`, ancres, `target`, `download` et clics avec modificateurs ne sont pas interceptés. | P0 |
 | ROUTE-09 | Un échec de chargement d’une vue produit un état d’erreur compréhensible. | P1 |
@@ -102,7 +102,7 @@ La fonctionnalité est acceptée lorsque les tests suivants réussissent sur Apa
 4. Cliquer précédent/suivant restaure la bonne page et l’URL associée.
 5. Les liens API `/api/...` répondent toujours comme avant; aucune règle SPA ne détourne l’API.
 6. Connexion, tableau de bord, catalogue dynamique, vérification de domaine, modal serveur, recherche, thème, ancres Docs, liens e-mail et footer sont retestés après navigation SPA.
-7. Une ressource de vue en erreur affiche un message; un chemin inconnu affiche « Page introuvable ».
+7. Une ressource de vue en erreur affiche un message; un chemin inconnu affiche la page de récupération (message clair, recherche locale dans les destinations, accès rapides et contact support) et porte `noindex, follow`.
 8. La console ne contient pas d’exception non gérée et les navigations n’ajoutent pas de 404 d’actifs.
 9. Les URL `.html` historiques répondent par une redirection vers leur URL canonique; aucune page métier HTML n’est renvoyée par ces chemins.
 10. Aucun PHP de rendu de page ni framework n’a été ajouté.
@@ -151,6 +151,7 @@ curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' http://datamining.sae.
 | Scripts d’une vue non initialisés ou doublés | Réexécution ordonnée des scripts de la source, tests de régression et écouteurs limités aux éléments de vue. |
 | Navigation précédente/suivante désynchronisée | Gestion dédiée de `popstate` et tests navigateur. |
 | URL relative cassée sous `/espace-client` | Employer des chemins absolus pour les actifs et utiliser uniquement les chemins de modules déclarés dans la table blanche. |
+| Soft 404 : la coquille SPA inconnue peut être servie en HTTP 200 | Le routeur ajoute `noindex, follow` à l’état inconnu. Retourner un vrai 404 au niveau HTTP reste une amélioration serveur à planifier si l’indexation publique devient un objectif. |
 | Fausse impression de rendu sans HTML serveur | Documenter que le serveur sert toujours une coquille et des ressources statiques; seul PHP demeure API. |
 | Contenu inaccessible sans JavaScript / SEO limité | Conserver les fichiers HTML historiques et réévaluer pré-rendu/SSR seulement si une exigence le demande. |
 
@@ -159,5 +160,7 @@ curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' http://datamining.sae.
 - MDN, **Working with the History API** — usage de `pushState`, état de navigation et `popstate` : https://developer.mozilla.org/en-US/docs/Web/API/History_API/Working_with_the_History_API
 - MDN, **Hash routing** — distinction entre routes hash et History API, et limites du mode hash : https://developer.mozilla.org/en-US/docs/Glossary/Hash_routing
 - Apache HTTP Server, **mod_rewrite** — réécriture côté serveur : https://httpd.apache.org/docs/2.4/mod/mod_rewrite.html
+- Google Search Central, **Custom 404 pages** — message explicite, cohérence visuelle, recherche et liens de récupération : https://developers.google.com/search/docs/crawling-indexing/custom-404-pages
+- Google Search Central, **JavaScript SEO basics** — stratégies pour éviter les soft 404 dans une SPA, dont `noindex` côté client : https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics
 
-Ces références définissent les primitives du navigateur et les responsabilités du serveur. La spécification reste adaptée au projet (Apache, front statique et API PHP séparée) et n’est pas une copie d’un guide tiers.
+Ces références définissent les primitives du navigateur, les responsabilités du serveur et les principes appliqués à la page d’erreur. La spécification reste adaptée au projet (Apache, front statique et API PHP séparée) et n’est pas une copie d’un guide tiers.

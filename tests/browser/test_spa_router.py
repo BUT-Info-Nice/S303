@@ -92,6 +92,23 @@ def main() -> int:
             except Exception as error:
                 errors.append(f"Route {path}: rendu bloqué ou incomplet ({error})")
 
+        # WEB-15: missing paths should show a useful, searchable recovery page.
+        try:
+            response = page.goto(urljoin(base, "page-inexistante"), wait_until="domcontentloaded")
+            if response is None or response.status >= 400:
+                errors.append("Page inexistante: le shell de la SPA n’a pas été servi.")
+            page.locator("#not-found-title").wait_for(timeout=8_000)
+            if page.title() != "Page introuvable — DataMining":
+                errors.append("Page inexistante: titre incorrect.")
+            if not page.locator('meta[name="robots"][content="noindex, follow"]').count():
+                errors.append("Page inexistante: balise robots noindex absente.")
+            page.locator("#not-found-query").fill("domaine")
+            page.locator('#not-found-results a[href="/domaines"]').wait_for(timeout=3_000)
+            checks += 1
+            print("OK  404 personnalisée, recherche et accès rapide")
+        except Exception as error:
+            errors.append(f"WEB-15, page inexistante: {error}")
+
         # WEB-02: click each of the seven primary-nav links and check its clean route.
         menu_routes = [
             ("Accueil", "/"),

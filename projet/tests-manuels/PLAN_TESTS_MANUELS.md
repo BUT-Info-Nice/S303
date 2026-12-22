@@ -209,7 +209,7 @@ Avant chaque campagne ou scénario destructeur :
 | WEB-12 | P2 | Débordement horizontal | Parcourir les pages au mobile et au desktop. | Aucun débordement anormal, sauf tableaux explicitement défilables. |
 | WEB-13 | P1 | Console navigateur | Ouvrir la console et parcourir toutes les pages. | Aucune erreur JavaScript non gérée ni ressource 404. |
 | WEB-14 | P1 | Libellés et focus | Parcourir les formulaires et boutons au clavier. | Les champs ont un libellé, le focus est visible et l’ordre est cohérent. |
-| WEB-15 | P2 | Page inexistante | Ouvrir une URL d’interface inconnue sans extension. | Le routeur affiche « Page introuvable »; aucune page blanche ni fuite de chemin serveur. |
+| WEB-15 | P2 | Page inexistante | Ouvrir `/page-inexistante`, saisir « domaine » dans la recherche de récupération. | Le routeur affiche une page 404 utile, des liens de reprise, un résultat Domaines et `noindex`; aucune page blanche ni fuite de chemin serveur. |
 | WEB-16 | P1 | Historique SPA | Depuis une route propre, naviguer vers deux pages puis utiliser Précédent et Suivant; recharger une route imbriquée. | L’URL, le titre et la vue restent synchronisés; les routes imbriquées fonctionnent après rechargement. |
 | WEB-17 | P2 | Liens non interceptés | Tester un lien d’ancre, `mailto:`, lien externe, Ctrl/Cmd-clic et ouverture dans un nouvel onglet. | Le comportement natif s’applique; seules les routes locales gérées sont routées côté client. |
 

@@ -64,17 +64,109 @@
   }
 
   function setFailure() {
-    document.title = 'Page indisponible — DataMining';
-    document.body.innerHTML = '<main class="layout" tabindex="-1"><section class="card" ' +
-      'role="alert"><div class="c-body"><h1>Page introuvable</h1>' +
-      '<p>Cette page n’existe pas ou n’est pas disponible.</p>' +
-      '<a class="btn btn-primary" href="/">Retour à l’accueil</a></div></section></main>';
+    var destinations = [
+      { path: '/', title: 'Accueil', description: 'Revenir à la présentation de DataMining.' },
+      { path: '/offres', title: 'Offres', description: 'Comparer les offres et les tarifs.' },
+      { path: '/serveurs', title: 'Serveurs', description: 'Découvrir les serveurs dédiés.' },
+      { path: '/domaines', title: 'Domaines', description: 'Vérifier un nom de domaine et les tarifs.' },
+      { path: '/docs', title: 'Documentation', description: 'Consulter les guides et la référence.' },
+      { path: '/contact', title: 'Contact et support', description: 'Trouver de l’aide ou écrire au support.' },
+      { path: '/espace-client', title: 'Espace client', description: 'Se connecter au compte client.' },
+    ];
+    document.title = 'Page introuvable — DataMining';
+    var robotsMeta = document.querySelector('meta[name="robots"]');
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      robotsMeta.content = 'noindex, follow';
+      robotsMeta.setAttribute('data-router-notfound', 'true');
+      document.head.appendChild(robotsMeta);
+    }
+    document.body.innerHTML =
+      '<header class="topbar"><div class="topbar-inner">' +
+      '<a class="brand" href="/" aria-label="DataMining — Accueil">' +
+      '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
+      '<span>Société de Data Mining</span></span></a>' +
+      '<nav class="primary-nav" aria-label="Navigation principale">' +
+      '<a href="/offres">Offres</a><a href="/serveurs">Serveurs</a>' +
+      '<a href="/domaines">Domaines</a><a href="/docs">Docs</a>' +
+      '<a href="/contact">Contact</a><a href="/espace-client" ' +
+      'class="btn btn-primary btn-sm nav-client">Espace client</a></nav></div></header>' +
+      '<main class="layout not-found-page" tabindex="-1">' +
+      '<div class="breadcrumb"><a href="/">Accueil</a><span class="sep">/</span>' +
+      '<span class="crumb-current">Page introuvable</span></div>' +
+      '<section class="card not-found-card" aria-labelledby="not-found-title">' +
+      '<div class="c-body"><span class="not-found-code">ERREUR 404</span>' +
+      '<h1 id="not-found-title">On ne trouve pas cette page</h1>' +
+      '<p class="muted">L’adresse a peut-être changé ou le lien est incomplet. ' +
+      'Essayez une recherche ou choisissez une destination ci-dessous.</p>' +
+      '<form class="not-found-search" id="not-found-search" role="search">' +
+      '<label for="not-found-query">Rechercher sur le site</label>' +
+      '<div class="not-found-search-controls"><input class="input" type="search" ' +
+      'id="not-found-query" name="q" placeholder="Ex. domaine, serveur, documentation" ' +
+      'autocomplete="off"><button class="btn btn-primary" type="submit">Rechercher</button></div>' +
+      '</form><div id="not-found-results" class="not-found-results" role="status" ' +
+      'aria-live="polite" hidden></div></div></section>' +
+      '<section class="not-found-next" aria-labelledby="not-found-next-title">' +
+      '<div class="contact-section-heading"><h2 id="not-found-next-title">' +
+      'Accès rapides</h2><p class="muted">Poursuivez vers une rubrique utile.</p></div>' +
+      '<div class="not-found-links" id="not-found-links"></div>' +
+      '<p class="not-found-support">Vous cherchiez une page précise ? ' +
+      '<a href="mailto:support@datamining.fr?subject=Lien%20introuvable">Contactez le support</a>.</p>' +
+      '</section></main>';
+
+    var links = document.getElementById('not-found-links');
+    destinations.forEach(function (item) {
+      var link = document.createElement('a');
+      link.className = 'card not-found-link';
+      link.href = item.path;
+      var heading = document.createElement('b');
+      heading.textContent = item.title;
+      var description = document.createElement('small');
+      description.textContent = item.description;
+      link.append(heading, description);
+      links.appendChild(link);
+    });
+
+    var form = document.getElementById('not-found-search');
+    var input = document.getElementById('not-found-query');
+    var results = document.getElementById('not-found-results');
+    function searchDestinations(event) {
+      if (event) event.preventDefault();
+      var query = input.value.trim().toLocaleLowerCase('fr');
+      results.innerHTML = '';
+      results.hidden = true;
+      if (!query) return;
+      var matches = destinations.filter(function (item) {
+        return (item.title + ' ' + item.description + ' ' + item.path)
+          .toLocaleLowerCase('fr').includes(query);
+      });
+      results.hidden = false;
+      if (!matches.length) {
+        results.textContent = 'Aucun résultat trouvé. Essayez un autre terme ou utilisez les accès rapides.';
+        return;
+      }
+      var list = document.createElement('ul');
+      matches.forEach(function (item) {
+        var entry = document.createElement('li');
+        var link = document.createElement('a');
+        link.href = item.path;
+        link.textContent = item.title + ' — ' + item.description;
+        entry.appendChild(link);
+        list.appendChild(entry);
+      });
+      results.appendChild(list);
+    }
+    form.addEventListener('submit', searchDestinations);
+    input.addEventListener('input', searchDestinations);
     var main = document.querySelector('main');
     if (main) main.focus({ preventScroll: true });
   }
 
   function render(path, view, requestId) {
     if (!view || requestId !== activeRequest) return Promise.resolve();
+    var notFoundMeta = document.querySelector('meta[data-router-notfound]');
+    if (notFoundMeta) notFoundMeta.remove();
     document.body.innerHTML = view.html;
     if (view.bodyAttributes) {
       var holder = document.createElement('div');
