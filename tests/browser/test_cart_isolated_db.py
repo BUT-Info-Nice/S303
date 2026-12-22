@@ -276,6 +276,8 @@ def main() -> int:
         elif case == "CART-13":
             login(opener_a, email_a)
             hostile = "<script>alert(1)</script>\"; DROP TABLE clients;--"
+            clients_before = sql("SELECT COUNT(*) FROM clients")
+            before_count = clients_before.stdout.strip() if clients_before.returncode == 0 else "erreur SQL"
             status, payload = add(opener_a, "domaine", {"extension": hostile})
             rows = payload.get("cart", {})
             row = next(iter(rows.values()), {}) if isinstance(rows, dict) else {}
@@ -287,9 +289,9 @@ def main() -> int:
                 options_safe = cart(opener_a) == {}
             else:
                 options_safe = False
-            ok = options_safe and clients_count == "2"
+            ok = options_safe and before_count != "erreur SQL" and clients_count == before_count
             if not ok:
-                raise TestFailure(f"CART-13 options hostiles: HTTP {status}, réponse={payload}, nombre de clients={clients_count}")
+                raise TestFailure(f"CART-13 options hostiles: HTTP {status}, réponse={payload}, clients avant/après={before_count}/{clients_count}")
         else:  # CART-14
             login(opener_a, email_a)
             status, payload = request(opener_a, "POST", "/api/orders", {})
