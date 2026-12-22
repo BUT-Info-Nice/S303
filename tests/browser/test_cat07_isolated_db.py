@@ -4,7 +4,7 @@
 No production API is called. The script prompts locally for an existing MySQL administrator
 (or accepts CAT07_ADMIN_DB_USER / CAT07_ADMIN_DB_PASS from a secure local environment), creates
 one uniquely named test database plus a temporary role with ALL privileges only on that DB,
-starts a local PHP API using that role, checks the inactive offer, then drops both resources.
+starts a local PHP API using that role, runs CAT-07 or DOM-02, then drops both resources.
 The app's ordinary DB_USER cannot grant itself privileges; an existing MySQL administrator is
 required for the short setup/cleanup operations.
 """
@@ -21,6 +21,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -54,9 +55,10 @@ def read_database_config(php: str) -> dict[str, str]:
 
 
 def main() -> int:
-    parser_msg = "CAT-07 — base de test jetable, avec utilisateur temporaire limité à son schéma."
+    parser_msg = "Tests API isolés dans une base jetable, avec utilisateur temporaire limité à son schéma."
     import argparse
     parser = argparse.ArgumentParser(description=parser_msg)
+    parser.add_argument("--scenario", choices=("cat07", "dom02"), default="cat07", help="Scénario isolé à exécuter.")
     parser.add_argument("--admin-user", default=os.environ.get("CAT07_ADMIN_DB_USER"), help="Compte MySQL administrateur TCP; sinon demandé de façon interactive.")
     parser.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local (Debian/MariaDB root-auth-socket).")
     args = parser.parse_args()
@@ -137,6 +139,17 @@ def main() -> int:
             raise TestFailure("Réponse API de liste inattendue (clé offers absente).")
         return payload["offers"]
 
+    def api_domain_check(base: str, name: str) -> dict:
+        query = urllib.parse.urlencode({"name": name})
+        req = urllib.request.Request(base + "/api/services/domains/check?" + query, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            if response.status != 200:
+                raise TestFailure(f"GET /api/services/domains/check: HTTP {response.status}")
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise TestFailure("Réponse API domaine invalide.")
+        return payload
+
     try:
         print(f"Création des ressources isolées : {db_name} / {test_user}")
         setup_db = admin_sql(
@@ -187,28 +200,55 @@ def main() -> int:
         if initial is None:
             raise TestFailure("API locale non disponible après 12 secondes.")
         hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
-        if not hw_s:
-            raise TestFailure("hw-s absent du catalogue initial de la base fraîche.")
-        original_active = int(hw_s.get("actif", 1))
-        if original_active != 1:
-            raise TestFailure("La donnée seed hw-s devrait être active initialement.")
-        print("OK  base isolée initialisée — hw-s actif")
+        if args.scenario == "cat07":
+            hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
+            if not hw_s:
+                raise TestFailure("hw-s absent du catalogue initial de la base fraîche.")
+            original_active = int(hw_s.get("actif", 1))
+            if original_active != 1:
+                raise TestFailure("La donnée seed hw-s devrait être active initialement.")
+            print("OK  base isolée initialisée — hw-s actif")
 
-        changed = test_sql("UPDATE offres SET actif = 0 WHERE id = 'hw-s'")
-        if changed.returncode:
-            raise TestFailure("Désactivation de hw-s impossible: " + changed.stderr.strip())
-        visible = any(offer.get("id") == "hw-s" for offer in api_offers(base))
-        if visible:
-            raise TestFailure("CAT-07 échoué: hw-s reste visible après désactivation.")
-        print("OK  CAT-07 — hw-s inactif absent de GET /api/offers")
+            changed = test_sql("UPDATE offres SET actif = 0 WHERE id = 'hw-s'")
+            if changed.returncode:
+                raise TestFailure("Désactivation de hw-s impossible: " + changed.stderr.strip())
+            visible = any(offer.get("id") == "hw-s" for offer in api_offers(base))
+            if visible:
+                raise TestFailure("CAT-07 échoué: hw-s reste visible après désactivation.")
+            print("OK  CAT-07 — hw-s inactif absent de GET /api/offers")
 
-        restored = test_sql("UPDATE offres SET actif = 1 WHERE id = 'hw-s'")
-        if restored.returncode or not any(offer.get("id") == "hw-s" for offer in api_offers(base)):
-            raise TestFailure("Restauration de hw-s non confirmée dans le catalogue API.")
-        print("OK  état restauré — hw-s réapparaît dans GET /api/offers")
+            restored = test_sql("UPDATE offres SET actif = 1 WHERE id = 'hw-s'")
+            if restored.returncode or not any(offer.get("id") == "hw-s" for offer in api_offers(base)):
+                raise TestFailure("Restauration de hw-s non confirmée dans le catalogue API.")
+            print("OK  état restauré — hw-s réapparaît dans GET /api/offers")
+        else:
+            client_result = test_sql("SELECT id FROM clients WHERE email = 'client@webclient.fr'")
+            if client_result.returncode or not client_result.stdout.strip().isdigit():
+                raise TestFailure("Client de démonstration absent du schéma isolé.")
+            client_id = int(client_result.stdout.strip())
+            domain_label = "cat07check-" + suffix[:8]
+            inserted = test_sql(
+                "INSERT INTO domaines (client_id, nom, extension, statut) "
+                f"VALUES ({client_id}, '{domain_label}', 'fr', 'enregistre')"
+            )
+            if inserted.returncode:
+                raise TestFailure("Insertion du domaine témoin dans la base isolée impossible: " + inserted.stderr.strip())
+            answer = api_domain_check(base, domain_label + ".fr")
+            if answer.get("name") != domain_label + ".fr" or answer.get("available") is not False:
+                raise TestFailure(f"DOM-02 attendu indisponible, réponse reçue: {answer}")
+            if answer.get("price") != 10 or answer.get("period") != "an":
+                raise TestFailure(f"Tarif/période domaine inattendu dans la réponse: {answer}")
+            print(f"OK  DOM-02 — {domain_label}.fr enregistré localement, API available=false, tarif 10 €/an")
+            deleted = test_sql(
+                f"DELETE FROM domaines WHERE client_id = {client_id} AND nom = '{domain_label}' AND extension = 'fr'"
+            )
+            if deleted.returncode:
+                raise TestFailure("Nettoyage de la ligne domaine témoin impossible.")
+            print("OK  ligne domaine témoin supprimée de la base isolée")
         outcome = 0
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
-        print(f"ÉCHEC CAT-07 — {error}", file=sys.stderr)
+        case_id = "CAT-07" if args.scenario == "cat07" else "DOM-02"
+        print(f"ÉCHEC {case_id} — {error}", file=sys.stderr)
     finally:
         if server is not None:
             server.terminate()
@@ -227,7 +267,8 @@ def main() -> int:
             else:
                 print("OK  base et utilisateur temporaires supprimés; base partagée inchangée")
     if outcome == 0:
-        print("SUCCÈS — CAT-07 exécuté sur base isolée; aucune mutation de la base partagée.")
+        case_id = "CAT-07" if args.scenario == "cat07" else "DOM-02"
+        print(f"SUCCÈS — {case_id} exécuté sur base isolée; aucune mutation de la base partagée.")
     return outcome
 
 
