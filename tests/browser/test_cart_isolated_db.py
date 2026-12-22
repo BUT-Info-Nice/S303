@@ -23,6 +23,8 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.parse import quote
 
+from test_card_isolated_db.terminal import orange, red
+
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "projet/back/config/database.sql"
 CONFIG = ROOT / "projet/back/config/config.php"
@@ -89,7 +91,7 @@ def run_order_unauthenticated_without_db(php: str, config: dict[str, str]) -> in
         print("OK  ORD-17 — HTTP 401 sans session (aucun schéma créé ni modifié)")
         return 0
     except (TestFailure, OSError, urllib.error.URLError) as error:
-        print(f"ÉCHEC ORD-17 — {error}", file=sys.stderr)
+        print(red(f"ÉCHEC ORD-17 — {error}", sys.stderr), file=sys.stderr)
         return 1
     finally:
         server.terminate()
@@ -161,6 +163,8 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
         if status != 200:
             raise TestFailure(f"ORD-23 lecture seule: GET /api/orders -> HTTP {status}.")
         status, payload = api("POST", "/api/orders/quote", {})
+        if status == 404:
+            print(orange("NON LIVRÉ — endpoint de devis absent (/api/orders/quote -> 404)"))
         quote_data = payload.get("quote", {})
         status_after, after = api("GET", "/api/orders")
         if not (status == 200 and len(quote_data.get("items", [])) == 1
@@ -173,7 +177,7 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
         print("OK  ORD-23 — devis vérifié, aucune écriture DB, session isolée supprimée")
         return 0
     except (TestFailure, OSError, urllib.error.URLError, json.JSONDecodeError, KeyError) as error:
-        print(f"ÉCHEC {case} — {error}", file=sys.stderr)
+        print(red(f"ÉCHEC {case} — {error}", sys.stderr), file=sys.stderr)
         return 1
     finally:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -588,6 +592,10 @@ def main() -> int:
                     ok=status==200 and int(visible)>0 and all(s.get("statut")=="actif" for s in services)
                 else:
                     ok=False
+            if not ok and number == 23 and locals().get("status") == 404:
+                print(orange("NON LIVRÉ — endpoint de devis absent (/api/orders/quote -> 404)"))
+            if not ok and number == 24:
+                print(orange("NON LIVRÉ — écran de confirmation absent ou incomplet"))
             if not ok:
                 raise TestFailure(f"{case} attendu selon matrice, reçu HTTP {locals().get('status')}, réponse={locals().get('payload')}")
         else:  # CART-14
@@ -601,7 +609,7 @@ def main() -> int:
         outcome = 130
         print(f"INTERRUPTION {args.case} — arrêt demandé; nettoyage des ressources temporaires.", file=sys.stderr)
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError, IndexError, KeyError, TypeError, ValueError) as error:
-        print(f"ÉCHEC {args.case} — {error}", file=sys.stderr)
+        print(red(f"ÉCHEC {args.case} — {error}", sys.stderr), file=sys.stderr)
     finally:
         # Once teardown starts, ignore Ctrl-C so disposable DB/user cleanup can finish.
         signal.signal(signal.SIGINT, signal.SIG_IGN)

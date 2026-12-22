@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from terminal import red
 
 
 def main() -> int:
@@ -55,7 +58,8 @@ def main() -> int:
             return 130
         (failed if result.returncode else passed).append(case)
     print("\nRéussis : " + (", ".join(passed) if passed else "aucun"))
-    print("Échecs : " + (", ".join(failed) if failed else "aucun"))
+    failure_summary = "Échecs : " + (", ".join(failed) if failed else "aucun")
+    print(red(failure_summary, sys.stdout) if failed else failure_summary)
     skipped = [f"ORD-{n:02d}" for n in range(1, first)]
     print("Non exécutés : " + (", ".join(skipped) if skipped else "aucun"))
     return 1 if failed else 0
