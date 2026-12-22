@@ -147,8 +147,8 @@ def main() -> int:
             csrf = json.loads(response.read().decode("utf-8")).get("csrfToken", "")
         request = urllib.request.Request(
             base + "/api/auth/login",
-            data=json.dumps({"email": email, "password": password}).encode(),
-            headers={"Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": csrf},
+            data=json.dumps({"email": email, "password": password, "_csrf": csrf}).encode(),
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
             method="POST",
         )
         try:
