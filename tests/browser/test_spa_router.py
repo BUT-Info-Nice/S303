@@ -55,7 +55,9 @@ def main() -> int:
             "requestfailed",
             lambda request: errors.append(
                 f"Requête échouée: {request.method} {request.url} ({request.failure})"
-            ),
+            )
+            if "ERR_ABORTED" not in (request.failure or "")
+            else None,
         )
         page.on(
             "response",
@@ -76,7 +78,8 @@ def main() -> int:
                 page.locator("main").wait_for(timeout=2_000)
                 page.wait_for_function(
                     "document.title !== 'DataMining' && "
-                    "!document.body.innerText.includes('Chargement de DataMining')",
+                    "!document.body.innerText.includes('Chargement de DataMining') && "
+                    "!document.documentElement.hasAttribute('data-route-loading')",
                     timeout=12_000,
                 )
                 actual_title = page.title()

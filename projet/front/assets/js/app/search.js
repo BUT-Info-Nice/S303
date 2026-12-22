@@ -11,7 +11,7 @@
 
     var timer = null;
     var requestId = 0;
-    var api = global.API;
+    var api = window.API;
 
     function message(text, className) {
       var node = document.createElement('div');
