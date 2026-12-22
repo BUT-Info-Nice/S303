@@ -1,0 +1,168 @@
+"""Playwright checks for FACT-01..FACT-18; API responses are isolated fixtures."""
+from __future__ import annotations
+import json
+import subprocess
+import sys
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+BROWSER_DIR = Path(__file__).resolve().parents[1]
+if str(BROWSER_DIR) not in sys.path:
+    sys.path.insert(0, str(BROWSER_DIR))
+from test_card_isolated_db.terminal import orange, red
+
+ROOT = Path(__file__).resolve().parents[3]
+FRONT = ROOT / "projet/front"
+
+class MissingUI(RuntimeError):
+    pass
+
+def check(ok: bool, message: str) -> None:
+    if not ok:
+        raise AssertionError(message)
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(FRONT), **kwargs)
+    def log_message(self, *_args):
+        pass
+
+
+def run(case: str) -> int:
+    backend = subprocess.run(
+        [sys.executable, str(ROOT / "tests/browser/test_cart_isolated_db.py"), "--case", case],
+        cwd=ROOT, check=False,
+    )
+    if backend.returncode:
+        return backend.returncode
+    # These cases have a real browser surface as well as the backend integration assertions.
+    if case not in {"FACT-01", "FACT-03", "FACT-05", "FACT-08", "FACT-18"}:
+        print(f"OK  {case} — contrôle backend terminé; scénario web correspondant absent ou non disponible")
+        return 0
+    try:
+        from playwright.sync_api import Route, sync_playwright
+    except ImportError:
+        print("Playwright requis : pip install playwright && python -m playwright install chromium", file=sys.stderr)
+        return 2
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    calls: list[tuple[str, str, dict]] = []
+    cart = {}
+    invoice = {"id": 9182, "numero": "F-2026-9182", "statut": "payee", "montant_ht": "10.00",
+               "montant_ttc": "12.00", "date_emission": "2026-12-20", "echeance": "2027-01-19",
+               "pdf_path": None, "commande_id": 42}
+    order_payload = {"order": {"id": 42, "reference": "DM-ABCD1234", "total_ht": "10.00",
+                               "total_ttc": "12.00", "statut": "provisionnee"},
+                     "services": [{"id": 17, "nom": "HW-S", "statut": "actif"}],
+                     "invoice": invoice, "message": "Paiement simulé"}
+    dashboard = {"client": {"id": 71, "nom": "FACT test", "email": "fact@example.invalid"},
+                 "stats": {"factures_impayees": 0}, "services": [], "invoices": [invoice]}
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(viewport={"width": 1365, "height": 900})
+            page = context.new_page()
+            def mock(route: Route):
+                req = route.request
+                path = urlsplit(req.url).path
+                if not path.startswith("/api/"):
+                    route.continue_(); return
+                try: body = req.post_data_json or {}
+                except Exception: body = {}
+                calls.append((req.method, path, body))
+                if path == "/api/csrf":
+                    route.fulfill(status=200, content_type="application/json", body='{"csrfToken":"fact-fixture"}')
+                elif path == "/api/offers":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"offers":[{"id":"hw-s","nom":"HW-S","prix_ht":10}]}))
+                elif path == "/api/cart" and req.method == "GET":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart":cart}))
+                elif path == "/api/cart" and req.method == "POST":
+                    cart["hw-s"] = {"offre_id":"hw-s","qte":1,"prix_ht":10}
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart":cart}))
+                elif path == "/api/orders/quote":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"items":[{"offre_id":"hw-s","qte":1,"total_ht":10}],"total_ht":10,"tva":2,"total_ttc":12,"message":"Estimation"}))
+                elif path == "/api/orders" and req.method == "POST":
+                    cart.clear(); route.fulfill(status=201, content_type="application/json", body=json.dumps(order_payload))
+                elif path == "/api/dashboard":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(dashboard))
+                elif path == "/api/invoices":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices":[invoice]}))
+                elif path == "/api/invoices/9182":
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoice":invoice}))
+                elif path == "/api/invoices/9182/pdf":
+                    route.fulfill(status=200, content_type="application/pdf", body=b"%PDF-1.4 FACT fixture\n%%EOF")
+                else:
+                    route.fulfill(status=404, content_type="application/json", body='{"error":"Not found"}')
+            context.route("**/api/**", mock)
+            if case in {"FACT-01", "FACT-03", "FACT-18"}:
+                page.goto(base + "/client/checkout.html", wait_until="domcontentloaded")
+                page.locator("#offer-select option").first.wait_for(timeout=8000)
+                page.locator("#add-offer").click()
+                page.locator("#cart-items").get_by_text("hw-s", exact=False).wait_for()
+                if case == "FACT-03":
+                    page.locator("#make-quote").click()
+                    page.locator("#quote-panel").wait_for(state="visible")
+                    quote = page.locator("#quote-details").inner_text()
+                    check("10,00" in quote and "2,00" in quote and "12,00" in quote, "HT/TVA/TTC affichés incorrectement")
+                    check(any(m == "POST" and path == "/api/orders/quote" for m,path,_ in calls), "clic devis sans requête API")
+                else:
+                    page.locator("#place-order").click()
+                    page.locator("#confirmation").wait_for(state="visible", timeout=8000)
+                    text = page.locator("#confirmation-details").inner_text()
+                    check("DM-ABCD1234" in text and "F-2026-9182" in text and "payee" in text, "confirmation ne reflète pas commande/facture")
+                    check(any(m == "POST" and path == "/api/orders" for m,path,_ in calls), "confirmation sans POST commande")
+                    if case == "FACT-18":
+                        check("payee" in text and "F-2026-9182" in text, "réponse de création obsolète ou facture manquante")
+            elif case == "FACT-05":
+                page.goto(base + "/client/dashboard.html", wait_until="domcontentloaded")
+                page.locator("#client-name").wait_for(timeout=8000)
+                page.locator('[data-tab="invoices"]').click()
+                row = page.locator("#invoices-body tr").first
+                row.wait_for()
+                check("F-2026-9182" in row.inner_text() and "12" in row.inner_text(), "liste facture différente de la réponse API")
+                check(any(m == "GET" and path == "/api/dashboard" for m,path,_ in calls), "dashboard non chargé")
+            elif case == "FACT-08":
+                page.goto(base + "/client/dashboard.html", wait_until="domcontentloaded")
+                page.locator("#client-name").wait_for(timeout=8000)
+                page.locator('[data-tab="invoices"]').click()
+                link = page.locator('#invoices-body a[href="/api/invoices/9182/pdf"]')
+                if link.count() == 0: raise MissingUI("aucun lien PDF de facture dans l'interface")
+                with page.expect_popup() as popup:
+                    with context.expect_event("response", predicate=lambda r: "/api/invoices/9182/pdf" in r.url):
+                        link.click()
+                check(not popup.value.is_closed(), "visionneuse PDF fermée")
+            else:
+                unavailable = {
+                    "FACT-02":"création de factures pour deux clients / formulaire multi-client absent",
+                    "FACT-04":"échéance calculée automatiquement sans contrôle UI dédié",
+                    "FACT-06":"écran de détail de facture absent",
+                    "FACT-07":"formulaire de changement de client absent (contrôle API IDOR, pas interaction web)",
+                    "FACT-09":"contrôle visuel/extraction du modèle PDF non exposé par l'interface",
+                    "FACT-10":"action UI de régénération PDF absente",
+                    "FACT-11":"aucun parcours UI de dégradation TCPDF absent",
+                    "FACT-12":"champ pdf_path non exposé par l'interface",
+                    "FACT-13":"formulaire/action d'envoi de facture absent",
+                    "FACT-14":"écran de relance/suspension absent",
+                    "FACT-15":"contrôle de statut paiement absent dans l'espace client",
+                    "FACT-16":"sélecteur type/période de facture absent",
+                    "FACT-17":"écran d'administration et formulaire d'avoir absent",
+                }
+                raise MissingUI(unavailable.get(case, "parcours non disponible"))
+            browser.close()
+        print(f"OK  {case} — interaction navigateur vérifiée avec réponses API simulées; aucune base créée")
+        return 0
+    except MissingUI as error:
+        print(orange(f"NON LIVRÉ {case} — {error}", sys.stderr), file=sys.stderr)
+        return 3
+    except KeyboardInterrupt:
+        print(f"INTERRUPTION {case} — arrêt demandé.", file=sys.stderr)
+        return 130
+    except Exception as error:
+        print(red(f"ÉCHEC {case} — {type(error).__name__}: {error}", sys.stderr), file=sys.stderr)
+        return 1
+    finally:
+        server.shutdown(); server.server_close(); thread.join(timeout=2)

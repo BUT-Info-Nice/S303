@@ -36,6 +36,10 @@ class TestFailure(RuntimeError):
     pass
 
 
+class NonImplementedFeature(RuntimeError):
+    pass
+
+
 def read_database_config(php: str) -> dict[str, str]:
     code = 'require $argv[1]; echo json_encode(["host" => DB_HOST, "port" => DB_PORT]);'
     result = subprocess.run([php, "-r", code, str(CONFIG)], capture_output=True, text=True, check=False)
@@ -148,7 +152,73 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
             raise TestFailure("Serveur PHP local indisponible pour ORD-23.")
         status, login_payload = api("POST", "/api/auth/login", {"email": "client@webclient.fr", "password": "sae2026"})
         if status != 200:
-            raise TestFailure(f"ORD-23 lecture seule: compte de démonstration absent/inaccessible (HTTP {status}).")
+            raise TestFailure(f"{case} lecture seule: compte de démonstration absent/inaccessible (HTTP {status}).")
+        if case.startswith("FACT-"):
+            status, listed = api("GET", "/api/invoices")
+            invoices = listed.get("invoices", [])
+            if status != 200 or not isinstance(invoices, list):
+                raise TestFailure(f"GET /api/invoices inattendu: HTTP {status}, {listed}")
+            if case == "FACT-07":
+                raise NonImplementedFeature("second client credential is not configured; refusing to create a database for this read-only IDOR check")
+            if case == "FACT-05":
+                client_id = login_payload.get("client", {}).get("id")
+                if any(str(item.get("client_id")) != str(client_id) for item in invoices):
+                    raise TestFailure("La liste expose une facture qui n'appartient pas au client connecté.")
+                print("OK  FACT-05 — GET factures réel, propriété vérifiée; aucune base recréée")
+                return 0
+            if not invoices:
+                print(orange(f"NON LIVRÉ {case} — compte de démonstration sans facture de référence; aucun schéma créé"))
+                return 3
+            invoice_id = int(invoices[0].get("id", 0))
+            if case == "FACT-06":
+                status, detail = api("GET", f"/api/invoices/{invoice_id}")
+                invoice = detail.get("invoice", {})
+                required = {"id", "client_id", "numero", "montant_ht", "montant_ttc", "type", "statut", "date_emission", "echeance"}
+                if status != 200 or not required.issubset(invoice) or str(invoice.get("client_id")) != str(login_payload.get("client", {}).get("id")):
+                    raise TestFailure(f"Détail facture incomplet ou mauvais propriétaire: HTTP {status}, {detail}")
+                print("OK  FACT-06 — détail facture réel complet; aucune base recréée")
+                return 0
+            if case in {"FACT-08", "FACT-09"} and not Path(invoices[0].get("pdf_path") or "").is_file():
+                print(orange(f"NON LIVRÉ {case} — aucune facture avec PDF déjà présent; pour respecter la lecture seule, aucune génération n'a été déclenchée"))
+                return 3
+            if case == "FACT-08":
+                request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                try:
+                    with opener.open(request, timeout=15) as response:
+                        content = response.read()
+                        content_type = response.headers.get("Content-Type", "")
+                        status = response.status
+                except urllib.error.HTTPError as error:
+                    status, content_type, content = error.code, error.headers.get("Content-Type", ""), error.read()
+                if status != 200 or not content_type.startswith("application/pdf") or not content.startswith(b"%PDF"):
+                    raise TestFailure(f"PDF invalide: HTTP {status}, type={content_type}, prefix={content[:20]!r}")
+                print("OK  FACT-08 — PDF réel servi et signature vérifiée; aucune base recréée")
+                return 0
+            if case == "FACT-09":
+                request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                try:
+                    with opener.open(request, timeout=15) as response: content = response.read(); status = response.status
+                except urllib.error.HTTPError as error: status, content = error.code, error.read()
+                if status != 200 or not content.startswith(b"%PDF"):
+                    raise TestFailure(f"PDF indisponible pour conformité: HTTP {status}")
+                extractor = shutil.which("pdftotext")
+                if not extractor:
+                    print(orange("NON LIVRÉ FACT-09 — pdftotext absent; PDF reçu mais contenu de l'annexe A non vérifiable"))
+                    return 3
+                with tempfile.NamedTemporaryFile(suffix=".pdf") as pdf_file, tempfile.NamedTemporaryFile(suffix=".txt") as text_file:
+                    pdf_file.write(content); pdf_file.flush()
+                    extracted = subprocess.run([extractor, pdf_file.name, text_file.name], capture_output=True, text=True, check=False)
+                    text = Path(text_file.name).read_text(errors="replace") if extracted.returncode == 0 else ""
+                invoice = invoices[0]
+                client_data = login_payload.get("client", {})
+                tokens = [invoice.get("numero", ""), client_data.get("nom", ""), client_data.get("email", ""),
+                          "DM DataMining", "Émis le", "Échéance", "Service", "Qté", "PU HT",
+                          "Total HT", "Sous-total HT", "TVA 20 %", "Total TTC"]
+                tokens = [token for token in tokens if token]
+                if not all(token.lower() in text.lower() for token in tokens):
+                    raise TestFailure("Le contenu PDF ne contient pas les références/montants obligatoires.")
+                print("OK  FACT-09 — contenu PDF extrait et champs minimaux vérifiés; aucune base recréée")
+                return 0
         status, _ = api("POST", "/api/cart", {"offreId": "hw-s", "options": []})
         if status != 200:
             raise TestFailure(f"{case} session isolée: ajout au panier impossible (HTTP {status}).")
@@ -176,6 +246,9 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
             raise TestFailure(f"ORD-23 devis incorrect ou écriture détectée: HTTP {status}, {payload}")
         print("OK  ORD-23 — devis vérifié, aucune écriture DB, session isolée supprimée")
         return 0
+    except NonImplementedFeature as error:
+        print(orange(f"NON LIVRÉ {case} — {error}", sys.stderr), file=sys.stderr)
+        return 3
     except (TestFailure, OSError, urllib.error.URLError, json.JSONDecodeError, KeyError) as error:
         print(red(f"ÉCHEC {case} — {error}", sys.stderr), file=sys.stderr)
         return 1
@@ -192,7 +265,7 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26))])
+    parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26)), *(f"FACT-{n:02d}" for n in range(1, 19))])
     parser.add_argument("--admin", default=os.getenv("CART_ADMIN_DB_USER"), metavar="UTILISATEUR", help="Compte MySQL administrateur TCP.")
     parser.add_argument("--admin-via-sudo", action="store_true", default=os.getenv("CART_ADMIN_VIA_SUDO") == "1", help="Utiliser sudo mysql via socket local.")
     args = parser.parse_args()
@@ -207,7 +280,7 @@ def main() -> int:
         return 2
     if args.case == "ORD-17":
         return run_order_unauthenticated_without_db(php, config)
-    if args.case in {"ORD-18", "ORD-23"}:
+    if args.case in {"ORD-18", "ORD-23", "FACT-05", "FACT-06", "FACT-07", "FACT-08", "FACT-09"}:
         return run_shared_readonly_session_case(php, args.case)
     if not mysql:
         print("ERREUR — mysql est requis pour ce scénario; aucun schéma n’a été créé.", file=sys.stderr)
@@ -238,7 +311,7 @@ def main() -> int:
     host = os.getenv("DB_HOST", config["host"])
     port = os.getenv("DB_PORT", config["port"])
     suffix = uuid.uuid4().hex[:12]
-    prefix = "cart" if args.case.startswith("CART-") else "ord"
+    prefix = "fact" if args.case.startswith("FACT-") else ("cart" if args.case.startswith("CART-") else "ord")
     db_name = f"dm_{prefix}_test_{suffix}"
     db_user = f"dm_{prefix}_{suffix}"
     db_pass = secrets.token_hex(24)
@@ -366,7 +439,72 @@ def main() -> int:
         opener_a = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
         opener_b = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
         case = args.case
-        if case == "CART-01":
+        if case.startswith("FACT-"):
+            number = int(case[-2:])
+            if number in {13, 14, 15, 17}:
+                features = {13: "aucune route d'envoi de facture", 14: "aucun endpoint de relance/suspension", 15: "aucune action client de changement de paiement", 17: "aucun endpoint d'administration pour les avoirs"}
+                raise NonImplementedFeature(features[number])
+            if number == 11:
+                raise NonImplementedFeature("test TCPDF absent non isolable sans modifier le chargement Composer de l'application")
+            if number == 16:
+                raise NonImplementedFeature("l'API de commande crée uniquement des factures ponctuelles; aucun formulaire type/période")
+            login(opener_a, email_a)
+            if number == 2:
+                add(opener_a); status_a, response_a = order(opener_a)
+                login(opener_b, email_b); add(opener_b); status_b, response_b = order(opener_b)
+                number_a = response_a.get("invoice", {}).get("numero", "")
+                number_b = response_b.get("invoice", {}).get("numero", "")
+                ok = (status_a == 200 and status_b == 200 and number_a != number_b
+                      and bool(re.fullmatch(r"F-\d{4}-\d{4}", number_a))
+                      and bool(re.fullmatch(r"F-\d{4}-\d{4}", number_b)))
+            else:
+                add(opener_a)
+                status, payload = order(opener_a)
+                invoice = payload.get("invoice") or {}
+                invoice_id = int(invoice.get("id") or 0)
+                order_id = int((payload.get("order") or {}).get("id") or 0)
+                if number == 1:
+                    owner = scalar(f"SELECT CONCAT(client_id, '|', commande_id) FROM factures WHERE id={invoice_id}") if invoice_id else ""
+                    expected = f"{(payload.get('order') or {}).get('client_id')}|{order_id}"
+                    ok = status == 200 and invoice_id > 0 and owner == expected
+                elif number == 3:
+                    ht, ttc = float(invoice.get("montant_ht", 0)), float(invoice.get("montant_ttc", 0))
+                    ok = status == 200 and round(ht * 1.2, 2) == ttc and round(ht, 2) == ht and round(ttc, 2) == ttc
+                elif number == 4:
+                    issued = date.fromisoformat(invoice.get("date_emission", "1900-01-01"))
+                    due = date.fromisoformat(invoice.get("echeance", "1900-01-01"))
+                    ok = status == 200 and (due - issued).days == 30
+                elif number == 10:
+                    path = Path(invoice.get("pdf_path") or "")
+                    if not path.is_file():
+                        raise NonImplementedFeature("TCPDF indisponible: aucun PDF à supprimer/régénérer dans le stockage isolé")
+                    path.unlink()
+                    pdf_request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                    try:
+                        with urllib.request.urlopen(pdf_request, timeout=15) as response:
+                            content = response.read(); pdf_status = response.status
+                    except urllib.error.HTTPError as error:
+                        content, pdf_status = error.read(), error.code
+                    refreshed = scalar(f"SELECT pdf_path FROM factures WHERE id={invoice_id}")
+                    ok = pdf_status == 200 and content.startswith(b"%PDF") and bool(refreshed) and Path(refreshed).is_file()
+                elif number == 12:
+                    sql_result = sql(f"UPDATE factures SET pdf_path='/etc/passwd' WHERE id={invoice_id}")
+                    if sql_result.returncode:
+                        raise TestFailure("Impossible de placer le chemin traversant dans la facture isolée.")
+                    req = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                    try:
+                        with urllib.request.urlopen(req, timeout=10) as response: pdf_status, body = response.status, response.read()
+                    except urllib.error.HTTPError as error: pdf_status, body = error.code, error.read()
+                    ok = pdf_status == 403 and b"CREATE TABLE" not in body
+                elif number == 18:
+                    ok = status == 200 and invoice.get("statut") == "payee" and "pdf_path" in invoice and bool(invoice.get("numero"))
+                else:
+                    raise NonImplementedFeature("contrôle non disponible sans altérer l'état réel; cas protégé contre les mutations partagées")
+            if not ok:
+                raise TestFailure(f"{case} — critère non satisfait; statut={locals().get('status', 'multi')}, facture={locals().get('invoice', {})}")
+            print(f"OK  {case} — backend réel vérifié sur schéma jetable; DB partagée intacte")
+            outcome = 0
+        elif case == "CART-01":
             login(opener_a, email_a)
             status, payload = add(opener_a)
             rows = payload.get("cart", {})
@@ -608,6 +746,9 @@ def main() -> int:
     except KeyboardInterrupt:
         outcome = 130
         print(f"INTERRUPTION {args.case} — arrêt demandé; nettoyage des ressources temporaires.", file=sys.stderr)
+    except NonImplementedFeature as error:
+        outcome = 3
+        print(orange(f"NON LIVRÉ {args.case} — {error}", sys.stderr), file=sys.stderr)
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError, IndexError, KeyError, TypeError, ValueError) as error:
         print(red(f"ÉCHEC {args.case} — {error}", sys.stderr), file=sys.stderr)
     finally:
