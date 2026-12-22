@@ -25,7 +25,7 @@ class AuthController extends Controller
         $clientModel = new Client();
         $client = $clientModel->findByEmail($email);
 
-        if (!$client || !$clientModel->verifyPassword($client, $password)) {
+        if (!$client || empty($client['est_actif']) || !$clientModel->verifyPassword($client, $password)) {
             $this->error('Identifiants invalides.', 401);
         }
 

@@ -54,10 +54,17 @@ def main(case: str) -> int:
             command.append("--admin-via-sudo")
         result = subprocess.run(command, text=True, check=False)
         return result.returncode
-    if case == "AUTH-16":
-        return skip(case, "la comparaison d’ID de session pré/post-login nécessite instrumentation du cookie côté serveur; ne pas prétendre la valider depuis le seul navigateur")
     if case == "AUTH-12":
-        return skip(case, "désactiver un vrai compte est une mutation; nécessite un compte inactif précréé en recette isolée")
+        import subprocess
+        from pathlib import Path
+        runner = Path(__file__).with_name("test_cat07_isolated_db.py")
+        command = [sys.executable, str(runner), "--scenario", "auth12"]
+        admin_user = os.getenv("CAT07_ADMIN_DB_USER")
+        if admin_user:
+            command.extend(["--admin", admin_user])
+        if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
+            command.append("--admin-via-sudo")
+        return subprocess.run(command, text=True, check=False).returncode
     if case == "AUTH-19":
         print("NON LIVRÉ AUTH-19 — aucune inscription client n’est exposée par l’interface/API actuelle.")
         return 0
@@ -155,7 +162,7 @@ def main(case: str) -> int:
                     ok("mot de passe oublié reste un lien e-mail d’assistance, sans fausse réinitialisation", href.startswith("mailto:") and page.locator("form").count() == 1)
             finally:
                 browser.close()
-    elif case in {"AUTH-01", "AUTH-08", "AUTH-10", "AUTH-15", "AUTH-20"}:
+    elif case in {"AUTH-01", "AUTH-08", "AUTH-10", "AUTH-15", "AUTH-16", "AUTH-20"}:
         if not PASSWORD:
             return skip(case, "SAE_TEST_PASSWORD non défini; utilisez l’agrégateur pour saisir le mot de passe une fois")
         with sync_playwright() as p:
@@ -165,19 +172,40 @@ def main(case: str) -> int:
             try:
                 page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
                 page.locator("#login-form").wait_for(timeout=12_000)
+                session_before = ""
+                if case == "AUTH-16":
+                    page.evaluate("async () => { await fetch('/api/csrf', {credentials:'same-origin'}); }")
+                    before_cookies = context.cookies()
+                    session_before = next((cookie["value"] for cookie in before_cookies if cookie["name"] == "PHPSESSID"), "")
                 page.locator("#email").fill(EMAIL)
                 page.locator("#password").fill(PASSWORD)
                 page.locator('#login-form button[type="submit"]').click()
                 page.wait_for_url("**/espace-client/tableau-de-bord", timeout=20_000)
                 page.locator("#client-email").wait_for(timeout=12_000)
                 ok("connexion valide ouvre le dashboard", page.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
+                if case == "AUTH-16":
+                    after_cookies = context.cookies()
+                    session_after = next((cookie["value"] for cookie in after_cookies if cookie["name"] == "PHPSESSID"), "")
+                    ok("ID de session régénéré à la connexion", bool(session_before and session_after and session_before != session_after), f"avant présent={bool(session_before)}, après présent={bool(session_after)}, valeurs différentes={session_before != session_after}")
                 if case == "AUTH-10":
+                    dashboard_url = urljoin(BASE + "/", "espace-client/tableau-de-bord")
                     page.reload(wait_until="domcontentloaded")
-                    page.locator("#client-email").wait_for(timeout=12_000)
+                    page.wait_for_function(
+                        "async () => { try { const r = await fetch('/api/auth/me', {credentials:'same-origin'}); "
+                        "return r.status === 200; } catch (_) { return false; } }",
+                        timeout=15_000,
+                    )
+                    reload_client = page.evaluate("async () => { const r=await fetch('/api/auth/me',{credentials:'same-origin'}); return r.ok ? (await r.json()).client : null; }")
+                    ok("session conservée après rechargement", bool(reload_client) and reload_client.get("email", "").lower() == EMAIL.lower(), json.dumps(reload_client)[:180])
                     second = context.new_page()
-                    second.goto(page.url, wait_until="domcontentloaded", timeout=25_000)
-                    second.locator("#client-email").wait_for(timeout=12_000)
-                    ok("session conservée après rechargement et nouvel onglet", second.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
+                    second.goto(dashboard_url, wait_until="domcontentloaded", timeout=25_000)
+                    second.wait_for_function(
+                        "async () => { try { const r = await fetch('/api/auth/me', {credentials:'same-origin'}); "
+                        "return r.status === 200; } catch (_) { return false; } }",
+                        timeout=15_000,
+                    )
+                    second_client = second.evaluate("async () => { const r=await fetch('/api/auth/me',{credentials:'same-origin'}); return r.ok ? (await r.json()).client : null; }")
+                    ok("session conservée dans un nouvel onglet", bool(second_client) and second_client.get("email", "").lower() == EMAIL.lower(), json.dumps(second_client)[:180])
                     second.close()
                 if case == "AUTH-15":
                     payloads = page.evaluate("async () => Promise.all(['/api/auth/me','/api/dashboard'].map(async u => {const r=await fetch(u,{credentials:'same-origin'});return {status:r.status,data:await r.json()}}))")

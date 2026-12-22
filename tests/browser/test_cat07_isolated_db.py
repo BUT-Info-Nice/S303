@@ -59,7 +59,7 @@ def main() -> int:
     parser_msg = "Tests API isolés dans une base jetable, avec utilisateur temporaire limité à son schéma."
     import argparse
     parser = argparse.ArgumentParser(description=parser_msg)
-    parser.add_argument("--scenario", choices=("cat07", "dom02", "dom11", "auth06", "auth07"), default="cat07", help="Scénario isolé à exécuter.")
+    parser.add_argument("--scenario", choices=("cat07", "dom02", "dom11", "auth06", "auth07", "auth12"), default="cat07", help="Scénario isolé à exécuter.")
     parser.add_argument("--admin", "--admin-user", dest="admin_user", default=os.environ.get("CAT07_ADMIN_DB_USER"), metavar="UTILISATEUR", help="Compte MySQL administrateur TCP; le mot de passe sera demandé de façon masquée. Alias: --admin-user.")
     parser.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local (Debian/MariaDB root-auth-socket).")
     args = parser.parse_args()
@@ -93,7 +93,7 @@ def main() -> int:
     host = os.environ.get("DB_HOST", config["host"])
     port = os.environ.get("DB_PORT", config["port"])
     suffix = uuid.uuid4().hex[:12]
-    auth_emails = [f"auth-{suffix}@example.invalid", f"auth-reset-{suffix}@example.invalid"]
+    auth_emails = [f"auth-{suffix}@example.invalid", f"auth-reset-{suffix}@example.invalid", f"auth-inactive-{suffix}@example.invalid"]
     db_name = f"dm_cat07_test_{suffix}"
     test_user = f"dm_cat07_{suffix}"
     test_pass = secrets.token_hex(24)
@@ -230,7 +230,7 @@ def main() -> int:
                 if statuses[:5] != [401] * 5 or statuses[5] != 429:
                     raise TestFailure(f"AUTH-06 attendu 5 x HTTP 401 puis HTTP 429, reçu: {statuses}")
                 print("OK  AUTH-06 — 5 échecs permis, 6e tentative limitée (HTTP 429)")
-            else:
+            elif args.scenario == "auth07":
                 # The known demo password/hash is used only inside the disposable schema,
                 # under a freshly generated identity; the shared demo account is untouched.
                 test_email = f"auth-reset-{suffix}@example.invalid"
@@ -249,6 +249,18 @@ def main() -> int:
                 if statuses_before != [401] * 3 or valid_status != 200 or after_success != 401:
                     raise TestFailure(f"AUTH-07 échec: avant={statuses_before}, succès={valid_status}, après={after_success}")
                 print("OK  AUTH-07 — identité jetable: 3 échecs, connexion réussie, nouvel échec accepté")
+            else:
+                test_email = f"auth-inactive-{suffix}@example.invalid"
+                inserted_client = test_sql(
+                    "INSERT INTO clients (nom, email, mot_de_passe, telephone, est_actif) VALUES "
+                    f"('AUTH inactive test', '{test_email}', '$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy', '0600000000', 0)"
+                )
+                if inserted_client.returncode:
+                    raise TestFailure("Création du client inactif dans la base jetable impossible: " + inserted_client.stderr.strip())
+                status, payload = api_auth_status(base, test_email, "sae2026", opener)
+                if status != 401 or "Identifiants invalides" not in json.dumps(payload):
+                    raise TestFailure(f"AUTH-12 attendu HTTP 401 générique, reçu HTTP {status}: {payload}")
+                print("OK  AUTH-12 — compte inactif isolé refusé avec réponse générique HTTP 401")
         elif args.scenario == "cat07":
             hw_s = next((offer for offer in initial if offer.get("id") == "hw-s"), None)
             if not hw_s:
@@ -320,7 +332,7 @@ def main() -> int:
             print("OK  domaine témoin supprimé de la base isolée")
         outcome = 0
     except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
-        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11", "auth06": "AUTH-06", "auth07": "AUTH-07"}[args.scenario]
+        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11", "auth06": "AUTH-06", "auth07": "AUTH-07", "auth12": "AUTH-12"}[args.scenario]
         print(f"ÉCHEC {case_id} — {error}", file=sys.stderr)
     finally:
         if server is not None:
@@ -347,7 +359,7 @@ def main() -> int:
             else:
                 print("OK  base et utilisateur temporaires supprimés; base partagée inchangée")
     if outcome == 0:
-        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11", "auth06": "AUTH-06", "auth07": "AUTH-07"}[args.scenario]
+        case_id = {"cat07": "CAT-07", "dom02": "DOM-02", "dom11": "DOM-11", "auth06": "AUTH-06", "auth07": "AUTH-07", "auth12": "AUTH-12"}[args.scenario]
         print(f"SUCCÈS — {case_id} exécuté sur base isolée; aucune mutation de la base partagée.")
     return outcome
 
