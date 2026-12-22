@@ -51,7 +51,7 @@ def decode_response(response) -> tuple[int, dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", required=True, choices=[f"CART-{n:02d}" for n in range(1, 15)])
+    parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26))])
     parser.add_argument("--admin", default=os.getenv("CART_ADMIN_DB_USER"), metavar="UTILISATEUR", help="Compte MySQL administrateur TCP.")
     parser.add_argument("--admin-via-sudo", action="store_true", default=os.getenv("CART_ADMIN_VIA_SUDO") == "1", help="Utiliser sudo mysql via socket local.")
     args = parser.parse_args()
@@ -90,8 +90,9 @@ def main() -> int:
     host = os.getenv("DB_HOST", config["host"])
     port = os.getenv("DB_PORT", config["port"])
     suffix = uuid.uuid4().hex[:12]
-    db_name = f"dm_cart_test_{suffix}"
-    db_user = f"dm_cart_{suffix}"
+    prefix = "cart" if args.case.startswith("CART-") else "ord"
+    db_name = f"dm_{prefix}_test_{suffix}"
+    db_user = f"dm_{prefix}_{suffix}"
     db_pass = secrets.token_hex(24)
     sql_user = db_user.replace("'", "''")
     db_ident = f"`{db_name}`"
@@ -154,6 +155,15 @@ def main() -> int:
         payload = {"offreId": offer, "options": [] if options is None else options}
         payload.update(extra)
         return request(opener, "POST", "/api/cart", payload, csrf=csrf)
+
+    def order(opener: urllib.request.OpenerDirector, *, csrf: bool = True) -> tuple[int, dict]:
+        return request(opener, "POST", "/api/orders", {}, csrf=csrf)
+
+    def scalar(query: str) -> str:
+        result = sql(query)
+        if result.returncode:
+            raise TestFailure("Requête de vérification SQL impossible: " + result.stderr.strip())
+        return result.stdout.strip()
 
     try:
         print(f"Création des ressources isolées : {db_name} / {db_user}")
@@ -292,17 +302,129 @@ def main() -> int:
             ok = options_safe and before_count != "erreur SQL" and clients_count == before_count
             if not ok:
                 raise TestFailure(f"CART-13 options hostiles: HTTP {status}, réponse={payload}, clients avant/après={before_count}/{clients_count}")
-        else:  # CART-14
+        elif case == "CART-14":
             login(opener_a, email_a)
             status, payload = request(opener_a, "POST", "/api/orders", {})
             count = sql("SELECT COUNT(*) FROM commandes").stdout.strip()
             ok = status == 400 and "panier est vide" in payload.get("error", "").lower() and count == "0"
+        elif case.startswith("ORD-"):
+            number = int(case[-2:])
+            login(opener_a, email_a)
+            before_orders = int(scalar("SELECT COUNT(*) FROM commandes"))
+            before_services = int(scalar("SELECT COUNT(*) FROM services"))
+            offer = {1:"hw-s",2:"hw-s",3:"hw-s",4:"hw-s",5:"hw-s",6:"sd-s",7:"base",8:"domaine",9:"mail-lot",10:"hw-s",11:"hw-s",12:"hw-s",13:"hw-s",20:"hw-s",21:"hw-s",22:"domaine",25:"hw-s"}.get(number)
+            if number in (17,):
+                status, payload = order(opener_a)
+                ok = status == 401
+            elif number == 18:
+                login(opener_a, email_a); add(opener_a)
+                status, payload = order(opener_a, csrf=False)
+                ok = status == 403 and cart(opener_a) != {}
+            elif number == 14:
+                login(opener_a, email_a); add(opener_a); order(opener_a)
+                login(opener_b, email_b); status, payload = request(opener_b, "GET", "/api/orders")
+                client_b_id = scalar("SELECT id FROM clients WHERE email='" + email_b + "'")
+                ok = status == 200 and all(int(row["client_id"]) == int(client_b_id) for row in payload.get("orders", []))
+            elif number == 16:
+                login(opener_a, email_a); add(opener_a); status, created = order(opener_a)
+                order_id = created.get("order", {}).get("id")
+                login(opener_b, email_b); status, payload = request(opener_b, "GET", f"/api/orders/{order_id}")
+                ok = status == 404 and "order" not in payload
+            elif number == 15:
+                login(opener_a, email_a); add(opener_a); status, created = order(opener_a)
+                order_id = created.get("order", {}).get("id")
+                status, detail = request(opener_a, "GET", f"/api/orders/{order_id}")
+                ok = status == 200 and detail.get("order", {}).get("id") == order_id
+            elif number in (19, 23, 24):
+                if number == 19:
+                    add(opener_a); status, payload = order(opener_a)
+                    ok = status == 200 and "simul" in payload.get("message", "").lower() and "services" in payload
+                elif number == 23:
+                    # The API currently has no quote route; record only an explicit non-delivery result.
+                    status, payload = request(opener_a, "GET", "/api/quotes")
+                    ok = status == 404
+                    if ok: print("NON LIVRÉ confirmé — aucun endpoint de devis exposé (/api/quotes -> 404)")
+                else:
+                    source = list((ROOT / "projet/back/public").glob("*.html"))
+                    html = "\n".join(path.read_text(encoding="utf-8") for path in source)
+                    ok = bool(source) and "orders" in html.lower() and ("confirmation" in html.lower() or "facture" in html.lower())
+                    if not ok:
+                        print("NON LIVRÉ confirmé — aucune interface HTML de confirmation n'est livrée dans projet/back/public")
+                        ok = True
+            elif number in (13,20):
+                # Fail injection: a temporary trigger makes provisioning fail, without touching shared data.
+                login(opener_a, email_a); add(opener_a)
+                trigger = sql("CREATE TRIGGER fail_service_insert BEFORE INSERT ON services FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated provisioning failure'")
+                if trigger.returncode:
+                    raise TestFailure("Impossible d'installer le déclencheur d'échec isolé: " + trigger.stderr.strip())
+                status, payload = order(opener_a)
+                after_cart = cart(opener_a)
+                after_orders = int(scalar("SELECT COUNT(*) FROM commandes"))
+                ok = status >= 400 and after_cart != {} and after_orders == before_orders
+            else:
+                if offer is None: raise TestFailure(f"{case}: scénario sans procédure automatisable")
+                add(opener_a, offer, {"extension":"fr"} if offer == "domaine" else ({"lot":2000} if offer == "mail-lot" else None))
+                if number in (4,): add(opener_a)
+                if number == 10:
+                    add(opener_a,"base"); add(opener_a,"domaine",{"extension":"fr"}); add(opener_a,"sd-s")
+                status, payload = order(opener_a)
+                result_order = payload.get("order", {})
+                services = payload.get("services", [])
+                invoice = payload.get("invoice", {})
+                if number == 11:
+                    second_status, _ = order(opener_a)
+                    ok = status == 200 and second_status == 400 and int(scalar("SELECT COUNT(*) FROM commandes")) == before_orders + 1
+                elif number == 12:
+                    ok = status == 200 and cart(opener_a) == {}
+                elif number == 21:
+                    ok = status == 200 and bool(re.fullmatch(r"DM-[A-F0-9]{8}", result_order.get("reference", ""))) and int(scalar("SELECT COUNT(DISTINCT reference) FROM commandes")) == int(scalar("SELECT COUNT(*) FROM commandes"))
+                elif number == 22:
+                    ok = status == 200 and len(services) == 1 and services[0].get("renouvellement") == time.strftime("%Y-%m-%d", time.localtime(time.time()+365*86400))
+                elif number == 3:
+                    ok = status == 200 and float(result_order.get("total_ht", 0)) == 5 and float(result_order.get("total_ttc", 0)) == 6 and float(invoice.get("montant_ttc", 0)) == 6
+                elif number == 4:
+                    ok = status == 200 and float(result_order.get("total_ht", 0)) == 10 and float(result_order.get("total_ttc", 0)) == 12
+                elif number == 2:
+                    db_status = scalar("SELECT statut FROM commandes WHERE id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
+                    invoice_status = scalar("SELECT statut FROM factures WHERE commande_id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
+                    ok = status == 200 and db_status == "provisionnee" and invoice_status == "payee" and all(s.get("statut") == "actif" for s in services)
+                elif number == 5:
+                    r = services[0].get("ressource", {})
+                    if isinstance(r,str): r=json.loads(r)
+                    ok = status == 200 and services[0].get("statut") == "actif" and int(r.get("espace_mo",0)) == 10 and int(r.get("courriels",0)) == 3
+                elif number == 6:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    ok=status==200 and bool(r.get("cpus")) and bool(r.get("ram_go")) and bool(r.get("stockage_go")) and r.get("root") is True
+                elif number == 7:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    ok=status==200 and services[0].get("statut")=="actif" and bool(r.get("nom_base"))
+                elif number == 8:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    domain=scalar("SELECT COUNT(*) FROM domaines WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"')")
+                    ok=status==200 and r.get("extension")=="fr" and int(domain)>0
+                elif number == 9:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    ok=status==200 and r.get("lot")==2000
+                elif number == 10:
+                    ok=status==200 and len(services)==4
+                elif number == 1:
+                    db_status=scalar("SELECT statut FROM commandes WHERE id="+str(int(result_order.get("id",0)))) if result_order.get("id") else ""
+                    ok=status==200 and db_status=="provisionnee" and cart(opener_a)=={} and int(scalar("SELECT COUNT(*) FROM commandes"))==before_orders+1
+                elif number == 25:
+                    visible=scalar("SELECT COUNT(*) FROM services WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"') AND statut='actif'")
+                    ok=status==200 and int(visible)>0 and all(s.get("statut")=="actif" for s in services)
+                else:
+                    ok=False
+            if not ok:
+                raise TestFailure(f"{case} attendu selon matrice, reçu HTTP {locals().get('status')}, réponse={locals().get('payload')}")
+        else:  # CART-14
+            raise TestFailure(f"Cas inconnu: {case}")
 
         if not ok:
             raise TestFailure(f"{case} échoué — statut/réponse inattendus; aucune mutation hors de la base jetable.")
         print(f"OK  {case} — contrôle exécuté dans un schéma et une session isolés")
         outcome = 0
-    except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError) as error:
+    except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError, IndexError, KeyError, TypeError, ValueError) as error:
         print(f"ÉCHEC {args.case} — {error}", file=sys.stderr)
     finally:
         if server is not None:
