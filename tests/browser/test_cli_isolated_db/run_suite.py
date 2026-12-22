@@ -42,10 +42,14 @@ def main() -> int:
     for number in selected:
         case = f"CLI-{number:02d}"
         print(f"\n===== {case} =====", flush=True)
-        result = subprocess.run(
-            [sys.executable, str(HERE / f"test_cli{number:02d}.py")],
-            cwd=HERE, check=False,
-        )
+        try:
+            result = subprocess.run(
+                [sys.executable, str(HERE / f"test_cli{number:02d}.py")],
+                cwd=HERE, check=False,
+            )
+        except KeyboardInterrupt:
+            print(f"\nSuite interrompue pendant {case}; les cas restants ne sont pas exécutés.", file=sys.stderr)
+            return 130
         if result.returncode == 130:
             print(f"Suite interrompue pendant {case}; les cas suivants ne sont pas exécutés.", file=sys.stderr)
             return 130

@@ -230,13 +230,12 @@ def run_case(case: str) -> int:
                 check(rows.count() == 5 and "Page 1 sur 2" in page.locator("#pg-range").inner_text(), "pagination initiale incorrecte")
                 page.get_by_role("link", name="Page suivante").click()
                 check(rows.count() == 2 and "Service test 6" in rows.nth(0).inner_text(), "page suivante incorrecte")
+                page.get_by_role("link", name="Page précédente").click()
+                check("Page 1 sur 2" in page.locator("#pg-range").inner_text(), "bouton page précédente incorrect")
                 page.get_by_role("link", name="Dernière page").click()
                 check("Page 2 sur 2" in page.locator("#pg-range").inner_text(), "bouton dernière page incorrect")
                 page.get_by_role("link", name="Première page").click()
                 check("Page 1 sur 2" in page.locator("#pg-range").inner_text(), "bouton première page incorrect")
-                page.get_by_role("link", name="Page suivante").click()
-                page.get_by_role("link", name="Page précédente").click()
-                check("Page 1 sur 2" in page.locator("#pg-range").inner_text(), "bouton page précédente incorrect")
             elif case == "CLI-12":
                 search = page.locator("#global-search")
                 if search.count() == 0:
@@ -269,6 +268,9 @@ def run_case(case: str) -> int:
             browser.close()
         print(f"OK  {case} — contrôle navigateur exécuté avec API simulée et sans écriture DB")
         return 0
+    except KeyboardInterrupt:
+        print(f"INTERRUPTION {case} — arrêt demandé.", file=sys.stderr)
+        return 130
     except NotImplementedFeature as error:
         print(orange(f"NON IMPLÉMENTÉ {case} — {error}", sys.stderr), file=sys.stderr)
         return 3
