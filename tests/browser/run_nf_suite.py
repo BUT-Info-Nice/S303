@@ -55,7 +55,14 @@ def check(label: str, condition: bool, detail: str = "") -> None:
 
 
 def wait_spa(page: Page) -> None:
-    page.wait_for_function("!document.documentElement.hasAttribute('data-route-loading') && !!document.querySelector('header.topbar') && !!document.querySelector('main h1')", timeout=20_000)
+    # SPA completion is independent of semantic-content assertions. Keeping the H1
+    # out of this wait makes missing headings fail at the relevant assertion rather
+    # than appearing as a generic navigation timeout.
+    page.wait_for_function(
+        "!document.documentElement.hasAttribute('data-route-loading') && "
+        "!!document.querySelector('header.topbar') && !!document.querySelector('main')",
+        timeout=20_000,
+    )
 
 
 def safe_page(context: BrowserContext, path: str, *, wait: str = "domcontentloaded") -> Page:
@@ -74,6 +81,7 @@ def smoke(browser: Browser, engine_name: str) -> None:
         for path in MAIN_PAGES:
             page = safe_page(context, path)
             wait_spa(page)
+            check(f"{engine_name}: {path or 'accueil'} expose un titre principal", page.locator("main h1").count() == 1)
             check(f"{engine_name}: {path or 'accueil'} a un titre et du contenu", bool(page.title().strip()) and bool(page.locator("body").inner_text().strip()))
             nav_links = page.locator("header.topbar nav a[href]")
             check(f"{engine_name}: navigation principale présente", nav_links.count() >= 5)
