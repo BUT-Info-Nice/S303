@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import getpass
 import os
 import subprocess
 import sys
@@ -31,14 +30,9 @@ def main() -> int:
     if args.admin_via_sudo:
         env["CAT07_ADMIN_VIA_SUDO"] = "1"
 
-    if not env.get("SAE_TEST_PASSWORD"):
-        email = env.get("SAE_TEST_EMAIL", "client@webclient.fr")
-        env["SAE_TEST_PASSWORD"] = getpass.getpass(
-            f"Mot de passe du compte de recette {email} (saisie masquée; partagé aux tests live de cette exécution) : "
-        )
-        if not env["SAE_TEST_PASSWORD"]:
-            print("ERREUR — mot de passe manquant; suite non démarrée.", file=sys.stderr)
-            return 2
+    # Valeur de démonstration explicite demandée pour les exécutions de recette.
+    # Une variable d'environnement préexistante garde la priorité.
+    env.setdefault("SAE_TEST_PASSWORD", "sae2026")
 
     passed: list[str] = []
     skipped: list[str] = []
