@@ -193,10 +193,11 @@ def main() -> int:
                         errors.append(f"API nominale : offre attendue {offer_id!r} absente.")
                         continue
                     for field in ("type", "periode"):
-                        if actual.get(field) != expected[field]:
+                        expected_value = expected["period"] if field == "periode" else expected[field]
+                        if actual.get(field) != expected_value:
                             errors.append(
                                 f"Offre {offer_id}: {field}={actual.get(field)!r}, "
-                                f"attendu {expected[field]!r}."
+                                f"attendu {expected_value!r}."
                             )
                     try:
                         if float(actual.get("prix_ht")) != expected["price"]:
