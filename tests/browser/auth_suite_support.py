@@ -66,23 +66,18 @@ def main(case: str) -> int:
             command.append("--admin-via-sudo")
         return subprocess.run(command, text=True, check=False).returncode
     if case == "AUTH-19":
-        # Read-only probe only: never submit registration data or create an account.
-        registration_status, _ = anonymous_get("/api/auth/register")
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-            try:
-                page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
-                links = page.get_by_role("link", name=re.compile(r"inscri|créer un compte|register|sign up", re.I)).count()
-                route_absent = registration_status == 404
-                if route_absent and links == 0:
-                    print("OK AUTH-19 vérification non mutative — route GET /api/auth/register HTTP 404 et aucun lien d’inscription visible")
-                    print("NON LIVRÉ AUTH-19 — la création de compte client n’est pas proposée; aucune tentative de création effectuée.")
-                    return 0
-                print(f"ÉCHEC AUTH-19 — présence potentielle d’une inscription (HTTP {registration_status}, liens visibles={links}); test de création non lancé par sécurité.", file=sys.stderr)
-                return 1
-            finally:
-                browser.close()
+        import subprocess
+        from pathlib import Path
+        runner = Path(__file__).with_name("test_cat07_isolated_db.py")
+        command = [sys.executable, str(runner), "--scenario", "auth19"]
+        admin_user = os.getenv("CAT07_ADMIN_DB_USER")
+        if admin_user:
+            command.extend(["--admin", admin_user])
+        if os.getenv("CAT07_ADMIN_VIA_SUDO") == "1":
+            command.append("--admin-via-sudo")
+        result = subprocess.run(command, text=True, check=False)
+        if result.returncode:
+            return result.returncode
 
     failures: list[str] = []
     checks = 0
@@ -95,7 +90,17 @@ def main(case: str) -> int:
         else:
             failures.append(f"{label}{(': ' + detail) if detail else ''}")
 
-    if case == "AUTH-09":
+    if case == "AUTH-19":
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            try:
+                page.goto(urljoin(BASE + "/", "client/register.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.locator("#register-form").wait_for(timeout=12_000)
+                ok("formulaire d’inscription accessible", page.locator("#nom").count() == 1 and page.locator("#email").count() == 1 and page.locator("#password-confirm").count() == 1)
+            finally:
+                browser.close()
+    elif case == "AUTH-09":
         for path in ("/api/auth/me", "/api/dashboard", "/api/cart"):
             status, _ = anonymous_get(path)
             ok(f"{path} anonyme -> HTTP 401", status == 401, f"HTTP {status}")

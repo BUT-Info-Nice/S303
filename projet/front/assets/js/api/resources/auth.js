@@ -3,6 +3,13 @@
   'use strict';
   var API = window.API;
   API.auth = {
+    register: function (details) {
+      return API.request('POST', '/auth/register', details).then(function (payload) {
+        var client = API.validate.object(payload, 'client');
+        API.resetCsrf();
+        return client;
+      });
+    },
     login: function (email, password) {
       return API.request('POST', '/auth/login', { email: email, password: password }).then(
         function (payload) {
