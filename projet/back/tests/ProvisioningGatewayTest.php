@@ -12,8 +12,9 @@ final class ProvisioningGatewayTest extends TestCase
         $oldMode = getenv('SAE_PROVISIONING_MODE');
         $oldPaymentOptIn = getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING');
         try {
-            putenv('SAE_PROVISIONING_MODE');
-            putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING');
+            // Empty values are deterministic in PHP CLI even when variables were unset.
+            putenv('SAE_PROVISIONING_MODE=');
+            putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=');
             $this->assertFalse(SystemProvisioningGateway::enabled(), 'system mode must be off by default');
             $this->assertRejectedBeforeSpawn([], 'Le provisionnement système est désactivé.');
 
@@ -35,7 +36,11 @@ final class ProvisioningGatewayTest extends TestCase
             SystemProvisioningGateway::provision($payload);
             $this->assertFalse(true, 'gateway must reject before starting the helper');
         } catch (RuntimeException $error) {
-            $this->assertContains($expectedMessage, $error->getMessage(), 'gateway rejection reason');
+            $this->assertContains(
+                $expectedMessage,
+                $error->getMessage(),
+                'gateway rejection reason; received: ' . $error->getMessage()
+            );
         }
     }
 
