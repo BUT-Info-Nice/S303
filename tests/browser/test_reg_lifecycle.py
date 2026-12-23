@@ -71,6 +71,7 @@ def wait_port(port: int, process: subprocess.Popen, label: str) -> None:
 class AppProxy(SimpleHTTPRequestHandler):
     """Serve real static front files and proxy /api to the isolated PHP server."""
     api_origin = ""
+    api_trace: list[tuple[str, str, int, str]] = []
 
     def __init__(self, *args, directory=None, **kwargs):
         super().__init__(*args, directory=str(FRONT), **kwargs)
@@ -101,6 +102,8 @@ class AppProxy(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+        if urlsplit(self.path).path.startswith("/api/"):
+            AppProxy.api_trace.append((self.command, self.path, status, payload[:400].decode("utf-8", errors="replace")))
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -219,6 +222,7 @@ def run_reg01_and_17(db: DisposableDB) -> None:
                                       cwd=BACK, env=php_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wait_port(api_port, php_process, "API PHP")
         AppProxy.api_origin = f"http://127.0.0.1:{api_port}"
+        AppProxy.api_trace = []
         handler = lambda *a, **kw: AppProxy(*a, **kw, directory=str(FRONT))
         web_process = ThreadingHTTPServer(("127.0.0.1", web_port), handler)
         threading.Thread(target=web_process.serve_forever, daemon=True).start()
@@ -238,8 +242,42 @@ def run_reg01_and_17(db: DisposableDB) -> None:
             page.goto(f"http://127.0.0.1:{web_port}/espace-client/commande", wait_until="domcontentloaded")
             page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=10000)
             page.locator("#offer-select").select_option("hw-s")
-            page.locator("#add-offer").click()
-            page.locator("#cart-items").get_by_text("hw-s", exact=False).wait_for()
+            try:
+                with page.expect_response(
+                    lambda response: urlsplit(response.url).path.rstrip("/") == "/api/cart"
+                    and response.request.method == "POST",
+                    timeout=12000,
+                ) as add_response_info:
+                    page.locator("#add-offer").click()
+                add_response = add_response_info.value
+            except Exception as error:
+                raise CheckFailure(
+                    "Aucune réponse à POST /api/cart après le clic; "
+                    f"alert UI={page.locator('#checkout-alert').inner_text()}; "
+                    f"trace API={AppProxy.api_trace[-12:]}"
+                ) from error
+            if not add_response.ok:
+                raise CheckFailure(
+                    f"Ajout panier API HTTP {add_response.status}: {add_response.text()}; "
+                    f"alert UI={page.locator('#checkout-alert').inner_text()}; "
+                    f"trace API={AppProxy.api_trace[-12:]}"
+                )
+            try:
+                added_payload = add_response.json()
+            except Exception as error:
+                raise CheckFailure(f"Réponse POST /api/cart non JSON: {add_response.text()}") from error
+            if not isinstance(added_payload.get("cart"), dict) or not any(
+                item.get("offre_id") == "hw-s" for item in added_payload["cart"].values()
+                if isinstance(item, dict)
+            ):
+                raise CheckFailure(f"Réponse POST /api/cart sans HW-S: {added_payload}")
+            try:
+                page.locator("#cart-items").get_by_text("hw-s", exact=False).wait_for(timeout=8000)
+            except Exception as error:
+                raise CheckFailure(
+                    "API POST /cart a répondu avec succès mais l’article n’apparaît pas; "
+                    f"cart UI={page.locator('#cart-items').inner_text()}; trace={AppProxy.api_trace[-8:]}"
+                ) from error
             page.locator("#make-quote").click()
             page.locator("#quote-panel").wait_for(state="visible")
             quote = page.locator("#quote-details").inner_text()
