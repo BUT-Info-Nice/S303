@@ -1,15 +1,62 @@
 from __future__ import annotations
 
+import json
 import os
+import tempfile
 import unittest
+import inspect
 from pathlib import Path
 from unittest.mock import patch
 
 from sae_provision.install_server.config import InstallConfig
 from sae_provision.verify.context import Context
+from sae_provision.setup_server.cli import execute, install_customer_provisioner
 
 
 class ServerToolConfigTests(unittest.TestCase):
+    def test_setup_installs_the_customer_helper_after_packages(self):
+        source = inspect.getsource(execute)
+        self.assertLess(source.index("install_packages()"), source.index("install_customer_provisioner()"))
+
+    def test_customer_helper_installs_disabled_root_config_and_narrow_sudoers(self):
+        with tempfile.TemporaryDirectory() as temporary, patch("sae_provision.setup_server.cli.run") as run:
+            root = Path(temporary)
+            install_customer_provisioner(root)
+
+            helper = root / "usr/local/sbin/sae-provision-customer"
+            config = root / "etc/sae/customer-provisioning.json"
+            sudoers = root / "etc/sudoers.d/sae-provision-customer"
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o750)
+            self.assertIn("python3 -m sae_provision.customer_resources", helper.read_text())
+            self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(json.loads(config.read_text())["enabled"])
+            self.assertEqual(sudoers.stat().st_mode & 0o777, 0o440)
+            self.assertEqual(
+                sudoers.read_text(),
+                'www-data ALL=(root) NOPASSWD: /usr/local/sbin/sae-provision-customer ""\n',
+            )
+            run.assert_called_once_with("visudo", "-cf", str(sudoers.with_name(".sae-provision-customer.new")))
+
+    def test_customer_helper_does_not_publish_sudoers_if_visudo_rejects_it(self):
+        with tempfile.TemporaryDirectory() as temporary, patch(
+            "sae_provision.setup_server.cli.run", side_effect=RuntimeError("invalid sudoers")
+        ):
+            root = Path(temporary)
+            with self.assertRaisesRegex(RuntimeError, "invalid sudoers"):
+                install_customer_provisioner(root)
+            sudoers_dir = root / "etc/sudoers.d"
+            self.assertFalse((sudoers_dir / "sae-provision-customer").exists())
+            self.assertFalse((sudoers_dir / ".sae-provision-customer.new").exists())
+
+    def test_customer_helper_preserves_existing_lab_policy(self):
+        with tempfile.TemporaryDirectory() as temporary, patch("sae_provision.setup_server.cli.run"):
+            root = Path(temporary)
+            config = root / "etc/sae/customer-provisioning.json"
+            config.parent.mkdir(parents=True)
+            config.write_text('{"enabled": true, "marker": "keep"}')
+            install_customer_provisioner(root)
+            self.assertEqual(json.loads(config.read_text()), {"enabled": True, "marker": "keep"})
+
     def test_install_config_uses_env_branch_and_project(self):
         with patch.dict(os.environ, {"SAE_REPO_BRANCH": "release", "SAE_PROJECT_DIR": "/srv/sae"}):
             config = InstallConfig.from_env(Path("/repo/cahier-des-charges/scripts"))

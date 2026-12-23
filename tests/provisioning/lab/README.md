@@ -11,7 +11,7 @@ Ce projet prépare une VM Debian minimale headless et séparée des VM personnel
 - Profil de laboratoire optimisé : Debian 12 netinst, headless, SSH + sudo + curl + Python seulement, sans pile SAE, Apache, SGBD, mail, environnement graphique ni mise à niveau complète à l’installation; 2 vCPU, 2 Gio RAM, disque 12 Gio. Les services nécessaires devront être installés par les tests de provisioning eux-mêmes.
 - Le profil allégé utilise un nom et un répertoire distincts (`sae-prov-lab-min-sae-server`, `.lab-state/minimal`) afin de ne pas toucher à l’ancienne VM complète `sae-prov-lab-sae-server` si elle existe déjà.
 - `destroy` doit être lancé avec le même backend et n’efface la VM portant le nom exact du labo ainsi que le dossier avec marqueur.
-- Le `Provisionner.php` applicatif contient toujours l’appel système commenté : le labo vérifie l’infrastructure isolée, mais le scénario métier ne pourra être déclaré réussi tant que ce composant n’exécutera pas un provisioning réel sécurisé.
+- `Provisionner.php` possède maintenant un chemin de provisioning local derrière `SAE_PROVISIONING_MODE=system` et `SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1`; le setup installe un wrapper sudoers limité et une configuration root-owned désactivée par défaut. Aucun résultat de test simulé ne vaut preuve de provisioning réel; la recette E2E n’est autorisée qu’après configuration explicite et vérification de la VM jetable.
 
 ## Commandes depuis la racine du dépôt
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 from .apache import configure_apache
 from .backups import configure_backups
 from .bind import configure_bind
-from .common import SetupState, log, restart_if_active
+from .common import SetupState, log, restart_if_active, run, write_file
 from .database import configure_database
 from .mail import configure_dovecot, configure_postfix
 from .network import configure_network, configure_ssh
@@ -50,6 +51,55 @@ def install_runtime_package() -> None:
         (target_module / module.name).chmod(0o644)
 
 
+def install_customer_provisioner(root: Path = Path("/")) -> None:
+    """Install the fixed root helper and disabled-by-default lab policy.
+
+    Setup itself is root-only. The web account can invoke exactly this wrapper
+    with no command-line arguments; the JSON request is read from stdin and
+    validated again by the Python helper.
+    """
+    helper = root / "usr/local/sbin/sae-provision-customer"
+    write_file(
+        helper,
+        '#!/usr/bin/env bash\n'
+        'set -euo pipefail\n'
+        'export PYTHONPATH="/usr/local/lib/sae-python${PYTHONPATH:+:$PYTHONPATH}"\n'
+        'exec /usr/bin/python3 -m sae_provision.customer_resources\n',
+        0o750,
+    )
+
+    config = root / "etc/sae/customer-provisioning.json"
+    config.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not config.exists():
+        defaults = {
+            "enabled": False,
+            "local_zone": "dataminer.sae.fr",
+            "server_ip": "",
+            "zone_file": "/etc/bind/db.dataminer.sae.fr",
+            "web_root": "/var/www/sae/tenants",
+            "apache_sites": "/etc/apache2/sites-available",
+            "secret_root": "/etc/sae/tenant-secrets",
+            "database_cli": "mariadb",
+        }
+        write_file(config, json.dumps(defaults, indent=2) + "\n", 0o600)
+
+    sudoers = root / "etc/sudoers.d/sae-provision-customer"
+    sudoers.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    temporary = sudoers.with_name("." + sudoers.name + ".new")
+    write_file(
+        temporary,
+        'www-data ALL=(root) NOPASSWD: /usr/local/sbin/sae-provision-customer ""\n',
+        0o440,
+    )
+    try:
+        run("visudo", "-cf", str(temporary))
+        temporary.replace(sudoers)
+        sudoers.chmod(0o440)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def execute(force: bool) -> None:
     if os.geteuid() != 0:
         raise PermissionError("Ce programme doit être exécuté en root.")
@@ -61,6 +111,7 @@ def execute(force: bool) -> None:
     disable_cdrom_sources()
     install_packages()
     sync_schema()
+    install_customer_provisioner()
 
     configure_network(state)
     configure_ssh(state)

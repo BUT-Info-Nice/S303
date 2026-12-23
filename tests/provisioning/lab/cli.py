@@ -66,7 +66,7 @@ def _plan(backend: str) -> None:
     print("Ports hôte sur loopback : SSH 35222 (HTTP/HTTPS QEMU également si backend QEMU).")
     print("Le réseau d'installation utilise NAT (accès sortant); --allow-nat le confirme explicitement.")
     print("Aucun affichage graphique invité n'est activé.")
-    print("Le Provisionner applicatif actuel simule encore les ressources; E2E réel non prêt.")
+    print("Par défaut, l'application simule les ressources; le mode système reste désactivé et la recette E2E réelle n'est pas validée.")
 
 
 def _doctor(backend: str) -> int:

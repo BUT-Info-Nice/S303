@@ -22,6 +22,7 @@ register_shutdown_function(static function () use ($initialOutputBufferLevel): v
 
 // Tests unitaires (sans base de données)
 require __DIR__ . '/SecurityTest.php';
+require __DIR__ . '/ProvisioningGatewayTest.php';
 // Tests d'intégration (avec base de données si disponible)
 require __DIR__ . '/IntegrationTest.php';
 
@@ -31,6 +32,7 @@ echo "==================================================\n\n";
 
 $suites = [
     new SecurityTest(),
+    new ProvisioningGatewayTest(),
     new IntegrationTest(),
 ];
 
