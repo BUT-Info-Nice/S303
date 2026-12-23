@@ -61,6 +61,39 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 7. **ORD-01 à ORD-03, FACT-01, FACT-08** : uniquement en base de test, commander une offre, vérifier le paiement simulé, les statuts, le panier vidé et le PDF.
 8. **Sécurité/isolation** : vérifier le refus anonyme (`401`), le refus de mutation sans CSRF (`403`) et l’impossibilité d’accéder aux données d’un autre client (`404`).
 
+## Exécution complémentaire — suite REG automatisée
+
+**Source du résultat :** sortie `tests/browser/run_reg_suite.py --admin-via-sudo` fournie par l’équipe dans la conversation. La date et l’identifiant du serveur ayant produit cette sortie ne sont pas indiqués; ces résultats sont donc consignés comme **exécution rapportée**, et non comme une exécution indépendante reproduite ici.
+
+| Sous-suite / cas | Statut rapporté | Portée et limites |
+|---|---|---|
+| REG-07 — index de traçabilité | Réussi : 137 rattachements, identifiants uniques. | Contrôle documentaire uniquement; ne vérifie pas l’exécution ni la conformité fonctionnelle. |
+| Checkout UI — REG-01/02/08/09/10/15/16 | Réussi, aucun échec. | Interface testée avec réponses API simulées. REG-01 n’est donc pas le parcours navigateur→API réelle→base jetable. |
+| REG-06 — contrat API | Réussi : 128/128 assertions. | Suite de contrat/sécurité API telle qu’exécutée par le runner. |
+| AUTH-01 à AUTH-20 | Réussis, aucun ignoré, aucun échec. | Les contrôles DB indiqués ont utilisé des schémas temporaires supprimés ensuite; le groupe inclut aussi des contrôles UI séparés. |
+| CART-01 à CART-14 | Réussis, aucun échec. | Scénarios isolés; schémas et comptes temporaires supprimés selon la sortie. |
+| ORD-01 à ORD-25 | Réussis, aucun échec ni cas non exécuté. | Scénarios isolés; le résultat ne prouve pas un parcours UI complet branché sur la même base. |
+| FACT-01/02/03/07/08/09/11/16/18 | Réussis, aucun échec dans la sélection lancée. | Les cas UI utilisent des réponses API simulées; les cas backend utilisent fixtures ou schémas isolés. |
+| FACT-04/05/06/10/12/13/14/15/17 | Non exécutés dans cette commande. | Ils ne doivent pas être marqués réussis sur la base de cette sortie. Plusieurs ont des tests individuels disponibles dans `tests/browser/test_fact_isolated_ui/`. |
+| REG-01 E2E complet, REG-17, REG-18, REG-19 | En attente d’exécution manuelle selon le bilan du runner. | REG-17 concerne le nettoyage/contrôle des données de recette; REG-18 une migration sur une copie non vide; REG-19 une installation neuve sur VM/base vierge. Ces tests dépendent d’un environnement de recette et ne sont pas validés par les sous-suites isolées. |
+
+**Bilan :** toutes les sous-suites automatisées effectivement incluses dans la commande REG rapportée sont réussies. Cela ne signifie pas que tous les critères REG du plan sont validés : REG-01 en E2E réel et REG-17/18/19 restent explicitement à faire; les cas FACT listés « non exécutés » n’ont pas été couverts par la sélection affichée. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
+
+## Prochaine suite conseillée
+
+1. **Compléter d’abord les cas FACT automatisables qui n’étaient pas sélectionnés**, sur l’environnement autorisé par les tests isolés :
+
+   ```bash
+   python tests/browser/run_fact_suite.py --tests FACT-04 FACT-05 FACT-06 FACT-10 FACT-12 FACT-13 FACT-14 FACT-15 FACT-17
+   ```
+
+   Vérifier les prérequis du guide `tests/browser/test_fact_isolated_ui/README.md`; ne pas lancer contre une base de production. Consigner les cas en `Réussi`, `Échoué`, `Bloqué` ou `Non livré` selon la sortie réelle.
+
+2. Ensuite, exécuter **REG-01 E2E complet** dans un environnement de recette jetable, avec le navigateur et le backend reliés à la même base isolée. Les essais UI avec API mock ne remplacent pas cette validation.
+3. Terminer par **REG-17**, puis **REG-18** sur une copie sauvegardée non vide, et **REG-19** sur VM/base vierge. Conserver les preuves (commit déployé, commandes, logs, résultat avant/après et restauration) dans cette fiche.
+
+Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
+
 ## Accès utiles
 
 Depuis la VM cliente :
