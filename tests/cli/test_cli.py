@@ -5,6 +5,7 @@ from unittest.mock import patch
 from sae_cli.config import Settings
 from sae_cli.runtime import CommandError, Runtime
 from sae_cli.server import sh_quote, valid_domain, valid_test_database
+from sae_cli.sql_questions import SQL_QUESTIONS, categories, show_query, sql_questions_menu
 
 
 class SettingsTests(unittest.TestCase):
@@ -36,6 +37,38 @@ class SettingsTests(unittest.TestCase):
         with patch("sae_cli.runtime.shutil.which", return_value=None):
             with self.assertRaisesRegex(CommandError, "hôte VirtualBox"):
                 runtime.require_vbox()
+
+
+class SQLQuestionTests(unittest.TestCase):
+    def test_catalogue_has_many_questions_across_categories(self):
+        self.assertGreaterEqual(len(SQL_QUESTIONS), 25)
+        self.assertGreaterEqual(len(categories()), 5)
+        self.assertEqual(len({item.question for item in SQL_QUESTIONS}), len(SQL_QUESTIONS))
+
+    def test_all_examples_are_read_only_selects(self):
+        for item in SQL_QUESTIONS:
+            with self.subTest(question=item.question):
+                self.assertTrue(item.query.lstrip().upper().startswith("SELECT"))
+                self.assertTrue(item.query.rstrip().endswith(";"))
+                self.assertNotRegex(item.query.upper(), r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE)\b")
+
+    def test_print_selected_query(self):
+        from io import StringIO
+        import contextlib
+        output = StringIO()
+        with contextlib.redirect_stdout(output):
+            show_query(SQL_QUESTIONS[0])
+        self.assertIn(SQL_QUESTIONS[0].question, output.getvalue())
+        self.assertIn(SQL_QUESTIONS[0].query, output.getvalue())
+
+    def test_interactive_choice_prints_chosen_query(self):
+        from io import StringIO
+        import contextlib
+        with patch("builtins.input", side_effect=["1", "1", "", "0", "0"]):
+            output = StringIO()
+            with contextlib.redirect_stdout(output):
+                sql_questions_menu()
+        self.assertIn(SQL_QUESTIONS[0].query, output.getvalue())
 
 
 class DomainTests(unittest.TestCase):

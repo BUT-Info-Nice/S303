@@ -14,7 +14,9 @@ CLI interactif modulaire, sans dépendance Python externe. Les actions système 
 python3 -m sae_cli
 ```
 
-Le menu regroupe les opérations par poste client, serveur et hôte/infrastructure. Les modules Python sont séparés par responsabilité :
+Le menu regroupe les opérations par poste client, serveur et hôte/infrastructure. Dans le sous-menu Serveur, l’option « Questions SQL » ouvre un catalogue navigable par catégories et imprime la requête correspondant à la question choisie. Le catalogue est en lecture seule : les exemples sont des `SELECT`, ils ne se connectent pas à la base et ne les exécutent jamais. Les paramètres tels que `:client_id` sont des placeholders à remplacer/paramétrer dans votre propre client SQL. Le point d’entrée historique `./config_ui.sh` lance ce même menu Python.
+
+Les modules Python sont séparés par responsabilité :
 
 - `config.py` : chemins, ports, variables d’environnement et cible VM ;
 - `runtime.py` : exécution contrôlée des commandes, SSH/SCP, confirmations et sudo distant ;
