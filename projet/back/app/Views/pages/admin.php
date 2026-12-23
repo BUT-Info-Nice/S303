@@ -66,6 +66,28 @@ header('Pragma: no-cache');
     .admin-grid>.card{border:1px solid var(--border);border-radius:13px;box-shadow:none}.admin-grid>.card .c-body{padding:18px}.admin-grid>.card h3{font-size:13px;color:var(--text-muted);font-weight:650}.admin-grid>.card .h3{margin-top:8px;font-size:26px;font-weight:750;color:var(--text)}
     .admin-note{font-size:.9rem;color:var(--text-muted);margin:-6px 0 16px}.admin-table-wrap{max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:12px}.admin-table-wrap table{width:100%;min-width:680px;border-collapse:collapse}.admin-table-wrap th{background:var(--bg);color:var(--text-muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.admin-table-wrap td,.admin-table-wrap th{padding:12px 14px;vertical-align:middle}.admin-table-wrap tbody tr+tr{border-top:1px solid var(--border)}.admin-table-wrap tbody tr:hover{background:var(--blue-50)}
     .admin-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .offer-editor{display:grid;gap:14px}
+    .offer-editor-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:14px;align-items:start}
+    .offer-fieldset{min-width:0;margin:0;padding:17px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+    .offer-fieldset legend{padding:0 7px;color:var(--text);font-size:14px;font-weight:700;letter-spacing:-.01em}
+    .offer-fields{display:grid;gap:14px}
+    .offer-fields-general{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .offer-fields-price{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .offer-fields-resources{grid-template-columns:repeat(6,minmax(0,1fr))}
+    .offer-fields-description{grid-template-columns:minmax(0,1fr) minmax(220px,.42fr);align-items:stretch}
+    .offer-editor .label{display:block;min-width:0;color:var(--text-muted);font-size:13px;font-weight:600}
+    .offer-editor .input{width:100%;min-width:0;min-height:43px;margin-top:7px;padding:9px 11px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:14px}
+    .offer-editor .input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+    .offer-editor textarea.input{min-height:104px;resize:vertical;line-height:1.5}
+    .offer-form-hint{margin-top:12px;color:var(--text-faint);font-size:12px;line-height:1.45}
+    .offer-featured{display:flex!important;align-items:center;gap:12px;align-self:stretch;padding:13px;border:1px solid var(--border);border-radius:10px;background:var(--bg);cursor:pointer}
+    .offer-featured input{width:18px;height:18px;accent-color:var(--accent);flex:0 0 auto}
+    .offer-featured span{display:grid;gap:3px;color:var(--text)}.offer-featured small{color:var(--text-muted);font-size:12px;font-weight:400;line-height:1.4}
+    .offer-editor-actions{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:4px}
+    .offer-editor-actions>p{color:var(--text-faint);font-size:12px}.offer-editor-actions>div{display:flex;gap:10px;flex-wrap:wrap}
+    @media(max-width:1100px){.offer-fields-resources{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:760px){.offer-editor-grid{grid-template-columns:1fr}.offer-fields-description{grid-template-columns:1fr}}
+    @media(max-width:520px){.offer-fields-general,.offer-fields-price,.offer-fields-resources{grid-template-columns:repeat(2,minmax(0,1fr))}.offer-fieldset{padding:13px}.offer-editor-actions{align-items:stretch;flex-direction:column}.offer-editor-actions>div{display:grid;grid-template-columns:1fr 1fr}}
     @media(max-width:900px){.admin-layout.is-unlocked{grid-template-columns:1fr;padding:16px}.admin-layout.is-unlocked .admin-sidebar{position:static;min-height:0}.admin-layout.is-unlocked .admin-nav-list{flex-direction:row;overflow:auto;white-space:nowrap;padding:10px}.admin-nav-list a{flex:0 0 auto}.admin-content{padding-top:0}}
     @media(max-width:640px){.admin-layout{padding:14px}.admin-sidebar{grid-template-columns:1fr;border-radius:18px}.admin-brand{padding:16px 20px}.admin-gate-copy{min-height:0;padding:28px 24px}.admin-gate-copy h1{font-size:32px}.admin-benefits{grid-template-columns:1fr 1fr;gap:10px;font-size:12px}.admin-auth-panel{padding:28px 24px}.admin-layout.is-unlocked{padding:10px;gap:12px}.admin-topbar{align-items:flex-start;padding:12px 2px;flex-direction:column}.admin-content section>.c-body{padding:17px}.admin-content h2{font-size:18px}}
   </style>
@@ -118,14 +140,45 @@ header('Pragma: no-cache');
     <section id="aging" class="card"><div class="c-body"><h2>Factures impayées</h2><p class="admin-note">Tranches calculées à partir de l’échéance de chaque facture impayée.</p><div id="aging-detail"></div></div></section>
     <section id="clients" class="card"><div class="c-body"><h2>Comptes clients</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Client</th><th>Coordonnées</th><th>Statut</th><th>Impayés</th><th>Actions</th></tr></thead><tbody id="clients-body"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div></div></section>
     <section id="services" class="card"><div class="c-body"><h2>Services et suspension</h2><p class="admin-note">Suspendre un service n’affecte pas les autres services du client.</p><div class="admin-table-wrap"><table class="table"><thead><tr><th>Service</th><th>Client</th><th>Offre</th><th>Statut</th><th>Action</th></tr></thead><tbody id="services-body"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div></div></section>
-    <section id="catalog" class="card"><div class="c-body"><h2>Catalogue des offres</h2><form id="offer-form" class="admin-grid">
-      <input type="hidden" id="offer-edit-id"><label class="label">Identifiant<input class="input" id="offer-id" maxlength="30" pattern="[a-z0-9][a-z0-9-]{1,29}" required></label>
-      <label class="label">Type<select class="input" id="offer-type"><option value="espace">Espace</option><option value="serveur">Serveur</option><option value="base">Base de données</option><option value="domaine">Domaine</option><option value="mail">Mail</option></select></label>
-      <label class="label">Nom<input class="input" id="offer-name" maxlength="60" required></label><label class="label">Prix HT<input class="input" id="offer-price" type="number" min="0" step="0.01" required></label>
-      <label class="label">Période<select class="input" id="offer-period"><option value="mensuel">Mensuelle</option><option value="annuel">Annuelle</option></select></label>
-      <label class="label">Espace (Mo)<input class="input" id="offer-space" type="number" min="0" value="0"></label><label class="label">Courriels<input class="input" id="offer-mail" type="number" min="0" value="0"></label><label class="label">Bases<input class="input" id="offer-dbs" type="number" min="0" value="0"></label><label class="label">CPU<input class="input" id="offer-cpus" type="number" min="0"></label><label class="label">RAM (Go)<input class="input" id="offer-ram" type="number" min="0"></label><label class="label">Stockage (Go)<input class="input" id="offer-storage" type="number" min="0"></label><label class="label"><input id="offer-featured" type="checkbox"> Mise en avant</label>
-      <label class="label">Description<input class="input" id="offer-description" maxlength="5000"></label><button class="btn btn-primary" id="offer-save" type="submit">Ajouter l’offre</button><button class="btn btn-ghost" id="offer-cancel" type="button">Effacer le formulaire</button>
-    </form><div class="admin-table-wrap mt-3"><table class="table"><thead><tr><th>Offre</th><th>Type</th><th>Tarif</th><th>État</th><th>Actions</th></tr></thead><tbody id="offers-body"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div></div></section>
+    <section id="catalog" class="card"><div class="c-body"><h2>Catalogue des offres</h2>
+      <form id="offer-form" class="offer-editor">
+        <input type="hidden" id="offer-edit-id">
+        <div class="offer-editor-grid">
+          <fieldset class="offer-fieldset"><legend>Informations de l’offre</legend>
+            <div class="offer-fields offer-fields-general">
+              <label class="label" for="offer-id">Identifiant unique<input class="input" id="offer-id" maxlength="30" pattern="[a-z0-9][a-z0-9-]{1,29}" placeholder="ex. espace-pro" autocomplete="off" required></label>
+              <label class="label" for="offer-name">Nom affiché<input class="input" id="offer-name" maxlength="60" placeholder="ex. Espace Pro" required></label>
+              <label class="label" for="offer-type">Type de service<select class="input" id="offer-type"><option value="espace">Espace</option><option value="serveur">Serveur</option><option value="base">Base de données</option><option value="domaine">Domaine</option><option value="mail">Mail</option></select></label>
+            </div>
+          </fieldset>
+          <fieldset class="offer-fieldset"><legend>Tarification</legend>
+            <div class="offer-fields offer-fields-price">
+              <label class="label" for="offer-price">Prix hors taxes<input class="input" id="offer-price" type="number" min="0" step="0.01" placeholder="0,00" required></label>
+              <label class="label" for="offer-period">Facturation<select class="input" id="offer-period"><option value="mensuel">Mensuelle</option><option value="annuel">Annuelle</option></select></label>
+            </div>
+            <p class="offer-form-hint">Le prix est exprimé en euros hors taxes par période.</p>
+          </fieldset>
+        </div>
+        <fieldset class="offer-fieldset"><legend>Capacités incluses</legend>
+          <div class="offer-fields offer-fields-resources">
+            <label class="label" for="offer-space">Espace (Mo)<input class="input" id="offer-space" type="number" min="0" value="0"></label>
+            <label class="label" for="offer-mail">Boîtes mail<input class="input" id="offer-mail" type="number" min="0" value="0"></label>
+            <label class="label" for="offer-dbs">Bases de données<input class="input" id="offer-dbs" type="number" min="0" value="0"></label>
+            <label class="label" for="offer-cpus">CPU<input class="input" id="offer-cpus" type="number" min="0" placeholder="—"></label>
+            <label class="label" for="offer-ram">RAM (Go)<input class="input" id="offer-ram" type="number" min="0" placeholder="—"></label>
+            <label class="label" for="offer-storage">Stockage (Go)<input class="input" id="offer-storage" type="number" min="0" placeholder="—"></label>
+          </div>
+        </fieldset>
+        <fieldset class="offer-fieldset"><legend>Présentation</legend>
+          <div class="offer-fields offer-fields-description">
+            <label class="label" for="offer-description">Description<textarea class="input" id="offer-description" maxlength="5000" rows="3" placeholder="Décrivez brièvement ce qui est inclus dans cette offre."></textarea></label>
+            <label class="offer-featured" for="offer-featured"><input id="offer-featured" type="checkbox"><span><strong>Mise en avant</strong><small>Afficher cette offre comme recommandée dans le catalogue.</small></span></label>
+          </div>
+        </fieldset>
+        <div class="offer-editor-actions"><p>Les champs marqués comme requis doivent être renseignés.</p><div><button class="btn btn-primary" id="offer-save" type="submit">Ajouter l’offre</button><button class="btn btn-ghost" id="offer-cancel" type="button">Effacer le formulaire</button></div></div>
+      </form>
+      <div class="admin-table-wrap mt-3"><table class="table"><thead><tr><th>Offre</th><th>Type</th><th>Tarif</th><th>État</th><th>Actions</th></tr></thead><tbody id="offers-body"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div>
+    </div></section>
     <section id="payments" class="card"><div class="c-body"><h2>Factures et paiements</h2><label class="label" for="payment-filter">Filtrer par statut</label><select class="input" id="payment-filter"><option value="">Tous</option><option value="payee">Payée</option><option value="en_attente">En attente</option><option value="impayee">Impayée</option></select><div class="admin-table-wrap mt-3"><table class="table"><thead><tr><th>Facture</th><th>Client</th><th>Date</th><th>TTC</th><th>Statut</th><th>Détail</th></tr></thead><tbody id="payments-body"></tbody></table></div></div></section>
     <section id="credits" class="card"><div class="c-body"><h2>Avoirs</h2><p>La création et la numérotation des avoirs sont gérées depuis l’écran dédié.</p><a class="btn btn-primary" href="/admin/factures">Ouvrir la gestion des factures et avoirs</a></div></section>
     <section id="notifications" class="card"><div class="c-body"><h2>Notification client</h2><form id="notification-form"><label class="label" for="notification-client">Client</label><select class="input" id="notification-client" required></select><label class="label mt-2" for="notification-message">Message</label><textarea class="input" id="notification-message" rows="4" maxlength="2000" required></textarea><button class="btn btn-primary mt-2" type="submit">Enregistrer la notification</button></form><p class="admin-note">Le message est journalisé localement. Aucun transport SMTP n’est configuré : le destinataire ne recevra pas de courriel.</p></div></section>
