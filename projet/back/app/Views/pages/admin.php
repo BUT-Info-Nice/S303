@@ -211,5 +211,5 @@ header('Pragma: no-cache');
     <section id="audit" class="card"><div class="c-body"><h2>Journal des actions administratives</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Date UTC</th><th>Opérateur</th><th>Action</th><th>Cible</th><th>Détails</th></tr></thead><tbody id="audit-body"></tbody></table></div></div></section>
   </div>
 </main>
-<script src="/admin/admin.js?v=admin-table-components-2"></script>
+<script src="/admin/admin.js?v=admin-actions-icons-3"></script>
 </body></html>
