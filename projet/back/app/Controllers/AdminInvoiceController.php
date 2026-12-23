@@ -23,6 +23,40 @@ class AdminInvoiceController extends Controller
         $this->json(['invoices' => $rows]);
     }
 
+    /** Stream a generated invoice PDF to an authenticated administrator. */
+    public function pdf(Request $request, array $params): void
+    {
+        $this->authorize($request);
+        $id = (int) ($params['id'] ?? 0);
+        $invoice = (new Facture())->find($id);
+        if (!$invoice) {
+            $this->error('Facture introuvable.', 404);
+        }
+        $client = (new Client())->find((int) $invoice['client_id']);
+        if (!$client) {
+            $this->error('Client introuvable.', 404);
+        }
+        $pdfPath = (string) ($invoice['pdf_path'] ?? '');
+        if ($pdfPath === '' || !is_file($pdfPath)) {
+            $pdfPath = (new FacturePdf())->generer($invoice, $client, [
+                ['description' => 'Facture ' . $invoice['numero'], 'qte' => 1,
+                 'prix_ht' => (float) $invoice['montant_ht'], 'total_ht' => (float) $invoice['montant_ht']],
+            ]);
+            (new Facture())->update($id, ['pdf_path' => $pdfPath]);
+        }
+        $realDir = realpath(INVOICE_DIR);
+        $realFile = realpath($pdfPath);
+        if ($realDir === false || $realFile === false || !str_starts_with($realFile, $realDir . DIRECTORY_SEPARATOR)) {
+            $this->error('Fichier PDF non autorisé.', 403);
+        }
+        $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) $invoice['numero']) . '.pdf';
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="' . $filename . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($realFile);
+        exit;
+    }
+
     public function remind(Request $request, array $params): void
     {
         $this->authorize($request);

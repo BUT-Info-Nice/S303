@@ -86,6 +86,7 @@ try {
     $router->get('/admin/databases', [AdminManagementController::class, 'databases']);
     $router->get('/admin/audit', [AdminManagementController::class, 'auditLog']);
     $router->get('/admin/invoices', [AdminInvoiceController::class, 'index']);
+    $router->get('/admin/invoices/{id}/pdf', [AdminInvoiceController::class, 'pdf']);
     $router->post('/admin/invoices/{id}/reminders', [AdminInvoiceController::class, 'remind']);
     $router->post('/admin/invoices/{id}/status', [AdminInvoiceController::class, 'updateStatus']);
     $router->post('/admin/invoices/{id}/credits', [AdminInvoiceController::class, 'credit']);
