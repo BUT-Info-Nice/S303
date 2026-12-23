@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Point d’entrée historique conservé : le menu Python propose le catalogue SQL, le guide des tables et l’explication MVC complète.
+# Point d’entrée historique : le menu Python inclut aussi l’explication du jeton Admin (Serveur > option 16).
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
