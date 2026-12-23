@@ -1,5 +1,23 @@
 <?php
 // Generated server-side MVC view. Edit the paired HTML source instead.
+$demoAdminToken = '';
+$remoteIp = $_SERVER['REMOTE_ADDR'] ?? '';
+$allowedDemoIp = $_SERVER['ADMIN_DEMO_ALLOWED_IP'] ?? getenv('ADMIN_DEMO_ALLOWED_IP') ?: '';
+$showDemoToken = ($_SERVER['ADMIN_DEMO_SHOW_TOKEN'] ?? getenv('ADMIN_DEMO_SHOW_TOKEN')) === '1';
+$remotePacked = is_string($remoteIp) ? @inet_pton($remoteIp) : false;
+$allowedPacked = is_string($allowedDemoIp) ? @inet_pton($allowedDemoIp) : false;
+$isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4
+    && ord($remotePacked[0]) === 100 && (ord($remotePacked[1]) & 0xC0) === 0x40;
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+$adminToken = (string) (getenv('FACTURE_ADMIN_TOKEN') ?: '');
+if ($showDemoToken && $isHttps && $adminToken !== '' && $isTailscaleIpv4
+    && is_string($allowedPacked) && strlen($allowedPacked) === 4
+    && hash_equals($allowedDemoIp, $remoteIp)) {
+    $demoAdminToken = $adminToken;
+}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 ?>
 <!doctype html>
 <html lang="fr" data-theme="light">
@@ -24,6 +42,8 @@
     .admin-auth-panel .label{display:block;margin-bottom:8px;color:var(--text);font-weight:650}.admin-auth-panel .input{width:100%;min-height:48px;border:1px solid var(--border-strong);border-radius:11px;background:var(--surface);padding:0 14px;font:inherit;color:var(--text);outline:none;transition:border-color .16s,box-shadow .16s}
     .admin-auth-panel .input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(37,99,235,.13)}
     .admin-token-help{margin:8px 0 0;color:var(--text-muted);font-size:12px;line-height:1.5}
+    .admin-demo-token{display:grid;gap:8px;margin-top:14px;padding:13px;border:1px solid var(--blue-200);border-radius:11px;background:var(--blue-50);color:var(--text);font-size:12px}
+    .admin-demo-token code{display:block;padding:10px;border-radius:8px;background:var(--surface);font:600 13px var(--mono);overflow-wrap:anywhere;user-select:all}
     #admin-unlock{width:100%;min-height:47px;margin-top:14px;border-radius:11px;font-weight:700}
     #admin-auth-status{min-height:24px;margin-top:12px;color:var(--red);font-size:13px}
     .admin-security-note{display:flex;gap:10px;margin-top:18px;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text-muted);font-size:12px;line-height:1.5}
@@ -74,6 +94,12 @@
       <label class="label" for="admin-token">Jeton administrateur</label>
       <input class="input" id="admin-token" type="password" autocomplete="current-password" aria-describedby="admin-token-help" placeholder="Votre jeton sécurisé">
       <p class="admin-token-help" id="admin-token-help">Le jeton est configuré côté serveur et n’est pas inclus dans le site. Demandez-le à l’administrateur.</p>
+      <?php if ($demoAdminToken !== ''): ?>
+      <div class="admin-demo-token" role="note" aria-label="Jeton de démonstration Tailscale">
+        <strong>Jeton de démo — VM Tailscale autorisée</strong>
+        <code><?= htmlspecialchars($demoAdminToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code>
+      </div>
+      <?php endif; ?>
       <button class="btn btn-primary" id="admin-unlock" type="button">Ouvrir la console</button>
       <p id="admin-auth-status" role="status" aria-live="polite"></p>
       <div class="admin-security-note"><span aria-hidden="true">🔒</span><span>Le jeton reste en mémoire dans cet onglet et n’est pas enregistré dans le navigateur.</span></div>

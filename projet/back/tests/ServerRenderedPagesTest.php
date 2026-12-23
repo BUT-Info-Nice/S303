@@ -41,6 +41,57 @@ foreach ($pages as $view => $expectedTitle) {
     }
 }
 
+// Demo-token disclosure is opt-in and restricted to one exact Tailscale IPv4.
+$previousToken = getenv('FACTURE_ADMIN_TOKEN');
+$previousShow = getenv('ADMIN_DEMO_SHOW_TOKEN');
+$previousAllowed = getenv('ADMIN_DEMO_ALLOWED_IP');
+$previousRemote = $_SERVER['REMOTE_ADDR'] ?? null;
+$previousHttps = $_SERVER['HTTPS'] ?? null;
+try {
+    putenv('FACTURE_ADMIN_TOKEN=server-only-demo-fixture');
+    putenv('ADMIN_DEMO_SHOW_TOKEN=1');
+    putenv('ADMIN_DEMO_ALLOWED_IP=100.64.0.3');
+    $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
+    $_SERVER['HTTPS'] = 'on';
+    $allowedHtml = View::render('pages/admin', ['pageTitle' => $pages['admin']]);
+    if (!str_contains($allowedHtml, 'server-only-demo-fixture')) {
+        throw new RuntimeException('demo token not shown to the exact allowlisted Tailscale client');
+    }
+    $_SERVER['REMOTE_ADDR'] = '100.64.0.4';
+    $blockedHtml = View::render('pages/admin', ['pageTitle' => $pages['admin']]);
+    if (str_contains($blockedHtml, 'server-only-demo-fixture')) {
+        throw new RuntimeException('demo token leaked to a non-allowlisted client');
+    }
+    $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
+    $_SERVER['HTTPS'] = 'off';
+    $httpHtml = View::render('pages/admin', ['pageTitle' => $pages['admin']]);
+    if (str_contains($httpHtml, 'server-only-demo-fixture')) {
+        throw new RuntimeException('demo token leaked over non-HTTPS');
+    }
+    echo "PASS admin demo token is opt-in, HTTPS-only and IP-restricted\n";
+} catch (Throwable $error) {
+    ++$failed;
+    fwrite(STDERR, "FAIL admin demo token guard: {$error->getMessage()}\n");
+} finally {
+    foreach ([
+        'FACTURE_ADMIN_TOKEN' => $previousToken,
+        'ADMIN_DEMO_SHOW_TOKEN' => $previousShow,
+        'ADMIN_DEMO_ALLOWED_IP' => $previousAllowed,
+    ] as $name => $value) {
+        putenv($value === false ? $name : $name . '=' . $value);
+    }
+    if ($previousRemote === null) {
+        unset($_SERVER['REMOTE_ADDR']);
+    } else {
+        $_SERVER['REMOTE_ADDR'] = $previousRemote;
+    }
+    if ($previousHttps === null) {
+        unset($_SERVER['HTTPS']);
+    } else {
+        $_SERVER['HTTPS'] = $previousHttps;
+    }
+}
+
 if ($failed !== 0) {
     exit(1);
 }
