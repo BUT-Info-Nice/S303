@@ -7,7 +7,9 @@
   <style>
     body.invoice-admin-page{min-height:100vh;background:var(--bg)}
     .invoice-admin-layout{max-width:1560px;margin:0 auto;padding:clamp(20px,3vw,42px)}
-    .invoice-admin-heading{margin-bottom:22px}.invoice-admin-heading h1{margin:0 0 8px;font-size:clamp(28px,3vw,36px);letter-spacing:-.035em}.invoice-admin-heading p{margin:0;color:var(--text-muted);line-height:1.55}
+    .invoice-admin-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}.invoice-admin-heading h1{margin:0 0 8px;font-size:clamp(28px,3vw,36px);letter-spacing:-.035em}.invoice-admin-heading p{margin:0;color:var(--text-muted);line-height:1.55}
+    #admin-dashboard-link{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;min-height:40px;padding:0 14px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px;font-weight:650;text-decoration:none;transition:background .16s,border-color .16s,color .16s,box-shadow .16s}
+    #admin-dashboard-link:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 2px 6px rgba(37,99,235,.12)}#admin-dashboard-link:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
     .invoice-auth-card,.invoice-table-card{border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-sm)}
     .invoice-auth-card .c-body{display:grid;gap:12px;padding:22px 24px}.invoice-auth-card .label{margin:0;font-weight:650}.invoice-auth-card .input{width:100%;min-height:46px;border:1px solid var(--border-strong);border-radius:10px;padding:0 13px}
     #load-invoices{justify-self:start;min-height:42px;margin-top:2px;padding:0 18px;border:1px solid #1d4ed8;border-radius:11px;background:#2563eb;color:#fff;font-weight:650;box-shadow:0 2px 4px rgba(30,64,175,.18),inset 0 1px 0 rgba(255,255,255,.18);transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
@@ -16,14 +18,15 @@
     .invoice-table-card .table th:first-child{border-top-left-radius:14px}.invoice-table-card .table th:last-child{border-top-right-radius:14px}.invoice-table-card .table th:last-child,.invoice-table-card .table td:last-child{min-width:420px}
     .invoice-table-card .btn{min-height:34px;padding:0 12px;border-radius:9px;font-weight:600}.invoice-table-card .btn-secondary{border:1px solid var(--border-strong);background:var(--surface);color:var(--text)}.invoice-table-card .btn-secondary:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
     .invoice-table-card .input{min-height:34px;max-width:180px;border-radius:8px}.invoice-admin-status{min-height:20px;margin:2px 0 0;color:var(--text-muted);font-size:13px}
-    @media(max-width:640px){.invoice-admin-layout{padding:14px}.invoice-auth-card .c-body{padding:17px}}
+    @media(max-width:640px){.invoice-admin-layout{padding:14px}.invoice-auth-card .c-body{padding:17px}.invoice-admin-heading{flex-direction:column;gap:14px}#admin-dashboard-link{align-self:flex-start}}
   </style>
 </head>
 <body class="invoice-admin-page">
   <main class="invoice-admin-layout">
     <header class="invoice-admin-heading">
-      <h1>Administration des factures</h1>
-      <p>Accès protégé par le jeton administrateur configuré côté serveur. Le jeton reste uniquement en mémoire dans cette page.</p>
+      <div><h1>Administration des factures</h1>
+        <p>Accès protégé par le jeton administrateur configuré côté serveur. Le jeton reste uniquement en mémoire dans cette page.</p></div>
+      <a class="btn btn-secondary" id="admin-dashboard-link" href="/admin" aria-label="Retour au tableau de bord administrateur">← Tableau de bord Admin</a>
     </header>
     <div class="invoice-auth-card"><div class="c-body">
       <label class="label" for="admin-token">Jeton administrateur</label>
