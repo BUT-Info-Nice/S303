@@ -55,7 +55,10 @@ def _start(settings: VMSettings, name: str, port: int) -> None:
 
 
 def create_vm(settings: VMSettings, role: str, seed_builder) -> None:
-    name = f"sae-{role}"
+    prefix = os.environ.get("SAE_VM_NAME_PREFIX", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]*", prefix):
+        raise ValueError("SAE_VM_NAME_PREFIX ne doit contenir que lettres, chiffres, tirets et underscores.")
+    name = f"{prefix}sae-{role}"
     port = settings.ssh_port(role, "virtualbox")
     seed = seed_builder(role, "virtualbox")
     vms = run(["VBoxManage", "list", "vms"], capture=True).stdout

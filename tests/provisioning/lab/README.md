@@ -1,0 +1,34 @@
+# Laboratoire isolé de recette du provisioning (Python)
+
+Ce projet prépare une VM Debian minimale headless et séparée des VM personnelles/de recette. Il réutilise le générateur Python `sae_vm` et place les disques/fichiers sous `tests/provisioning/.lab-state/`. Backend par défaut : **VirtualBox**. QEMU reste disponible en option. Pas d’interface graphique invitée.
+
+## Sécurité et limites
+
+- `plan` et `doctor` ne créent aucune VM.
+- `create` exige les deux confirmations `--confirm --allow-nat`.
+- Le réseau NAT permet l’accès sortant; si la règle impose l’absence d’accès Internet, ne pas lancer `create`. Configurer alors une isolation réseau dédiée avant de poursuivre.
+- La VM VirtualBox porte le nom isolé `sae-prov-lab-sae-server`, utilise un répertoire de base séparé et le port SSH local 35222. Le nom de VM normal `sae-server` n’est pas touché.
+- Profil provenant de l’installateur existant : Debian 12 netinst, headless, 2 vCPU, 2 Gio RAM, disque 20 Gio. L’installation installe le profil serveur du projet; elle n’est pas encore un profil allégé 12 Gio garanti.
+- `destroy` doit être lancé avec le même backend et n’efface la VM portant le nom exact du labo ainsi que le dossier avec marqueur.
+- Le `Provisionner.php` applicatif contient toujours l’appel système commenté : le labo vérifie l’infrastructure isolée, mais le scénario métier ne pourra être déclaré réussi tant que ce composant n’exécutera pas un provisioning réel sécurisé.
+
+## Commandes depuis la racine du dépôt
+
+```bash
+# Vérifier VirtualBox, xorriso et Python (aucune modification)
+python3 -m tests.provisioning.lab.cli --backend virtualbox doctor
+
+# Afficher le plan uniquement
+python3 -m tests.provisioning.lab.cli --backend virtualbox plan
+
+# Créer et démarrer la VM jetable (téléchargement ISO et modifications VirtualBox)
+python3 -m tests.provisioning.lab.cli --backend virtualbox create --confirm --allow-nat
+
+# Lancer les tests unitaires sans démarrer de VM
+python3 -m unittest tests.provisioning.lab.test_lab -v
+
+# Après collecte des preuves, supprimer la VM et les données du labo seulement
+python3 -m tests.provisioning.lab.cli --backend virtualbox destroy --confirm
+```
+
+Pour QEMU, remplacer `--backend virtualbox` par `--backend qemu`. Ne lancez `create` qu’après lecture du plan et acceptation de l’accès NAT. Ne saisissez aucun mot de passe personnel; les accès sont ceux de la VM jetable.

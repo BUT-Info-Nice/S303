@@ -91,4 +91,5 @@ class VMSettings:
         if backend == "qemu":
             default = "3222" if role == "server" else "3232"
             return int(os.environ.get(f"SAE_{role.upper()}_PORT", default))
-        return 2222 if role == "server" else 2232
+        default = "2222" if role == "server" else "2232"
+        return int(os.environ.get(f"SAE_{role.upper()}_PORT", default))
