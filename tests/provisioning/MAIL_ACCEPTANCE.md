@@ -19,6 +19,25 @@ La configuration doit router les messages locaux vers `Maildir/`, comme Dovecot 
 
 Le certificat Dovecot du labo est auto-signé : le script vérifie que TLS se négocie mais ne valide pas l’identité/chaîne du certificat. La recette TLS de production doit être distincte.
 
+## Mode Docker isolé — boîte et services temporaires
+
+Le test local peut aussi tourner dans un conteneur jetable construit depuis le dépôt. Il utilise les constantes de configuration Postfix/Dovecot du projet, mais ne touche pas aux démons, comptes, volumes ou ports de l’hôte. Le conteneur est lancé avec `--network none`, sans port publié : le test vérifie une copie isolée de la pile, pas les services actifs de l’hôte ni le pare-feu.
+
+Depuis la racine de `S303` sur une machine où Docker est installé :
+
+```bash
+docker build -f tests/provisioning/mail-docker/Dockerfile -t sae-mail-acceptance .
+docker run --rm --name sae-mail-acceptance --network none sae-mail-acceptance
+```
+
+Le conteneur installe Postfix/Dovecot, configure le même quota et les mêmes paramètres du projet, restreint les deux services au loopback, exécute le scénario `--local`, puis est supprimé avec son utilisateur de test. Aucun port n’est publié et aucun montage vers le système de fichiers hôte n’est utilisé.
+
+Pour supprimer aussi l’image après le test :
+
+```bash
+docker image rm sae-mail-acceptance
+```
+
 ## 2. Test depuis `sae-client`
 
 Copier/récupérer le même dépôt et lancer depuis la VM cliente, avec le nom ou l’adresse réellement joignable du serveur :
