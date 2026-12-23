@@ -25,6 +25,10 @@ python3 -m tests.provisioning.lab.cli --backend virtualbox plan
 # Créer et démarrer la VM jetable (téléchargement ISO et modifications VirtualBox)
 python3 -m tests.provisioning.lab.cli --backend virtualbox create --confirm --allow-nat
 
+# Installer uniquement le wrapper restreint (modifie sudoers; pas de provisioning)
+# À exécuter seulement sur la VM jetable isolée, après examen de cette option
+sudo env PYTHONPATH="$PWD" python3 -m sae_provision.setup_server.cli --install-customer-provisioner-only
+
 # Lancer les tests unitaires sans démarrer de VM
 python3 -m unittest tests.provisioning.lab.test_lab -v
 

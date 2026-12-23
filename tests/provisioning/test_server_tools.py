@@ -10,10 +10,29 @@ from unittest.mock import patch
 
 from sae_provision.install_server.config import InstallConfig
 from sae_provision.verify.context import Context
-from sae_provision.setup_server.cli import execute, install_customer_provisioner
+from sae_provision.setup_server.cli import execute, install_customer_bridge_only, install_customer_provisioner
 
 
 class ServerToolConfigTests(unittest.TestCase):
+    def test_helper_only_install_does_not_call_full_server_setup(self):
+        with patch("sae_provision.setup_server.cli.os.geteuid", return_value=0), \
+                patch("sae_provision.setup_server.cli.install_runtime_package") as runtime, \
+                patch("sae_provision.setup_server.cli.install_customer_provisioner") as helper, \
+                patch("sae_provision.setup_server.cli.execute") as full_setup:
+            install_customer_bridge_only()
+            runtime.assert_called_once_with()
+            helper.assert_called_once_with()
+            full_setup.assert_not_called()
+
+    def test_helper_only_install_requires_root_before_side_effects(self):
+        with patch("sae_provision.setup_server.cli.os.geteuid", return_value=1000), \
+                patch("sae_provision.setup_server.cli.install_runtime_package") as runtime, \
+                patch("sae_provision.setup_server.cli.install_customer_provisioner") as helper:
+            with self.assertRaisesRegex(PermissionError, "root"):
+                install_customer_bridge_only()
+            runtime.assert_not_called()
+            helper.assert_not_called()
+
     def test_setup_installs_the_customer_helper_after_packages(self):
         source = inspect.getsource(execute)
         self.assertLess(source.index("install_packages()"), source.index("install_customer_provisioner()"))

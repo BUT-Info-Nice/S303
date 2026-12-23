@@ -100,6 +100,14 @@ def install_customer_provisioner(root: Path = Path("/")) -> None:
         raise
 
 
+def install_customer_bridge_only() -> None:
+    """Install only the gated helper; do not configure or restart server services."""
+    if os.geteuid() != 0:
+        raise PermissionError("L'installation du helper doit être exécutée en root.")
+    install_runtime_package()
+    install_customer_provisioner()
+
+
 def execute(force: bool) -> None:
     if os.geteuid() != 0:
         raise PermissionError("Ce programme doit être exécuté en root.")
@@ -146,14 +154,25 @@ def execute(force: bool) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Configuration post-installation de sae-server.")
     parser.add_argument("--restart", action="store_true", help="Réappliquer les sections gérées")
+    parser.add_argument(
+        "--install-customer-provisioner-only",
+        action="store_true",
+        help="Installer seulement le helper désactivé et sa règle sudoers; ne touche pas aux services.",
+    )
     args = parser.parse_args(argv)
+    if args.restart and args.install_customer_provisioner_only:
+        parser.error("--restart et --install-customer-provisioner-only sont incompatibles")
     log_file = Path("/var/log/sae-server-setup.log")
     try:
         log_file.parent.mkdir(parents=True, exist_ok=True)
         with log_file.open("a", encoding="utf-8") as stream:
             tee = Tee(sys.stdout, stream)
             with redirect_stdout(tee), redirect_stderr(tee):
-                execute(args.restart or os.environ.get("SAE_SETUP_FORCE") == "1")
+                if args.install_customer_provisioner_only:
+                    install_customer_bridge_only()
+                    log("Helper local installé; configuration système créée désactivée par défaut.")
+                else:
+                    execute(args.restart or os.environ.get("SAE_SETUP_FORCE") == "1")
         return 0
     except KeyboardInterrupt:
         print("\n[ERREUR] Configuration interrompue.", file=sys.stderr)
