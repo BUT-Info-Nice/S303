@@ -102,6 +102,8 @@ header('Pragma: no-cache');
     .offer-editor .label{display:block;min-width:0;color:var(--text-muted);font-size:13px;font-weight:600}
     .offer-editor .input{width:100%;min-width:0;min-height:43px;margin-top:7px;padding:9px 11px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:14px}
     .offer-editor .input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+    .admin-content select.input,.offer-editor select.input{-webkit-appearance:none;appearance:none;padding-right:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px 16px;cursor:pointer}
+    .admin-content select.input:hover,.offer-editor select.input:hover{border-color:#94a3b8}
     .offer-editor textarea.input{min-height:104px;resize:vertical;line-height:1.5}
     .offer-form-hint{margin-top:12px;color:var(--text-faint);font-size:12px;line-height:1.45}
     .offer-featured{display:flex!important;align-items:center;gap:12px;align-self:stretch;padding:13px;border:1px solid var(--border);border-radius:10px;background:var(--bg);cursor:pointer}
