@@ -70,8 +70,21 @@ class ProvisionConfig:
     server_ip: str
     secret_root: Path
     database_cli: str = "mariadb"
+    test_mode: bool = False
+    test_database_name: str | None = None
 
     def __post_init__(self) -> None:
+        if type(self.test_mode) is not bool:
+            raise ProvisioningError("Test mode must be a boolean.")
+        if self.test_mode:
+            if self.test_database_name != "sae_prov_test":
+                raise ProvisioningError("Test database target must be exactly sae_prov_test.")
+            if self.server_ip != "192.168.56.50" or self.local_zone != "dataminer.sae.fr":
+                raise ProvisioningError(
+                    "Test mode is restricted to the isolated vbox lab address and zone."
+                )
+        elif self.test_database_name is not None:
+            raise ProvisioningError("A test database target requires explicit test mode.")
         try:
             ipaddress.ip_address(self.server_ip)
         except ValueError as error:
@@ -104,6 +117,8 @@ class ProvisionConfig:
                 server_ip=str(data["server_ip"]),
                 secret_root=Path(data.get("secret_root", "/etc/sae/tenant-secrets")),
                 database_cli=str(data.get("database_cli", "mariadb")),
+                test_mode=data.get("test_mode", False),
+                test_database_name=data.get("test_database_name"),
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:
@@ -277,7 +292,12 @@ class LocalTenantProvisioner:
 
     def provision_database(self, request: ProvisionRequest) -> dict[str, str]:
         self._require_root()
-        db_name = self.database_name(request)
+        db_name = (
+            self.config.test_database_name
+            if self.config.test_mode
+            else self.database_name(request)
+        )
+        assert db_name is not None
         user = self.username(request)
         secret_file = self.config.secret_root / f"{db_name}.json"
         secret: str
@@ -289,7 +309,10 @@ class LocalTenantProvisioner:
                 raise ProvisioningError("Stored tenant database secret is unreadable.") from error
         else:
             secret = secrets.token_urlsafe(32)
-        if not re.fullmatch(r"sae_c[0-9]+_s[0-9]+", db_name):
+        if self.config.test_mode:
+            if db_name != "sae_prov_test":
+                raise ProvisioningError("Test database target must be exactly sae_prov_test.")
+        elif not re.fullmatch(r"sae_c[0-9]+_s[0-9]+", db_name):
             raise ProvisioningError("Invalid generated database identifier.")
         if not re.fullmatch(r"saec[0-9]+s[0-9]+", user):
             raise ProvisioningError("Invalid generated database user.")
