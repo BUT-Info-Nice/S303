@@ -88,6 +88,9 @@ header('Pragma: no-cache');
     .admin-content #overview .admin-grid.mt-3 h3{margin:0 0 12px;font-size:16px;letter-spacing:-.02em}
     .admin-content #risk-clients td[colspan],.admin-content #aging-summary td[colspan]{padding:18px;color:var(--text-muted);text-align:center;background:var(--bg)}
     .admin-table-actions{display:flex;align-items:center;gap:10px;white-space:nowrap}
+    #payments .admin-table-wrap a.btn-ghost{min-height:34px;padding:0 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font-size:13px;font-weight:600;transition:background .15s,border-color .15s,color .15s,box-shadow .15s}
+    #payments .admin-table-wrap a.btn-ghost:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 2px 6px rgba(37,99,235,.12)}
+    #payments .admin-table-wrap a.btn-ghost:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
     .admin-client-contact{display:grid;gap:5px;min-width:180px}
     .admin-client-contact a{width:fit-content;color:var(--text);text-decoration:none;font-size:13px;overflow-wrap:anywhere}
     .admin-client-contact a:hover{color:var(--accent);text-decoration:underline}.admin-contact-phone{color:var(--text-muted)!important;font-size:12px!important}
