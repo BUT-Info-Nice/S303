@@ -262,6 +262,8 @@ def run_reg01_and_17(db: DisposableDB) -> None:
             invoice_id, invoice_number = int(invoice_row[0]), invoice_row[1]
             if (float(order_row[1]), float(order_row[2])) != (5.0, 6.0) or order_row[3] != "provisionnee":
                 raise CheckFailure(f"Commande DB incorrecte: {order_row}")
+            if order_row[4] not in summary:
+                raise CheckFailure("La référence de commande DB n’apparaît pas dans la confirmation UI.")
             if line_row[:2] != ["hw-s", "1"] or float(line_row[2]) != 5.0:
                 raise CheckFailure(f"Ligne de commande DB incorrecte: {line_row}")
             if service_row != ["hw-s", "actif"]:
@@ -274,7 +276,22 @@ def run_reg01_and_17(db: DisposableDB) -> None:
             if not pdf_path.is_file():
                 raise CheckFailure("Le PDF de facture n’existe pas dans le répertoire jetable.")
             generated_pdfs.append(pdf_path)
-            # The browser session remains authenticated; fetch the actual protected PDF endpoint.
+
+            # Complete the user-visible journey in the real client dashboard.
+            page.goto(f"http://127.0.0.1:{web_port}/espace-client/tableau-de-bord", wait_until="domcontentloaded")
+            page.get_by_text(email, exact=True).wait_for(timeout=12000)
+            page.locator('[data-tab="services"]').click()
+            service_row_ui = page.locator("#all-services-body tr").filter(has_text="HW-S")
+            service_row_ui.wait_for(timeout=12000)
+            if "actif" not in service_row_ui.inner_text().lower():
+                raise CheckFailure("Le tableau de bord n’affiche pas le service actif créé.")
+            page.locator('[data-tab="invoices"]').click()
+            invoice_row_ui = page.locator("#invoices-body tr").filter(has_text=invoice_number)
+            invoice_row_ui.wait_for(timeout=12000)
+            pdf_link = invoice_row_ui.get_by_role("link", name="PDF")
+            if not pdf_link.count() or not pdf_link.get_attribute("href", timeout=3000).endswith(f"/invoices/{invoice_id}/pdf"):
+                raise CheckFailure("Le dashboard n’expose pas le PDF de la facture créée.")
+            # The browser session remains authenticated; fetch the linked protected PDF endpoint.
             pdf_b64 = page.evaluate("""async id => { const r=await fetch('/api/invoices/'+id+'/pdf');
                 if (!r.ok) throw new Error('PDF HTTP '+r.status); const b=new Uint8Array(await r.arrayBuffer());
                 let s=''; for (const x of b) s+=String.fromCharCode(x); return btoa(s); }""", invoice_id)
@@ -283,7 +300,7 @@ def run_reg01_and_17(db: DisposableDB) -> None:
             if not pdf_bytes.startswith(b"%PDF"):
                 raise CheckFailure("Téléchargement PDF depuis l’API invalide.")
             browser.close()
-        print("OK REG-01 — parcours navigateur réel → API PHP → schéma MySQL jetable; commande, service, facture et PDF vérifiés.")
+        print("OK REG-01 — parcours Playwright réel front → API PHP → schéma MySQL jetable; dashboard Services/Factures et PDF propriétaire vérifiés.")
 
         # REG-17: remove only campaign-owned data and prove the baseline sentinel survives.
         for path in generated_pdfs:
