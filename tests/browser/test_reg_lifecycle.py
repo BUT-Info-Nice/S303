@@ -215,10 +215,10 @@ def run_reg01_and_17(db: DisposableDB) -> None:
                     "FACTURE_NOTIFICATION_DIR": notify_dir, "APP_KEY": secrets.token_hex(32),
                     "RATE_LIMIT_DIR": str(Path(session_dir) / "rate-limits")})
     php_process = web_process = None
+    php_error_log = Path(session_dir) / "php-error.log"
     generated_pdfs: list[Path] = []
     try:
-        php_process = subprocess.Popen([php, "-d", f"session.save_path={session_dir}", "-S", f"127.0.0.1:{api_port}",
-                                       "-t", str(BACK / "public"), str(BACK / "public/index.php")],
+        php_process = subprocess.Popen([php, "-d", f"session.save_path={session_dir}", "-d", f"error_log={php_error_log}", "-d", "log_errors=1", "-S", f"127.0.0.1:{api_port}", "-t", str(BACK / "public"), str(BACK / "public/index.php")],
                                       cwd=BACK, env=php_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wait_port(api_port, php_process, "API PHP")
         AppProxy.api_origin = f"http://127.0.0.1:{api_port}"
@@ -283,8 +283,42 @@ def run_reg01_and_17(db: DisposableDB) -> None:
             quote = page.locator("#quote-details").inner_text()
             if not all(s in quote for s in ("5,00", "1,00", "6,00")):
                 raise CheckFailure("Devis UI ne correspond pas à l’offre HW-S: " + quote)
-            page.locator("#place-order").click()
-            page.locator("#confirmation").wait_for(state="visible", timeout=15000)
+            try:
+                with page.expect_response(
+                    lambda response: urlsplit(response.url).path.rstrip("/") == "/api/orders"
+                    and response.request.method == "POST",
+                    timeout=20000,
+                ) as order_response_info:
+                    page.locator("#place-order").click()
+                order_response = order_response_info.value
+            except Exception as error:
+                php_log = php_error_log.read_text(encoding="utf-8", errors="replace") if php_error_log.exists() else ""
+                raise CheckFailure(
+                    "Aucune réponse à POST /api/orders; "
+                    f"alert UI={page.locator('#checkout-alert').inner_text()}; "
+                    f"trace API={AppProxy.api_trace[-15:]}; logs PHP={php_log[-3000:]}"
+                ) from error
+            if not order_response.ok:
+                php_log = php_error_log.read_text(encoding="utf-8", errors="replace") if php_error_log.exists() else ""
+                raise CheckFailure(
+                    f"POST /api/orders a répondu HTTP {order_response.status}: {order_response.text()}; "
+                    f"alert UI={page.locator('#checkout-alert').inner_text()}; "
+                    f"trace API={AppProxy.api_trace[-15:]}; logs PHP={php_log[-3000:]}"
+                )
+            try:
+                order_payload = order_response.json()
+            except Exception as error:
+                raise CheckFailure(f"Réponse POST /api/orders non JSON: {order_response.text()}") from error
+            if not isinstance(order_payload.get("order"), dict) or not isinstance(order_payload.get("invoice"), dict):
+                raise CheckFailure(f"Réponse POST /api/orders sans commande/facture: {order_payload}")
+            try:
+                page.locator("#confirmation").wait_for(state="visible", timeout=15000)
+            except Exception as error:
+                raise CheckFailure(
+                    "API commande réussie mais la confirmation n’est pas rendue; "
+                    f"payload={order_payload}; alert UI={page.locator('#checkout-alert').inner_text()}; "
+                    f"PHP logs={(php_error_log.read_text(encoding='utf-8', errors='replace') if php_error_log.exists() else '')[-3000:]}"
+                ) from error
             summary = page.locator("#confirmation-details").inner_text()
             if "provisionnée" not in summary.lower() and "provisionnee" not in summary.lower():
                 raise CheckFailure("Confirmation UI sans statut provisionné: " + summary)
