@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <link rel="stylesheet" href="/assets/css/design-system.css" />
-    <link rel="stylesheet" href="/assets/css/pages.css" />
+    <link rel="stylesheet" href="/assets/css/pages.css?v=domain-search-align-1" />
   </head>
   <body>
     <div data-site-header data-root="." data-page="domains" data-audience="public" data-search="true"></div>
@@ -28,18 +28,15 @@
 
         <div class="card mb-5">
           <div class="c-body">
-            <form class="form-inline" id="domain-form">
-              <div class="field" style="flex: 1; min-width: 240px">
-                <label class="label" for="domain-input">Vérifier un domaine</label>
-                <input
-                  class="input"
-                  id="domain-input"
-                  placeholder="monsite.fr"
-                  autocomplete="off"
-                />
-                <div class="field-hint" id="domain-result"></div>
+            <form class="domain-search-form" id="domain-form">
+              <div class="domain-search-controls">
+                <div class="field">
+                  <label class="label" for="domain-input">Vérifier un domaine</label>
+                  <input class="input" id="domain-input" placeholder="monsite.fr" autocomplete="off" />
+                </div>
+                <button class="btn btn-primary btn-md" type="submit">Vérifier</button>
               </div>
-              <button class="btn btn-primary btn-md" type="submit">Vérifier</button>
+              <div class="field-hint" id="domain-result" aria-live="polite"></div>
             </form>
           </div>
         </div>

@@ -3,6 +3,17 @@
    (le design system de base est dans design-system.css)
    ===================================================================== */
 
+/* Vérification de domaine : champ et action alignés, résultat clairement séparé. */
+.domain-search-form{display:grid;gap:8px}
+.domain-search-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:16px}
+.domain-search-controls .field{min-width:0;margin:0}
+.domain-search-controls #domain-input{min-height:48px}
+.domain-search-controls button{align-self:end;min-width:112px;min-height:48px}
+#domain-result.field-hint{display:flex;align-items:center;min-height:0;margin:0;padding:0}
+#domain-result:empty{display:none}
+#domain-result:not(:empty){padding-top:2px}
+@media(max-width:520px){.domain-search-controls{grid-template-columns:minmax(0,1fr) auto;gap:10px}.domain-search-controls button{min-width:98px;padding-inline:12px}}
+
 /* Offres (carte tarifaire dynamique) */
 .offer-card {
   display: flex;
