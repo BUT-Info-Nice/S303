@@ -1,12 +1,12 @@
 <?php
 /**
- * Jeu de données synthétique, réservé à la base isolée sae_prov_test.
+ * Jeu de données synthétique, réservé à la base datamining sur autorisation explicite.
  * Aucun effacement global : seuls les enregistrements DEMO-ADMIN-* sont créés/mis à jour.
  * Par défaut, le script n'écrit rien. Il faut passer --apply explicitement.
  */
 declare(strict_types=1);
 
-const REQUIRED_DATABASE = 'sae_prov_test';
+const REQUIRED_DATABASE = 'datamining';
 
 $options = getopt('', ['apply', 'sql']);
 $apply = array_key_exists('apply', $options);
