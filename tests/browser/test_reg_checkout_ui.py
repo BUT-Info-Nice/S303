@@ -139,12 +139,12 @@ def run_case(case: str, base: str) -> None:
                 assert page.locator("#place-order").is_enabled()
                 assert len(cart) == 1
             elif case == "REG-15":
-                page.wait_for_timeout(100)
-                assert page.get_by_role("alert").is_visible()
-                # A stale catalogue/cart conflict is a controlled server response, never success.
+                # The order API reports a conflict if the catalogue changed after
+                # the item entered the cart; the UI must show the error, not success.
                 cart["hw-s_fixture"] = {"offre_id": "hw-s", "qte": 1, "prix_ht": 5.0}
                 page.locator("#place-order").click()
                 page.get_by_role("alert").wait_for(state="visible")
+                assert "catalogue a changé" in page.get_by_role("alert").inner_text().lower()
                 assert not page.locator("#confirmation").is_visible()
             elif case == "REG-16":
                 page.locator("#add-offer").click()
