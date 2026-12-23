@@ -23,6 +23,7 @@
     .admin-auth-panel{align-self:center;padding:48px 44px}.admin-auth-panel h2{margin:10px 0 8px;font-size:26px;letter-spacing:-.03em}.admin-auth-panel>p{margin-bottom:26px;color:var(--text-muted);line-height:1.55}
     .admin-auth-panel .label{display:block;margin-bottom:8px;color:var(--text);font-weight:650}.admin-auth-panel .input{width:100%;min-height:48px;border:1px solid var(--border-strong);border-radius:11px;background:var(--surface);padding:0 14px;font:inherit;color:var(--text);outline:none;transition:border-color .16s,box-shadow .16s}
     .admin-auth-panel .input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(37,99,235,.13)}
+    .admin-token-help{margin:8px 0 0;color:var(--text-muted);font-size:12px;line-height:1.5}
     #admin-unlock{width:100%;min-height:47px;margin-top:14px;border-radius:11px;font-weight:700}
     #admin-auth-status{min-height:24px;margin-top:12px;color:var(--red);font-size:13px}
     .admin-security-note{display:flex;gap:10px;margin-top:18px;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text-muted);font-size:12px;line-height:1.5}
@@ -71,7 +72,8 @@
       <h2 id="admin-login-title">Bienvenue</h2>
       <p>Saisissez votre jeton pour ouvrir la console de gestion.</p>
       <label class="label" for="admin-token">Jeton administrateur</label>
-      <input class="input" id="admin-token" type="password" autocomplete="current-password" placeholder="Votre jeton sécurisé">
+      <input class="input" id="admin-token" type="password" autocomplete="current-password" aria-describedby="admin-token-help" placeholder="Votre jeton sécurisé">
+      <p class="admin-token-help" id="admin-token-help">Le jeton est configuré côté serveur et n’est pas inclus dans le site. Demandez-le à l’administrateur.</p>
       <button class="btn btn-primary" id="admin-unlock" type="button">Ouvrir la console</button>
       <p id="admin-auth-status" role="status" aria-live="polite"></p>
       <div class="admin-security-note"><span aria-hidden="true">🔒</span><span>Le jeton reste en mémoire dans cet onglet et n’est pas enregistré dans le navigateur.</span></div>
