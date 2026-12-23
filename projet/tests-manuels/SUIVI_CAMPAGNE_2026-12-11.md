@@ -75,9 +75,10 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 | ORD-01 à ORD-25 | Réussis, aucun échec ni cas non exécuté. | Scénarios isolés; le résultat ne prouve pas un parcours UI complet branché sur la même base. |
 | FACT-01/02/03/07/08/09/11/16/18 | Réussis, aucun échec dans la sélection lancée. | Les cas UI utilisent des réponses API simulées; les cas backend utilisent fixtures ou schémas isolés. |
 | FACT-04/05/06/10/12/13/14/15/17 | Non exécutés dans cette commande. | Ils ne doivent pas être marqués réussis sur la base de cette sortie. Plusieurs ont des tests individuels disponibles dans `tests/browser/test_fact_isolated_ui/`. |
-| REG-01 E2E complet, REG-17, REG-18 | Automatisés; exécution en attente. | `tests/browser/test_reg_lifecycle.py` relie Playwright, le front réel, le proxy `/api` vers PHP et un schéma MySQL jetable. REG-17 vérifie suppression des données du parcours et conservation d’une sentinelle; REG-18 applique les migrations à un schéma legacy non vide jetable. Non exécutés dans l’environnement agent : PHP CLI et le client `mysql` sont absents. |
+| REG-01 + REG-17 | Réussis selon la sortie utilisateur fournie. | REG-01 : Playwright réel, front → API PHP → schéma MySQL jetable; onglets Services/Factures et PDF du propriétaire vérifiés. REG-17 : suppression limitée au client de campagne, données liées absentes et sentinelle préservée. La date exacte et le commit exécuté sur sae-server ne sont pas fournis. |
+| REG-18 | En attente d’exécution. | Test appliquant les migrations sur un schéma legacy non vide jetable et contrôlant la conservation client/commande/facture; aucune sortie REG-18 reçue à ce jour. |
 
-**Bilan :** toutes les sous-suites automatisées effectivement incluses dans la commande REG rapportée sont réussies. Cela ne signifie pas que tous les critères REG du plan sont validés : REG-01 E2E réel et REG-17/18 disposent maintenant d’un runner isolé, mais restent en attente d’exécution; les cas FACT listés « non exécutés » n’ont pas été couverts par la sélection affichée. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
+**Bilan :** REG-01 et REG-17 sont validés sur la base de la sortie réelle communiquée par l’utilisateur; ils ne sont pas assimilés aux tests UI avec fixtures simulées. REG-18 demeure non exécuté. Les cas FACT listés « non exécutés » n’ont pas été couverts par les sélections mentionnées. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
 
 ### Cas REG validés par la sortie fournie
 
@@ -89,7 +90,7 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 | REG-16 | Réussi (UI) | Playwright utilise précédent/suivant; le panier reste présent et aucune commande n’est envoyée. |
 | REG-13 | Non exécuté | Le run fourni n’inclut pas de téléchargement PDF client authentifié via l’interface. Les contrôles FACT/PDF présents ne remplacent pas ce scénario complet. |
 
-Les statuts UI ci-dessus s’appuient sur des API fixtures simulées. Ils ne doivent pas être présentés comme un E2E complet. REG-01 E2E réel et REG-17/18 restent en attente d’exécution sur l’environnement équipé (voir la note ci-dessus).
+Les statuts UI ci-dessus s’appuient sur des API fixtures simulées et ne sont pas des E2E complets. À la différence de ces cas, REG-01 E2E réel et REG-17 ont été rapportés réussis sur sae-server; REG-18 reste en attente.
 
 ## Prochaine suite conseillée
 
@@ -101,8 +102,8 @@ Les statuts UI ci-dessus s’appuient sur des API fixtures simulées. Ils ne doi
 
    Vérifier les prérequis du guide `tests/browser/test_fact_isolated_ui/README.md`; ne pas lancer contre une base de production. Consigner les cas en `Réussi`, `Échoué`, `Bloqué` ou `Non livré` selon la sortie réelle.
 
-2. Ensuite, exécuter **REG-01 E2E complet** dans un environnement de recette jetable, avec le navigateur et le backend reliés à la même base isolée. Les essais UI avec API mock ne remplacent pas cette validation.
-3. Après REG-01, lancer REG-17 et REG-18 avec `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17 REG-18`. La suite utilise exclusivement des schémas jetables; elle n’a pas pu être lancée dans l’environnement de l’agent, car PHP CLI et le client `mysql` sont absents. Lancer sur `sae-server` après installation des dépendances et consigner la sortie réelle ici.
+2. REG-01 et REG-17 sont déjà rapportés réussis. Il n’est pas nécessaire de les relancer pour valider REG-18.
+3. Sur `sae-server`, lancer uniquement REG-18 avec `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`. Le runner crée un schéma `dm_regmig_test_*` jetable, applique les migrations à un schéma legacy non vide puis le supprime dans `finally`. N’exécuter que sur l’environnement de recette autorisé; conserver la sortie complète et reporter son statut dans la matrice.
 
 Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
 
@@ -110,7 +111,7 @@ Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
 
 La sortie du serveur a montré `POST /api/cart` en HTTP 404 avec `Offre introuvable.`. L’API catalogue renvoyait pourtant bien `hw-s`. La cause était un décalage de nom de champ : le client JavaScript envoyait `offerId`, alors que `CartController` lit `offreId`. Le client API a été corrigé pour envoyer `offreId`, et la fixture Playwright REG checkout vérifie désormais explicitement ce contrat et échoue si la mauvaise clé revient.
 
-**Statut après correction :** le défaut de contrat est corrigé dans le code, mais le parcours E2E réel doit être relancé sur `sae-server`; l’environnement agent ne possède pas PHP CLI, `mysql` ni Playwright Chromium pour reproduire la suite.
+**Mise à jour :** cette attente est levée par la sortie Playwright réelle fournie ensuite : REG-01 et REG-17 sont rapportés réussis sur `sae-server` avec schéma MySQL jetable. REG-18 reste à exécuter. La sortie ne précise pas le commit déployé ni la date exacte; cette réserve de traçabilité est conservée.
 
 ## Accès utiles
 
