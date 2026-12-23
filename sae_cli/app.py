@@ -13,6 +13,7 @@ from .runtime import CommandError, Runtime
 from .server import ServerActions
 from .sql_questions import sql_questions_menu
 from .schema_guide import schema_guide_menu
+from .mvc_guide import mvc_guide_menu
 
 
 class Application:
@@ -109,6 +110,7 @@ class Application:
             ("12", "Test API PHP complet (serveur + URL API + suites PHP)", self.server.complete_api_php_test),
             ("13", "Questions SQL — afficher une requête du schéma DataMining", sql_questions_menu),
             ("14", "Schéma SQL — expliquer la construction de toutes les tables", schema_guide_menu),
+            ("15", "Architecture MVC — explication complète du code", mvc_guide_menu),
             ("0", "Retour", None),
         ])
 

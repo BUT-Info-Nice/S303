@@ -8,6 +8,7 @@ from sae_cli.runtime import CommandError, Runtime
 from sae_cli.server import sh_quote, valid_domain, valid_test_database
 from sae_cli.sql_questions import SQL_QUESTIONS, categories, show_query, sql_questions_menu
 from sae_cli.schema_guide import TABLES, extract_create_table_statements, schema_guide_menu
+from sae_cli.mvc_guide import SECTIONS as MVC_SECTIONS, mvc_guide_menu
 
 
 class SettingsTests(unittest.TestCase):
@@ -106,6 +107,27 @@ class SchemaGuideTests(unittest.TestCase):
             with self.subTest(table=table):
                 self.assertIn(f"TABLE : {table}", output.getvalue())
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS `{table}`", output.getvalue())
+
+
+class MVCGuideTests(unittest.TestCase):
+    def test_guide_explains_all_roles_and_real_flows(self):
+        full_text = "\n".join(section.title + "\n" + section.body for section in MVC_SECTIONS)
+        for expected in (
+            "M — Modèle", "C — Contrôleur", "V — Vue", "GET /api/offers",
+            "POST /api/cart", "Core/View.php", "paiement est simulé",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, full_text)
+
+    def test_mvc_panel_prints_selected_section(self):
+        from io import StringIO
+        import contextlib
+        with patch("builtins.input", side_effect=["1", "", "0"]):
+            output = StringIO()
+            with contextlib.redirect_stdout(output):
+                mvc_guide_menu()
+        self.assertIn("Vue d’ensemble : le MVC réellement livré", output.getvalue())
+        self.assertIn("Navigateur (Vue HTML/CSS/JavaScript)", output.getvalue())
 
 
 class DomainTests(unittest.TestCase):
