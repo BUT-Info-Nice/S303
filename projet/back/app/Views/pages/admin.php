@@ -109,6 +109,13 @@ header('Pragma: no-cache');
     .offer-featured span{display:grid;gap:3px;color:var(--text)}.offer-featured small{color:var(--text-muted);font-size:12px;font-weight:400;line-height:1.4}
     .offer-editor-actions{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:4px}
     .offer-editor-actions>p{color:var(--text-faint);font-size:12px}.offer-editor-actions>div{display:flex;gap:10px;flex-wrap:wrap}
+    .offer-editor-actions .btn{min-height:42px;padding:0 18px;border-radius:11px;font-size:14px;font-weight:650;transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
+    .offer-editor-actions #offer-save{border:1px solid #1d4ed8;background:#2563eb;color:#fff;box-shadow:0 2px 4px rgba(30,64,175,.18),inset 0 1px 0 rgba(255,255,255,.18)}
+    .offer-editor-actions #offer-save:hover{border-color:#1e40af;background:#1d4ed8;box-shadow:0 4px 10px rgba(37,99,235,.24);transform:translateY(-1px)}
+    .offer-editor-actions #offer-save:active{background:#1e40af;box-shadow:inset 0 2px 4px rgba(0,0,0,.16);transform:translateY(0)}
+    .offer-editor-actions #offer-save:focus-visible,.offer-editor-actions #offer-cancel:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:2px}
+    .offer-editor-actions #offer-cancel{border:1px solid var(--border-strong);border-radius:11px;background:var(--surface);color:var(--text)}
+    .offer-editor-actions #offer-cancel:hover{border-color:var(--accent);background:var(--blue-50)}
     @media(max-width:1100px){.offer-fields-resources{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:760px){.offer-editor-grid{grid-template-columns:1fr}.offer-fields-description{grid-template-columns:1fr}}
     @media(max-width:520px){.offer-fields-general,.offer-fields-price,.offer-fields-resources{grid-template-columns:repeat(2,minmax(0,1fr))}.offer-fieldset{padding:13px}.offer-editor-actions{align-items:stretch;flex-direction:column}.offer-editor-actions>div{display:grid;grid-template-columns:1fr 1fr}}
