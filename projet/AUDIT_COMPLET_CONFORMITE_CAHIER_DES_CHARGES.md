@@ -21,7 +21,7 @@ Le dépôt est **riche et nettement avancé sur l’interface, l’API PHP, l’
 
 | Domaine | État prudent | Résumé |
 |---|---|---|
-| Architecture / technologies | **Partiellement conforme, défendable** | PHP maison, sans framework repéré, responsabilités MVC identifiables; vues dans le navigateur et non rendues par PHP; quelques accès SQL hors modèles. |
+| Architecture / technologies | **MVC côté serveur présent; validation d’intégration requise** | Routeur PHP, contrôleurs, modèles et templates PHP sous `back/app/Views/pages`; les routes navigateur sont réécrites vers `PageController`. Vérifier les routes Apache en déploiement et conserver la séparation des accès SQL. |
 | Vitrine / navigation | **Majoritairement présent; preuves mixtes** | Pages publiques, catalogue, recherche, responsive et SPA documentés; plusieurs validations locales ou rapportées, à distinguer du backend réel. |
 | Authentification / compte client | **Présent; recette réelle à consolider** | Inscription, connexion, session, protection de routes; le niveau complet de validation UI/backend doit être rattaché aux dernières sorties exécutées. |
 | Offres / panier / devis / commande | **Partiel; REG-01 E2E réussi selon sortie rapportée** | Front réel, API PHP, schéma MySQL jetable, dashboard Services/Factures et PDF propriétaire vérifiés; date et commit du serveur non fournis. |
@@ -66,7 +66,7 @@ Les preuves utilisées :
 | Réf. cahier | Exigence | État | Constat et preuve / écart |
 |---|---|---|---|
 | §1–2 | Plateforme web d’hébergement, client + admin + services | **Partiel** | Vitrine, API client et console admin existent. Les opérations serveur sont largement simulées; la plateforme métier n’est pas un opérateur de services réel de bout en bout. |
-| §2, §5, §9 | MVC, aucun framework | **Partiel / à clarifier** | PHP maison avec `Core/Router.php`, `Controller.php`, `Model.php`, `Database.php`, contrôleurs et modèles; aucun framework applicatif repéré. Vues HTML/JS statiques servies au navigateur, API PHP JSON. `Core/View.php` est présent mais apparemment inutilisé; SQL direct dans contrôleurs et closure `/search`. Voir `AUDIT_ARCHITECTURE_PHP.md` et `_FRONT.md`. Défendable comme MVC applicatif orienté API; ne pas annoncer un MVC PHP strict avec templates serveur. |
+| §2, §5, §9 | MVC, aucun framework | **Conforme sur le rendu des vues; intégration à retester** | Le front-controller Apache réécrit les routes de pages vers `/api/pages/{page}`; `PageController` sélectionne une vue dans la liste blanche et `Core/View.php` rend un template PHP de `back/app/Views/pages/`. Les assets JS/CSS restent côté navigateur pour l’interactivité; `/api/*` reste l’API JSON. Des accès SQL directs subsistent ailleurs. Aucun framework applicatif repéré. |
 | §5 | PHP serveur, HTML/CSS vues, JS facultatif | **Conforme observé** | API PHP et pages HTML/CSS/JS natif. Le JavaScript est une technologie permise, sans framework front-end repéré. |
 | §5 | Aucun framework | **Conforme observé, sous réserve d’inventaire dépendances** | Architecture cœur écrite dans le projet; l’utilisation de bibliothèques (ex. génération PDF) ne constitue pas à elle seule un framework. Valider que les dépendances de déploiement ne cachent pas de framework non recensé. |
 | §3.3, §5 | Deux VM client/serveur, accès SSH/SFTP/phpMyAdmin | **Partiellement démontré** | Dépôt contient provisionnement VM, scripts et SSH. Matrice DEP rapporte une VM `sae-client` et `sae-server`; l’environnement cible de l’énoncé `linserv-info-01` et tous les livrables correspondants restent à confirmer selon l’environnement de remise final. |
@@ -162,7 +162,7 @@ Le suivi manuel précise aussi des anomalies déjà consignées : **CAT-12 écho
 ### Application web
 
 - Le front contient pages publiques, pages client et console admin; HTML/CSS/JS natif, scripts de pages, client API et routeur navigateur.
-- Le backend expose des routes REST JSON; il ne sert pas des templates PHP pour les vues principales.
+- Le backend sert désormais les vues principales par templates PHP via `PageController`; les ressources CSS/JS restent statiques et l’API REST JSON continue sous `/api/*`. La rewrite Apache correspondante doit être validée sur la VM déployée.
 - L’existence d’une route n’est pas la preuve que l’interface réelle l’appelle; établir un tableau **route ↔ client API ↔ écran ↔ test** pour chaque cas d’usage.
 - Garder les mentions de fonctions non réelles directement visibles dans l’interface et la documentation (paiement simulé, notification non envoyée, provisioning non physique).
 
@@ -252,7 +252,7 @@ Le suivi manuel précise aussi des anomalies déjà consignées : **CAT-12 écho
 
 ## 8. Décisions à obtenir du professeur / maître d’ouvrage
 
-1. Le terme MVC autorise-t-il une Vue statique rendue dans le navigateur consommant une API REST PHP, ou exige-t-il des templates HTML rendus côté PHP ?
+1. **Décision reçue du professeur (courriel à Johan, 23 décembre 2026) :** dans un modèle MVC traditionnel, les vues/templates doivent être sur le serveur, donc dans le backend. Le dépôt a été ajusté pour rendre les pages par PHP; il reste à valider le routage sur Apache.
 2. La cible `linserv-info-01/~user/R301/PROJET…` est-elle obligatoire alors que l’environnement de recette rapporté utilise `datamining.sae.fr` sur VMs ?
 3. Les services mail, quotas, sauvegarde et provisioning système doivent-ils être réellement opérationnels pour la démonstration, ou une simulation explicitement documentée est-elle acceptée ? Le cahier place la passerelle de paiement, le registrar et le mailing externe hors périmètre, mais pas l’ensemble du provisioning interne/backup.
 4. La suppression d’offre peut-elle être remplacée par une désactivation pour préserver l’historique ?

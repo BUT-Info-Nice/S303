@@ -20,7 +20,7 @@ except ImportError as error:  # pragma: no cover - optional dependency
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"))
+    parser.add_argument("--base-url", default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"))
     parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
     base = args.base_url.rstrip("/") + "/"

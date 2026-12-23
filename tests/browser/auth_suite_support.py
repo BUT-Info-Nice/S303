@@ -14,7 +14,7 @@ try:
 except ImportError as error:  # pragma: no cover
     raise SystemExit("Install browser tests: python -m pip install -e '.[browser-test]' && python -m playwright install chromium") from error
 
-BASE = os.getenv("SAE_BASE_URL", "http://datamining.sae.fr").rstrip("/")
+BASE = os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr").rstrip("/")
 EMAIL = os.getenv("SAE_TEST_EMAIL", "client@webclient.fr")
 PASSWORD = os.getenv("SAE_TEST_PASSWORD", "")
 

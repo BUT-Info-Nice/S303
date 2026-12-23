@@ -2,8 +2,8 @@
 (function (window, document) {
   'use strict';
 
-  function link(root, path) {
-    return (root ? root.replace(/\/$/, '') + '/' : '') + path;
+  function link(_root, path) {
+    return path;
   }
 
   function active(page, name) {
@@ -17,12 +17,12 @@
     var searchable = slot.getAttribute('data-search') !== 'false';
     var tagline = client ? 'Espace client' : 'Société de Data Mining';
     var links = [
-      ['home', 'Accueil', 'index.html'],
-      ['offers', 'Offres', 'offres.html'],
-      ['servers', 'Serveurs', 'serveurs.html'],
-      ['domains', 'Domaines', 'domaines.html'],
-      ['docs', 'Docs', 'docs.html'],
-      ['contact', 'Contact', 'contact.html'],
+      ['home', 'Accueil', '/'],
+      ['offers', 'Offres', '/offres'],
+      ['servers', 'Serveurs', '/serveurs'],
+      ['domains', 'Domaines', '/domaines'],
+      ['docs', 'Docs', '/docs'],
+      ['contact', 'Contact', '/contact'],
     ];
     var nav = links.map(function (item) {
       return '<a href="' + link(root, item[2]) + '"' + active(page, item[0]) + '>' +
@@ -35,15 +35,15 @@
       '<input type="search" id="global-search" placeholder="Rechercher" ' +
       'aria-label="Rechercher un service">' +
       '<div class="search-results" id="search-results" hidden></div></label>' : '';
-    var login = page === 'dashboard' ? 'dashboard.html' : 'login.html';
+    var login = page === 'dashboard' ? '/espace-client/tableau-de-bord' : '/espace-client';
     var clientCurrent = page === 'login' || page === 'dashboard';
 
     slot.outerHTML = '<header class="topbar"><div class="topbar-inner">' +
-      '<a class="brand" href="' + link(root, 'index.html') + '">' +
+      '<a class="brand" href="' + link(root, '/') + '">' +
       '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
       '<span>' + tagline + '</span></span></a>' +
       '<nav class="primary-nav" aria-label="Navigation principale">' + nav +
-      '<a href="' + link(root, 'client/' + login) + '" class="btn btn-primary btn-sm nav-client"' +
+      '<a href="' + link(root, login) + '" class="btn btn-primary btn-sm nav-client"' +
       (clientCurrent ? ' aria-current="page"' : '') + '>Espace client</a></nav>' +
       '<div class="top-actions">' + search +
       '<button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" ' +
@@ -62,22 +62,22 @@
   function renderFooter(slot) {
     var root = slot.getAttribute('data-root') || '.';
     slot.outerHTML = '<footer class="site"><div class="footer-inner"><div class="footer-main">' +
-      '<div class="footer-brand"><a class="brand" href="' + link(root, 'index.html') + '">' +
+      '<div class="footer-brand"><a class="brand" href="' + link(root, '/') + '">' +
       '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
       '<span>Société de Data Mining</span></span></a>' +
       '<p>Retrouvez les offres, les informations sur les services et les ressources utiles ' +
       'dans un même espace.</p><a class="footer-email" href="mailto:support@dataminer.sae.fr">' +
       'support@dataminer.sae.fr</a></div><div class="footer-links">' +
       '<section aria-labelledby="footer-offres-title"><h2 id="footer-offres-title">Nos services</h2>' +
-      '<ul><li><a href="' + link(root, 'offres.html') + '">Offres d’hébergement</a></li>' +
-      '<li><a href="' + link(root, 'serveurs.html') + '">Serveurs dédiés</a></li>' +
-      '<li><a href="' + link(root, 'domaines.html') + '">Noms de domaine</a></li></ul></section>' +
+      '<ul><li><a href="' + link(root, '/offres') + '">Offres d’hébergement</a></li>' +
+      '<li><a href="' + link(root, '/serveurs') + '">Serveurs dédiés</a></li>' +
+      '<li><a href="' + link(root, '/domaines') + '">Noms de domaine</a></li></ul></section>' +
       '<section aria-labelledby="footer-ressources-title"><h2 id="footer-ressources-title">' +
-      'Ressources</h2><ul><li><a href="' + link(root, 'index.html') + '">Accueil</a></li>' +
-      '<li><a href="' + link(root, 'docs.html') + '">Documentation</a></li>' +
-      '<li><a href="' + link(root, 'contact.html') + '">Contact &amp; support</a></li></ul></section>' +
+      'Ressources</h2><ul><li><a href="' + link(root, '/') + '">Accueil</a></li>' +
+      '<li><a href="' + link(root, '/docs') + '">Documentation</a></li>' +
+      '<li><a href="' + link(root, '/contact') + '">Contact &amp; support</a></li></ul></section>' +
       '<section aria-labelledby="footer-client-title"><h2 id="footer-client-title">Espace client</h2>' +
-      '<ul><li><a href="' + link(root, 'client/login.html') + '">Connexion au compte</a></li>' +
+      '<ul><li><a href="' + link(root, '/espace-client') + '">Connexion au compte</a></li>' +
       '<li><a href="mailto:support@dataminer.sae.fr?subject=Demande%20d%27assistance">' +
       'Écrire au support</a></li></ul></section></div></div>' +
       '<div class="footer-bottom"><span>© 2026–2027 DataMining · Société de Data Mining</span>' +

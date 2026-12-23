@@ -701,6 +701,9 @@ Ces points sont des **alertes de recette**, pas des résultats de tests manuels.
 ---
 
 **Fin du plan de tests manuels — DataMining, version 1.1.**
+
 ## Suite dédiée — provisionnement réel
 
 La campagne détaillée de vérification des ressources système créées après commande est définie dans [`PLAN_RECETTE_PROVISIONNEMENT_REEL.md`](./PLAN_RECETTE_PROVISIONNEMENT_REEL.md), avec sa fiche de suivi [`SUIVI_PROVISIONNEMENT_REEL.csv`](./SUIVI_PROVISIONNEMENT_REEL.csv). Ces cas exigent une VM de recette isolée et des preuves système; une ligne en base ou un test simulé ne suffit pas.
+
+La décision du professeur concernant le rendu des vues en MVC traditionnel et sa recette Apache sont consignées dans [`RECETTE_MVC_TEMPLATES_SERVEUR.md`](./RECETTE_MVC_TEMPLATES_SERVEUR.md).

@@ -29,7 +29,7 @@ python -m playwright install webkit
 ## Exécution
 
 ```bash
-# Les 14 cas, adresse par défaut SAE_BASE_URL ou http://datamining.sae.fr/
+# Les 14 cas, adresse par défaut SAE_BASE_URL ou http://dataminer.sae.fr/
 python tests/browser/run_nf_suite.py
 
 # Cibler un environnement de recette explicitement
@@ -39,13 +39,13 @@ SAE_BASE_URL=http://127.0.0.1:8080/ python tests/browser/run_nf_suite.py
 python tests/browser/run_nf_suite.py --tests NF-01 NF-02 NF-04 NF-06
 python tests/browser/run_nf_suite.py --tests NF-08 --api-threshold-ms 2000
 
-# Rejouer les cas précédemment en échec (NF-09 sera BLOQUÉ sur datamining.sae.fr)
+# Rejouer les cas précédemment en échec (NF-09 sera BLOQUÉ sur dataminer.sae.fr)
 python tests/browser/run_nf_suite.py --tests NF-05 NF-08 NF-09 NF-12 NF-14
 ```
 
 ### NF-09 : garde-fou charge
 
-NF-09 est limité par défaut à `localhost`, `127.0.0.1` ou `::1`, avec opt-in `SAE_NF_ALLOW_LOCAL_LOAD=1`. Pour le serveur distant explicitement autorisé par l’utilisateur, `--allow-remote-load` n’accepte que `https://datamining.sae.fr/`. Toutes les requêtes vers d’autres hôtes et toutes les méthodes autres que GET/HEAD/OPTIONS sont bloquées. Sans autorisation/URL conforme, le cas est `ATTENTION/BLOQUÉ` et n’envoie aucune requête de charge. En cible autorisée, 1 à 50 navigations sont lancées simultanément; ce n’est pas un benchmark de capacité complet.
+NF-09 est limité par défaut à `localhost`, `127.0.0.1` ou `::1`, avec opt-in `SAE_NF_ALLOW_LOCAL_LOAD=1`. Pour le serveur distant explicitement autorisé par l’utilisateur, `--allow-remote-load` n’accepte que `https://dataminer.sae.fr/`. Toutes les requêtes vers d’autres hôtes et toutes les méthodes autres que GET/HEAD/OPTIONS sont bloquées. Sans autorisation/URL conforme, le cas est `ATTENTION/BLOQUÉ` et n’envoie aucune requête de charge. En cible autorisée, 1 à 50 navigations sont lancées simultanément; ce n’est pas un benchmark de capacité complet.
 
 ```bash
 SAE_BASE_URL=http://127.0.0.1:8080/ \
@@ -57,7 +57,7 @@ Pour exécuter le run distant explicitement autorisé vers le seul hôte approuv
 
 ```bash
 python tests/browser/run_nf_suite.py --tests NF-09 --users 20 \\
-  --allow-remote-load --ignore-https-errors --url https://datamining.sae.fr/
+  --allow-remote-load --ignore-https-errors --url https://dataminer.sae.fr/
 ```
 
 Ce run est en lecture seule (hôte différent et méthodes mutatives bloqués), mais il génère bien 20 navigations simultanées sur le serveur. `--ignore-https-errors` est requis uniquement si le certificat lab n’est pas approuvé; il permet les contrôles fonctionnels mais ne valide pas TLS et ne corrige pas le certificat. Ne pas l’exécuter pendant un incident ou une période de pointe. Il ne remplace pas un outil de charge concurrent (k6/Locust) ni une mesure complète de capacité backend.

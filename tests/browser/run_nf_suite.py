@@ -23,7 +23,7 @@ except ImportError as exc:
     raise SystemExit("Playwright absent. Install: python -m pip install -e '.[browser-test]'") from exc
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_URL = os.environ.get("SAE_BASE_URL", "http://datamining.sae.fr/")
+DEFAULT_URL = os.environ.get("SAE_BASE_URL", "http://dataminer.sae.fr/")
 IGNORE_HTTPS_ERRORS = False
 CASES = {
     1: "Chrome récent — rendu et navigation des pages principales",
@@ -253,13 +253,13 @@ async def nf09_async(args: argparse.Namespace) -> None:
     parsed = urlsplit(args.url)
     host = (parsed.hostname or "").lower()
     local = host in {"localhost", "127.0.0.1", "::1"}
-    remote_allowed = args.allow_remote_load and host == "datamining.sae.fr"
+    remote_allowed = args.allow_remote_load and host == "dataminer.sae.fr"
     if not local and not remote_allowed:
         raise SkipCase(f"cible non locale ({host}); pour autoriser explicitement le serveur approuvé, utiliser --allow-remote-load")
     if local and os.environ.get("SAE_NF_ALLOW_LOCAL_LOAD") != "1":
         raise SkipCase("opt-in local absent; définir SAE_NF_ALLOW_LOCAL_LOAD=1 pour une cible localhost")
     if remote_allowed and parsed.scheme != "https":
-        raise SkipCase("le run distant exige HTTPS; utiliser --url https://datamining.sae.fr/")
+        raise SkipCase("le run distant exige HTTPS; utiliser --url https://dataminer.sae.fr/")
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         contexts = []
@@ -389,13 +389,13 @@ def main() -> int:
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--tests", nargs="+", help="Ex. NF-04 NF-06")
     parser.add_argument("--users", type=int, default=20)
-    parser.add_argument("--allow-remote-load", action="store_true", help="Autorise NF-09 uniquement vers https://datamining.sae.fr/; toute autre cible distante reste interdite.")
+    parser.add_argument("--allow-remote-load", action="store_true", help="Autorise NF-09 uniquement vers https://dataminer.sae.fr/; toute autre cible distante reste interdite.")
     parser.add_argument("--ignore-https-errors", action="store_true", help="Ignore le certificat TLS non approuvé pour les tests fonctionnels uniquement. Ne valide pas TLS.")
     parser.add_argument("--api-threshold-ms", type=float, default=2000)
     args = parser.parse_args()
     if not 1 <= args.users <= 50: parser.error("--users doit être compris entre 1 et 50")
-    if args.ignore_https_errors and (urlsplit(args.url).hostname or "").lower() not in {"datamining.sae.fr", "localhost", "127.0.0.1", "::1"}:
-        parser.error("--ignore-https-errors est limité à datamining.sae.fr ou localhost")
+    if args.ignore_https_errors and (urlsplit(args.url).hostname or "").lower() not in {"dataminer.sae.fr", "localhost", "127.0.0.1", "::1"}:
+        parser.error("--ignore-https-errors est limité à dataminer.sae.fr ou localhost")
     selected = [int(x.upper().removeprefix("NF-")) for x in args.tests] if args.tests else list(CASES)
     if any(n not in CASES for n in selected): parser.error("identifiants NF valides : NF-01 à NF-14")
     DEFAULT_URL = args.url

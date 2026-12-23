@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 BROWSER_DIR = Path(__file__).resolve().parent
-BASE_URL = os.environ.get("SAE_BASE_URL", "http://datamining.sae.fr").rstrip("/")
+BASE_URL = os.environ.get("SAE_BASE_URL", "http://dataminer.sae.fr").rstrip("/")
 
 
 def request(name: str) -> tuple[int, dict]:

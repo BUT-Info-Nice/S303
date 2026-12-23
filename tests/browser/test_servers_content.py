@@ -49,7 +49,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
-        default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"),
+        default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"),
         help="Origine du site de recette (ou définir SAE_BASE_URL).",
     )
     args = parser.parse_args()

@@ -27,7 +27,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
-        default=os.environ.get("SAE_BASE_URL", "http://datamining.sae.fr"),
+        default=os.environ.get("SAE_BASE_URL", "http://dataminer.sae.fr"),
         help="Deployed site base URL (or set SAE_BASE_URL)",
     )
     parser.add_argument("--headed", action="store_true", help="Show Chromium window")

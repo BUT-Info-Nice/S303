@@ -2,15 +2,15 @@
 
 **Projet :** Société de Data Mining (SAE S3.01, IUT de Nice, 2026-2027)
 **Back-end :** PHP MVC maison (sans framework) — `back/`
-**Point d'entrée :** `back/public/index.php` — base URL : **`/api`**
-**Format :** JSON (`Content-Type: application/json`), encodage UTF-8
+**Point d'entrée :** `back/public/index.php` — pages MVC via `/api/pages/{page}`; API JSON sous **`/api`**
+**Format :** HTML rendu côté serveur pour les pages; JSON UTF-8 pour l’API REST
 **Authentification :** cookie de session (httpOnly) + **token CSRF** pour les mutations
 
 ---
 
 ## 1. Vue d'ensemble
 
-L'API est un REST JSON servi par le back-end PHP MVC maison. Le front-end (`front/assets/js/api.js`) y accède via `fetch` sur `/api/*`. Elle couvre l'authentification, le catalogue d'offres, les services & domaines, le panier, les commandes (avec provisionnement automatique), le tableau de bord client et les factures (dont PDF).
+Les routes web (`/`, `/offres`, `/serveurs`, `/domaines`, `/docs`, `/contact`, les routes client et `/admin`) sont réécrites par Apache vers `/api/pages/{page}`. `PageController` sélectionne, par liste blanche, un template PHP sous `back/app/Views/pages/`, puis `Core/View.php` le rend. Le HTML initial est donc produit côté serveur; les assets JavaScript assurent l’interactivité et consomment l’API REST JSON via `fetch` sur `/api/*`. L’API couvre l’authentification, le catalogue, les services/domaines, le panier, les commandes, le tableau de bord et les factures PDF.
 
 ### 1.1 Configuration de la base URL
 
@@ -24,7 +24,18 @@ Le client JS lit `window.DATAMINING_CONFIG.apiBase` (défaut **`/api`**) :
 
 En production (Apache sur `sae-server`), l'API est sur le même host : `/api`.
 
-### 1.2 Endpoints principaux
+### 1.2 Pages HTML rendues côté serveur
+
+| Route navigateur | Vue PHP |
+|---|---|
+| `/` | `back/app/Views/pages/home.php` |
+| `/offres`, `/serveurs`, `/domaines`, `/docs`, `/contact` | Vue correspondante sous `back/app/Views/pages/` |
+| `/espace-client`, `/espace-client/tableau-de-bord`, `/espace-client/commande`, `/inscription` | `login.php`, `dashboard.php`, `checkout.php`, `register.php` |
+| `/admin`, `/admin/factures` | `admin.php`, `admin-factures.php` |
+
+Apache transmet ces routes à `/api/pages/{page}`. Ce contrôleur ne permet que les identifiants de page prévus dans sa liste blanche.
+
+### 1.3 Endpoints principaux
 
 | Méthode | Route | Action | Auth | CSRF |
 |---|---|---|---|---|

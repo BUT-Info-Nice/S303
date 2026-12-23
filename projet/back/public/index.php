@@ -1,7 +1,7 @@
 <?php
 /**
- * index.php — Point d'entrée du back-end DataMining (PHP MVC, sans framework)
- * Toutes les routes API sont déclarées ici.
+ * index.php — Front controller du back-end DataMining (PHP MVC, sans framework)
+ * Routes des pages serveur et routes API déclarées ici.
  */
 
 require __DIR__ . '/../config/config.php';
@@ -26,6 +26,9 @@ try {
     Auth::start();
 
     $router = new Router();
+
+    // ---------- Pages MVC (vues PHP rendues côté serveur) ----------
+    $router->get('/pages/{page}', [PageController::class, 'show']);
 
     // ---------- CSRF ----------
     $router->get('/csrf', function (Request $request, array $params) {
