@@ -71,6 +71,10 @@ header('Pragma: no-cache');
     .admin-content .btn-primary:active{background:#1e40af;box-shadow:inset 0 2px 4px rgba(0,0,0,.16);transform:translateY(0)}
     .admin-content .btn-primary:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:2px}
     #notification-form .btn-primary{margin-top:14px;margin-bottom:12px}
+    .admin-content .btn-danger{min-height:42px;padding:0 18px;border:1px solid #b91c1c;border-radius:11px;background:#dc2626;color:#fff;font-weight:650;box-shadow:0 2px 4px rgba(153,27,27,.18),inset 0 1px 0 rgba(255,255,255,.16);transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
+    .admin-content .btn-danger:hover{border-color:#991b1b;background:#b91c1c;color:#fff;box-shadow:0 4px 10px rgba(220,38,38,.22);transform:translateY(-1px)}
+    .admin-content .btn-danger:active{background:#991b1b;box-shadow:inset 0 2px 4px rgba(0,0,0,.16);transform:translateY(0)}
+    .admin-content .btn-danger:focus-visible{outline:3px solid rgba(220,38,38,.26);outline-offset:2px}
     #campaign-form .btn-danger{margin-top:14px}
     .offer-editor-actions>div{column-gap:12px}
     .admin-content .admin-table-wrap{overflow-x:auto;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface)}
