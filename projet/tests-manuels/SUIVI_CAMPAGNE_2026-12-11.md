@@ -79,6 +79,18 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 
 **Bilan :** toutes les sous-suites automatisées effectivement incluses dans la commande REG rapportée sont réussies. Cela ne signifie pas que tous les critères REG du plan sont validés : REG-01 E2E réel et REG-17/18 disposent maintenant d’un runner isolé, mais restent en attente d’exécution; les cas FACT listés « non exécutés » n’ont pas été couverts par la sélection affichée. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
 
+### Cas REG validés par la sortie fournie
+
+| Cas REG | Statut | Preuve consignée / limite |
+|---|---|---|
+| REG-02 | Réussi | UI Playwright : le panier vide est refusé, aucun panneau de confirmation n’apparaît; les suites CART-01 à CART-14 sont aussi rapportées réussies en schémas isolés. |
+| REG-10 | Réussi (UI) | Réponse de refus simulée : message affiché, aucune confirmation, panier conservé et bouton réactivé. Cela valide la réaction du front, pas une passerelle de paiement externe. |
+| REG-15 | Réussi (UI) | API fixture renvoie HTTP 409 pour catalogue modifié; message visible et aucune confirmation. |
+| REG-16 | Réussi (UI) | Playwright utilise précédent/suivant; le panier reste présent et aucune commande n’est envoyée. |
+| REG-13 | Non exécuté | Le run fourni n’inclut pas de téléchargement PDF client authentifié via l’interface. Les contrôles FACT/PDF présents ne remplacent pas ce scénario complet. |
+
+Les statuts UI ci-dessus s’appuient sur des API fixtures simulées. Ils ne doivent pas être présentés comme un E2E complet. REG-01 E2E réel et REG-17/18 restent en attente d’exécution sur l’environnement équipé (voir la note ci-dessus).
+
 ## Prochaine suite conseillée
 
 1. **Compléter d’abord les cas FACT automatisables qui n’étaient pas sélectionnés**, sur l’environnement autorisé par les tests isolés :
