@@ -67,16 +67,22 @@ class OrderController extends Controller
             ];
         }, array_values($panier));
 
-        // Atomicité: commande, provisioning (services/domaines) et facture sont validés ensemble.
+        // Données métier atomiques; les effets système sont appliqués uniquement après commit.
         $db = Database::instance();
+        $provisionner = new Provisionner();
+        if ($provisionner->isSystemMode() && getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING') !== '1') {
+            $this->error('Provisionnement réel bloqué : paiement simulé, opt-in labo absent.', 409);
+        }
         $db->beginTransaction();
         try {
             $commandeModel = new Commande();
             $commande = $commandeModel->createWithLignes($client['id'], $lignes);
             $commandeModel->update($commande['id'], ['statut' => 'payee']);
 
-            $servicesCrees = (new Provisionner())->provisionnerCommande($commande, $lignes);
-            $commande = $commandeModel->find($commande['id']);
+            $servicesCrees = $provisionner->provisionnerCommande($commande, $lignes);
+            if (!$provisionner->isSystemMode()) {
+                $commande = $commandeModel->find($commande['id']);
+            }
 
             $factureModel = new Facture();
             $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], $invoiceType);
@@ -102,16 +108,33 @@ class OrderController extends Controller
             $this->error('Commande annulée; le panier est conservé.', 500);
         }
 
-        // Ne vider la session qu'après le commit réussi.
+        // Ne vider la session qu'après le commit réussi, avant tout appel système.
         $_SESSION['panier'] = [];
 
-        $this->json([
+        $provisioningPending = false;
+        if ($provisionner->isSystemMode()) {
+            try {
+                $servicesCrees = $provisionner->activerCommande($commande, $servicesCrees);
+                $commande = $commandeModel->find($commande['id']);
+            } catch (Throwable $e) {
+                // The paid order and pending service rows stay committed; never pretend
+                // that a privileged host operation succeeded or roll back external effects.
+                $provisioningPending = true;
+                error_log('[orders] provisionnement local en attente pour commande ' . (int) $commande['id'] . ': ' . $e->getMessage());
+            }
+        }
+
+        $response = [
             'order' => $commande,
             'services' => $servicesCrees,
             'invoice' => $facture,
             'pdf_error' => $pdfError,
-            'message' => 'Paiement simulé : commande payée et services provisionnés automatiquement.',
-        ]);
+            'provisioning_pending' => $provisioningPending,
+            'message' => $provisioningPending
+                ? 'Commande enregistrée; le provisionnement système est en attente de correction.'
+                : 'Paiement simulé : commande et services traités selon le mode de provisionnement configuré.',
+        ];
+        $this->json($response, $provisioningPending ? 202 : 200);
     }
 
     public function index(Request $request, array $params): void

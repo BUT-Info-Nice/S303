@@ -1,0 +1,377 @@
+"""Fail-closed local tenant resource provisioning for the isolated SAE lab.
+
+The web application must invoke this module only through the root-owned wrapper
+installed by the server setup. Input is a small JSON allow-list; arbitrary shell
+commands, public registrar operations and dedicated-server provisioning are not
+accepted. Tests inject a runner and temporary roots; they never touch host services.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import secrets
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+
+class ProvisioningError(RuntimeError):
+    """A tenant resource could not be safely provisioned."""
+
+
+@dataclass(frozen=True)
+class ProvisionRequest:
+    kind: str
+    client_id: int
+    service_id: int
+    quota_mb: int = 0
+    local_name: str = ""
+    mailbox_index: int = 1
+
+    @classmethod
+    def from_payload(cls, payload: object) -> "ProvisionRequest":
+        if not isinstance(payload, dict) or payload.get("version") != 1:
+            raise ProvisioningError("Unsupported provisioning request.")
+        kind = payload.get("kind")
+        if kind not in {"hosting", "database", "mailbox", "local-domain"}:
+            raise ProvisioningError("Resource type is not supported by the local lab provider.")
+        client_id = payload.get("client_id")
+        service_id = payload.get("service_id")
+        quota_mb = payload.get("quota_mb", 0)
+        if type(client_id) is not int or client_id < 1 or client_id > 2_000_000_000:
+            raise ProvisioningError("Invalid client id.")
+        if type(service_id) is not int or service_id < 1 or service_id > 2_000_000_000:
+            raise ProvisioningError("Invalid service id.")
+        if type(quota_mb) is not int or quota_mb < 0 or quota_mb > 1_000_000:
+            raise ProvisioningError("Invalid quota.")
+        mailbox_index = payload.get("mailbox_index", 1)
+        if type(mailbox_index) is not int or not 1 <= mailbox_index <= 1000:
+            raise ProvisioningError("Invalid mailbox index.")
+        local_name = payload.get("local_name", "")
+        if not isinstance(local_name, str) or len(local_name) > 253:
+            raise ProvisioningError("Invalid local name.")
+        if kind in {"hosting", "local-domain"}:
+            if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", local_name):
+                raise ProvisioningError("Invalid DNS name.")
+            if ".." in local_name or any(not label or len(label) > 63 for label in local_name.split(".")):
+                raise ProvisioningError("Invalid DNS label.")
+        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index)
+
+
+@dataclass(frozen=True)
+class ProvisionConfig:
+    web_root: Path
+    apache_sites: Path
+    local_zone: str
+    zone_file: Path
+    server_ip: str
+    secret_root: Path
+    database_cli: str = "mariadb"
+
+    def __post_init__(self) -> None:
+        try:
+            ipaddress.ip_address(self.server_ip)
+        except ValueError as error:
+            raise ProvisioningError("Configured server address is invalid.") from error
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", self.local_zone):
+            raise ProvisioningError("Configured local DNS zone is invalid.")
+        if any(not path.is_absolute() for path in (self.web_root, self.apache_sites,
+                                                    self.zone_file, self.secret_root)):
+            raise ProvisioningError("Provisioning paths must be absolute.")
+        if self.database_cli not in {"mariadb", "mysql"}:
+            raise ProvisioningError("Only the approved local SQL client is supported.")
+
+    @classmethod
+    def from_file(cls, path: Path = Path("/etc/sae/customer-provisioning.json")) -> "ProvisionConfig":
+        try:
+            metadata = path.stat()
+            if metadata.st_uid != 0 or metadata.st_mode & 0o022:
+                raise ProvisioningError("Provisioning config must be root-owned and not group/world writable.")
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ProvisioningError("Root-owned provisioning config is missing or invalid.") from error
+        if not isinstance(data, dict) or data.get("enabled") is not True:
+            raise ProvisioningError("System provisioning is disabled in the root-owned config.")
+        try:
+            config = cls(
+                web_root=Path(data.get("web_root", "/var/www/sae/tenants")),
+                apache_sites=Path(data.get("apache_sites", "/etc/apache2/sites-available")),
+                local_zone=str(data["local_zone"]).rstrip(".").lower(),
+                zone_file=Path(data["zone_file"]),
+                server_ip=str(data["server_ip"]),
+                secret_root=Path(data.get("secret_root", "/etc/sae/tenant-secrets")),
+                database_cli=str(data.get("database_cli", "mariadb")),
+            )
+            ipaddress.ip_address(config.server_ip)
+        except (KeyError, TypeError, ValueError) as error:
+            raise ProvisioningError("Provisioning config has invalid DNS or address settings.") from error
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", config.local_zone):
+            raise ProvisioningError("Configured local DNS zone is invalid.")
+        if any(not p.is_absolute() for p in (config.web_root, config.apache_sites,
+                                              config.zone_file, config.secret_root)):
+            raise ProvisioningError("Provisioning paths must be absolute.")
+        if config.database_cli not in {"mariadb", "mysql"}:
+            raise ProvisioningError("Only the approved local SQL client is supported.")
+        return config
+
+
+Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+class LocalTenantProvisioner:
+    """Provision a fixed set of local resources without invoking a shell."""
+
+    def __init__(
+        self,
+        config: ProvisionConfig,
+        *,
+        runner: Runner = subprocess.run,
+        dry_run: bool = False,
+    ) -> None:
+        self.config = config
+        self.runner = runner
+        self.dry_run = dry_run
+        self.commands: list[tuple[str, ...]] = []
+
+    @staticmethod
+    def username(request: ProvisionRequest) -> str:
+        suffix = f"m{request.mailbox_index}" if request.kind == "mailbox" else ""
+        return f"saec{request.client_id}s{request.service_id}{suffix}"
+
+    @staticmethod
+    def database_name(request: ProvisionRequest) -> str:
+        return f"sae_c{request.client_id}_s{request.service_id}"
+
+    def _run(self, *args: str, input_text: str | None = None, check: bool = True) -> str:
+        if not args or any("\x00" in arg for arg in args):
+            raise ProvisioningError("Invalid system command arguments.")
+        self.commands.append(tuple(args))
+        if self.dry_run:
+            return ""
+        try:
+            result = self.runner(args, input=input_text, text=True, capture_output=True, check=False)
+        except OSError as error:
+            raise ProvisioningError(f"Required system command unavailable: {args[0]}") from error
+        if check and result.returncode:
+            detail = (result.stderr or "").strip()[:500]
+            raise ProvisioningError(f"System operation failed ({args[0]}): {detail}")
+        return result.stdout or ""
+
+    def _require_root(self) -> None:
+        if not self.dry_run and os.geteuid() != 0:
+            raise ProvisioningError("The isolated system provisioner must run as root.")
+
+    def _local_fqdn(self, name: str) -> str:
+        zone = self.config.local_zone
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", zone):
+            raise ProvisioningError("Configured local DNS zone is invalid.")
+        if name != zone and not name.endswith("." + zone):
+            raise ProvisioningError("Only names inside the configured local DNS zone are supported.")
+        return name
+
+    def _ensure_account(self, request: ProvisionRequest, home: Path) -> str:
+        user = self.username(request)
+        if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", user):
+            raise ProvisioningError("Invalid generated system account name.")
+        lookup = self._run("getent", "passwd", user, check=False)
+        if lookup:
+            fields = lookup.split(":")
+            if len(fields) < 6 or fields[0] != user or fields[5] != str(home):
+                raise ProvisioningError("Refusing to adopt an existing, unowned system account.")
+        else:
+            self._run("useradd", "--system", "--user-group", "--home-dir", str(home),
+                      "--create-home", "--shell", "/usr/sbin/nologin", user)
+        return user
+
+    def _write(self, path: Path, content: str, mode: int = 0o640) -> None:
+        if self.dry_run:
+            return
+        path.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+        temporary = path.with_name("." + path.name + ".new")
+        temporary.write_text(content, encoding="utf-8")
+        temporary.chmod(mode)
+        temporary.replace(path)
+
+    def provision_hosting(self, request: ProvisionRequest) -> dict[str, object]:
+        self._require_root()
+        fqdn = self._local_fqdn(request.local_name)
+        user = self.username(request)
+        root = self.config.web_root / user
+        document_root = root / "public"
+        vhost_name = f"sae-{user}"
+        vhost = self.config.apache_sites / f"{vhost_name}.conf"
+        if not self.dry_run:
+            document_root.mkdir(mode=0o750, parents=True, exist_ok=True)
+        user = self._ensure_account(request, root)
+        self._run("chown", "-R", f"{user}:www-data", str(root))
+        self._run("chmod", "2750", str(root))
+        self._run("chmod", "2750", str(document_root))
+        self._run("setfacl", "-m", f"u:www-data:rwx", str(document_root))
+        self._run("setfacl", "-d", "-m", "u:www-data:rwx", str(document_root))
+        if request.quota_mb:
+            # setquota uses 1 KiB blocks. A quota is never silently skipped.
+            blocks = str(request.quota_mb * 1024)
+            self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+        self._write(vhost, (
+            f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
+            f"    DocumentRoot {document_root}\n"
+            f"    <Directory {document_root}>\n        Options -Indexes +FollowSymLinks\n"
+            "        AllowOverride None\n        Require all granted\n    </Directory>\n"
+            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
+            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
+            "</VirtualHost>\n"
+        ))
+        self._run("apache2ctl", "configtest")
+        self._run("a2ensite", vhost_name)
+        self._run("systemctl", "reload", "apache2")
+        self._add_local_dns(fqdn)
+        quota_file = self.config.secret_root / f"{user}.quota"
+        if not self.dry_run:
+            quota_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            quota_file.write_text(str(request.quota_mb), encoding="ascii")
+            quota_file.chmod(0o600)
+        return {"account": user, "document_root": str(document_root), "hostname": fqdn,
+                "quota_mb": request.quota_mb}
+
+    def provision_local_domain(self, request: ProvisionRequest) -> dict[str, str]:
+        self._require_root()
+        fqdn = self._local_fqdn(request.local_name)
+        self._add_local_dns(fqdn)
+        return {"hostname": fqdn, "scope": "local-only"}
+
+    def _add_local_dns(self, fqdn: str) -> None:
+        zone = self.config.local_zone
+        if not self.config.zone_file.is_file() and not self.dry_run:
+            raise ProvisioningError("Configured BIND zone file does not exist; refusing to create a new zone implicitly.")
+        if self.dry_run:
+            self.commands.append(("named-checkzone", zone, str(self.config.zone_file)))
+            self.commands.append(("rndc", "reload", zone))
+            return
+        old = self.config.zone_file.read_text(encoding="utf-8")
+        if not re.search(r"(?m)^\s*\d{10}\s*;\s*serial\s*$", old):
+            raise ProvisioningError("BIND zone has no supported 10-digit serial; refusing unsafe rewrite.")
+        serial_match = re.search(r"(?m)^(\s*)(\d{10})(\s*;\s*serial\s*)$", old)
+        assert serial_match is not None
+        current = int(serial_match.group(2))
+        new_serial = f"{current + 1:010d}"
+        begin = "; BEGIN SAE managed local tenant records"
+        end = "; END SAE managed local tenant records"
+        record = f"{fqdn.removesuffix('.' + zone)} IN A {self.config.server_ip}"
+        if begin in old and end in old:
+            before, tail = old.split(begin, 1)
+            managed, after = tail.split(end, 1)
+            records = {line.strip() for line in managed.splitlines() if line.strip()}
+            records.add(record)
+            content = before + begin + "\n" + "\n".join(sorted(records)) + "\n" + end + after
+        elif begin not in old and end not in old:
+            content = old.rstrip() + f"\n{begin}\n{record}\n{end}\n"
+        else:
+            raise ProvisioningError("Incomplete managed BIND zone markers; refusing rewrite.")
+        content = content[:serial_match.start(2)] + new_serial + content[serial_match.end(2):]
+        self._write(self.config.zone_file, content, 0o640)
+        self._run("named-checkzone", zone, str(self.config.zone_file))
+        self._run("rndc", "reload", zone)
+
+    def provision_database(self, request: ProvisionRequest) -> dict[str, str]:
+        self._require_root()
+        db_name = self.database_name(request)
+        user = self.username(request)
+        secret_file = self.config.secret_root / f"{db_name}.json"
+        secret: str
+        if secret_file.is_file() and not self.dry_run:
+            try:
+                saved = json.loads(secret_file.read_text(encoding="utf-8"))
+                secret = saved["password"]
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                raise ProvisioningError("Stored tenant database secret is unreadable.") from error
+        else:
+            secret = secrets.token_urlsafe(32)
+        if not re.fullmatch(r"sae_c[0-9]+_s[0-9]+", db_name):
+            raise ProvisioningError("Invalid generated database identifier.")
+        if not re.fullmatch(r"saec[0-9]+s[0-9]+", user):
+            raise ProvisioningError("Invalid generated database user.")
+        # Values used as SQL identifiers are generated from validated numeric IDs;
+        # the password alphabet is URL-safe and SQL-escaped as a literal.
+        sql_secret = secret.replace("\\", "\\\\").replace("'", "\\'")
+        if not self.dry_run:
+            secret_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            secret_file.write_text(json.dumps({"username": user, "password": secret}), encoding="utf-8")
+            secret_file.chmod(0o600)
+        sql = (
+            f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+            f"CREATE USER IF NOT EXISTS '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
+            f"ALTER USER '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
+            f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{user}'@'localhost';\nFLUSH PRIVILEGES;\n"
+        )
+        self._run(self.config.database_cli, "--protocol=socket", "-uroot", input_text=sql)
+        # The password is returned once to the trusted caller; it is never logged.
+        return {"database": db_name, "username": user, "password": secret}
+
+    def provision_mailbox(self, request: ProvisionRequest) -> dict[str, str]:
+        self._require_root()
+        user = self.username(request)
+        domain = self.config.local_zone
+        home = Path("/var/mail/sae") / user
+        secret_file = self.config.secret_root / f"{user}.mail.json"
+        if secret_file.is_file() and not self.dry_run:
+            saved = json.loads(secret_file.read_text(encoding="utf-8"))
+            password = saved["password"]
+        else:
+            password = secrets.token_urlsafe(32)
+        if not self.dry_run:
+            secret_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            secret_file.write_text(json.dumps({"username": user, "password": password}), encoding="utf-8")
+            secret_file.chmod(0o600)
+            home.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+        user = self._ensure_account(request, home)
+        if not self.dry_run:
+            maildir = home / "Maildir"
+            for folder in (maildir, maildir / "cur", maildir / "new", maildir / "tmp"):
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._run("chown", "-R", f"{user}:{user}", str(home))
+        self._run("chpasswd", input_text=f"{user}:{password}\n")
+        self._run("setfacl", "-m", f"u:vmail:rx", str(home))
+        self._run("setfacl", "-d", "-m", "u:vmail:rx", str(home))
+        if request.quota_mb:
+            mb = str(request.quota_mb * 1024)
+            self._run("setquota", "-u", user, mb, mb, "0", "0", "/")
+        return {"address": f"{user}@{domain}", "username": user, "password": password}
+
+    def provision(self, request: ProvisionRequest) -> dict[str, object]:
+        if request.kind == "hosting":
+            return self.provision_hosting(request)
+        if request.kind == "database":
+            return self.provision_database(request)
+        if request.kind == "mailbox":
+            return self.provision_mailbox(request)
+        if request.kind == "local-domain":
+            return self.provision_local_domain(request)
+        raise ProvisioningError("Unsupported provisioning kind.")
+
+
+def main() -> int:
+    """Root-only stdin/stdout protocol; no command-line arguments are accepted."""
+    if len(os.sys.argv) != 1:
+        print("arguments are not accepted", file=os.sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        print("must run as root", file=os.sys.stderr)
+        return 2
+    try:
+        payload = json.load(os.sys.stdin)
+        request = ProvisionRequest.from_payload(payload)
+        config = ProvisionConfig.from_file()
+        result = LocalTenantProvisioner(config).provision(request)
+        json.dump({"ok": True, "resource": result}, os.sys.stdout)
+        os.sys.stdout.write("\n")
+        return 0
+    except (ProvisioningError, OSError, ValueError, subprocess.SubprocessError) as error:
+        print(str(error), file=os.sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

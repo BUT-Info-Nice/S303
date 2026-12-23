@@ -43,6 +43,8 @@ def install_runtime_package() -> None:
         return
     target_module.mkdir(mode=0o755, parents=True, exist_ok=True)
     shutil.copyfile(package_root / "__init__.py", target_root / "__init__.py")
+    shutil.copyfile(package_root / "customer_resources.py", target_root / "customer_resources.py")
+    (target_root / "customer_resources.py").chmod(0o644)
     for module in (package_root / "setup_server").glob("*.py"):
         shutil.copyfile(module, target_module / module.name)
         (target_module / module.name).chmod(0o644)
