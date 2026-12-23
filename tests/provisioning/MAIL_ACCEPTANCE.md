@@ -10,10 +10,10 @@ Récupérer la version courante, puis lancer :
 
 ```bash
 cd ~/S303
-sudo python3 tests/provisioning/test_mail_acceptance.py --local
+sudo python3 tests/provisioning/test_mail_acceptance.py --local --domain dataminer.sae.fr
 ```
 
-Le test crée un compte unique, authentifie SMTP submission sur `127.0.0.1:587` avec STARTTLS, envoie un message à sa propre adresse `@webclient.fr`, l’ouvre via IMAP STARTTLS sur `127.0.0.1:143`, interroge le quota avec `doveadm`, vérifie le rejet d’un message supérieur à 5 MiB, puis supprime le compte et son home. Toute erreur rend le code de sortie non nul; le message de nettoyage signale le nom du compte si `userdel` échoue.
+Le test crée un compte unique, authentifie SMTP submission sur `127.0.0.1:587` avec STARTTLS, envoie un message à sa propre adresse sur le domaine passé avec `--domain` (par exemple `dataminer.sae.fr`), le lit via IMAP STARTTLS sur `127.0.0.1:143`, interroge le quota avec `doveadm`, vérifie le rejet d’un message supérieur à 5 MiB, puis supprime uniquement le compte temporaire et son home. Il ne supprime pas le compte manuel `tbtest`. Toute erreur rend le code de sortie non nul; le message de nettoyage signale le nom du compte si `userdel` échoue.
 
 La configuration doit router les messages locaux vers `Maildir/`, comme Dovecot lit `maildir:~/Maildir`. Le setup Postfix du projet configure maintenant `home_mailbox = Maildir/`; après récupération du changement, réappliquer la configuration ciblée Postfix/Dovecot puis redémarrer les services avant la recette.
 
@@ -44,10 +44,31 @@ Copier/récupérer le même dépôt et lancer depuis la VM cliente, avec le nom 
 
 ```bash
 cd ~/S303
-python3 tests/provisioning/test_mail_acceptance.py --remote-host sae-server.webclient.fr
+python3 tests/provisioning/test_mail_acceptance.py --remote-host 100.64.0.4
 ```
 
-Ce mode vérifie que les ports 25 (SMTP), 587 (submission + STARTTLS) et 143 (IMAP + STARTTLS) sont accessibles depuis l’autre VM et échange une bannière/capacité de protocole. Il **n’envoie aucun message** et ne s’authentifie pas. Un échec distingue ainsi un souci de route/firewall/service d’un problème de boîte.
+Ce mode vérifie que les ports 25 (SMTP), 587 (submission + STARTTLS) et 143 (IMAP + STARTTLS) sont accessibles depuis l’autre VM et échange une bannière/capacité de protocole. Il **n’envoie aucun message** et ne s’authentifie pas. Un échec distingue ainsi un souci de route/firewall/service d’un problème de boîte. Par défaut, le mode labo négocie TLS sans valider le certificat et l’affiche comme avertissement. Pour exiger la validation de la chaîne et du nom, utiliser `--verify-tls` avec un nom d’hôte qui résout vers le serveur et un certificat approuvé par la VM cliente; l’option échouera si le certificat de labo est auto-signé ou si le nom ne correspond pas.
+
+### Envoi de recette vers une vraie boîte (opt-in)
+
+`tests/provisioning/test_real_email_delivery.py` envoie un unique message par SMTP avec STARTTLS vers le destinataire explicitement fourni. Il ne fonctionne qu’avec l’option `--send`; sans cette option il refuse d’envoyer. À exécuter uniquement après validation humaine du destinataire et autorisation d’utiliser le relais. Les identifiants SMTP sont lus depuis l’environnement, jamais passés dans la ligne de commande ni consignés dans le dépôt.
+
+```bash
+export SMTP_HOST='smtp.example.net' SMTP_PORT='587'
+export SMTP_FROM='recette@example.net' SMTP_TEST_RECIPIENT='boite-de-recette@example.net'
+export SMTP_USERNAME='compte-de-recette' SMTP_PASSWORD='...'  # facultatif si relais sans authentification
+python3 tests/provisioning/test_real_email_delivery.py --send
+```
+
+`SMTP_ACCEPTED` signifie uniquement que le serveur SMTP a accepté le message pour le destinataire. Vérifier manuellement son arrivée dans la boîte cible (y compris courrier indésirable) et relever l’identifiant `id=` affiché. Ce test autonome ne rend pas les notifications applicatives opérationnelles : les contrôleurs du projet consignent actuellement `journal_only` / `notification_recorded` et n’appellent pas ce transport.
+
+## Résultats d’exécution rapportés
+
+L’utilisateur a fourni une exécution réussie du Dockerfile : image construite (378.2 s) et conteneur lancé avec `--network none`. Les sorties affichent `OK` pour l’authentification/envoi SMTP local, la réception IMAP, l’interrogation du quota (`User quota STORAGE 1 1048576 0`), le rejet d’un message supérieur à 5 MiB et la suppression du compte Unix temporaire. Cette preuve valide le test dans le conteneur isolé, pas les daemons de l’hôte.
+
+Une autre sortie utilisateur rapporte un snapshot réel sous `/var/backups/sae/2026-12-23`, `latest` pointant vers lui, les répertoires `back`, `front`, `storage` et un dump `datamining.sql.gz` de 2.8K. Cela valide une exécution manuelle, mais pas une restauration, l’exécution automatique par cron ni la rétention après six mois.
+
+Le mode `--remote-host` depuis `sae-client`, l’acceptation d’une boîte temporaire par les services de l’hôte et la restauration restent à exécuter. Ne pas les marquer réussis à partir des résultats Docker.
 
 ## Limites
 
@@ -56,3 +77,9 @@ Ce mode vérifie que les ports 25 (SMTP), 587 (submission + STARTTLS) et 143 (IM
 - Le message géant est envoyé uniquement à la boîte temporaire locale; le test ne peut pas transmettre de mail à une adresse externe.
 - Le test de quota confirme que Dovecot expose un quota runtime pour la boîte jetable; il ne tente pas d’écrire 1 Go de données. Pour vérifier le dépassement de quota sans consommer 1 Go, utiliser une configuration de quota réduite propre à une VM isolée, puis répéter les assertions.
 - La suite ne modifie ni le firewall ni le DNS. Elle les mesure de l’extérieur et échoue si les ports attendus ne répondent pas.
+
+## Envoi SMTP réel depuis la VM cliente — résultat rapporté
+
+L’utilisateur rapporte la création préalable du domaine local dans Postfix, la résolution Dovecot du compte système `tbtest` (home `/home/tbtest`, `maildir:~/Maildir`), et les ports 143/587 en écoute sur le serveur. Depuis `sae-vbox`, `nc` a confirmé ces deux ports ouverts sur l’adresse Tailscale `100.64.0.4` (Tailscale ping via DERP). Un script Python exécuté depuis la VM cliente s’est authentifié en SMTP STARTTLS, a envoyé un message à `tbtest@dataminer.sae.fr`, puis a ouvert l’INBOX via IMAP STARTTLS et retrouvé le message identifié `5b78faa5-db18-4644-978a-0269bae445f1`. Le script désactivait la validation du certificat (`_create_unverified_context`) pour le certificat de labo.
+
+**Portée :** preuve rapportée de soumission SMTP authentifiée et remise/récupération IMAP sur les daemons de l’hôte via Tailscale, vers un compte système local. Ce n’est pas une livraison Internet/public, ni un test de transport utilisé par les notifications applicatives. Le compte `tbtest` n’a pas été supprimé; quota, dépassement de quota et limite 5 MiB sur les services hôte restent à vérifier. Le résultat n’a pas été reproduit indépendamment par l’agent.

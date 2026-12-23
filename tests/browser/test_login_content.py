@@ -115,7 +115,7 @@ def main() -> int:
 
             forgot = page.get_by_role("link", name="Mot de passe oublié ?")
             forgot_parsed = urlsplit(forgot.get_attribute("href") or "")
-            check("mot de passe oublié mène au support mail sans prétendre réinitialiser", forgot_parsed.scheme == "mailto" and forgot_parsed.path == "support@datamining.fr" and parse_qs(forgot_parsed.query).get("subject") == ["Réinitialisation du mot de passe"])
+            check("mot de passe oublié mène au support mail sans prétendre réinitialiser", forgot_parsed.scheme == "mailto" and forgot_parsed.path == "support@dataminer.sae.fr" and parse_qs(forgot_parsed.query).get("subject") == ["Réinitialisation du mot de passe"])
             offers = page.get_by_role("link", name="Choisissez une offre")
             check("lien Choisissez une offre valide", (offers.get_attribute("href") or "").endswith("../offres.html"))
 

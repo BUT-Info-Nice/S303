@@ -124,3 +124,26 @@ curl -k -i "https://$SERVER_IP/api/offers"
 ```
 
 Pour consulter tous les cas, utiliser [`PLAN_TESTS_MANUELS.md`](./PLAN_TESTS_MANUELS.md) et reporter les statuts dans [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv).
+## Exécution complémentaire — mail Docker et sauvegarde
+
+**Source :** sorties de commandes fournies par l’utilisateur sur `sae-server`. Le commit exact exécuté au build Docker et la date d’exécution ne sont pas consignés ici. Les tests modifient uniquement un compte Unix temporaire à l’intérieur du conteneur Docker; aucun compte hôte ni base SQL n’est touché.
+
+| Cas | Résultat consigné | Portée / limite |
+|---|---|---|
+| MAIL-01 — build et lancement conteneur | Réussi | Build Docker achevé en 378.2 s; lancé avec `--network none`, sans ports publiés. |
+| MAIL-02 — SMTP local | Réussi | Authentification TLS et envoi à soi-même sur le port 587. |
+| MAIL-03 — IMAP local | Réussi | Message reçu et lu par IMAP STARTTLS dans l’INBOX du compte jetable. |
+| MAIL-04 — quota Dovecot | Réussi | `doveadm quota get` affiche `User quota STORAGE 1 1048576 0`; aucune écriture de 1 GiB n’a été tentée. |
+| MAIL-05 — limite 5 MiB | Réussi | Message supérieur à 5 MiB rejeté par SMTP. |
+| MAIL-06 — nettoyage | Réussi | Compte temporaire et home supprimés; conteneur supprimé avec `--rm`. |
+| MAIL-07 — réseau depuis `sae-client` | Non exécuté | Docker `--network none` n’évalue pas le chemin client → serveur ni le pare-feu. |
+| MAIL-08 — mail sur les services de l’hôte | Non exécuté | La pile Docker est isolée; cette preuve ne valide pas l’authentification/livraison des démons hôte avec un compte temporaire. |
+| BACKUP-01 — snapshot manuel | Réussi | Sortie utilisateur : `/var/backups/sae/2026-12-23` créé, `latest` pointe dessus, arbres `back`, `front`, `storage` et dump compressé `datamining.sql.gz` de 2.8K observés. |
+| BACKUP-02 — planification/rétention | Partiel | Cron quotidien 03:00 observé; tests unitaires temporaires 179/181 jours réussis. L’exécution automatique et le passage réel de six mois ne sont pas prouvés. |
+| BACKUP-03 — restauration | Non exécuté | Aucun dump ni fichier n’a été restauré dans une cible jetable. |
+
+**Conclusion limitée :** la copie Docker valide SMTP/IMAP/quota/limite et nettoyage au niveau de la pile isolée; le snapshot manuel est créé et pointe via `latest`. Ces résultats ne valident ni le pare-feu depuis une autre VM, ni une boîte sur les daemons hôte, ni la restauration. Les cas correspondants restent non exécutés comme indiqué dans la matrice.
+
+## Envoi SMTP réel via Tailscale — résultat rapporté
+
+Depuis `sae-vbox`, les ports IMAP 143 et SMTP submission 587 de `sae-server-vm` (100.64.0.4) sont rapportés ouverts. Le compte local `tbtest` a été authentifié en SMTP STARTTLS; un message adressé à `tbtest@dataminer.sae.fr` a ensuite été retrouvé dans l’INBOX avec le même identifiant UUID. Résultat communiqué par l’utilisateur, non rejoué indépendamment. La validation du certificat était désactivée dans le script de test et le compte reste présent sur le serveur. Cela prouve le parcours local SMTP→IMAP sur le réseau Tailscale, pas une livraison Internet ni l’envoi des notifications applicatives. Voir MAIL-09 réussi et MAIL-07/08 partiels dans la matrice.

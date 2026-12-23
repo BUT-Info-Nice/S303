@@ -41,7 +41,9 @@ def require_binary(name: str) -> str:
     return path
 
 
-def run_local_mailbox() -> None:
+def run_local_mailbox(domain: str) -> None:
+    if not domain or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-" for ch in domain):
+        raise RuntimeError("Domaine invalide; utiliser uniquement lettres, chiffres, points et tirets.")
     if os.geteuid() != 0:
         raise RuntimeError("--local doit être lancé avec sudo sur un serveur de recette dédié.")
     useradd = require_binary("useradd")
@@ -51,8 +53,9 @@ def run_local_mailbox() -> None:
 
     username = "sae-mail-test-" + secrets.token_hex(5)
     password = secrets.token_urlsafe(24)
-    address = f"{username}@{DOMAIN}"
+    address = f"{username}@{domain}"
     created = False
+    print("WARN TLS : certificat non validé en mode local (certificat de labo/loopback).", flush=True)
     print(f"INFO compte système temporaire : {username} (sera supprimé en fin de test).", flush=True)
     try:
         subprocess.run([useradd, "--system", "--create-home", "--shell", "/usr/sbin/nologin", username],
@@ -151,9 +154,13 @@ def run_local_mailbox() -> None:
             print(f"OK MAIL-CLEANUP — compte temporaire {username} et son home supprimés.")
 
 
-def check_remote_host(host: str) -> None:
-    """Check public-from-client TCP reachability and protocol TLS, no mail sent."""
-    context = ssl._create_unverified_context()  # lab certificate is self-signed
+def check_remote_host(host: str, verify_tls: bool = False) -> None:
+    """Check client-side SMTP/IMAP reachability and TLS handshakes; sends no mail."""
+    context = ssl.create_default_context() if verify_tls else ssl._create_unverified_context()
+    if verify_tls:
+        print("INFO TLS certificate verification enabled.")
+    else:
+        print("WARN TLS certificate verification disabled (lab compatibility mode).")
     checks = 0
     with smtplib.SMTP(host, 25, timeout=8) as smtp:
         code, _ = smtp.ehlo()
@@ -190,12 +197,16 @@ def main() -> int:
                       help="Créer puis supprimer une boîte Unix temporaire; serveur de recette uniquement.")
     mode.add_argument("--remote-host", metavar="HOST",
                       help="Tester ports/STARTTLS depuis la VM cliente, sans authentification ni envoi.")
+    parser.add_argument("--domain", default=DOMAIN,
+                        help=f"Domaine local des boîtes pour --local (défaut: {DOMAIN}).")
+    parser.add_argument("--verify-tls", action="store_true",
+                        help="Valider la chaîne et le nom du certificat distant (nécessite un nom DNS/CA approuvés).")
     args = parser.parse_args()
     try:
         if args.local:
-            run_local_mailbox()
+            run_local_mailbox(args.domain)
         else:
-            check_remote_host(args.remote_host)
+            check_remote_host(args.remote_host, verify_tls=args.verify_tls)
         return 0
     except (OSError, RuntimeError, subprocess.SubprocessError, smtplib.SMTPException,
             imaplib.IMAP4.error, socket.timeout) as error:

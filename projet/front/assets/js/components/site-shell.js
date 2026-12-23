@@ -66,8 +66,8 @@
       '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
       '<span>Société de Data Mining</span></span></a>' +
       '<p>Retrouvez les offres, les informations sur les services et les ressources utiles ' +
-      'dans un même espace.</p><a class="footer-email" href="mailto:support@datamining.fr">' +
-      'support@datamining.fr</a></div><div class="footer-links">' +
+      'dans un même espace.</p><a class="footer-email" href="mailto:support@dataminer.sae.fr">' +
+      'support@dataminer.sae.fr</a></div><div class="footer-links">' +
       '<section aria-labelledby="footer-offres-title"><h2 id="footer-offres-title">Nos services</h2>' +
       '<ul><li><a href="' + link(root, 'offres.html') + '">Offres d’hébergement</a></li>' +
       '<li><a href="' + link(root, 'serveurs.html') + '">Serveurs dédiés</a></li>' +
@@ -78,7 +78,7 @@
       '<li><a href="' + link(root, 'contact.html') + '">Contact &amp; support</a></li></ul></section>' +
       '<section aria-labelledby="footer-client-title"><h2 id="footer-client-title">Espace client</h2>' +
       '<ul><li><a href="' + link(root, 'client/login.html') + '">Connexion au compte</a></li>' +
-      '<li><a href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">' +
+      '<li><a href="mailto:support@dataminer.sae.fr?subject=Demande%20d%27assistance">' +
       'Écrire au support</a></li></ul></section></div></div>' +
       '<div class="footer-bottom"><span>© 2026–2027 DataMining · Société de Data Mining</span>' +
       '<span>Projet SAE S3.03 · IUT de Nice</span><span>TVA 20&nbsp;%</span></div>' +

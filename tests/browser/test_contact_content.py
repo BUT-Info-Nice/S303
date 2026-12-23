@@ -61,14 +61,14 @@ def main() -> int:
             page.locator("main.contact-page h1").wait_for(timeout=15_000)
             check("rechargement direct /contact", page.locator("main.contact-page h1").is_visible())
 
-            expected_mailto = "mailto:support@datamining.fr?subject=Demande%20d%27assistance"
+            expected_mailto = "mailto:support@dataminer.sae.fr?subject=Demande%20d%27assistance"
             primary_mail = page.get_by_role("link", name="Préparer un e-mail")
             href = primary_mail.get_attribute("href") or ""
             parsed = urlsplit(href)
             query = parse_qs(parsed.query)
-            check("CTA e-mail du support avec destinataire et sujet", parsed.scheme == "mailto" and parsed.path == "support@datamining.fr" and query.get("subject") == ["Demande d'assistance"], href)
-            address = page.locator('.contact-address a[href="mailto:support@datamining.fr"]')
-            check("adresse support visible et exacte", address.is_visible() and clean(address.inner_text()) == "support@datamining.fr")
+            check("CTA e-mail du support avec destinataire et sujet", parsed.scheme == "mailto" and parsed.path == "support@dataminer.sae.fr" and query.get("subject") == ["Demande d'assistance"], href)
+            address = page.locator('.contact-address a[href="mailto:support@dataminer.sae.fr"]')
+            check("adresse support visible et exacte", address.is_visible() and clean(address.inner_text()) == "support@dataminer.sae.fr")
             check("horaires affichés sans ambiguïté", clean(page.locator(".contact-hours-label").inner_text()) == "Du lundi au vendredi" and clean(page.locator(".contact-hours").inner_text()) == "9 h – 18 h")
             check("délai de réponse informatif", "24 h ouvrées" in clean(page.locator(".contact-response-value").inner_text()))
             check("aucun formulaire ou faux message d’envoi", page.locator("main form").count() == 0 and not re.search(r"message envoyé|demande transmise|ticket créé", clean(page.locator("main").inner_text()), re.I))

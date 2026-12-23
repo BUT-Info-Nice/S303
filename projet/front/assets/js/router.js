@@ -116,7 +116,7 @@
       'Accès rapides</h2><p class="muted">Poursuivez vers une rubrique utile.</p></div>' +
       '<div class="not-found-links" id="not-found-links"></div>' +
       '<p class="not-found-support">Vous cherchiez une page précise ? ' +
-      '<a href="mailto:support@datamining.fr?subject=Lien%20introuvable">Contactez le support</a>.</p>' +
+      '<a href="mailto:support@dataminer.sae.fr?subject=Lien%20introuvable">Contactez le support</a>.</p>' +
       '</section></main><div data-site-footer data-root="."></div>';
 
     var links = document.getElementById('not-found-links');

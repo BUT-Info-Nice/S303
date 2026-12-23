@@ -445,6 +445,25 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ADMIN-15 | P1 | Supervision des bases | Consulter les bases clients et leur état. | Les informations affichées correspondent aux bases réelles. |
 | ADMIN-16 | P2 | Traçabilité des actions | Effectuer une action administrative sensible. | Un journal horodaté identifie l’action et son auteur. |
 
+### 7.11 Messagerie, quotas et sauvegardes — MAIL/BACKUP
+
+**Préconditions :** recette Docker isolée pour les tests locaux; `sae-client` et `sae-server` séparées pour le contrôle réseau. Aucun email externe ni compte permanent ne doit être utilisé. Les tests Docker n’attestent pas le fonctionnement du daemon de l’hôte.
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| MAIL-01 | P0 | Image mail jetable | Construire `tests/provisioning/mail-docker/Dockerfile` puis lancer le conteneur avec `--network none`, sans ports publiés ni volumes hôte. | Build réussi; la suite locale termine avec succès; conteneur supprimé en fin de run. |
+| MAIL-02 | P0 | Envoi SMTP authentifié local | Dans le conteneur jetable, créer un compte système aléatoire, STARTTLS sur 587, authentifier et envoyer à sa propre adresse locale. | Authentification et remise SMTP acceptées; aucune sortie réseau externe possible. |
+| MAIL-03 | P0 | Réception IMAP de la boîte jetable | Lire via IMAP STARTTLS sur 143 le message contenant le marqueur unique envoyé par MAIL-02. | Le message exact est retrouvé dans l’INBOX de l’utilisateur temporaire. |
+| MAIL-04 | P1 | Quota effectif de boîte | Interroger `doveadm quota get` pour le compte temporaire. | Une limite STORAGE de 1 GiB est retournée. Le test ne remplit pas 1 GiB. |
+| MAIL-05 | P1 | Taille maximale de message | Soumettre localement un message supérieur à 5 MiB à la boîte temporaire. | Postfix rejette le message avec une réponse SMTP 5xx. |
+| MAIL-06 | P0 | Nettoyage de la boîte de test | À la fin de MAIL-01/05, vérifier le nettoyage en `finally`. | Le compte Unix et son home sont supprimés; aucun email ni identifiant permanent n’est laissé. |
+| MAIL-07 | P1 | Traversée réseau depuis la VM cliente | Depuis `sae-vbox`, exécuter `python3 tests/provisioning/test_mail_acceptance.py --remote-host 100.64.0.4`. | TCP 25, 587 et 143 joignables depuis le client; EHLO/STARTTLS réussis. Ne valide pas Internet public, MX externe ni authentification de boîte. |
+| MAIL-08 | P1 | Contrôle complet des services mail de l’hôte | Sur `sae-server` de recette uniquement, lancer `sudo python3 tests/provisioning/test_mail_acceptance.py --local --domain dataminer.sae.fr`; le script crée puis supprime son compte aléatoire, sans toucher à `tbtest`. | Envoi/réception/quotas/limite valides contre les services de l’hôte; compte de recette supprimé. |
+| MAIL-09 | P0 | Envoi SMTP réel et lecture IMAP depuis VM cliente | Depuis `sae-vbox`, authentifier le compte de test sur SMTP STARTTLS 587, envoyer à sa propre adresse, puis retrouver le marqueur par IMAP STARTTLS 143. | Message de test exact visible dans l’INBOX après soumission SMTP authentifiée. En recette uniquement; vérifier le certificat TLS, ne jamais réutiliser la désactivation de validation en production. |
+| BACKUP-01 | P0 | Snapshot manuel réel | Sur le serveur prévu, lancer `sudo /usr/local/sbin/sae-backup.sh`; vérifier retour, contenu, dump compressé et cible `latest`. | Snapshot daté, fichiers/dump présents, `latest` pointe dessus, journal sans erreur. |
+| BACKUP-02 | P1 | Planification quotidienne et rétention | Vérifier cron quotidien 03:00, snapshots plus jeunes que 180 jours et suppression des plus anciens dans une racine temporaire. | Job planifié; politique 180 jours appliquée sans supprimer une sauvegarde récente. Un test unitaire temporaire n’atteste pas que cron s’exécute réellement. |
+| BACKUP-03 | P0 | Restauration | Restaurer fichiers et dump dans un répertoire et schéma jetables distincts; comparer checksum et requêtes sentinelles. | Les données sont restaurables et concordent; la restauration n’écrase pas le service actif. |
+
 ### 7.12 Non fonctionnel, navigateurs et accessibilité — NF
 
 **Préconditions :** environnements et navigateurs disponibles.
@@ -524,6 +543,20 @@ python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
 
 # FACT ciblés, dont contrôle PDF/autorisation selon le scénario
 python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
+
+# Test mail local isolé dans Docker (aucun port publié, aucun compte hôte)
+docker build -f tests/provisioning/mail-docker/Dockerfile -t sae-mail-acceptance .
+docker run --rm --name sae-mail-acceptance --network none sae-mail-acceptance
+
+# Contrôle réseau/TLS depuis sae-vbox (remplacer par l’IP Tailscale actuelle si elle change)
+python3 tests/provisioning/test_mail_acceptance.py --remote-host 100.64.0.4
+# Après configuration d’un nom interne et d’un certificat approuvé : ajouter --verify-tls
+
+# Sur sae-server de recette seulement : SMTP/IMAP, quota, limite 5 MiB et nettoyage
+sudo python3 tests/provisioning/test_mail_acceptance.py --local --domain dataminer.sae.fr
+
+# Test manuel de sauvegarde réelle, uniquement sur le serveur autorisé
+sudo /usr/local/sbin/sae-backup.sh
 ```
 
 | Cas REG | Commande / mode d’exécution |
@@ -597,6 +630,8 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 | API REST — DOC.md | Suite automatique `back/tests/ApiContractTest.php` |
 | Sécurité — SECURITE_CYBERSECURITE.md | AUTH-06/AUTH-13/AUTH-14/AUTH-16, `ApiContractTest`, DOM-05, FACT-12 |
 | Espace client — CDC 4.2 | CLI-01 à CLI-16 |
+| Messagerie, quotas de boîtes et taille des messages — CDC 4.2/4.7 | MAIL-01 à MAIL-09 |
+| Sauvegarde, rétention et restauration — CDC 3.1/4.7/5 | BACKUP-01 à BACKUP-03 |
 | Accessibilité et responsive — DA | WEB-10 à WEB-14, NF-04 à NF-06 |
 
 ---
