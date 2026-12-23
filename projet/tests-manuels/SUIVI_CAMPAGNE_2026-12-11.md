@@ -76,9 +76,9 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 | FACT-01/02/03/07/08/09/11/16/18 | Réussis, aucun échec dans la sélection lancée. | Les cas UI utilisent des réponses API simulées; les cas backend utilisent fixtures ou schémas isolés. |
 | FACT-04/05/06/10/12/13/14/15/17 | Non exécutés dans cette commande. | Ils ne doivent pas être marqués réussis sur la base de cette sortie. Plusieurs ont des tests individuels disponibles dans `tests/browser/test_fact_isolated_ui/`. |
 | REG-01 + REG-17 | Réussis selon la sortie utilisateur fournie. | REG-01 : Playwright réel, front → API PHP → schéma MySQL jetable; onglets Services/Factures et PDF du propriétaire vérifiés. REG-17 : suppression limitée au client de campagne, données liées absentes et sentinelle préservée. La date exacte et le commit exécuté sur sae-server ne sont pas fournis. |
-| REG-18 | En attente d’exécution. | Test appliquant les migrations sur un schéma legacy non vide jetable et contrôlant la conservation client/commande/facture; aucune sortie REG-18 reçue à ce jour. |
+| REG-18 | Réussi selon la sortie utilisateur fournie. | Migrations appliquées sur schéma legacy non vide; données client/commande/facture conservées avec 2 migrations. Exécuté sur sae-server avec `--admin-via-sudo`; date et commit exacts non fournis. |
 
-**Bilan :** REG-01 et REG-17 sont validés sur la base de la sortie réelle communiquée par l’utilisateur; ils ne sont pas assimilés aux tests UI avec fixtures simulées. REG-18 demeure non exécuté. Les cas FACT listés « non exécutés » n’ont pas été couverts par les sélections mentionnées. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
+**Bilan REG :** REG-01 et REG-17 sont validés selon la sortie E2E réelle communiquée précédemment; REG-18 est maintenant également réussi selon la sortie fournie. Les trois cas sont terminés sur la base de ces résultats rapportés et ne sont pas assimilés aux tests UI avec fixtures simulées. Date et commit serveur restent à préciser pour une traçabilité complète. Les cas FACT listés « non exécutés » ne sont pas couverts par ces résultats REG.
 
 ### Cas REG validés par la sortie fournie
 
@@ -102,8 +102,8 @@ Les statuts UI ci-dessus s’appuient sur des API fixtures simulées et ne sont 
 
    Vérifier les prérequis du guide `tests/browser/test_fact_isolated_ui/README.md`; ne pas lancer contre une base de production. Consigner les cas en `Réussi`, `Échoué`, `Bloqué` ou `Non livré` selon la sortie réelle.
 
-2. REG-01 et REG-17 sont déjà rapportés réussis. Il n’est pas nécessaire de les relancer pour valider REG-18.
-3. Sur `sae-server`, lancer uniquement REG-18 avec `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`. Le runner crée un schéma `dm_regmig_test_*` jetable, applique les migrations à un schéma legacy non vide puis le supprime dans `finally`. N’exécuter que sur l’environnement de recette autorisé; conserver la sortie complète et reporter son statut dans la matrice.
+2. REG-01, REG-17 et REG-18 sont maintenant rapportés réussis sur `sae-server`; les trois cas REG couverts par ce runner sont terminés. Pour reproduire, `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-01` lance REG-01 et son nettoyage REG-17; REG-18 se relance seul avec `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`.
+3. Conserver les sorties complètes et compléter date/commit réellement exécutés au prochain passage de traçabilité. Aucun autre cas REG n’est déclaré par ce runner.
 
 Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
 
@@ -111,7 +111,7 @@ Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
 
 La sortie du serveur a montré `POST /api/cart` en HTTP 404 avec `Offre introuvable.`. L’API catalogue renvoyait pourtant bien `hw-s`. La cause était un décalage de nom de champ : le client JavaScript envoyait `offerId`, alors que `CartController` lit `offreId`. Le client API a été corrigé pour envoyer `offreId`, et la fixture Playwright REG checkout vérifie désormais explicitement ce contrat et échoue si la mauvaise clé revient.
 
-**Mise à jour :** cette attente est levée par la sortie Playwright réelle fournie ensuite : REG-01 et REG-17 sont rapportés réussis sur `sae-server` avec schéma MySQL jetable. REG-18 reste à exécuter. La sortie ne précise pas le commit déployé ni la date exacte; cette réserve de traçabilité est conservée.
+**Mise à jour :** l’attente REG-01 est levée par une sortie Playwright réelle : REG-01 et REG-17 sont rapportés réussis sur `sae-server` avec schéma MySQL jetable. Une sortie ultérieure confirme aussi REG-18 réussi sur schéma legacy temporaire. Les dates et commits déployés ne sont pas précisés; cette réserve de traçabilité est conservée.
 
 ## Accès utiles
 

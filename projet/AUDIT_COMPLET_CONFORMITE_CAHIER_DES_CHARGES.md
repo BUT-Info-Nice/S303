@@ -15,7 +15,7 @@ Le dépôt est **riche et nettement avancé sur l’interface, l’API PHP, l’
 
 **Risque principal de soutenance :** confondre l’état cible/documenté avec les fonctionnalités réellement exécutées. Le paiement est simulé (ce qui est explicitement hors périmètre); `Provisionner.php` inscrit surtout un état dans la base et n’exécute pas les commandes système de création d’hébergement, SGBD, DNS, Apache, mail ou sauvegarde. Les notifications sont journalisées, sans transport courriel configuré. Les fonctions de backup ne sont pas livrées comme parcours client opérationnel dans l’application observée.
 
-**REG-01 et REG-17 :** après le blocage initial, l’utilisateur a fourni une sortie concluante : parcours Playwright réel front → API PHP → schéma MySQL jetable, dashboard Services/Factures et PDF propriétaire vérifiés; nettoyage REG-17 limité au client de campagne et sentinelle préservée. Ils sont consignés comme **réussis selon résultat rapporté**, avec réserve : la date et le commit exacts exécutés sur `sae-server` ne sont pas fournis. REG-18 reste à exécuter.
+**REG-01, REG-17 et REG-18 :** l’utilisateur a fourni des sorties concluantes : REG-01 parcours Playwright réel front → API PHP → schéma MySQL jetable, dashboard Services/Factures et PDF propriétaire; REG-17 nettoyage limité au client de campagne et sentinelle préservée; REG-18 migrations sur schéma legacy temporaire avec conservation des données client/commande/facture (2 migrations). Tous sont consignés comme **réussis selon résultats rapportés**, avec réserve : dates et commits exécutés sur `sae-server` non fournis.
 
 ### Résultat global par domaine
 
@@ -31,7 +31,7 @@ Le dépôt est **riche et nettement avancé sur l’interface, l’API PHP, l’
 | Admin / comptabilité | **Partiellement conforme** | Console/API et métriques présentes; couverture des blocages, relances, avoirs, notifications et DB hétérogène; certaines actions sont des enregistrements locaux seulement. |
 | Mail / quotas / sauvegardes | **Non démontré ou non livré dans l’application** | Pas de preuve d’un service mail provisionné, d’application des limites 5 Mo/1 Go, d’un backup quotidien avec rétention 6 mois ni d’accès client opérationnel. |
 | Sécurité / déploiement | **Plusieurs contrôles présents; réserves de configuration** | CSRF/session/contrôle d’accès, HTTPS et CORS ont des preuves rapportées; certificats/alias et doublons d’en-têtes restent signalés. |
-| Tests / traçabilité | **Infrastructure riche; couverture réelle variable** | REG-01/17 sont rapportés réussis avec DB jetable; date/commit non fournis. Les résultats mock, fixture, DB isolée et recette distante restent distincts. REG-18 reste en attente. |
+| Tests / traçabilité | **Infrastructure riche; couverture réelle variable** | REG-01/17 E2E et REG-18 migrations sont rapportés réussis sur schémas jetables; date/commit non fournis. Les résultats mock, fixture, DB isolée et recette distante restent distincts. |
 | Outils VM / CLI | **Fonctionnalité d’outillage séparée de l’application métier** | Dépôt inclut des outils Python/SSH/VM; cela ne prouve pas que les services commerciaux sont provisionnés par la commande web. |
 
 ## 2. Méthode, statuts et preuves
@@ -49,7 +49,7 @@ Les preuves utilisées :
 1. code et schéma présents dans le dépôt;
 2. tests automatisés présents (leur présence ne signifie pas qu’ils ont réussi);
 3. résultats enregistrés dans `projet/tests-manuels/MATRICE_EXECUTION.csv` et `SUIVI_CAMPAGNE_2026-12-11.md`;
-4. sorties communiquées par l’utilisateur dans la conversation. Une sortie ultérieure rapporte REG-01/17 réussis sur `sae-server` avec schéma jetable; la date et le commit exacts n’y figurent pas. Cette preuve est donc créditée comme exécution rapportée, non reproduite indépendamment ici.
+4. sorties communiquées par l’utilisateur dans la conversation. Les résultats rapportent REG-01/17 réussis sur `sae-server` avec schéma MySQL jetable, puis REG-18 réussi avec deux migrations sur schéma legacy jetable; date et commit exacts non fournis. Ces preuves sont créditées comme exécutions rapportées, non reproduites indépendamment ici.
 
 ### Vérifications exécutées pendant cet audit
 
@@ -155,7 +155,7 @@ Le suivi manuel précise aussi des anomalies déjà consignées : **CAT-12 écho
 | E2E Playwright + frontend + API PHP + DB jetable | Parcours intégré dans l’environnement réellement lancé et après vérification des artefacts. | À lui seul : conformité de l’infrastructure finale, délivrabilité email/backup ou fonctionnement sur toutes VM. |
 | Test manuel distant | Fonctionnement du comportement testé sur la machine, URL et date indiquées. | Tous les navigateurs, tous les comptes, tests non inclus ou état d’un commit ultérieur. |
 
-**REG-01/17 : réussis selon la dernière sortie utilisateur.** REG-01 a couvert le navigateur réel, l’API PHP et un schéma MySQL jetable, jusqu’au dashboard et au téléchargement du PDF propriétaire; REG-17 a vérifié le nettoyage de campagne et la conservation de la sentinelle. Date et commit testés non fournis. **REG-18 demeure non exécuté.** Sa commande ciblée est `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`; son runner crée et supprime un schéma legacy non vide temporaire. REG-19 est supprimé et ne doit pas être réintroduit.
+**REG-01, REG-17 et REG-18 : terminés selon les sorties fournies.** REG-01 a couvert le navigateur réel, l’API PHP et un schéma MySQL jetable, jusqu’au dashboard et au téléchargement du PDF propriétaire; REG-17 a vérifié le nettoyage de campagne et la sentinelle; REG-18 a appliqué deux migrations sur un schéma legacy non vide en conservant client/commande/facture. Dates et commits testés non fournis. REG-19 est supprimé et ne doit pas être réintroduit.
 
 ## 5. Audit transversal du dépôt
 
@@ -273,7 +273,7 @@ Ne pas annoncer que tous les critères d’acceptation sont satisfaits avant d�
 - `projet/AUDIT_ARCHITECTURE_PHP.md`, `projet/AUDIT_ARCHITECTURE_FRONT.md` — analyses d’architecture à lire avec leur portée statique.
 - `projet/CAS_UTILISATION_GARANTIS.md`, `projet/GUIDE_COMPLET_DES_PAGES.md`, `projet/PARCOURS_UTILISATEURS.md` — état des cas fonctionnels et réserves.
 - `projet/SECURITE_CYBERSECURITE.md` — sécurité et limites de preuve.
-- `projet/tests-manuels/MATRICE_EXECUTION.csv`, `PLAN_TESTS_MANUELS.md`, `SUIVI_CAMPAGNE_2026-12-11.md` — exécutions rapportées et cas en attente.
+- `projet/tests-manuels/MATRICE_EXECUTION.csv`, `PLAN_TESTS_MANUELS.md`, `SUIVI_CAMPAGNE_2026-12-11.md` — exécutions rapportées, dont REG-01/17/18 réussis; d’autres cas restent en attente.
 - `projet/back/public/index.php`, `projet/back/app/Controllers/`, `Models/`, `Services/`, `Core/` — implémentation serveur.
 - `projet/back/config/database.sql`, `projet/back/migrations/`, `projet/back/config/migrations/` — schéma et migrations.
 - `projet/front/` — pages, vues et interactions navigateur.
