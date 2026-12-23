@@ -277,7 +277,7 @@
     <script src="/assets/js/app/tabs.js"></script>
     <script src="/assets/js/app/overlays.js"></script>
     <script src="/assets/js/app/bootstrap.js"></script>
-    <script src="/assets/js/components/site-shell.js"></script>
+    <script src="/assets/js/components/site-shell.js?v=admin-nav-eeb8a55"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/home/dom.js"></script>
     <script src="/assets/js/pages/home/catalog.js"></script>
