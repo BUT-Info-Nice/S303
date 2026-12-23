@@ -75,9 +75,9 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 | ORD-01 à ORD-25 | Réussis, aucun échec ni cas non exécuté. | Scénarios isolés; le résultat ne prouve pas un parcours UI complet branché sur la même base. |
 | FACT-01/02/03/07/08/09/11/16/18 | Réussis, aucun échec dans la sélection lancée. | Les cas UI utilisent des réponses API simulées; les cas backend utilisent fixtures ou schémas isolés. |
 | FACT-04/05/06/10/12/13/14/15/17 | Non exécutés dans cette commande. | Ils ne doivent pas être marqués réussis sur la base de cette sortie. Plusieurs ont des tests individuels disponibles dans `tests/browser/test_fact_isolated_ui/`. |
-| REG-01 E2E complet, REG-17, REG-18, REG-19 | En attente d’exécution manuelle selon le bilan du runner. | REG-17 concerne le nettoyage/contrôle des données de recette; REG-18 une migration sur une copie non vide; REG-19 une installation neuve sur VM/base vierge. Ces tests dépendent d’un environnement de recette et ne sont pas validés par les sous-suites isolées. |
+| REG-01 E2E complet, REG-17, REG-18 | Automatisés; exécution en attente. | `tests/browser/test_reg_lifecycle.py` relie Playwright, le front réel, le proxy `/api` vers PHP et un schéma MySQL jetable. REG-17 vérifie suppression des données du parcours et conservation d’une sentinelle; REG-18 applique les migrations à un schéma legacy non vide jetable. Non exécutés dans l’environnement agent : PHP CLI et le client `mysql` sont absents. |
 
-**Bilan :** toutes les sous-suites automatisées effectivement incluses dans la commande REG rapportée sont réussies. Cela ne signifie pas que tous les critères REG du plan sont validés : REG-01 en E2E réel et REG-17/18/19 restent explicitement à faire; les cas FACT listés « non exécutés » n’ont pas été couverts par la sélection affichée. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
+**Bilan :** toutes les sous-suites automatisées effectivement incluses dans la commande REG rapportée sont réussies. Cela ne signifie pas que tous les critères REG du plan sont validés : REG-01 E2E réel et REG-17/18 disposent maintenant d’un runner isolé, mais restent en attente d’exécution; les cas FACT listés « non exécutés » n’ont pas été couverts par la sélection affichée. Aucun statut `Non exécuté` ou `Manuel` n’est converti en `Réussi` sans preuve.
 
 ## Prochaine suite conseillée
 
@@ -90,7 +90,7 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
    Vérifier les prérequis du guide `tests/browser/test_fact_isolated_ui/README.md`; ne pas lancer contre une base de production. Consigner les cas en `Réussi`, `Échoué`, `Bloqué` ou `Non livré` selon la sortie réelle.
 
 2. Ensuite, exécuter **REG-01 E2E complet** dans un environnement de recette jetable, avec le navigateur et le backend reliés à la même base isolée. Les essais UI avec API mock ne remplacent pas cette validation.
-3. Terminer par **REG-17**, puis **REG-18** sur une copie sauvegardée non vide, et **REG-19** sur VM/base vierge. Conserver les preuves (commit déployé, commandes, logs, résultat avant/après et restauration) dans cette fiche.
+3. Après REG-01, lancer REG-17 et REG-18 avec `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17 REG-18`. La suite utilise exclusivement des schémas jetables; elle n’a pas pu être lancée dans l’environnement de l’agent, car PHP CLI et le client `mysql` sont absents. Lancer sur `sae-server` après installation des dépendances et consigner la sortie réelle ici.
 
 Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
 

@@ -2,8 +2,8 @@
 """Run available automated regression components for the REG acceptance suite.
 
 This runner reuses the isolated AUTH/CART/ORD/FACT suites and the API contract
-suite. It does not claim the full browser-to-database REG-01 path or deployment
-checks; those are reported as manual follow-ups in orange.
+suite. REG-01/17/18 use disposable schemas and an actual browser/API path; deployment
+checks remain outside this local regression runner.
 """
 from __future__ import annotations
 
@@ -55,6 +55,10 @@ def main() -> int:
         ("REG-03/04/06 AUTH", [sys.executable, str(BROWSER / "run_auth_suite.py"), *auth_args, "--from", "AUTH-01"], env),
         ("REG-02/04/08 CART", [sys.executable, str(BROWSER / "run_cart_suite.py"), *auth_args, "--from", "CART-01"], env),
         ("REG-01/09/10/11 ORD", [sys.executable, str(BROWSER / "run_ord_suite.py"), *auth_args, "--from", "ORD-01"], env),
+        ("REG-01/17/18 isolated browser, cleanup and migration", [
+            sys.executable, str(BROWSER / "test_reg_lifecycle.py"), *auth_args,
+            "--tests", "REG-01", "REG-17", "REG-18",
+        ], env),
         ("REG-01/03/12/13/15/16 FACT UI", [
             sys.executable, str(BROWSER / "run_fact_suite.py"), "--tests",
             "FACT-01", "FACT-02", "FACT-03", "FACT-07", "FACT-08", "FACT-09", "FACT-11", "FACT-16", "FACT-18",
@@ -84,8 +88,9 @@ def main() -> int:
     print(red(fail_line) if failed else fail_line)
     block_line = "BLOQUÉES : " + (", ".join(blocked) if blocked else "aucune")
     print(orange(block_line) if blocked else block_line)
-    print(orange("À compléter manuellement : REG-01 navigateur relié à une même base jetable; REG-17 vérification des données de recette après nettoyage; REG-18 migration sur une copie non vide; REG-19 installation complète sur VM/base neuve."))
-    print("Note : les tests FACT UI utilisent des réponses API simulées; les suites ORD/CART/AUTH utilisent leurs fixtures isolées. Ce bilan ne constitue pas une validation E2E complète.")
+    if not failed and not blocked:
+        print("REG-01 navigateur/API/base jetable, REG-17 nettoyage et REG-18 migration legacy sont couverts par test_reg_lifecycle.py.")
+    print("Les tests FACT UI utilisent des réponses API simulées; les sous-suites isolées ne remplacent pas une recette de déploiement.")
     return 1 if failed else (2 if blocked else 0)
 
 

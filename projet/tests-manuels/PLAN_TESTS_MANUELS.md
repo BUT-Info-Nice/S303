@@ -474,7 +474,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 | ID | État actuel | Cas unique | Étapes | Résultat attendu |
 |---|---|---|---|---|
-| REG-01 | ⚪ Non exécuté | Parcours d’achat complet | Avec le client de recette, se connecter, choisir une offre active, vérifier prix/période, l’ajouter au panier, confirmer la commande avec le paiement simulé, puis ouvrir service, facture et PDF. | Une seule commande est créée; service, facture et PDF correspondent au client, à l’offre, au prix et au statut attendus; aucune intervention manuelle ni erreur fatale. |
+| REG-01 | ⚪ Non exécuté | Parcours d’achat complet sur base jetable | `test_reg_lifecycle.py` crée un schéma et un client isolés; Playwright se connecte au vrai front, ajoute HW-S, vérifie le devis, confirme la commande via l’API PHP et contrôle service, facture et PDF dans ce même schéma. | Une commande unique; service, facture et PDF correspondent au client/offre/prix/statut attendus; aucun appel API simulé dans ce scénario. |
 | REG-02 | ⚪ Non exécuté | Rejet d’un panier vide | Vider le panier, tenter de confirmer l’achat par l’interface puis par l’API; comparer le nombre de commandes avant/après. | L’achat est refusé avec message/erreur contrôlée; aucune commande, facture ni provision n’est créée. |
 | REG-03 | ⚪ Non exécuté | Authentification invalide et session expirée | Essayer un mauvais mot de passe, puis simuler/laisser expirer une session et recharger une route protégée. | Connexion refusée sans révéler si le compte existe; route protégée redirige/refuse; aucune donnée client n’est affichée. |
 | REG-04 | ⚪ Non exécuté | Mutation sans jeton CSRF | Depuis une session de recette, rejouer une mutation autorisée sans jeton CSRF et contrôler la base/état après réponse. | Réponse de refus attendue; panier, commande, facture et services restent inchangés. |
@@ -490,13 +490,12 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | REG-14 | ⚪ Non exécuté | Non-régression isolation après achat | Après création de données par A, tenter les accès direct/IDOR par B pour les identifiants créés (commande, service, facture et PDF). | Aucun identifiant séquentiel ou URL directe ne contourne l’autorisation; réponse de refus et données privées absentes. |
 | REG-15 | ⚪ Non exécuté | Catalogue indisponible pendant l’achat | Simuler une panne/indisponibilité catalogue entre ajout panier et confirmation; réessayer puis restaurer le service. | L’achat périmé est bloqué ou recalculé selon le contrat; aucun prix client fourni n’est accepté sans validation serveur. |
 | REG-16 | ⚪ Non exécuté | Retour arrière et actualisation | Durant le parcours de commande, actualiser chaque étape et utiliser précédent/suivant du navigateur; inspecter les états finaux. | Pas de double soumission, d’état fantôme ni de fuite de données; l’URL et l’étape affichée restent cohérentes. |
-| REG-17 | ⚪ Non exécuté | Nettoyage des données de recette | Après le parcours, supprimer les fixtures selon la procédure prévue et vérifier les comptes de test de référence. | Les données créées sont retirées sans toucher aux comptes/données hors campagne; journal de nettoyage conservé. |
-| REG-18 | ⚪ Non exécuté | Mise à niveau avec données existantes | Sauvegarder une base de recette non vide, déployer la version cible et appliquer les migrations documentées; comparer avant/après. | Déploiement/migrations terminent; utilisateurs, commandes, factures et services de référence restent lisibles et cohérents; procédure de retour arrière documentée. |
-| REG-19 | ⚪ Non exécuté | Installation neuve reproductible | Installer sur une base vide avec le schéma/documentation de livraison, configurer les dépendances, ouvrir le site et vérifier l’API et le compte démo. | Installation reproductible sans étape cachée; schéma et compte démo utilisables; pages/API essentielles répondent. |
+| REG-17 | ⚪ Non exécuté | Nettoyage contrôlé des données isolées | Après REG-01, supprimer les fichiers PDF du parcours et le client de campagne dans le schéma jetable; vérifier les tables métier et un client sentinelle hors campagne. | Aucune donnée liée à la campagne ne reste; la sentinelle demeure inchangée; le schéma et l’utilisateur SQL jetables sont supprimés en `finally`. |
+| REG-18 | ⚪ Non exécuté | Migration sur schéma legacy non vide | Créer un schéma isolé à partir du DDL livré en retirant les champs/tables ajoutés par les migrations; ajouter un client, une commande et une facture sentinelles; appliquer les migrations dans l’ordre puis comparer les données. | Migrations terminent; les données préexistantes restent identiques; `rappel_count` est initialisé à 0 et les tables nouvelles attendues existent; schéma jetable supprimé ensuite. |
 
 #### Commandes d’exécution REG
 
-Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, puis les suites AUTH/CART/ORD/FACT et les contrats API. Elle rappelle enfin les contrôles d’acceptation/déploiement qui restent manuels :
+Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
 
 ```bash
 python -m pip install -e '.[browser-test]'  # une fois par environnement
@@ -529,7 +528,7 @@ python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
 
 | Cas REG | Commande / mode d’exécution |
 |---|---|
-| REG-01 | `python tests/browser/test_reg_checkout_ui.py --tests REG-01` (UI réelle avec API fixture) + `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01` + `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-18`. Composants couverts, mais pas un navigateur branché sur la même base jetable; le parcours E2E complet reste distinct. |
+| REG-01, REG-17 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-01 REG-17`. Lance le vrai front Playwright, proxy /api vers le PHP local, puis vérifie la commande, le service, la facture et le PDF dans la même base jetable; contrôle ensuite le nettoyage et la préservation d’une ligne sentinelle. |
 | REG-02, REG-08, REG-09, REG-10, REG-15, REG-16 | `python tests/browser/test_reg_checkout_ui.py --tests REG-02 REG-08 REG-09 REG-10 REG-15 REG-16` + `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-01`. |
 | REG-03 | `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-01` (suite AUTH complète). |
 | REG-04, REG-06 | `php projet/back/tests/run-api.php` puis `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06`; contrôles commande sans CSRF : `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-17`. |
@@ -538,8 +537,8 @@ python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
 | REG-09, REG-10, REG-11 | `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01`; rejouer le test précis idempotence/échec si présent dans le scénario ORD courant. Paiement effectif externe hors périmètre, succès simulé seulement. |
 | REG-12, REG-13 | `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-02 FACT-07 FACT-09 FACT-11`. |
 | REG-15, REG-16 | `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-03 FACT-16 FACT-18` et vérification manuelle checkout/refresh sur recette. |
-| REG-17 | Manuel : utiliser la procédure de remise à zéro §6.3 et vérifier les comptes de référence avant/après. |
-| REG-18, REG-19 | Manuel sur une VM/base de recette jetable; aucune commande générique sûre ne peut déployer ou migrer une base inconnue. Documenter sauvegarde, commit, migration et restauration. |
+| REG-17 | Inclus avec REG-01 dans `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17`; la base et le compte test sont jetables, un client sentinelle vérifie la préservation des données hors campagne. |
+| REG-18 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`; crée un schéma isolé legacy non vide, applique les migrations du dépôt et vérifie tables, colonnes et données préexistantes. Aucune VM ni base partagée n’est touchée. |
 
 **Lecture des commandes :** les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
 
