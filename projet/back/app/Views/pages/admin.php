@@ -66,6 +66,30 @@ header('Pragma: no-cache');
     .admin-grid>.card{border:1px solid var(--border);border-radius:13px;box-shadow:none}.admin-grid>.card .c-body{padding:18px}.admin-grid>.card h3{font-size:13px;color:var(--text-muted);font-weight:650}.admin-grid>.card .h3{margin-top:8px;font-size:26px;font-weight:750;color:var(--text)}
     .admin-note{font-size:.9rem;color:var(--text-muted);margin:-6px 0 16px}.admin-table-wrap{max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:12px}.admin-table-wrap table{width:100%;min-width:680px;border-collapse:collapse}.admin-table-wrap th{background:var(--bg);color:var(--text-muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.admin-table-wrap td,.admin-table-wrap th{padding:12px 14px;vertical-align:middle}.admin-table-wrap tbody tr+tr{border-top:1px solid var(--border)}.admin-table-wrap tbody tr:hover{background:var(--blue-50)}
     .admin-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .admin-content .admin-table-wrap{overflow-x:auto;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface)}
+    .admin-content .admin-table-wrap table{width:100%;min-width:0;border-collapse:separate;border-spacing:0}
+    .admin-content .admin-table-wrap thead th{padding:12px 16px;border-top:1px solid var(--border-strong);border-bottom:1px solid var(--border);background:var(--bg);font-size:12px;font-weight:700;letter-spacing:.045em;text-align:left}
+    .admin-content .admin-table-wrap thead th:first-child{border-top-left-radius:11px}.admin-content .admin-table-wrap thead th:last-child{border-top-right-radius:11px}
+    .admin-content .admin-table-wrap tbody td{padding:14px 16px;border-bottom:1px solid var(--border);font-size:14px;line-height:1.45}
+    .admin-content .admin-table-wrap tbody tr:last-child td{border-bottom:0}.admin-content .admin-table-wrap tbody tr:hover{background:var(--blue-50)}
+    .admin-content #overview .admin-grid.mt-3{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+    .admin-content #overview .admin-grid.mt-3>div{min-width:0;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+    .admin-content #overview .admin-grid.mt-3 h3{margin:0 0 12px;font-size:16px;letter-spacing:-.02em}
+    .admin-content #risk-clients td[colspan],.admin-content #aging-summary td[colspan]{padding:18px;color:var(--text-muted);text-align:center;background:var(--bg)}
+    .admin-table-actions{display:flex;align-items:center;gap:10px;white-space:nowrap}
+    .admin-icon-action{display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:10px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+    .admin-icon-action:hover{transform:translateY(-1px)}.admin-icon-action:focus-visible{outline:3px solid rgba(37,99,235,.3);outline-offset:2px}
+    .admin-icon-action--warning{color:#a84b00;background:#fff4e8;border-color:#f5d3ad}.admin-icon-action--warning:hover{background:#ffead5;border-color:#eebc84}
+    .admin-icon-action--danger{color:#b42318;background:#fff0ef;border-color:#f4c4c1}.admin-icon-action--danger:hover{background:#ffe2e0;border-color:#eaa7a2}
+    .admin-icon-action--neutral{color:var(--text);background:var(--surface);border-color:var(--border-strong)}.admin-icon-action--neutral:hover{background:var(--blue-50);border-color:var(--accent);color:var(--accent)}
+    .admin-switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap;color:var(--text-muted);font-size:12px;font-weight:650}
+    .admin-switch input{position:absolute;width:1px;height:1px;opacity:0}.admin-switch-track{position:relative;width:38px;height:22px;flex:none;border:1px solid #cbd5e1;border-radius:999px;background:#e2e8f0;transition:background .16s,border-color .16s}
+    .admin-switch-track:after{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;content:"";transition:transform .16s}
+    .admin-switch input:checked+.admin-switch-track{background:#16a36a;border-color:#13895a}.admin-switch input:checked+.admin-switch-track:after{transform:translateX(16px)}
+    .admin-switch input:focus-visible+.admin-switch-track{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}.admin-switch input:disabled+.admin-switch-track{opacity:.55;cursor:wait}
+    .admin-switch-label{min-width:42px}.admin-status-badge{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border:1px solid;border-radius:999px;font-size:12px;font-weight:650}
+    .admin-status-badge:before{width:7px;height:7px;border-radius:50%;background:currentColor;content:""}.admin-status-badge.is-active{color:#087443;background:#ecfdf3;border-color:#b7ebcd}.admin-status-badge.is-inactive{color:#a33d35;background:#fff1f0;border-color:#f3c6c2}
+    @media(max-width:760px){.admin-content #overview .admin-grid.mt-3{grid-template-columns:1fr}.admin-table-actions{gap:7px}}
     .offer-editor{display:grid;gap:14px}
     .offer-editor-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:14px;align-items:start}
     .offer-fieldset{min-width:0;margin:0;padding:17px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
@@ -136,7 +160,7 @@ header('Pragma: no-cache');
   <div id="admin-content" class="admin-content admin-hidden">
     <header class="admin-topbar"><div><span class="admin-eyebrow" style="color:var(--accent)">DataMining · Opérations</span><h1>Console de gestion</h1><p>Les actions sensibles sont journalisées. Le jeton reste en mémoire dans cet onglet.</p></div><button class="btn btn-ghost" id="admin-lock" type="button">Verrouiller</button></header>
     <p id="admin-status" role="status" aria-live="polite"></p>
-    <section id="overview" class="card"><div class="c-body"><h2>Synthèse financière et activité</h2><div id="overview-cards" class="admin-grid"><p>Chargement des indicateurs…</p></div><div class="admin-grid mt-3"><div><h3>Clients à risque</h3><div class="admin-table-wrap"><table class="table"><tbody id="risk-clients"></tbody></table></div></div><div><h3>Impayés par ancienneté</h3><div class="admin-table-wrap"><table class="table"><tbody id="aging-summary"></tbody></table></div></div></div></div></section>
+    <section id="overview" class="card"><div class="c-body"><h2>Synthèse financière et activité</h2><div id="overview-cards" class="admin-grid"><p>Chargement des indicateurs…</p></div><div class="admin-grid mt-3"><div><h3>Clients à risque</h3><div class="admin-table-wrap"><table class="table"><thead><tr><th>Client</th><th>Factures et montant</th></tr></thead><tbody id="risk-clients"></tbody></table></div></div><div><h3>Impayés par ancienneté</h3><div class="admin-table-wrap"><table class="table"><thead><tr><th>Ancienneté</th><th>Factures et montant</th></tr></thead><tbody id="aging-summary"></tbody></table></div></div></div></div></section>
     <section id="aging" class="card"><div class="c-body"><h2>Factures impayées</h2><p class="admin-note">Tranches calculées à partir de l’échéance de chaque facture impayée.</p><div id="aging-detail"></div></div></section>
     <section id="clients" class="card"><div class="c-body"><h2>Comptes clients</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Client</th><th>Coordonnées</th><th>Statut</th><th>Impayés</th><th>Actions</th></tr></thead><tbody id="clients-body"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div></div></section>
     <section id="services" class="card"><div class="c-body"><h2>Services et suspension</h2><p class="admin-note">Suspendre un service n’affecte pas les autres services du client.</p><div class="admin-table-wrap"><table class="table"><thead><tr><th>Service</th><th>Client</th><th>Offre</th><th>Statut</th><th>Action</th></tr></thead><tbody id="services-body"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div></div></section>
@@ -187,5 +211,5 @@ header('Pragma: no-cache');
     <section id="audit" class="card"><div class="c-body"><h2>Journal des actions administratives</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Date UTC</th><th>Opérateur</th><th>Action</th><th>Cible</th><th>Détails</th></tr></thead><tbody id="audit-body"></tbody></table></div></div></section>
   </div>
 </main>
-<script src="/admin/admin.js?v=admin-layout-1"></script>
+<script src="/admin/admin.js?v=admin-table-components-2"></script>
 </body></html>
