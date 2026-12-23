@@ -38,7 +38,12 @@ def main() -> int:
         env["CART_ADMIN_VIA_SUDO"] = "1"
         auth_args = ["--admin-via-sudo"]
 
-    commands: list[tuple[str, list[str], dict[str, str] | None]] = []
+    commands: list[tuple[str, list[str], dict[str, str] | None]] = [
+        ("REG-07 traceability index", [sys.executable, str(BROWSER / "test_reg_traceability.py")], None),
+        ("REG-01/02/08/09/10/15/16 checkout UI fixtures", [
+            sys.executable, str(BROWSER / "test_reg_checkout_ui.py"),
+        ], None),
+    ]
     if not args.skip_api:
         php = shutil.which("php")
         if not php:
@@ -52,7 +57,7 @@ def main() -> int:
         ("REG-01/09/10/11 ORD", [sys.executable, str(BROWSER / "run_ord_suite.py"), *auth_args, "--from", "ORD-01"], env),
         ("REG-01/03/12/13/15/16 FACT UI", [
             sys.executable, str(BROWSER / "run_fact_suite.py"), "--tests",
-            "FACT-01", "FACT-02", "FACT-03", "FACT-07", "FACT-09", "FACT-11", "FACT-16", "FACT-18",
+            "FACT-01", "FACT-02", "FACT-03", "FACT-07", "FACT-08", "FACT-09", "FACT-11", "FACT-16", "FACT-18",
         ], env),
     ])
 
@@ -79,7 +84,7 @@ def main() -> int:
     print(red(fail_line) if failed else fail_line)
     block_line = "BLOQUÉES : " + (", ".join(blocked) if blocked else "aucune")
     print(orange(block_line) if blocked else block_line)
-    print(orange("À compléter manuellement : REG-01 vrai parcours navigateur + base; REG-07 traçabilité CDC; REG-17 nettoyage; REG-18 migration; REG-19 installation neuve."))
+    print(orange("À compléter manuellement : REG-01 navigateur relié à une même base jetable; REG-17 vérification des données de recette après nettoyage; REG-18 migration sur une copie non vide; REG-19 installation complète sur VM/base neuve."))
     print("Note : les tests FACT UI utilisent des réponses API simulées; les suites ORD/CART/AUTH utilisent leurs fixtures isolées. Ce bilan ne constitue pas une validation E2E complète.")
     return 1 if failed else (2 if blocked else 0)
 

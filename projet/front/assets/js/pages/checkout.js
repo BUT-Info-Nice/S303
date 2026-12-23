@@ -87,10 +87,11 @@
     api.orders.quote().then(renderQuote).catch(fail);
   });
   document.getElementById('place-order').addEventListener('click', function (event) {
-    event.currentTarget.disabled = true;
+    var submitButton = event.currentTarget;
+    submitButton.disabled = true;
     var invoiceType = document.getElementById('invoice-type').value;
     api.orders.create(invoiceType).then(renderConfirmation).then(loadCart).catch(function (error) {
-      event.currentTarget.disabled = false;
+      submitButton.disabled = false;
       fail(error);
     });
   });

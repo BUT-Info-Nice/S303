@@ -496,7 +496,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 #### Commandes d’exécution REG
 
-Commande principale, depuis la racine du dépôt; elle lance les suites automatisées disponibles pour AUTH/CART/ORD/FACT et les tests de contrat API, puis rappelle les scénarios manuels restant à compléter :
+Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, puis les suites AUTH/CART/ORD/FACT et les contrats API. Elle rappelle enfin les contrôles d’acceptation/déploiement qui restent manuels :
 
 ```bash
 python -m pip install -e '.[browser-test]'  # une fois par environnement
@@ -529,12 +529,12 @@ python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
 
 | Cas REG | Commande / mode d’exécution |
 |---|---|
-| REG-01 | UI checkout isolée + facture/PDF : `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-03 FACT-16 FACT-18`; contrôle commande backend : `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01`. Ce n’est pas un unique scénario E2E bout-en-bout; exécuter aussi le parcours manuel sur recette. |
-| REG-02, REG-08 | `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-01` (suite CART isolée, couvre session/persistance/validation du panier); compléter par le test UI checkout dans FACT-01/03. |
+| REG-01 | `python tests/browser/test_reg_checkout_ui.py --tests REG-01` (UI réelle avec API fixture) + `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01` + `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-18`. Composants couverts, mais pas un navigateur branché sur la même base jetable; le parcours E2E complet reste distinct. |
+| REG-02, REG-08, REG-09, REG-10, REG-15, REG-16 | `python tests/browser/test_reg_checkout_ui.py --tests REG-02 REG-08 REG-09 REG-10 REG-15 REG-16` + `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-01`. |
 | REG-03 | `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-01` (suite AUTH complète). |
 | REG-04, REG-06 | `php projet/back/tests/run-api.php` puis `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06`; contrôles commande sans CSRF : `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-17`. |
 | REG-05, REG-14 | `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11`, `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16`, puis `python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09`. Fournir les deux comptes/fixtures A et B selon les prérequis du test. |
-| REG-07 | Manuel : compléter la matrice de traçabilité et joindre une preuve récente à chaque exigence. |
+| REG-07 | Inclus dans `python tests/browser/test_reg_traceability.py`; vérifie les IDs uniques et que chaque référence CDC pointe vers un test existant. Ce contrôle documentaire ne valide pas l’exécution/conformité réelle des exigences. |
 | REG-09, REG-10, REG-11 | `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01`; rejouer le test précis idempotence/échec si présent dans le scénario ORD courant. Paiement effectif externe hors périmètre, succès simulé seulement. |
 | REG-12, REG-13 | `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-02 FACT-07 FACT-09 FACT-11`. |
 | REG-15, REG-16 | `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-03 FACT-16 FACT-18` et vérification manuelle checkout/refresh sur recette. |
