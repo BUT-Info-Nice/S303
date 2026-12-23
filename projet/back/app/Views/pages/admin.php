@@ -8,34 +8,83 @@
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
   <link rel="stylesheet" href="/assets/css/design-system.css"><link rel="stylesheet" href="/assets/css/pages.css">
   <style>
-    .admin-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:24px;max-width:1440px;margin:auto;padding:24px}
-    .admin-nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto}
-    .admin-nav a{display:block;padding:9px 12px;border-radius:8px;color:inherit;text-decoration:none}
-    .admin-nav a[aria-current="page"],.admin-nav a:hover{background:var(--surface-2,#f1f5f9)}
-    .admin-content section{scroll-margin-top:18px;margin-bottom:24px}.admin-content h2{margin-top:0}
-    .admin-table-wrap{overflow:auto}.admin-table-wrap table{min-width:680px;width:100%}
-    .admin-actions{display:flex;gap:8px;flex-wrap:wrap}.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-    .admin-note{font-size:.9rem}.admin-hidden{display:none!important}
-    @media(max-width:800px){.admin-layout{grid-template-columns:1fr;padding:12px}.admin-nav{position:static;max-height:none}.admin-nav-list{display:flex;overflow:auto;gap:4px}.admin-nav-list a{white-space:nowrap}}
+    body.admin-body{min-height:100vh;background:var(--bg);}
+    .admin-layout{min-height:100vh;display:grid;place-items:center;padding:clamp(18px,5vw,64px);background:radial-gradient(ellipse at 12% 8%,rgba(37,99,235,.10),transparent 34%),radial-gradient(ellipse at 92% 88%,rgba(79,70,229,.08),transparent 30%),var(--bg)}
+    .admin-sidebar{width:min(100%,1000px);display:grid;grid-template-columns:1.05fr .95fr;overflow:hidden;border:1px solid var(--border);border-radius:24px;background:var(--surface);box-shadow:var(--shadow-lg)}
+    .admin-brand{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:22px 30px;border-bottom:1px solid var(--border);color:var(--text);text-decoration:none}
+    .admin-brand-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#2563eb,#1e3a8a);color:white;font-weight:800;letter-spacing:-.04em;box-shadow:0 6px 16px rgba(37,99,235,.24)}
+    .admin-brand-copy{display:grid;gap:2px}.admin-brand-copy strong{font-size:15px}.admin-brand-copy span{font-size:12px;color:var(--text-muted)}
+    .admin-gate-copy{padding:56px 48px;background:linear-gradient(155deg,#12254f 0%,#1e3a8a 58%,#2563eb 100%);color:#fff;display:flex;flex-direction:column;justify-content:center;min-height:420px}
+    .admin-eyebrow{font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:#bfdbfe}
+    .admin-gate-copy h1{margin:14px 0 12px;font-size:clamp(30px,4vw,44px);line-height:1.08;letter-spacing:-.04em;color:#fff}
+    .admin-gate-copy p{max-width:390px;color:#dbeafe;line-height:1.65}
+    .admin-benefits{display:grid;gap:14px;margin-top:28px;padding:0;list-style:none;color:#eff6ff;font-size:14px}
+    .admin-benefits li{display:flex;align-items:center;gap:11px}.admin-check{display:grid;place-items:center;width:22px;height:22px;border:1px solid rgba(255,255,255,.35);border-radius:50%;font-size:12px}
+    .admin-auth-panel{align-self:center;padding:48px 44px}.admin-auth-panel h2{margin:10px 0 8px;font-size:26px;letter-spacing:-.03em}.admin-auth-panel>p{margin-bottom:26px;color:var(--text-muted);line-height:1.55}
+    .admin-auth-panel .label{display:block;margin-bottom:8px;color:var(--text);font-weight:650}.admin-auth-panel .input{width:100%;min-height:48px;border:1px solid var(--border-strong);border-radius:11px;background:var(--surface);padding:0 14px;font:inherit;color:var(--text);outline:none;transition:border-color .16s,box-shadow .16s}
+    .admin-auth-panel .input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(37,99,235,.13)}
+    #admin-unlock{width:100%;min-height:47px;margin-top:14px;border-radius:11px;font-weight:700}
+    #admin-auth-status{min-height:24px;margin-top:12px;color:var(--red);font-size:13px}
+    .admin-security-note{display:flex;gap:10px;margin-top:18px;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text-muted);font-size:12px;line-height:1.5}
+    .admin-nav-list{display:none;flex-direction:column;gap:4px;padding:16px}
+    .admin-nav-list a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--text-muted);text-decoration:none;font-size:14px;font-weight:550;transition:background .15s,color .15s}
+    .admin-nav-list a::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45}
+    .admin-nav-list a[aria-current="page"],.admin-nav-list a:hover{background:var(--blue-50);color:var(--accent)}
+    .admin-hidden{display:none!important}
+    .admin-layout.is-unlocked{display:grid;grid-template-columns:258px minmax(0,1fr);align-items:start;gap:24px;max-width:1600px;min-height:100vh;margin:0 auto;padding:24px;background:transparent}
+    .admin-layout.is-unlocked .admin-sidebar{position:sticky;top:20px;display:flex;flex-direction:column;width:auto;min-height:calc(100vh - 40px);border-radius:18px}
+    .admin-layout.is-unlocked .admin-brand{grid-column:auto;padding:20px 18px}
+    .admin-layout.is-unlocked .admin-gate-copy,.admin-layout.is-unlocked .admin-auth-panel{display:none}
+    .admin-layout.is-unlocked .admin-nav-list{display:flex}
+    .admin-content{min-width:0;display:grid;gap:18px;padding:4px 0 48px}
+    .admin-topbar{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 4px 22px}
+    .admin-topbar h1{margin:4px 0;font-size:clamp(26px,3vw,34px);letter-spacing:-.035em}.admin-topbar p{color:var(--text-muted);font-size:14px}
+    .admin-content section{scroll-margin-top:20px;margin:0;border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm)}
+    .admin-content section>.c-body{padding:24px}.admin-content h2{margin:0 0 16px;font-size:20px;letter-spacing:-.02em}
+    .admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px}
+    .admin-grid>.card{border:1px solid var(--border);border-radius:13px;box-shadow:none}.admin-grid>.card .c-body{padding:18px}.admin-grid>.card h3{font-size:13px;color:var(--text-muted);font-weight:650}.admin-grid>.card .h3{margin-top:8px;font-size:26px;font-weight:750;color:var(--text)}
+    .admin-note{font-size:.9rem;color:var(--text-muted);margin:-6px 0 16px}.admin-table-wrap{max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:12px}.admin-table-wrap table{width:100%;min-width:680px;border-collapse:collapse}.admin-table-wrap th{background:var(--bg);color:var(--text-muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.admin-table-wrap td,.admin-table-wrap th{padding:12px 14px;vertical-align:middle}.admin-table-wrap tbody tr+tr{border-top:1px solid var(--border)}.admin-table-wrap tbody tr:hover{background:var(--blue-50)}
+    .admin-actions{display:flex;gap:8px;flex-wrap:wrap}
+    @media(max-width:900px){.admin-layout.is-unlocked{grid-template-columns:1fr;padding:16px}.admin-layout.is-unlocked .admin-sidebar{position:static;min-height:0}.admin-layout.is-unlocked .admin-nav-list{flex-direction:row;overflow:auto;white-space:nowrap;padding:10px}.admin-nav-list a{flex:0 0 auto}.admin-content{padding-top:0}}
+    @media(max-width:640px){.admin-layout{padding:14px}.admin-sidebar{grid-template-columns:1fr;border-radius:18px}.admin-brand{padding:16px 20px}.admin-gate-copy{min-height:0;padding:28px 24px}.admin-gate-copy h1{font-size:32px}.admin-benefits{grid-template-columns:1fr 1fr;gap:10px;font-size:12px}.admin-auth-panel{padding:28px 24px}.admin-layout.is-unlocked{padding:10px;gap:12px}.admin-topbar{align-items:flex-start;padding:12px 2px;flex-direction:column}.admin-content section>.c-body{padding:17px}.admin-content h2{font-size:18px}}
   </style>
 </head>
-<body>
+<body class="admin-body">
 <main class="admin-layout">
-  <aside class="card admin-nav"><div class="c-body">
-    <h1 class="h4">Administration</h1>
-    <label class="label" for="admin-token">Jeton administrateur</label>
-    <input class="input" id="admin-token" type="password" autocomplete="off" placeholder="Saisir le jeton">
-    <button class="btn btn-primary mt-2" id="admin-unlock" type="button">Ouvrir la console</button>
-    <p id="admin-auth-status" role="status" aria-live="polite"></p>
+  <aside class="admin-sidebar">
+    <a class="admin-brand" href="/" aria-label="DataMining — retour à l’accueil">
+      <span class="admin-brand-mark" aria-hidden="true">DM</span>
+      <span class="admin-brand-copy"><strong>DataMining</strong><span>Console d’administration</span></span>
+    </a>
+    <div class="admin-gate-copy">
+      <span class="admin-eyebrow">Espace sécurisé</span>
+      <h1>Votre activité, en un seul endroit.</h1>
+      <p>Suivez les comptes, les services et la facturation depuis une console conçue pour les opérations quotidiennes.</p>
+      <ul class="admin-benefits" aria-label="Fonctions de la console">
+        <li><span class="admin-check" aria-hidden="true">✓</span>Vue d’ensemble financière</li>
+        <li><span class="admin-check" aria-hidden="true">✓</span>Gestion des comptes et services</li>
+        <li><span class="admin-check" aria-hidden="true">✓</span>Journal des actions sensibles</li>
+      </ul>
+    </div>
+    <section class="admin-auth-panel" aria-labelledby="admin-login-title">
+      <span class="admin-eyebrow" style="color:var(--accent)">Connexion administrateur</span>
+      <h2 id="admin-login-title">Bienvenue</h2>
+      <p>Saisissez votre jeton pour ouvrir la console de gestion.</p>
+      <label class="label" for="admin-token">Jeton administrateur</label>
+      <input class="input" id="admin-token" type="password" autocomplete="current-password" placeholder="Votre jeton sécurisé">
+      <button class="btn btn-primary" id="admin-unlock" type="button">Ouvrir la console</button>
+      <p id="admin-auth-status" role="status" aria-live="polite"></p>
+      <div class="admin-security-note"><span aria-hidden="true">🔒</span><span>Le jeton reste en mémoire dans cet onglet et n’est pas enregistré dans le navigateur.</span></div>
+    </section>
     <nav id="admin-nav" class="admin-nav-list admin-hidden" aria-label="Navigation administration">
       <a href="#overview">Synthèse</a><a href="#aging">Impayés</a><a href="#clients">Clients</a>
       <a href="#services">Services</a><a href="#catalog">Catalogue</a><a href="#payments">Paiements</a>
       <a href="#credits">Avoirs</a><a href="#notifications">Notifications</a><a href="#campaigns">Mailing</a>
       <a href="#databases">Bases de données</a><a href="#audit">Journal d’audit</a>
     </nav>
-  </div></aside>
+  </aside>
   <div id="admin-content" class="admin-content admin-hidden">
-    <header class="row" style="justify-content:space-between;align-items:center"><div><h1>Console de gestion</h1><p class="muted">Les actions sensibles sont journalisées. Le jeton reste en mémoire dans cet onglet.</p></div><button class="btn btn-ghost" id="admin-lock" type="button">Verrouiller</button></header>
+    <header class="admin-topbar"><div><span class="admin-eyebrow" style="color:var(--accent)">DataMining · Opérations</span><h1>Console de gestion</h1><p>Les actions sensibles sont journalisées. Le jeton reste en mémoire dans cet onglet.</p></div><button class="btn btn-ghost" id="admin-lock" type="button">Verrouiller</button></header>
     <p id="admin-status" role="status" aria-live="polite"></p>
     <section id="overview" class="card"><div class="c-body"><h2>Synthèse financière et activité</h2><div id="overview-cards" class="admin-grid"><p>Chargement des indicateurs…</p></div><div class="admin-grid mt-3"><div><h3>Clients à risque</h3><div class="admin-table-wrap"><table class="table"><tbody id="risk-clients"></tbody></table></div></div><div><h3>Impayés par ancienneté</h3><div class="admin-table-wrap"><table class="table"><tbody id="aging-summary"></tbody></table></div></div></div></div></section>
     <section id="aging" class="card"><div class="c-body"><h2>Factures impayées</h2><p class="admin-note">Tranches calculées à partir de l’échéance de chaque facture impayée.</p><div id="aging-detail"></div></div></section>
@@ -57,5 +106,5 @@
     <section id="audit" class="card"><div class="c-body"><h2>Journal des actions administratives</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Date UTC</th><th>Opérateur</th><th>Action</th><th>Cible</th><th>Détails</th></tr></thead><tbody id="audit-body"></tbody></table></div></div></section>
   </div>
 </main>
-<script src="/admin/admin.js"></script>
+<script src="/admin/admin.js?v=admin-layout-1"></script>
 </body></html>
