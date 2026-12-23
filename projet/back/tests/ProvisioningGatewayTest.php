@@ -20,7 +20,7 @@ final class ProvisioningGatewayTest extends TestCase
 
             putenv('SAE_PROVISIONING_MODE=system');
             $this->assertTrue(SystemProvisioningGateway::enabled(), 'system mode requires exact explicit value');
-            $this->assertRejectedBeforeSpawn([], 'paiement simulé');
+            $this->assertRejectedBeforeSpawn([], 'paiement est simulé');
 
             putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1');
             $this->assertTrue(SystemProvisioningGateway::enabled(), 'both explicit opt-ins allow entry to system mode');
