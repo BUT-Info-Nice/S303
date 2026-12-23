@@ -101,9 +101,14 @@ class AppProxy(SimpleHTTPRequestHandler):
                 self.send_header(key, value)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(payload)
         if urlsplit(self.path).path.startswith("/api/"):
             AppProxy.api_trace.append((self.command, self.path, status, payload[:400].decode("utf-8", errors="replace")))
+        try:
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Browser navigation can cancel in-flight fetches; this is not an API
+            # failure and should not dump a handler traceback over the test result.
+            return
 
     def do_GET(self):
         path = urlsplit(self.path).path
