@@ -94,7 +94,8 @@
       '<nav class="primary-nav" aria-label="Navigation principale">' +
       '<a href="/offres">Offres</a><a href="/serveurs">Serveurs</a>' +
       '<a href="/domaines">Domaines</a><a href="/docs">Docs</a>' +
-      '<a href="/contact">Contact</a><a href="/espace-client" ' +
+      '<a href="/contact">Contact</a><a href="/admin" class="btn btn-secondary btn-sm nav-admin">' +
+      'Administration</a><a href="/espace-client" ' +
       'class="btn btn-primary btn-sm nav-client">Espace client</a></nav></div></header>' +
       '<main class="layout not-found-page" tabindex="-1">' +
       '<div class="breadcrumb"><a href="/">Accueil</a><span class="sep">/</span>' +

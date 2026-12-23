@@ -43,6 +43,8 @@
       '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
       '<span>' + tagline + '</span></span></a>' +
       '<nav class="primary-nav" aria-label="Navigation principale">' + nav +
+      '<a href="' + link(root, "/admin") + '" class="btn btn-secondary btn-sm nav-admin"' +
+      (page === 'admin' ? ' aria-current="page"' : '') + '>Administration</a>' +
       '<a href="' + link(root, login) + '" class="btn btn-primary btn-sm nav-client"' +
       (clientCurrent ? ' aria-current="page"' : '') + '>Espace client</a></nav>' +
       '<div class="top-actions">' + search +

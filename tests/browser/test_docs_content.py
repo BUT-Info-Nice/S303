@@ -73,6 +73,8 @@ def main() -> int:
             ok("en-tête visible", page.locator("header.topbar").is_visible())
             ok("pied de page visible", page.locator("footer.site").is_visible())
             ok("navigation principale présente", page.locator("header.topbar .primary-nav a").count() > 0)
+            admin_link = page.get_by_role("link", name="Administration")
+            ok("bouton Administration ouvre le dashboard", admin_link.count() == 1 and admin_link.get_attribute("href") == "/admin")
             ok("fil d’Ariane Documentation", "Documentation" in clean(page.locator(".breadcrumb").inner_text()))
 
             page.reload(wait_until="domcontentloaded")

@@ -217,9 +217,13 @@ svg {
 .primary-nav a:not(.btn)[aria-current='page'] {
   font-weight: 600;
 }
+.primary-nav .nav-admin,
 .primary-nav .nav-client {
   flex: 0 0 auto;
   margin-left: 4px;
+}
+.primary-nav .nav-admin {
+  color: var(--text);
 }
 .primary-nav .nav-client[aria-current='page'] {
   box-shadow: 0 0 0 2px var(--blue-100);
