@@ -19,6 +19,7 @@ def _preseed(role: str) -> Path:
 
 def build_seed_iso(settings: VMSettings, role: str, backend: str = "virtualbox") -> Path:
     preseed = _preseed(role)
+    minimal_server = role == "server" and os.environ.get("SAE_VM_MINIMAL_SERVER") == "1"
     if not preseed.is_file():
         raise FileNotFoundError(f"Preseed introuvable pour {role} : {preseed}")
     suffix = "-qemu" if backend == "qemu" else ""
@@ -33,7 +34,7 @@ def build_seed_iso(settings: VMSettings, role: str, backend: str = "virtualbox")
     setup_client = Path(os.environ.get("SETUP_CLIENT_QEMU", SCRIPT_DIR / "setup-client-qemu.sh"))
     setup_python = SCRIPT_DIR / "../../sae_provision/setup_server"
     provision_init = SCRIPT_DIR / "../../sae_provision/__init__.py"
-    if role == "server":
+    if role == "server" and not minimal_server:
         for required in (setup_server, schema, provision_init):
             if not required.is_file():
                 raise FileNotFoundError(f"Fichier requis pour setup serveur absent : {required}")
@@ -54,7 +55,7 @@ def build_seed_iso(settings: VMSettings, role: str, backend: str = "virtualbox")
     shutil.copyfile(preseed, work / "preseed.cfg")
     (work / "preseed.cfg").chmod(0o644)
 
-    if role == "server":
+    if role == "server" and not minimal_server:
         shutil.copyfile(setup_server, work / "setup-server.sh")
         shutil.copyfile(schema, work / "database.sql")
         (work / "setup-server.sh").chmod(0o755)
@@ -71,7 +72,7 @@ def build_seed_iso(settings: VMSettings, role: str, backend: str = "virtualbox")
             append_late_command(work / "preseed.cfg", "in-target bash -c 'if command -v ufw >/dev/null 2>&1; then "
                                 "ufw allow from 10.0.2.0/24 to any port 80 proto tcp; "
                                 "ufw allow from 10.0.2.0/24 to any port 443 proto tcp; fi' || true")
-    elif backend == "qemu":
+    elif role == "client" and backend == "qemu":
         if not setup_client.is_file():
             raise FileNotFoundError(f"Script client QEMU introuvable : {setup_client}")
         shutil.copyfile(setup_client, work / "setup-client-qemu.sh")

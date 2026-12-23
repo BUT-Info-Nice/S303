@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-STATE = ROOT / "tests" / "provisioning" / ".lab-state"
+STATE = ROOT / "tests" / "provisioning" / ".lab-state" / "minimal"
 MARKER = STATE / ".sae-provisioning-lab"
-VM_NAME = "sae-prov-lab-sae-server"
+VM_NAME = "sae-prov-lab-min-sae-server"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,7 +35,9 @@ def _environment(backend: str) -> dict[str, str]:
         "VM_DIR": str(STATE / "virtualbox"),
         "QEMU_VM_DIR": str(STATE / "qemu"),
         "BUILD_DIR": str(STATE / "build"),
-        "SAE_VM_NAME_PREFIX": "sae-prov-lab-",
+        "SAE_VM_NAME_PREFIX": "sae-prov-lab-min-",
+        "SAE_VM_MINIMAL_SERVER": "1",
+        "PRESEED_SERVER": str(ROOT / "tests/provisioning/lab/preseed-minimal.cfg"),
         "SAE_SERVER_PORT": "35222",
         "SAE_QEMU_HTTP_PORT": "38080",
         "SAE_QEMU_HTTPS_PORT": "38443",
@@ -59,7 +61,8 @@ def _available(backend: str) -> bool:
 
 def _plan(backend: str) -> None:
     print(f"Plan: VM {VM_NAME} via {backend}, headless, état dédié sous tests/provisioning/.lab-state/")
-    print("Profil : Debian 12 netinst via l'installateur existant, 2 vCPU, 2 Gio RAM, disque 20 Gio.")
+    print("Profil allégé : Debian 12 netinst, SSH + sudo + curl + Python; sans Apache, SGBD, mail ni setup SAE.")
+    print("Ressources : 2 vCPU, 2 Gio RAM, disque 12 Gio; aucune interface graphique.")
     print("Ports hôte sur loopback : SSH 35222 (HTTP/HTTPS QEMU également si backend QEMU).")
     print("Le réseau d'installation utilise NAT (accès sortant); --allow-nat le confirme explicitement.")
     print("Aucun affichage graphique invité n'est activé.")
@@ -98,18 +101,21 @@ def _destroy(args: argparse.Namespace, backend: str) -> int:
     if not MARKER.is_file() or MARKER.read_text(encoding="utf-8").strip() != "sae-provisioning-lab-v1":
         raise ValueError("Aucun marqueur valide de ce labo; aucun fichier supprimé.")
     resolved = STATE.resolve(strict=True)
-    expected = (ROOT / "tests" / "provisioning" / ".lab-state").resolve()
+    expected = (ROOT / "tests" / "provisioning" / ".lab-state" / "minimal").resolve()
     if resolved != expected or resolved in {ROOT, Path.home()}:
         raise RuntimeError(f"Chemin d'état inattendu, conservation des données : {resolved}")
     if backend == "virtualbox":
+        vm_dir = STATE / "virtualbox" / VM_NAME
         if not shutil.which("VBoxManage"):
-            raise FileNotFoundError("VBoxManage introuvable; VM/état conservés.")
-        info = subprocess.run(["VBoxManage", "showvminfo", VM_NAME, "--machinereadable"],
-                              capture_output=True, text=True, check=False)
-        if info.returncode == 0:
-            subprocess.run(["VBoxManage", "controlvm", VM_NAME, "poweroff"], check=False,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["VBoxManage", "unregistervm", VM_NAME, "--delete"], check=True)
+            if vm_dir.exists():
+                raise FileNotFoundError("VBoxManage introuvable et dossier VM présent; état conservé.")
+        else:
+            info = subprocess.run(["VBoxManage", "showvminfo", VM_NAME, "--machinereadable"],
+                                  capture_output=True, text=True, check=False)
+            if info.returncode == 0:
+                subprocess.run(["VBoxManage", "controlvm", VM_NAME, "poweroff"], check=False,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["VBoxManage", "unregistervm", VM_NAME, "--delete"], check=True)
     else:
         pid_file = STATE / "qemu" / "sae-server" / "qemu.pid"
         if pid_file.exists():

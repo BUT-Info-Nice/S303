@@ -11,7 +11,7 @@ from tests.provisioning.lab import cli
 
 class ProvisioningLabTests(unittest.TestCase):
     def test_state_paths_are_scoped_under_test_tree(self):
-        self.assertEqual(cli.STATE, cli.ROOT / "tests/provisioning/.lab-state")
+        self.assertEqual(cli.STATE, cli.ROOT / "tests/provisioning/.lab-state/minimal")
         self.assertNotEqual(cli.STATE, cli.ROOT)
 
     def test_environment_uses_dedicated_ports_and_headless_display(self):
@@ -39,7 +39,8 @@ class ProvisioningLabTests(unittest.TestCase):
             command = run.call_args.args[0]
             self.assertEqual(command[1:7], ["-m", "sae_vm", "install", "--backend", "virtualbox", "--role"])
             self.assertIn("server", command)
-            self.assertEqual(run.call_args.kwargs["env"]["SAE_VM_NAME_PREFIX"], "sae-prov-lab-")
+            self.assertEqual(run.call_args.kwargs["env"]["SAE_VM_NAME_PREFIX"], "sae-prov-lab-min-")
+            self.assertEqual(run.call_args.kwargs["env"]["SAE_VM_MINIMAL_SERVER"], "1")
             self.assertTrue(cli.MARKER.is_file())
 
     def test_destroy_refuses_without_owned_marker(self):
@@ -48,6 +49,13 @@ class ProvisioningLabTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "marqueur valide"):
                 cli._destroy(Namespace(confirm=True), "virtualbox")
             self.assertFalse(cli.STATE.exists())
+
+    def test_minimal_preseed_does_not_install_full_server_stack(self):
+        preseed = (Path(__file__).with_name("preseed-minimal.cfg")).read_text(encoding="utf-8")
+        self.assertIn("openssh-server sudo ca-certificates curl python3", preseed)
+        self.assertIn("pkgsel/upgrade select none", preseed)
+        for package in ("apache2", "mariadb-server", "bind9", "postfix", "dovecot"):
+            self.assertNotIn(package, preseed)
 
     def test_current_application_provisioner_is_detected_as_simulation(self):
         source = (cli.ROOT / "projet/back/app/Services/Provisionner.php").read_text(encoding="utf-8")

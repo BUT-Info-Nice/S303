@@ -8,7 +8,8 @@ Ce projet prépare une VM Debian minimale headless et séparée des VM personnel
 - `create` exige les deux confirmations `--confirm --allow-nat`.
 - Le réseau NAT permet l’accès sortant; si la règle impose l’absence d’accès Internet, ne pas lancer `create`. Configurer alors une isolation réseau dédiée avant de poursuivre.
 - La VM VirtualBox porte le nom isolé `sae-prov-lab-sae-server`, utilise un répertoire de base séparé et le port SSH local 35222. Le nom de VM normal `sae-server` n’est pas touché.
-- Profil provenant de l’installateur existant : Debian 12 netinst, headless, 2 vCPU, 2 Gio RAM, disque 20 Gio. L’installation installe le profil serveur du projet; elle n’est pas encore un profil allégé 12 Gio garanti.
+- Profil de laboratoire optimisé : Debian 12 netinst, headless, SSH + sudo + curl + Python seulement, sans pile SAE, Apache, SGBD, mail, environnement graphique ni mise à niveau complète à l’installation; 2 vCPU, 2 Gio RAM, disque 12 Gio. Les services nécessaires devront être installés par les tests de provisioning eux-mêmes.
+- Le profil allégé utilise un nom et un répertoire distincts (`sae-prov-lab-min-sae-server`, `.lab-state/minimal`) afin de ne pas toucher à l’ancienne VM complète `sae-prov-lab-sae-server` si elle existe déjà.
 - `destroy` doit être lancé avec le même backend et n’efface la VM portant le nom exact du labo ainsi que le dossier avec marqueur.
 - Le `Provisionner.php` applicatif contient toujours l’appel système commenté : le labo vérifie l’infrastructure isolée, mais le scénario métier ne pourra être déclaré réussi tant que ce composant n’exécutera pas un provisioning réel sécurisé.
 

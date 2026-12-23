@@ -75,7 +75,9 @@ def create_vm(settings: VMSettings, role: str, seed_builder) -> None:
         return
 
     ram, cpus, disk_size = SPECS[role]
-    log(f"Création de la VM {name}")
+    if role == "server" and os.environ.get("SAE_VM_MINIMAL_SERVER") == "1":
+        disk_size = 12288
+    log(f"Création de la VM {name} ({ram} Mio RAM, {cpus} vCPU, {disk_size} Mio disque)")
     run(["VBoxManage", "createvm", "--name", name, "--ostype", "Debian_64",
          "--register", "--basefolder", str(settings.vm_dir)])
     run(["VBoxManage", "modifyvm", name, "--memory", str(ram), "--cpus", str(cpus),
