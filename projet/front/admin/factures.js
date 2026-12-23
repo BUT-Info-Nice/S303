@@ -28,20 +28,27 @@
       var row = document.createElement('tr');
       cell(row, invoice.numero); cell(row, invoice.client_nom + ' — ' + invoice.client_email);
       cell(row, invoice.echeance); cell(row, new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(invoice.montant_ttc||0))); statusCell(row,invoice.statut); cell(row, Number(invoice.rappel_count||0)+' / 3');
-      var actions = document.createElement('td');
-      actionButton(actions, 'Relancer', function () { return request('admin/invoices/' + invoice.id + '/reminders', {}); });
-      var status = document.createElement('select'); status.className = 'input';
+      var actions = document.createElement('td'); actions.className='invoice-actions-cell';
+      var groups=document.createElement('div');groups.className='invoice-action-groups';
+      var workflow=document.createElement('section');workflow.className='invoice-action-group';var workflowTitle=document.createElement('h3');workflowTitle.textContent='Gestion de la facture';var workflowFields=document.createElement('div');workflowFields.className='invoice-workflow-fields';
+      workflow.appendChild(workflowTitle);workflow.appendChild(workflowFields);
+      actionButton(workflowFields, 'Relancer', function () { return request('admin/invoices/' + invoice.id + '/reminders', {}); });
+      var statusLabel=document.createElement('label');statusLabel.className='invoice-inline-field';statusLabel.textContent='Nouveau statut';
+      var status = document.createElement('select'); status.className = 'input';status.setAttribute('aria-label','Nouveau statut de la facture '+invoice.numero);
       [['payee','Payée'],['impayee','Impayée'],['en_attente','En attente']].forEach(function (option) {
         var item = document.createElement('option'); item.value = option[0]; item.textContent = option[1]; status.appendChild(item);
-      }); status.value = invoice.statut; actions.appendChild(status);
-      actionButton(actions, 'Mettre à jour', function () { return request('admin/invoices/' + invoice.id + '/status', { statut: status.value }); });
-      var amount = document.createElement('input'); amount.type = 'number'; amount.min = '0.01'; amount.step = '0.01'; amount.max = String(invoice.montant_ttc); amount.value = String(invoice.montant_ttc); amount.className = 'input'; amount.setAttribute('aria-label','Montant TTC de l’avoir'); actions.appendChild(amount);
-      var reasonLabel = document.createElement('label'); reasonLabel.className = 'sr-only'; reasonLabel.htmlFor = 'credit-reason-' + invoice.id; reasonLabel.textContent = 'Motif de l’avoir'; actions.appendChild(reasonLabel);
-      var reason = document.createElement('input'); reason.id = 'credit-reason-' + invoice.id; reason.type = 'text'; reason.maxLength = 500; reason.required = true; reason.placeholder = 'Motif de l’avoir'; reason.className = 'input'; actions.appendChild(reason);
-      actionButton(actions, 'Émettre un avoir', function () {
+      }); status.value = invoice.statut;statusLabel.appendChild(status);workflowFields.appendChild(statusLabel);
+      actionButton(workflowFields, 'Mettre à jour', function () { return request('admin/invoices/' + invoice.id + '/status', { statut: status.value }); });
+      var credit=document.createElement('section');credit.className='invoice-action-group';var creditTitle=document.createElement('h3');creditTitle.textContent='Créer un avoir';var creditFields=document.createElement('div');creditFields.className='invoice-credit-fields';credit.append(creditTitle,creditFields);
+      var amountLabel=document.createElement('label');amountLabel.className='invoice-inline-field';amountLabel.textContent='Montant TTC';
+      var amount = document.createElement('input'); amount.type = 'number'; amount.min = '0.01'; amount.step = '0.01'; amount.max = String(invoice.montant_ttc); amount.value = String(invoice.montant_ttc); amount.className = 'input'; amountLabel.appendChild(amount);creditFields.appendChild(amountLabel);
+      var reasonLabel=document.createElement('label');reasonLabel.className='invoice-inline-field';reasonLabel.textContent='Motif de l’avoir';
+      var reason = document.createElement('input'); reason.id = 'credit-reason-' + invoice.id; reason.type = 'text'; reason.maxLength = 500; reason.required = true; reason.placeholder = 'Ex. correction de facturation'; reason.className = 'input';reasonLabel.appendChild(reason);creditFields.appendChild(reasonLabel);
+      actionButton(creditFields, 'Émettre un avoir', function () {
         if (!reason.value.trim()) throw new Error('Indiquez le motif de l’avoir.');
         return request('admin/invoices/' + invoice.id + '/credits', { montant_ttc: Number(amount.value), motif: reason.value.trim() });
       });
+      groups.append(workflow,credit);actions.appendChild(groups);
       row.appendChild(actions); body.appendChild(row);
     });
     if (!invoices.length) { var row = document.createElement('tr'); cell(row, 'Aucune facture.'); row.firstChild.colSpan = 7; body.appendChild(row); }
