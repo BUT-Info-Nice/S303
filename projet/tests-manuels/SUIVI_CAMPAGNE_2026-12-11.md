@@ -147,3 +147,7 @@ Pour consulter tous les cas, utiliser [`PLAN_TESTS_MANUELS.md`](./PLAN_TESTS_MAN
 ## Envoi SMTP réel via Tailscale — résultat rapporté
 
 Depuis `sae-vbox`, les ports IMAP 143 et SMTP submission 587 de `sae-server-vm` (100.64.0.4) sont rapportés ouverts. Le compte local `tbtest` a été authentifié en SMTP STARTTLS; un message adressé à `tbtest@dataminer.sae.fr` a ensuite été retrouvé dans l’INBOX avec le même identifiant UUID. Résultat communiqué par l’utilisateur, non rejoué indépendamment. La validation du certificat était désactivée dans le script de test et le compte reste présent sur le serveur. Cela prouve le parcours local SMTP→IMAP sur le réseau Tailscale, pas une livraison Internet ni l’envoi des notifications applicatives. Voir MAIL-09 réussi et MAIL-07/08 partiels dans la matrice.
+
+### MAIL-08 — services mail hôte, résultat rapporté
+
+L’utilisateur rapporte une exécution réussie de `sudo python3 tests/provisioning/test_mail_acceptance.py --local` sur `sae-server`: SMTP/STARTTLS, IMAP/STARTTLS, quota Dovecot (STORAGE limit 1048576; MESSAGE sans limite), rejet >5 MiB et nettoyage de `sae-mail-test-fc137197e4` avec son home. L’ancienne copie du script a utilisé le domaine par défaut `webclient.fr`; le compte manuel `tbtest` est resté présent. Le script a signalé que la validation du certificat TLS était désactivée. La preuve est rapportée, pas rejouée indépendamment.
