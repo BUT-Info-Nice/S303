@@ -7,7 +7,7 @@
       return API.request('GET', '/cart').then(API.validate.cart);
     },
     add: function (offerId, options) {
-      return API.request('POST', '/cart', { offerId: offerId, options: options || {} }).then(
+      return API.request('POST', '/cart', { offreId: offerId, options: options || {} }).then(
         API.validate.cart,
       );
     },

@@ -106,6 +106,12 @@ Les statuts UI ci-dessus s’appuient sur des API fixtures simulées. Ils ne doi
 
 Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
 
+## Diagnostic du blocage REG-01 E2E rapporté
+
+La sortie du serveur a montré `POST /api/cart` en HTTP 404 avec `Offre introuvable.`. L’API catalogue renvoyait pourtant bien `hw-s`. La cause était un décalage de nom de champ : le client JavaScript envoyait `offerId`, alors que `CartController` lit `offreId`. Le client API a été corrigé pour envoyer `offreId`, et la fixture Playwright REG checkout vérifie désormais explicitement ce contrat et échoue si la mauvaise clé revient.
+
+**Statut après correction :** le défaut de contrat est corrigé dans le code, mais le parcours E2E réel doit être relancé sur `sae-server`; l’environnement agent ne possède pas PHP CLI, `mysql` ni Playwright Chromium pour reproduire la suite.
+
 ## Accès utiles
 
 Depuis la VM cliente :

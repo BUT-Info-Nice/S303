@@ -60,6 +60,9 @@ def run_case(case: str, base: str) -> None:
         elif path == "/api/cart" and request.method == "GET":
             route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart": cart}))
         elif path == "/api/cart" and request.method == "POST":
+            if data.get("offreId") != "hw-s":
+                route.fulfill(status=400, content_type="application/json", body='{"error":"Le client API doit envoyer offreId au format attendu."}')
+                return
             cart["hw-s_fixture"] = {"offre_id": "hw-s", "qte": 1, "prix_ht": 5.0, "options": {}}
             route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart": cart}))
         elif path == "/api/orders/quote":
