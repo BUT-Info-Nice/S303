@@ -240,8 +240,8 @@ def main(case: str) -> int:
                 try:
                     page.wait_for_function(
                         "expected => (document.querySelector('#client-email')?.textContent || '').trim().toLowerCase() === expected",
-                        EMAIL.lower(),
                         timeout=15_000,
+                        arg=EMAIL.lower(),
                     )
                 except Exception as error:
                     actual = page.locator("#client-email").inner_text().strip() if page.locator("#client-email").count() else "<absent>"
