@@ -88,6 +88,14 @@ header('Pragma: no-cache');
     .admin-content #overview .admin-grid.mt-3 h3{margin:0 0 12px;font-size:16px;letter-spacing:-.02em}
     .admin-content #risk-clients td[colspan],.admin-content #aging-summary td[colspan]{padding:18px;color:var(--text-muted);text-align:center;background:var(--bg)}
     .admin-table-actions{display:flex;align-items:center;gap:10px;white-space:nowrap}
+    .admin-client-contact{display:grid;gap:5px;min-width:180px}
+    .admin-client-contact a{width:fit-content;color:var(--text);text-decoration:none;font-size:13px;overflow-wrap:anywhere}
+    .admin-client-contact a:hover{color:var(--accent);text-decoration:underline}.admin-contact-phone{color:var(--text-muted)!important;font-size:12px!important}
+    .admin-client-debt{display:grid;grid-template-columns:repeat(2,minmax(105px,1fr));gap:8px;min-width:240px}
+    .admin-debt-metric{display:grid;gap:4px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+    .admin-debt-metric span{color:var(--text-muted);font-size:10px;font-weight:650;letter-spacing:.025em}
+    .admin-debt-metric strong{color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    @media(max-width:640px){.admin-client-debt{grid-template-columns:1fr;min-width:140px}.admin-debt-metric{padding:8px 9px}}
     #database-status{display:grid;gap:26px}
     .admin-db-connection{display:flex;align-items:center;gap:12px;padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
     .admin-db-dot{width:10px;height:10px;flex:0 0 auto;border-radius:50%;background:#dc2626;box-shadow:0 0 0 4px #fee2e2}.admin-db-dot.is-connected{background:#16a36a;box-shadow:0 0 0 4px #dcfce7}
@@ -245,5 +253,5 @@ header('Pragma: no-cache');
     <section id="audit" class="card"><div class="c-body"><h2>Journal des actions administratives</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Date UTC</th><th>Opérateur</th><th>Action</th><th>Cible</th><th>Détails</th></tr></thead><tbody id="audit-body"></tbody></table></div></div></section>
   </div>
 </main>
-<script src="/admin/admin.js?v=admin-db-inventory-4"></script>
+<script src="/admin/admin.js?v=admin-client-mini-panels-5"></script>
 </body></html>
