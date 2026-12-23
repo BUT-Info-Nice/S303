@@ -8,20 +8,23 @@ declare(strict_types=1);
 
 const REQUIRED_DATABASE = 'sae_prov_test';
 
-$options = getopt('', ['apply']);
+$options = getopt('', ['apply', 'sql']);
 $apply = array_key_exists('apply', $options);
-$dbName = getenv('DB_NAME') ?: '';
-if ($dbName !== REQUIRED_DATABASE) {
-    fwrite(STDERR, "Refus : DB_NAME doit être exactement « " . REQUIRED_DATABASE . " ». Aucune donnée écrite.\n");
-    exit(2);
-}
-$host = getenv('DB_HOST') ?: '';
-$user = getenv('DB_USER') ?: '';
-$password = getenv('DB_PASS');
-$port = getenv('DB_PORT') ?: '3306';
-if ($host === '' || $user === '' || $password === false || $password === '') {
-    fwrite(STDERR, "Renseigne DB_HOST, DB_USER et DB_PASS dans l'environnement (le mot de passe ne doit pas être passé en argument).\n");
-    exit(2);
+$sqlMode = array_key_exists('sql', $options);
+if (!$sqlMode) {
+    $dbName = getenv('DB_NAME') ?: '';
+    if ($dbName !== REQUIRED_DATABASE) {
+        fwrite(STDERR, "Refus : DB_NAME doit être exactement « " . REQUIRED_DATABASE . " ». Aucune donnée écrite.\n");
+        exit(2);
+    }
+    $host = getenv('DB_HOST') ?: '';
+    $user = getenv('DB_USER') ?: '';
+    $password = getenv('DB_PASS');
+    $port = getenv('DB_PORT') ?: '3306';
+    if ($host === '' || $user === '' || $password === false || $password === '') {
+        fwrite(STDERR, "Renseigne DB_HOST, DB_USER et DB_PASS dans l'environnement (le mot de passe ne doit pas être passé en argument).\n");
+        exit(2);
+    }
 }
 
 $clients = [
@@ -37,6 +40,36 @@ $invoicePlan = [
     ['DEMO-ADMIN-OVERDUE-050', 129.00, 'impayee', 50, 57],
     ['DEMO-ADMIN-OVERDUE-085', 249.00, 'impayee', 85, 92],
 ];
+if ($sqlMode) {
+    $quote = static fn(string $value): string => "'" . str_replace("'", "''", $value) . "'";
+    $sql = [
+        '-- Generated synthetic fixtures. Target database is intentionally fixed.',
+        'USE `' . REQUIRED_DATABASE . '`;',
+        'START TRANSACTION;',
+    ];
+    $clientVariables = [];
+    foreach ($clients as $index => [$email, $name, $phone]) {
+        $variable = '@demo_admin_client_' . $index;
+        $clientVariables[$email] = $variable;
+        $hash = password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT);
+        $sql[] = 'INSERT INTO clients (nom,email,mot_de_passe,telephone,adresse,est_actif) VALUES ('
+            . implode(',', [$quote($name), $quote($email), $quote($hash), $quote($phone), $quote('Compte de démonstration synthétique')])
+            . ',1) ON DUPLICATE KEY UPDATE nom=VALUES(nom),telephone=VALUES(telephone),est_actif=1;';
+        $sql[] = 'SET ' . $variable . '=(SELECT id FROM clients WHERE email=' . $quote($email) . ');';
+    }
+    $invoiceOwners = [$clients[0][0], $clients[1][0], $clients[2][0], $clients[3][0], $clients[0][0]];
+    foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age]) {
+        $sql[] = 'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) VALUES '
+            . '(NULL,' . $clientVariables[$invoiceOwners[$index]] . ',' . $quote($number) . ',' . number_format($amount, 2, '.', '') . ','
+            . number_format(round($amount * 1.2, 2), 2, '.', '') . ", 'ponctuelle'," . $quote($status)
+            . ',DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $age . ' DAY),DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $daysLate . ' DAY),0) '
+            . 'ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),montant_ht=VALUES(montant_ht),montant_ttc=VALUES(montant_ttc),'
+            . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance);';
+    }
+    $sql[] = 'COMMIT;';
+    fwrite(STDOUT, implode("\n", $sql) . "\n");
+    exit(0);
+}
 if (!$apply) {
     fwrite(STDOUT, "Simulation uniquement : création/mise à jour de " . count($clients) . " clients de démonstration et " . count($invoicePlan) . " factures dans « " . REQUIRED_DATABASE . " ».\nRelance avec --apply pour effectuer ces écritures.\n");
     exit(0);
@@ -65,7 +98,7 @@ try {
 
     $invoiceStmt = $pdo->prepare(
         'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) '
-        . 'VALUES (NULL,?,?,?,? ,\'ponctuelle\',?,DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),0) '
+        . "VALUES (NULL,?,?,?,? ,'ponctuelle',?,DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),0) "
         . 'ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),montant_ht=VALUES(montant_ht),montant_ttc=VALUES(montant_ttc),'
         . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance)'
     );
