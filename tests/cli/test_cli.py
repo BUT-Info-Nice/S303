@@ -109,6 +109,16 @@ class SchemaGuideTests(unittest.TestCase):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS `{table}`", output.getvalue())
 
 
+class FrontendBuildTests(unittest.TestCase):
+    def test_checkout_spa_view_contains_invoice_type_control(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "projet/front/client/checkout.html").read_text(encoding="utf-8")
+        generated = (root / "projet/front/assets/js/views/checkout.js").read_text(encoding="utf-8")
+        self.assertIn('id="invoice-type"', source)
+        self.assertIn('id=\\"invoice-type\\"', generated)
+        self.assertIn('value=\\"annuelle\\"', generated)
+
+
 class MVCGuideTests(unittest.TestCase):
     def test_guide_explains_all_roles_and_real_flows(self):
         full_text = "\n".join(section.title + "\n" + section.body for section in MVC_SECTIONS)

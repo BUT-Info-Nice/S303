@@ -89,7 +89,8 @@
   document.getElementById('place-order').addEventListener('click', function (event) {
     var submitButton = event.currentTarget;
     submitButton.disabled = true;
-    var invoiceType = document.getElementById('invoice-type').value;
+    var invoiceTypeNode = document.getElementById('invoice-type');
+    var invoiceType = invoiceTypeNode ? invoiceTypeNode.value : 'ponctuelle';
     api.orders.create(invoiceType).then(renderConfirmation).then(loadCart).catch(function (error) {
       submitButton.disabled = false;
       fail(error);
