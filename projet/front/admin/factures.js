@@ -16,6 +16,7 @@
     });
   }
   function cell(row, text) { var node = document.createElement('td'); node.textContent = String(text == null ? '' : text); row.appendChild(node); return node; }
+  function statusCell(row, status) { var labels={payee:'Payée',impayee:'Impayée',en_attente:'En attente'};var tones={payee:'success',impayee:'danger',en_attente:'warning'};var td=document.createElement('td');var badge=document.createElement('span');badge.className='badge badge-'+(tones[status]||'neutral');var dot=document.createElement('span');dot.className='dot';dot.setAttribute('aria-hidden','true');badge.appendChild(dot);badge.appendChild(document.createTextNode(labels[status]||String(status).replace(/_/g,' ')));td.appendChild(badge);row.appendChild(td);return td; }
   function actionButton(parent, label, handler) {
     var button = document.createElement('button'); button.className = 'btn btn-secondary btn-sm'; button.type = 'button'; button.textContent = label;
     button.addEventListener('click', function () { button.disabled = true; Promise.resolve().then(handler).then(load).catch(function (e) { statusNode.textContent = e.message; }).finally(function () { button.disabled = false; }); });
@@ -26,7 +27,7 @@
     invoices.forEach(function (invoice) {
       var row = document.createElement('tr');
       cell(row, invoice.numero); cell(row, invoice.client_nom + ' — ' + invoice.client_email);
-      cell(row, invoice.echeance); cell(row, invoice.montant_ttc + ' €'); cell(row, invoice.statut); cell(row, invoice.rappel_count);
+      cell(row, invoice.echeance); cell(row, new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(invoice.montant_ttc||0))); statusCell(row,invoice.statut); cell(row, Number(invoice.rappel_count||0)+' / 3');
       var actions = document.createElement('td');
       actionButton(actions, 'Relancer', function () { return request('admin/invoices/' + invoice.id + '/reminders', {}); });
       var status = document.createElement('select'); status.className = 'input';

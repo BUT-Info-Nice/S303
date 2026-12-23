@@ -42,11 +42,26 @@ $clients = [
     ['demo-admin-lima@example.test', 'Démo Admin — Lima', '0600000112'],
 ];
 $invoicePlan = [
-    ['DEMO-ADMIN-PAID-001', 49.00, 'payee', 0, 20],
-    ['DEMO-ADMIN-OVERDUE-004', 19.90, 'impayee', 4, 11],
-    ['DEMO-ADMIN-OVERDUE-020', 79.00, 'impayee', 20, 27],
-    ['DEMO-ADMIN-OVERDUE-050', 129.00, 'impayee', 50, 57],
-    ['DEMO-ADMIN-OVERDUE-085', 249.00, 'impayee', 85, 92],
+    ['DEMO-ADMIN-PAID-001', 49.00, 'payee', 0, 20, 0],
+    ['DEMO-ADMIN-OVERDUE-004', 19.90, 'impayee', 4, 11, 0],
+    ['DEMO-ADMIN-OVERDUE-020', 79.00, 'impayee', 20, 27, 1],
+    ['DEMO-ADMIN-OVERDUE-050', 129.00, 'impayee', 50, 57, 2],
+    ['DEMO-ADMIN-OVERDUE-085', 249.00, 'impayee', 85, 92, 3],
+    ['DEMO-ADMIN-BILL-006', 34.90, 'en_attente', -5, 2, 0],
+    ['DEMO-ADMIN-BILL-007', 89.00, 'payee', 0, 8, 0],
+    ['DEMO-ADMIN-BILL-008', 15.50, 'impayee', 1, 9, 0],
+    ['DEMO-ADMIN-BILL-009', 199.00, 'en_attente', -12, 1, 0],
+    ['DEMO-ADMIN-BILL-010', 57.80, 'impayee', 9, 18, 1],
+    ['DEMO-ADMIN-BILL-011', 420.00, 'payee', 0, 35, 0],
+    ['DEMO-ADMIN-BILL-012', 28.00, 'impayee', 31, 40, 2],
+    ['DEMO-ADMIN-BILL-013', 76.40, 'en_attente', -3, 4, 0],
+    ['DEMO-ADMIN-BILL-014', 310.00, 'impayee', 63, 70, 3],
+    ['DEMO-ADMIN-BILL-015', 42.00, 'payee', 0, 14, 0],
+    ['DEMO-ADMIN-BILL-016', 118.90, 'impayee', 16, 25, 1],
+    ['DEMO-ADMIN-BILL-017', 24.00, 'en_attente', -7, 3, 0],
+    ['DEMO-ADMIN-BILL-018', 560.00, 'impayee', 92, 99, 3],
+    ['DEMO-ADMIN-BILL-019', 67.00, 'payee', 0, 45, 0],
+    ['DEMO-ADMIN-BILL-020', 135.00, 'impayee', 27, 34, 2],
 ];
 if ($sqlMode) {
     $quote = static fn(string $value): string => "'" . str_replace("'", "''", $value) . "'";
@@ -65,14 +80,14 @@ if ($sqlMode) {
             . ',1) ON DUPLICATE KEY UPDATE nom=VALUES(nom),telephone=VALUES(telephone),est_actif=1;';
         $sql[] = 'SET ' . $variable . '=(SELECT id FROM clients WHERE email=' . $quote($email) . ');';
     }
-    $invoiceOwners = [$clients[0][0], $clients[1][0], $clients[2][0], $clients[3][0], $clients[0][0]];
-    foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age]) {
+    foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age, $reminders]) {
+        $invoiceOwner = $clients[$index % count($clients)][0];
         $sql[] = 'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) VALUES '
-            . '(NULL,' . $clientVariables[$invoiceOwners[$index]] . ',' . $quote($number) . ',' . number_format($amount, 2, '.', '') . ','
+            . '(NULL,' . $clientVariables[$invoiceOwner] . ',' . $quote($number) . ',' . number_format($amount, 2, '.', '') . ','
             . number_format(round($amount * 1.2, 2), 2, '.', '') . ", 'ponctuelle'," . $quote($status)
-            . ',DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $age . ' DAY),DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $daysLate . ' DAY),0) '
+            . ',DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $age . ' DAY),DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $daysLate . ' DAY),' . (int) $reminders . ') '
             . 'ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),montant_ht=VALUES(montant_ht),montant_ttc=VALUES(montant_ttc),'
-            . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance);';
+            . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance),rappel_count=VALUES(rappel_count);';
     }
     $sql[] = "INSERT INTO offres (id,type,nom,description,prix_ht,periode,espace_mo,courriels,bases,featured,actif) VALUES ('demo-admin-base','base','Base logique de démonstration','Offre synthétique pour les données de démonstration.',3.90,'mensuel',0,0,1,0,1) ON DUPLICATE KEY UPDATE type='base',nom=VALUES(nom),description=VALUES(description),prix_ht=VALUES(prix_ht),periode=VALUES(periode),bases=1,actif=1;";
     foreach ($clients as $index => [$email]) {
@@ -126,13 +141,13 @@ try {
 
     $invoiceStmt = $pdo->prepare(
         'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) '
-        . "VALUES (NULL,?,?,?,? ,'ponctuelle',?,DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),0) "
+        . "VALUES (NULL,?,?,?,? ,'ponctuelle',?,DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),?) "
         . 'ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),montant_ht=VALUES(montant_ht),montant_ttc=VALUES(montant_ttc),'
-        . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance)'
+        . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance),rappel_count=VALUES(rappel_count)'
     );
-    $invoiceOwners = [$clients[0][0], $clients[1][0], $clients[2][0], $clients[3][0], $clients[0][0]];
-    foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age]) {
-        $invoiceStmt->execute([$clientIds[$invoiceOwners[$index]], $number, $amount, round($amount * 1.2, 2), $status, $age, $daysLate]);
+    foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age, $reminders]) {
+        $invoiceOwner = $clients[$index % count($clients)][0];
+        $invoiceStmt->execute([$clientIds[$invoiceOwner], $number, $amount, round($amount * 1.2, 2), $status, $age, $daysLate, $reminders]);
     }
 
     $offerStmt = $pdo->prepare("INSERT INTO offres (id,type,nom,description,prix_ht,periode,espace_mo,courriels,bases,featured,actif) VALUES ('demo-admin-base','base','Base logique de démonstration','Offre synthétique pour les données de démonstration.',3.90,'mensuel',0,0,1,0,1) ON DUPLICATE KEY UPDATE type='base',nom=VALUES(nom),description=VALUES(description),prix_ht=VALUES(prix_ht),periode=VALUES(periode),bases=1,actif=1");

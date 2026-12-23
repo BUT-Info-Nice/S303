@@ -48,7 +48,7 @@ def compile_view(slug: str, relative_source: str) -> None:
     if slug == "admin":
         source = source.replace('src="admin.js"', 'src="/admin/admin.js"')
     if slug == "admin-factures":
-        source = source.replace('src="factures.js"', 'src="/admin/factures.js"')
+        source = re.sub(r'src="factures\.js([^"]*)"', r'src="/admin/factures.js\1"', source)
     for old, route in LINKS.items():
         source = source.replace(f'href="{old}"', f'href="{route}"')
         source = source.replace(f'href="../{old}"', f'href="{route}"')
