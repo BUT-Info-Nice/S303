@@ -98,7 +98,9 @@ def run_case(case: str, base: str) -> None:
         page = context.new_page()
         try:
             page.goto(base + "/client/checkout.html", wait_until="domcontentloaded", timeout=15_000)
-            page.locator("#offer-select option").first.wait_for(timeout=8_000)
+            # <option> elements are natively considered hidden by Playwright even
+            # when present and selectable; wait for population, not visibility.
+            page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=8_000)
             if case == "REG-01":
                 page.locator("#add-offer").click()
                 page.locator("#make-quote").click()
