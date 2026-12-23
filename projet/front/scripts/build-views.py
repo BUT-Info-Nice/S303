@@ -43,8 +43,8 @@ def compile_view(slug: str, relative_source: str) -> None:
     if title is None:
         raise ValueError(f"Missing <title> in {relative_source}")
 
-    source = re.sub(r"(?i)(href|src)=\"(?:\.\./)+assets/", r"\1=\"/assets/", source)
-    source = re.sub(r"(?i)(href|src)=\"assets/", r"\1=\"/assets/", source)
+    source = re.sub(r'(?i)(href|src)="(?:\.\./)+assets/', r'\1="/assets/', source)
+    source = re.sub(r'(?i)(href|src)="assets/', r'\1="/assets/', source)
     if slug == "admin":
         source = source.replace('src="admin.js"', 'src="/admin/admin.js"')
     if slug == "admin-factures":

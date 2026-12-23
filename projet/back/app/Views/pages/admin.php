@@ -6,7 +6,7 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-  <link rel="stylesheet" href=\"/assets/css/design-system.css"><link rel="stylesheet" href=\"/assets/css/pages.css">
+  <link rel="stylesheet" href="/assets/css/design-system.css"><link rel="stylesheet" href="/assets/css/pages.css">
   <style>
     .admin-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:24px;max-width:1440px;margin:auto;padding:24px}
     .admin-nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto}

@@ -11,8 +11,8 @@
       name="description"
       content="Société de Data Mining : espaces web, bases de données, serveurs dédiés, noms de domaine et envoi de mails par lots."
     />
-    <link rel="stylesheet" href=\"/assets/css/design-system.css" />
-    <link rel="stylesheet" href=\"/assets/css/pages.css" />
+    <link rel="stylesheet" href="/assets/css/design-system.css" />
+    <link rel="stylesheet" href="/assets/css/pages.css" />
   </head>
   <body>
     <!-- ===================== TOP BAR ===================== -->

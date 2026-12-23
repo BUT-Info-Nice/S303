@@ -6,7 +6,7 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-  <link rel="stylesheet" href=\"/assets/css/design-system.css"><link rel="stylesheet" href=\"/assets/css/pages.css">
+  <link rel="stylesheet" href="/assets/css/design-system.css"><link rel="stylesheet" href="/assets/css/pages.css">
 </head>
 <body>
   <main class="layout" style="padding-top:32px">
