@@ -59,9 +59,12 @@ class ProvisioningLabTests(unittest.TestCase):
 
     def test_current_application_provisioner_is_detected_as_simulation(self):
         source = (cli.ROOT / "projet/back/app/Services/Provisionner.php").read_text(encoding="utf-8")
-        self.assertIn("$this->execShell", source)
-        self.assertIn("// $this->execShell", source)
-        self.assertIn("En démo : on ne fait rien", source)
+        gateway = (cli.ROOT / "projet/back/app/Services/SystemProvisioningGateway.php").read_text(encoding="utf-8")
+        self.assertIn("SAE_PROVISIONING_MODE", gateway)
+        self.assertIn("getenv('SAE_PROVISIONING_MODE') === 'system'", gateway)
+        self.assertIn("SystemProvisioningGateway::enabled()", source)
+        self.assertIn("activerCommande", source)
+        self.assertIn("SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING", source)
 
 
 if __name__ == "__main__":
