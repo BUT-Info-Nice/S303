@@ -14,7 +14,12 @@ CLI interactif modulaire, sans dépendance Python externe. Les actions système 
 python3 -m sae_cli
 ```
 
-Le menu regroupe les opérations par poste client, serveur et hôte/infrastructure. Dans le sous-menu Serveur, l’option « Questions SQL » ouvre un catalogue navigable par catégories et imprime la requête correspondant à la question choisie. Le catalogue est en lecture seule : les exemples sont des `SELECT`, ils ne se connectent pas à la base et ne les exécutent jamais. Les paramètres tels que `:client_id` sont des placeholders à remplacer/paramétrer dans votre propre client SQL. Le point d’entrée historique `./config_ui.sh` lance ce même menu Python.
+Le menu regroupe les opérations par poste client, serveur et hôte/infrastructure. Dans le sous-menu Serveur :
+
+- « Questions SQL » ouvre un catalogue navigable par catégories et imprime la requête correspondant à la question choisie. Les exemples sont des `SELECT` en lecture seule; ils ne se connectent pas à la base et ne s’exécutent jamais. Les paramètres tels que `:client_id` sont des placeholders à remplacer/paramétrer dans votre client SQL.
+- « Schéma SQL — expliquer la construction de toutes les tables » détaille l’ordre de création, l’objectif, toutes les colonnes, les clés, index, relations, règles de suppression et le DDL réel des 11 tables repérées dans `projet/back/config/database.sql`. L’option `A` affiche le guide complet; les numéros affichent une table à la fois. La documentation est contrôlée par tests pour rester alignée sur les tables et colonnes du fichier SQL.
+
+Le point d’entrée historique `./config_ui.sh` lance ce même menu Python.
 
 Les modules Python sont séparés par responsabilité :
 

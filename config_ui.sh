@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ancien point d’entrée shell conservé : le menu Python contient aussi le catalogue interactif des questions SQL.
+# Point d’entrée historique conservé : le menu Python propose aussi les requêtes SQL et l’explication détaillée de toutes les tables.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"

@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,6 +7,7 @@ from sae_cli.config import Settings
 from sae_cli.runtime import CommandError, Runtime
 from sae_cli.server import sh_quote, valid_domain, valid_test_database
 from sae_cli.sql_questions import SQL_QUESTIONS, categories, show_query, sql_questions_menu
+from sae_cli.schema_guide import TABLES, extract_create_table_statements, schema_guide_menu
 
 
 class SettingsTests(unittest.TestCase):
@@ -69,6 +71,41 @@ class SQLQuestionTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 sql_questions_menu()
         self.assertIn(SQL_QUESTIONS[0].query, output.getvalue())
+
+
+class SchemaGuideTests(unittest.TestCase):
+    def test_all_ddl_tables_have_complete_column_explanations(self):
+        from pathlib import Path
+        schema = Path("projet/back/config/database.sql").read_text(encoding="utf-8")
+        statements = extract_create_table_statements(schema)
+        self.assertEqual(set(statements), set(TABLES))
+        for table, ddl in statements.items():
+            with self.subTest(table=table):
+                columns = set(re.findall(r"^\s*`([a-zA-Z0-9_]+)`\s+", ddl, re.MULTILINE))
+                self.assertEqual(columns, set(TABLES[table].columns))
+
+    def test_table_panel_prints_actual_create_statement(self):
+        from io import StringIO
+        import contextlib
+        with patch("builtins.input", side_effect=["1", "", "0"]):
+            output = StringIO()
+            with contextlib.redirect_stdout(output):
+                schema_guide_menu()
+        self.assertIn("TABLE : clients", output.getvalue())
+        self.assertIn("CREATE TABLE IF NOT EXISTS `clients`", output.getvalue())
+        self.assertIn("clé primaire", output.getvalue())
+
+    def test_full_panel_explains_every_schema_table(self):
+        from io import StringIO
+        import contextlib
+        with patch("builtins.input", side_effect=["a", "", "0"]):
+            output = StringIO()
+            with contextlib.redirect_stdout(output):
+                schema_guide_menu()
+        for table in TABLES:
+            with self.subTest(table=table):
+                self.assertIn(f"TABLE : {table}", output.getvalue())
+                self.assertIn(f"CREATE TABLE IF NOT EXISTS `{table}`", output.getvalue())
 
 
 class DomainTests(unittest.TestCase):
