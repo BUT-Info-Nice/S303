@@ -87,3 +87,7 @@ L’utilisateur rapporte la création préalable du domaine local dans Postfix, 
 ### Résultat complémentaire sur les services hôte — rapport utilisateur
 
 L’utilisateur a exécuté sur `sae-server` l’ancienne copie du script avec `sudo python3 tests/provisioning/test_mail_acceptance.py --local` (sans option `--domain`). Sortie rapportée : SMTP/STARTTLS et IMAP/STARTTLS réussis; quota Dovecot affiché (`STORAGE` limit `1048576`, `MESSAGE` illimité); rejet d’un message supérieur à 5 MiB; compte temporaire `sae-mail-test-fc137197e4` et home supprimés. Cette version a donc utilisé le domaine par défaut `webclient.fr`; elle n’a pas supprimé le compte distinct `tbtest`. Le script a explicitement averti que le certificat n’était pas validé. Résultat exécuté par l’utilisateur, non reproduit indépendamment.
+
+### Contrôle réseau depuis la VM cliente — résultat rapporté
+
+L’utilisateur a exécuté le mode `--remote-host 100.64.0.4` depuis `sae-vbox`. Résultat rapporté : 3/3 contrôles réussis — SMTP/25 joignable, SMTP submission/587 STARTTLS et IMAP/143 STARTTLS. Ce mode n’utilise aucun login et n’envoie aucun courriel. L’option de validation du certificat était désactivée; la validation stricte de la chaîne et du nom reste à faire séparément.

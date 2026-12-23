@@ -151,3 +151,7 @@ Depuis `sae-vbox`, les ports IMAP 143 et SMTP submission 587 de `sae-server-vm` 
 ### MAIL-08 — services mail hôte, résultat rapporté
 
 L’utilisateur rapporte une exécution réussie de `sudo python3 tests/provisioning/test_mail_acceptance.py --local` sur `sae-server`: SMTP/STARTTLS, IMAP/STARTTLS, quota Dovecot (STORAGE limit 1048576; MESSAGE sans limite), rejet >5 MiB et nettoyage de `sae-mail-test-fc137197e4` avec son home. L’ancienne copie du script a utilisé le domaine par défaut `webclient.fr`; le compte manuel `tbtest` est resté présent. Le script a signalé que la validation du certificat TLS était désactivée. La preuve est rapportée, pas rejouée indépendamment.
+
+### MAIL-07 — connectivité cliente, résultat rapporté
+
+Depuis `sae-vbox`, l’utilisateur rapporte `OK` pour SMTP/25, SMTP submission/587 STARTTLS et IMAP/143 STARTTLS vers `100.64.0.4` (3/3). Aucun identifiant ni message n’a été utilisé. Le certificat TLS n’a pas été validé en mode labo; cela ne clôt pas le contrôle d’identité/certificat.
