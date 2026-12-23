@@ -54,18 +54,21 @@ try {
     $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
     $_SERVER['HTTPS'] = 'on';
     $allowedHtml = View::render('pages/admin', ['pageTitle' => $pages['admin']]);
-    if (!str_contains($allowedHtml, 'server-only-demo-fixture')) {
-        throw new RuntimeException('demo token not shown to the exact allowlisted Tailscale client');
+    $allowedInvoiceHtml = View::render('pages/admin-factures', ['pageTitle' => $pages['admin-factures']]);
+    if (!str_contains($allowedHtml, 'server-only-demo-fixture') || !str_contains($allowedInvoiceHtml, 'server-only-demo-fixture')) {
+        throw new RuntimeException('demo token not shown to the exact allowlisted Tailscale client on both admin pages');
     }
     $_SERVER['REMOTE_ADDR'] = '100.64.0.4';
     $blockedHtml = View::render('pages/admin', ['pageTitle' => $pages['admin']]);
-    if (str_contains($blockedHtml, 'server-only-demo-fixture')) {
+    $blockedInvoiceHtml = View::render('pages/admin-factures', ['pageTitle' => $pages['admin-factures']]);
+    if (str_contains($blockedHtml, 'server-only-demo-fixture') || str_contains($blockedInvoiceHtml, 'server-only-demo-fixture')) {
         throw new RuntimeException('demo token leaked to a non-allowlisted client');
     }
     $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
     $_SERVER['HTTPS'] = 'off';
     $httpHtml = View::render('pages/admin', ['pageTitle' => $pages['admin']]);
-    if (str_contains($httpHtml, 'server-only-demo-fixture')) {
+    $httpInvoiceHtml = View::render('pages/admin-factures', ['pageTitle' => $pages['admin-factures']]);
+    if (str_contains($httpHtml, 'server-only-demo-fixture') || str_contains($httpInvoiceHtml, 'server-only-demo-fixture')) {
         throw new RuntimeException('demo token leaked over non-HTTPS');
     }
     echo "PASS admin demo token is opt-in, HTTPS-only and IP-restricted\n";

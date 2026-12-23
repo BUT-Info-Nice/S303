@@ -1,6 +1,26 @@
 <?php
 // Generated server-side MVC view. Edit the paired HTML source instead.
 ?>
+<?php
+$demoAdminToken = '';
+$remoteIp = $_SERVER['REMOTE_ADDR'] ?? '';
+$allowedDemoIp = $_SERVER['ADMIN_DEMO_ALLOWED_IP'] ?? getenv('ADMIN_DEMO_ALLOWED_IP') ?: '';
+$showDemoToken = ($_SERVER['ADMIN_DEMO_SHOW_TOKEN'] ?? getenv('ADMIN_DEMO_SHOW_TOKEN')) === '1';
+$remotePacked = is_string($remoteIp) ? @inet_pton($remoteIp) : false;
+$allowedPacked = is_string($allowedDemoIp) ? @inet_pton($allowedDemoIp) : false;
+$isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4
+    && ord($remotePacked[0]) === 100 && (ord($remotePacked[1]) & 0xC0) === 0x40;
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+$adminToken = (string) (getenv('FACTURE_ADMIN_TOKEN') ?: '');
+if ($showDemoToken && $isHttps && $adminToken !== '' && $isTailscaleIpv4
+    && is_string($allowedPacked) && strlen($allowedPacked) === 4
+    && hash_equals($allowedDemoIp, $remoteIp)) {
+    $demoAdminToken = $adminToken;
+}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+?>
 <!doctype html>
 <html lang="fr" data-theme="light">
 <head>
@@ -15,6 +35,7 @@
     #admin-dashboard-link:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 2px 6px rgba(37,99,235,.12)}#admin-dashboard-link:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
     .invoice-auth-card,.invoice-table-card{border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-sm)}
     .invoice-auth-card .c-body{display:grid;gap:12px;padding:22px 24px}.invoice-auth-card .label{margin:0;font-weight:650}.invoice-auth-card .input{width:100%;min-height:46px;border:1px solid var(--border-strong);border-radius:10px;padding:0 13px}
+    .invoice-demo-token{display:grid;gap:8px;padding:13px 15px;border:1px solid var(--blue-200);border-radius:11px;background:var(--blue-50);color:var(--text);font-size:13px}.invoice-demo-token code{display:block;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font:600 13px var(--mono);overflow-wrap:anywhere;user-select:all}.invoice-demo-token small{color:var(--text-muted);line-height:1.45}
     #load-invoices{justify-self:start;min-height:42px;margin-top:2px;padding:0 18px;border:1px solid #1d4ed8;border-radius:11px;background:#2563eb;color:#fff;font-weight:650;box-shadow:0 2px 4px rgba(30,64,175,.18),inset 0 1px 0 rgba(255,255,255,.18);transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
     #load-invoices:hover{border-color:#1e40af;background:#1d4ed8;box-shadow:0 4px 10px rgba(37,99,235,.24);transform:translateY(-1px)}#load-invoices:active{background:#1e40af;transform:translateY(0)}#load-invoices:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:2px}
     .invoice-table-card{margin-top:20px;overflow:auto}.invoice-table-card .table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0}.invoice-table-card .table th{padding:14px 16px;background:var(--bg);color:var(--text-muted);font-size:12px;font-weight:750;letter-spacing:.05em;text-align:left}.invoice-table-card .table td{padding:14px 16px;border-top:1px solid var(--border);vertical-align:middle}.invoice-table-card .table tbody tr:hover{background:var(--blue-50)}
@@ -34,6 +55,13 @@
     <div class="invoice-auth-card"><div class="c-body">
       <label class="label" for="admin-token">Jeton administrateur</label>
       <input class="input" id="admin-token" type="password" autocomplete="off" required>
+      <?php if ($demoAdminToken !== ''): ?>
+      <div class="invoice-demo-token" role="note" aria-label="Jeton de démonstration autorisé">
+        <strong>Jeton de démonstration — VM Tailscale autorisée</strong>
+        <code><?= htmlspecialchars($demoAdminToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code>
+        <small>Visible uniquement sur HTTPS depuis l’adresse Tailscale autorisée, si l’option de démo est activée côté serveur.</small>
+      </div>
+      <?php endif; ?>
       <button class="btn btn-primary mt-3" id="load-invoices" type="button">Charger les factures</button>
       <p id="admin-status" role="status" aria-live="polite"></p>
     </div></div>

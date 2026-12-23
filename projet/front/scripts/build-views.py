@@ -49,6 +49,35 @@ def compile_view(slug: str, relative_source: str) -> None:
         source = source.replace('src="admin.js"', 'src="/admin/admin.js"')
     if slug == "admin-factures":
         source = re.sub(r'src="factures\.js([^"]*)"', r'src="/admin/factures.js\1"', source)
+        guard = '''<?php
+$demoAdminToken = '';
+$remoteIp = $_SERVER['REMOTE_ADDR'] ?? '';
+$allowedDemoIp = $_SERVER['ADMIN_DEMO_ALLOWED_IP'] ?? getenv('ADMIN_DEMO_ALLOWED_IP') ?: '';
+$showDemoToken = ($_SERVER['ADMIN_DEMO_SHOW_TOKEN'] ?? getenv('ADMIN_DEMO_SHOW_TOKEN')) === '1';
+$remotePacked = is_string($remoteIp) ? @inet_pton($remoteIp) : false;
+$allowedPacked = is_string($allowedDemoIp) ? @inet_pton($allowedDemoIp) : false;
+$isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4
+    && ord($remotePacked[0]) === 100 && (ord($remotePacked[1]) & 0xC0) === 0x40;
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+$adminToken = (string) (getenv('FACTURE_ADMIN_TOKEN') ?: '');
+if ($showDemoToken && $isHttps && $adminToken !== '' && $isTailscaleIpv4
+    && is_string($allowedPacked) && strlen($allowedPacked) === 4
+    && hash_equals($allowedDemoIp, $remoteIp)) {
+    $demoAdminToken = $adminToken;
+}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+?>'''
+        token_slot = '''<?php if ($demoAdminToken !== ''): ?>
+      <div class="invoice-demo-token" role="note" aria-label="Jeton de démonstration autorisé">
+        <strong>Jeton de démonstration — VM Tailscale autorisée</strong>
+        <code><?= htmlspecialchars($demoAdminToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code>
+        <small>Visible uniquement sur HTTPS depuis l’adresse Tailscale autorisée, si l’option de démo est activée côté serveur.</small>
+      </div>
+      <?php endif; ?>'''
+        source = source.replace('<!-- ADMIN_DEMO_TOKEN_SERVER_GUARD -->', guard)
+        source = source.replace('<!-- ADMIN_DEMO_TOKEN_SLOT -->', token_slot)
     for old, route in LINKS.items():
         source = source.replace(f'href="{old}"', f'href="{route}"')
         source = source.replace(f'href="../{old}"', f'href="{route}"')
