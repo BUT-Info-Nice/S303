@@ -88,6 +88,20 @@ header('Pragma: no-cache');
     .admin-content #overview .admin-grid.mt-3 h3{margin:0 0 12px;font-size:16px;letter-spacing:-.02em}
     .admin-content #risk-clients td[colspan],.admin-content #aging-summary td[colspan]{padding:18px;color:var(--text-muted);text-align:center;background:var(--bg)}
     .admin-table-actions{display:flex;align-items:center;gap:10px;white-space:nowrap}
+    #database-status{display:grid;gap:26px}
+    .admin-db-connection{display:flex;align-items:center;gap:12px;padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+    .admin-db-dot{width:10px;height:10px;flex:0 0 auto;border-radius:50%;background:#dc2626;box-shadow:0 0 0 4px #fee2e2}.admin-db-dot.is-connected{background:#16a36a;box-shadow:0 0 0 4px #dcfce7}
+    .admin-db-connection-copy{display:grid;gap:4px}.admin-db-connection-copy strong{font-size:14px;color:var(--text)}.admin-db-connection-copy span{font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+    .admin-db-inventory,.admin-db-logical{display:grid;gap:12px}
+    .admin-db-section-title{margin:0!important;font-size:17px!important;letter-spacing:-.02em}
+    .admin-db-section-note{margin:0;color:var(--text-muted);font-size:13px;line-height:1.55}
+    .admin-db-table-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:2px 0 0;padding:0;list-style:none}
+    .admin-db-table-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);transition:border-color .15s,background .15s}
+    .admin-db-table-list li:hover{border-color:var(--border-strong);background:var(--bg)}
+    .admin-db-table-list code{min-width:0;overflow-wrap:anywhere;color:var(--text);font:600 12px var(--mono)}
+    .admin-db-count{flex:0 0 auto;padding:4px 8px;border:1px solid var(--border);border-radius:999px;background:var(--bg);color:var(--text-muted);font-size:11px;font-weight:600;white-space:nowrap}
+    .admin-db-logical{padding-top:22px;border-top:1px solid var(--border)}
+    #databases #database-logical{margin-top:6px}
     .admin-icon-action{display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:10px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
     .admin-icon-action:hover{transform:translateY(-1px)}.admin-icon-action:focus-visible{outline:3px solid rgba(37,99,235,.3);outline-offset:2px}
     .admin-icon-action--warning{color:#a84b00;background:#fff4e8;border-color:#f5d3ad}.admin-icon-action--warning:hover{background:#ffead5;border-color:#eebc84}
@@ -227,9 +241,9 @@ header('Pragma: no-cache');
     <section id="credits" class="card"><div class="c-body"><h2>Avoirs</h2><p>La création et la numérotation des avoirs sont gérées depuis l’écran dédié.</p><a class="btn btn-primary" href="/admin/factures">Ouvrir la gestion des factures et avoirs</a></div></section>
     <section id="notifications" class="card"><div class="c-body"><h2>Notification client</h2><form id="notification-form"><label class="label" for="notification-client">Client</label><select class="input" id="notification-client" required></select><label class="label mt-2" for="notification-message">Message</label><textarea class="input" id="notification-message" rows="4" maxlength="2000" required></textarea><button class="btn btn-primary mt-2" type="submit">Enregistrer la notification</button></form><p class="admin-note">Le message est journalisé localement. Aucun transport SMTP n’est configuré : le destinataire ne recevra pas de courriel.</p></div></section>
     <section id="campaigns" class="card"><div class="c-body"><h2>Contrôle du mailing de masse</h2><p>Aucune passerelle de mailing n’est connectée. Enregistrer un signalement place l’identifiant de campagne sur la liste de blocage locale ; l’envoi externe doit être arrêté dans le système d’envoi.</p><form id="campaign-form"><label class="label" for="campaign-id">Identifiant de campagne</label><input class="input" id="campaign-id" maxlength="120" required><label class="label mt-2" for="campaign-reason">Motif du blocage</label><textarea class="input" id="campaign-reason" maxlength="1000" required></textarea><button class="btn btn-danger mt-2" type="submit">Signaler et bloquer</button></form></div></section>
-    <section id="databases" class="card"><div class="c-body"><h2>Supervision des bases</h2><div id="database-status">Chargement…</div><p class="admin-note">Cette version utilise un schéma applicatif partagé. Les services « base » sont des ressources logiques ; il n’existe pas de base physique par client à superviser.</p><div class="admin-table-wrap"><table class="table"><thead><tr><th>Client</th><th>Service de base logique</th><th>État</th></tr></thead><tbody id="database-logical"></tbody></table></div></div></section>
+    <section id="databases" class="card"><div class="c-body"><h2>Supervision des bases</h2><div id="database-status">Chargement…</div><div class="admin-table-wrap"><table class="table"><thead><tr><th>Client</th><th>Service de base logique</th><th>État</th></tr></thead><tbody id="database-logical"></tbody></table></div></div></section>
     <section id="audit" class="card"><div class="c-body"><h2>Journal des actions administratives</h2><div class="admin-table-wrap"><table class="table"><thead><tr><th>Date UTC</th><th>Opérateur</th><th>Action</th><th>Cible</th><th>Détails</th></tr></thead><tbody id="audit-body"></tbody></table></div></div></section>
   </div>
 </main>
-<script src="/admin/admin.js?v=admin-actions-icons-3"></script>
+<script src="/admin/admin.js?v=admin-db-inventory-4"></script>
 </body></html>
