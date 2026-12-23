@@ -38,6 +38,7 @@ class MailConfigurationAcceptanceTests(unittest.TestCase):
         self.assertIn("quota = maildir:User quota", DOVECOT_CONF)
         self.assertIn("quota_rule = *:storage=1G", DOVECOT_CONF)
         self.assertIn("mail_plugins = $mail_plugins imap_quota", DOVECOT_CONF)
+        self.assertEqual(POSTFIX_OPTIONS["home_mailbox"], "Maildir/")
 
     def test_mail_configuration_requires_encrypted_authentication(self):
         self.assertIn("disable_plaintext_auth = yes", DOVECOT_CONF)

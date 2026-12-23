@@ -15,6 +15,7 @@ POSTFIX_OPTIONS = {
     "smtpd_tls_cert_file": "/etc/ssl/certs/ssl-cert-snakeoil.pem",
     "smtpd_tls_key_file": "/etc/ssl/private/ssl-cert-snakeoil.key",
     "smtpd_tls_auth_only": "yes", "smtp_tls_security_level": "may",
+    "home_mailbox": "Maildir/",
     "smtpd_banner": "$myhostname ESMTP", "message_size_limit": "5242880",
 }
 
