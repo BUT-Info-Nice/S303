@@ -41,7 +41,7 @@ header('Pragma: no-cache');
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="/assets/css/design-system.css" />
+    <link rel="stylesheet" href="/assets/css/design-system.css?v=cart-shortcut-1" />
     <link rel="stylesheet" href="/assets/css/pages.css?v=demo-credentials-1" />
   </head>
   <body>
@@ -93,7 +93,7 @@ header('Pragma: no-cache');
     <script src="/assets/js/api/resources/auth.js"></script>
     <script src="/assets/js/api/resources/offers.js"></script>
     <script src="/assets/js/api/resources/services.js"></script>
-    <script src="/assets/js/api/resources/cart.js"></script>
+    <script src="/assets/js/api/resources/cart.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/api/resources/orders.js"></script>
     <script src="/assets/js/api/resources/dashboard.js"></script>
     <script src="/assets/js/api/resources/invoices.js"></script>
@@ -103,7 +103,7 @@ header('Pragma: no-cache');
     <script src="/assets/js/app/tabs.js"></script>
     <script src="/assets/js/app/overlays.js"></script>
     <script src="/assets/js/app/bootstrap.js"></script>
-    <script src="/assets/js/components/site-shell.js?v=admin-nav-eeb8a55"></script>
+    <script src="/assets/js/components/site-shell.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/register.js"></script>
   </body>

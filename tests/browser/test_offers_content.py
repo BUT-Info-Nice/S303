@@ -134,6 +134,12 @@ def main() -> int:
                     print(f"OK  {label} visible")
                 else:
                     errors.append(f"/offres : {label} absent ou invisible.")
+            cart_shortcut = page.locator("[data-cart-shortcut]")
+            if cart_shortcut.count() == 1 and cart_shortcut.is_visible() and page.locator(".top-actions > [data-cart-shortcut] + .top-search").count() == 1:
+                checks += 1
+                print("OK  icône Panier visible immédiatement à gauche de la recherche")
+            else:
+                errors.append("Icône Panier absente, masquée ou mal positionnée dans l’en-tête.")
             page.reload(wait_until="domcontentloaded")
             page.locator("#tariff-body tr[data-offer]").first.wait_for(timeout=15_000)
             if page.title() == "Tarification — DataMining":
@@ -382,6 +388,13 @@ def main() -> int:
                 choose.click()
                 page.wait_for_url("**/espace-client/commande", timeout=10_000)
                 page.locator("#cart-items").wait_for(timeout=10_000)
+                badge = page.locator("[data-cart-count]")
+                badge.wait_for(state="visible", timeout=10_000)
+                if badge.inner_text().strip() == "1":
+                    checks += 1
+                    print("OK  badge panier affiche le nombre d’articles après ajout")
+                else:
+                    errors.append("Le badge panier n’affiche pas le nombre d’articles ajouté.")
                 if len(authenticated_cart_posts) == 1 and authenticated_cart_posts[0].get("offreId") == "hw-s":
                     checks += 1
                     print("OK  client connecté : Choisir ajoute HW-S au panier et ouvre la commande")

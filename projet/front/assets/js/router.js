@@ -165,7 +165,7 @@
     form.addEventListener('submit', searchDestinations);
     input.addEventListener('input', searchDestinations);
     var footerScript = document.createElement('script');
-    footerScript.src = '/assets/js/components/site-shell.js';
+    footerScript.src = '/assets/js/components/site-shell.js?v=cart-shortcut-1';
     document.body.appendChild(footerScript);
     var main = document.querySelector('main');
     if (main) main.focus({ preventScroll: true });

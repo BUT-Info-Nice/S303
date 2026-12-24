@@ -234,6 +234,49 @@ svg {
   gap: 8px;
   flex: 0 0 auto;
 }
+.cart-shortcut {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color .15s, background-color .15s, border-color .15s;
+}
+.cart-shortcut:hover {
+  color: var(--accent);
+  background: var(--blue-50);
+  border-color: var(--blue-100);
+  text-decoration: none;
+}
+.cart-shortcut:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .24);
+  outline-offset: 2px;
+}
+.cart-shortcut > .icon { width: 20px; height: 20px; }
+.cart-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cart-count[hidden] { display: none; }
 .pill {
   display: inline-flex;
   align-items: center;

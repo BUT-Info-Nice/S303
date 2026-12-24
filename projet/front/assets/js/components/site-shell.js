@@ -10,6 +10,51 @@
     return page === name ? ' aria-current="page"' : '';
   }
 
+  function refreshCartCount() {
+    var linkNode = document.querySelector('[data-cart-shortcut]');
+    var countNode = document.querySelector('[data-cart-count]');
+    var api = window.API;
+    if (!linkNode || !countNode || !api || !api.auth || !api.cart) return;
+    api.auth.me().then(function () {
+      return api.cart.get();
+    }).then(function (cart) {
+      var count = Object.keys(cart || {}).reduce(function (sum, key) {
+        return sum + Math.max(0, Number(cart[key] && cart[key].qte) || 0);
+      }, 0);
+      countNode.textContent = count > 99 ? '99+' : String(count);
+      countNode.hidden = count === 0;
+      linkNode.setAttribute('aria-label', count ? 'Panier, ' + count + (count === 1 ? ' article' : ' articles') : 'Panier');
+      linkNode.title = count ? 'Panier (' + count + (count === 1 ? ' article)' : ' articles)') : 'Panier';
+    }).catch(function () {
+      countNode.hidden = true;
+      linkNode.setAttribute('aria-label', 'Panier');
+      linkNode.title = 'Panier';
+    });
+  }
+
+  function initCartShortcut() {
+    var linkNode = document.querySelector('[data-cart-shortcut]');
+    var api = window.API;
+    if (!linkNode || !api || !api.auth || !api.cart) return;
+    linkNode.addEventListener('click', function (event) {
+      event.preventDefault();
+      api.auth.me().then(function () {
+        window.location.assign('/espace-client/commande');
+      }).catch(function (error) {
+        if (api.error && api.error.isUnauthorized(error)) {
+          window.location.assign('/espace-client');
+        } else {
+          window.location.assign('/espace-client/commande');
+        }
+      });
+    });
+    if (!window.__saeCartCountListener) {
+      window.addEventListener('datamining:cart-updated', refreshCartCount);
+      window.__saeCartCountListener = true;
+    }
+    refreshCartCount();
+  }
+
   function renderHeader(slot) {
     var root = slot.getAttribute('data-root') || '.';
     var page = slot.getAttribute('data-page') || '';
@@ -28,6 +73,13 @@
       return '<a href="' + link(root, item[2]) + '"' + active(page, item[0]) + '>' +
         item[1] + '</a>';
     }).join('');
+    var cart = '<a class="cart-shortcut" data-cart-shortcut href="/espace-client/commande" ' +
+      'aria-label="Panier" title="Panier">' +
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>' +
+      '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+      '<span class="cart-count" data-cart-count hidden></span></a>';
     var search = searchable ? '<label class="top-search">' +
       '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -47,7 +99,7 @@
       (page === 'admin' ? ' aria-current="page"' : '') + '>Administration</a>' +
       '<a href="' + link(root, login) + '" class="btn btn-primary btn-sm nav-client"' +
       (clientCurrent ? ' aria-current="page"' : '') + '>Espace client</a></nav>' +
-      '<div class="top-actions">' + search +
+      '<div class="top-actions">' + cart + search +
       '<button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" ' +
       'aria-label="Basculer le thème">' +
       '<svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
@@ -59,6 +111,7 @@
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none" ' +
       'aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>' +
       '</button></div></div></header>';
+    initCartShortcut();
   }
 
   function renderFooter(slot) {

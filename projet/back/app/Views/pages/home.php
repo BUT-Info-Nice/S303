@@ -21,7 +21,7 @@
       name="description"
       content="Société de Data Mining : espaces web, bases de données, serveurs dédiés, noms de domaine et envoi de mails par lots."
     />
-    <link rel="stylesheet" href="/assets/css/design-system.css" />
+    <link rel="stylesheet" href="/assets/css/design-system.css?v=cart-shortcut-1" />
     <link rel="stylesheet" href="/assets/css/pages.css" />
   </head>
   <body>
@@ -277,7 +277,7 @@
     <script src="/assets/js/api/resources/auth.js"></script>
     <script src="/assets/js/api/resources/offers.js"></script>
     <script src="/assets/js/api/resources/services.js"></script>
-    <script src="/assets/js/api/resources/cart.js"></script>
+    <script src="/assets/js/api/resources/cart.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/api/resources/orders.js"></script>
     <script src="/assets/js/api/resources/dashboard.js"></script>
     <script src="/assets/js/api/resources/invoices.js"></script>
@@ -287,7 +287,7 @@
     <script src="/assets/js/app/tabs.js"></script>
     <script src="/assets/js/app/overlays.js"></script>
     <script src="/assets/js/app/bootstrap.js"></script>
-    <script src="/assets/js/components/site-shell.js?v=admin-nav-eeb8a55"></script>
+    <script src="/assets/js/components/site-shell.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/home/dom.js"></script>
     <script src="/assets/js/pages/home/catalog.js"></script>
