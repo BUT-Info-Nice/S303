@@ -61,6 +61,16 @@ La configuration serveur installe/configure Postfix et Dovecot, mais le dépôt 
 | BACKUP-03 restauration | Snapshot temporaire + dump DB temporaire | Restaurer fichiers et dump dans répertoire/schema neuf jetable, comparer checksum et requêtes de contrôle. | Vérifier qu’une restauration incomplète échoue clairement et ne remplace pas l’application active. |
 | BACKUP-04 supervision | Job exécuté via le scheduler de recette | Échec rsync/dump visible dans code retour et log/alerte; succès daté contrôlable. | Simuler indisponibilité source/DB et vérifier qu’un faux `latest` n’est pas publié. |
 
+### Restaurer un snapshot dans un conteneur jetable (BACKUP-03)
+
+Après déploiement du dépôt sur la VM de recette, lancer depuis sa racine :
+
+```bash
+sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest mariadb:10.11.19
+```
+
+Le script vérifie le gzip, exige une image déjà présente (il ne la télécharge pas), monte le snapshot en lecture seule et démarre MariaDB avec `--network none` sans port publié. Le dump qui cible le schéma `datamining` est importé uniquement dans ce conteneur jetable. Les fichiers sont copiés vers un dossier temporaire privé et comparés; conteneur et copie sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
+
 ## Limites identifiées à traiter
 
 - Le test unitaire actuel ne prouve pas que le cron installé s’exécute, qu’un email est vraiment refusé au-delà de 5 MiB, que Dovecot applique le quota à une boîte ni qu’une restauration est possible.

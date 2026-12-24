@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Safely validate a real SAE backup using a disposable, network-isolated MariaDB container.
+# Usage: sudo bash tests/provisioning/restore_backup_snapshot.sh [snapshot-dir] [local-mariadb-image]
+set -Eeuo pipefail
+
+SNAPSHOT_INPUT="${1:-/var/backups/sae/latest}"
+MARIADB_IMAGE="${2:-mariadb:10.11.19}"
+BACKUP_ROOT="/var/backups/sae"
+
+fail() {
+  printf 'ERREUR: %s\n' "$*" >&2
+  exit 1
+}
+
+if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+  fail "exécute ce contrôle avec sudo pour lire le snapshot protégé."
+fi
+
+for command in docker gzip cp diff mktemp readlink du; do
+  command -v "$command" >/dev/null 2>&1 || fail "commande requise absente : $command"
+done
+
+SNAPSHOT_DIR="$(readlink -f -- "$SNAPSHOT_INPUT")" || fail "snapshot introuvable : $SNAPSHOT_INPUT"
+case "$SNAPSHOT_DIR" in
+  "$BACKUP_ROOT"/*) ;;
+  *) fail "le snapshot doit être sous $BACKUP_ROOT (résolu : $SNAPSHOT_DIR)" ;;
+esac
+[[ -d "$SNAPSHOT_DIR" ]] || fail "le chemin du snapshot n'est pas un répertoire."
+[[ -f "$SNAPSHOT_DIR/datamining.sql.gz" ]] || fail "datamining.sql.gz absent du snapshot."
+gzip -t "$SNAPSHOT_DIR/datamining.sql.gz" || fail "archive SQL gzip invalide."
+
+# Never pull images automatically on the server; only use an image already present locally.
+docker image inspect "$MARIADB_IMAGE" >/dev/null 2>&1 \
+  || fail "image Docker absente : $MARIADB_IMAGE (aucun téléchargement automatique)."
+
+total_bytes="$(du -sb -- "$SNAPSHOT_DIR" | awk '{print $1}')"
+printf 'Snapshot : %s (%s octets)\nImage locale : %s\n' "$SNAPSHOT_DIR" "$total_bytes" "$MARIADB_IMAGE"
+
+CONTAINER="sae-backup-restore-test-$$-${RANDOM}"
+RESTORE_DIR="$(mktemp -d /tmp/sae-backup-restore.XXXXXX)"
+cleanup() {
+  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  rm -rf -- "$RESTORE_DIR"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# The snapshot is mounted read-only. The temporary database has no network and no published port.
+docker run -d \
+  --name "$CONTAINER" \
+  --network none \
+  -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 \
+  -v "$SNAPSHOT_DIR:/backup:ro" \
+  "$MARIADB_IMAGE" >/dev/null
+
+ready=0
+for attempt in $(seq 1 90); do
+  if docker exec "$CONTAINER" mariadb -uroot -Nse 'SELECT 1' >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  if (( attempt % 10 == 0 )); then
+    printf 'MariaDB de test démarre… %s/90 s\n' "$attempt"
+  fi
+  sleep 1
+done
+if [[ "$ready" -ne 1 ]]; then
+  printf 'MariaDB de test non prête; journaux du conteneur :\n' >&2
+  docker logs --tail 80 "$CONTAINER" >&2 || true
+  fail "démarrage de la MariaDB jetable impossible."
+fi
+
+# An independent sentinel checks that the test control schema survives the dump import.
+docker exec "$CONTAINER" mariadb -uroot -e "
+  CREATE DATABASE restore_control;
+  CREATE TABLE restore_control.sentinel (
+    id INT PRIMARY KEY,
+    marker VARCHAR(64) NOT NULL
+  );
+  INSERT INTO restore_control.sentinel VALUES (1, 'restore-isolated-ok');
+"
+
+# The dump names the production schema 'datamining'; importing is safe only inside this isolated container.
+gzip -dc "$SNAPSHOT_DIR/datamining.sql.gz" \
+  | docker exec -i "$CONTAINER" mariadb -uroot
+
+TABLE_COUNT="$(docker exec "$CONTAINER" mariadb -uroot -Nse \
+  "SELECT COUNT(*) FROM information_schema.tables
+   WHERE table_schema='datamining' AND table_type='BASE TABLE';")"
+[[ "$TABLE_COUNT" =~ ^[0-9]+$ ]] && (( TABLE_COUNT > 0 )) \
+  || fail "aucune table restaurée dans le schéma datamining."
+
+SENTINEL="$(docker exec "$CONTAINER" mariadb -uroot -Nse \
+  "SELECT marker FROM restore_control.sentinel WHERE id=1;")"
+[[ "$SENTINEL" == "restore-isolated-ok" ]] \
+  || fail "la sentinelle du schéma de contrôle est absente ou modifiée."
+
+# Copy the snapshot to a private temporary directory and compare the restored tree byte-for-byte.
+cp -a -- "$SNAPSHOT_DIR/." "$RESTORE_DIR/"
+diff -qr -- "$SNAPSHOT_DIR" "$RESTORE_DIR"
+
+printf 'PASS : dump importé; %s tables trouvées dans datamining.\n' "$TABLE_COUNT"
+printf 'PASS : sentinelle préservée : %s\n' "$SENTINEL"
+printf 'PASS : copie des fichiers identique au snapshot.\n'
+printf 'Nettoyage automatique du conteneur isolé et du répertoire temporaire.\n'

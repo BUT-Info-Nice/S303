@@ -57,6 +57,19 @@ class MailConfigurationAcceptanceTests(unittest.TestCase):
         ])
 
 
+class BackupRestoreScriptSafetyTests(unittest.TestCase):
+    def test_real_snapshot_restore_script_is_isolated_and_cleans_up(self):
+        script = (Path(__file__).resolve().parents[2] / "tests/provisioning/restore_backup_snapshot.sh").read_text(encoding="utf-8")
+        for required in (
+            "--network none", "$SNAPSHOT_DIR:/backup:ro", "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1",
+            "trap cleanup EXIT", "trap 'exit 130' INT TERM", "docker rm -f",
+            "restore_control.sentinel", "gzip -dc", "diff -qr",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, script)
+        self.assertNotIn("docker pull", script)
+
+
 class BackupRetentionAcceptanceTests(unittest.TestCase):
     def test_backup_is_scheduled_daily_and_retains_180_days(self):
         self.assertIn("0 3 * * * root /usr/local/sbin/sae-backup.sh", CRON)
