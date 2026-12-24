@@ -67,7 +67,8 @@
         return response.json();
       }).then(function (payload) {
         var count = Math.max(0, Number(payload && payload.unread_count) || 0);
-        var hasNotifications = !!(payload && Array.isArray(payload.notifications) && payload.notifications.length);
+        // Keep the bell filled only while there is something unread; read history must not leave it filled.
+        var hasNotifications = count > 0;
         countNode.textContent = count > 99 ? '99+' : String(count);
         countNode.hidden = count === 0;
         linkNode.classList.toggle('has-notifications', hasNotifications);

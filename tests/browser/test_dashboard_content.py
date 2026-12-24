@@ -146,7 +146,8 @@ def main() -> int:
             client_page.get_by_role("button", name="Marquer comme lue").click()
             client_page.locator("#notification-count").wait_for(state="hidden", timeout=5000)
             check("notification marquée lue et badge actualisé", "Lue" in client_page.locator("#client-notifications-list").inner_text() and client_page.locator("#notification-unread-count").is_hidden())
-            check("cloche reste remplie tant qu’une notification existe", client_page.locator("[data-notification-shortcut]").get_attribute("class").find("has-notifications") >= 0)
+            client_page.wait_for_function("!document.querySelector('[data-notification-shortcut]').classList.contains('has-notifications')", timeout=5_000)
+            check("cloche redevenue vide quand toutes les notifications sont lues", client_page.locator("[data-notification-shortcut]").get_attribute("class").find("has-notifications") < 0 and client_page.locator("#notification-count").is_hidden())
 
             settings = client_page.locator('[data-panel="settings"]')
             check("informations du compte en lecture seule", settings.locator("input[readonly], input[disabled]").count() >= 1 or settings.locator("input").count() == 0)

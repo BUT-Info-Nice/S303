@@ -354,7 +354,7 @@
     <script src="/assets/js/app/tabs.js"></script>
     <script src="/assets/js/app/overlays.js"></script>
     <script src="/assets/js/app/bootstrap.js"></script>
-    <script src="/assets/js/components/site-shell.js?v=cart-icon-stack-2"></script>
+    <script src="/assets/js/components/site-shell.js?v=notification-bell-empty-3"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/dashboard/dom.js?v=quota-bar-scale-1"></script>
     <script src="/assets/js/pages/dashboard/services.js?v=invoice-action-gap-1"></script>
