@@ -1,55 +1,41 @@
 @startuml
-title Packages — organisation PHP et flux de dépendance
+title Packages — organisation PHP et dépendances principales
 
+left to right direction
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
-skinparam roundcorner 12
 skinparam defaultFontName "DejaVu Sans"
 skinparam ArrowColor #1769AA
+skinparam linetype ortho
 skinparam packageStyle rectangle
-left to right direction
 
-package "Navigateur" {
-  [Pages / CSS]
-  [JavaScript natif]
+package "Navigateur" as Browser {
+  [Pages / CSS] as Pages
+  [JavaScript natif] as JS
 }
-package "back/public" {
-  [index.php]
+package "Entrée HTTP" as Http {
+  [back/public/index.php] as Entry
+  [Core / Router] as Router
 }
-package "app/Core" {
-  [Router]
-  [Request / Response]
-  [Auth / Security]
-  [Database / Model]
-  [View]
-}
-package "app/Controllers" {
-  [PageController]
-  [Auth / Cart / Order]
-  [Admin / Invoice / Service]
-}
-package "app/Models" {
-  [Client / Offre]
-  [Commande / Service]
-  [Domaine / Facture / Avoir]
-}
-package "app/Services" {
-  [Provisionner]
-  [FacturePdf]
-  [Notifications]
+package "Application PHP" as App {
+  [Controllers] as Controllers
+  [Core / Auth, Security] as Security
+  [Models] as Models
+  [Services] as Services
+  [Views / templates PHP] as Views
 }
 database "MariaDB" as DB
 
-[JavaScript natif] --> [index.php] : HTTP JSON / routes
-[index.php] --> [Router]
-[Router] --> [PageController]
-[Router] --> [Auth / Cart / Order]
-[Auth / Cart / Order] --> [Auth / Security]
-[Auth / Cart / Order] --> [Client / Offre]
-[Auth / Cart / Order] --> [Provisionner]
-[Auth / Cart / Order] --> [FacturePdf]
-[Client / Offre] --> [Database / Model]
-[Database / Model] --> DB
-[PageController] --> [View]
-note bottom: MVC identifié; requêtes SQL directes présentes dans certains contrôleurs. Provisionner ne prouve pas des opérations système activées.
+JS --> Entry : requêtes HTTP / JSON
+Entry --> Router
+Router --> Controllers
+Controllers --> Security
+Controllers --> Models
+Controllers --> Services
+Controllers --> Views : pages PHP
+Models --> DB : PDO
+
+legend bottom
+Vue simplifiée : certains contrôleurs exécutent aussi des requêtes SQL directes. Les opérations système de provisioning ne sont pas réputées actives sans preuve dédiée.
+endlegend
 @enduml
