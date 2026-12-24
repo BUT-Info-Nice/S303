@@ -42,7 +42,7 @@ header('Pragma: no-cache');
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <link rel="stylesheet" href="/assets/css/design-system.css?v=checkout-actions-1" />
-    <link rel="stylesheet" href="/assets/css/pages.css?v=demo-credentials-1" />
+    <link rel="stylesheet" href="/assets/css/pages.css?v=login-moderation-1" />
   </head>
   <body>
     <div data-site-header data-root=".." data-page="login" data-audience="client" data-search="false"></div>
@@ -131,6 +131,6 @@ header('Pragma: no-cache');
     <script src="/assets/js/app/bootstrap.js"></script>
     <script src="/assets/js/components/site-shell.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/app.js"></script>
-    <script src="/assets/js/pages/login.js?v=active-session-2"></script>
+    <script src="/assets/js/pages/login.js?v=active-session-3"></script>
   </body>
 </html>

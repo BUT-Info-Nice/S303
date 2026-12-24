@@ -637,6 +637,25 @@
   max-width: 440px;
   margin: 0 auto;
 }
+.auth-card .c-body {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+.auth-card #login-form {
+  display: grid;
+  gap: 14px;
+}
+.auth-card #login-form .field {
+  margin-bottom: 0;
+}
+.auth-card #login-form .row {
+  margin-bottom: 0 !important;
+}
+@media (max-width: 480px) {
+  .auth-card .c-body { padding: 20px; gap: 15px; }
+  .auth-card #login-form { gap: 15px; }
+}
 
 /* Liste de services avec icône */
 .service-item {
