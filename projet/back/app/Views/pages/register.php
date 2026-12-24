@@ -13,8 +13,8 @@ $isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4
     && ord($remotePacked[0]) === 100 && (ord($remotePacked[1]) & 0xC0) === 0x40;
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
-$configuredDemoEmail = (string) (getenv('ADMIN_DEMO_CLIENT_EMAIL') ?: '');
-$configuredDemoPassword = (string) (getenv('ADMIN_DEMO_CLIENT_PASSWORD') ?: '');
+$configuredDemoEmail = (string) (getenv('ADMIN_DEMO_CLIENT_EMAIL') ?: 'client@webclient.fr');
+$configuredDemoPassword = (string) (getenv('ADMIN_DEMO_CLIENT_PASSWORD') ?: 'sae2026');
 if ($showDemoCredentials && $isHttps && $isTailscaleIpv4
     && is_string($allowedPacked) && strlen($allowedPacked) === 4
     && hash_equals($allowedDemoIp, $remoteIp)

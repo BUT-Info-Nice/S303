@@ -75,16 +75,24 @@ try {
         throw new RuntimeException('demo token leaked over non-HTTPS');
     }
 
-    // Credentials display is enabled by default, but remains behind HTTPS + exact Tailscale IP.
+    // Built-in demo credentials are displayed by default, but remain behind HTTPS + exact Tailscale IP.
     putenv('ADMIN_DEMO_SHOW_CREDENTIALS');
-    putenv('ADMIN_DEMO_CLIENT_EMAIL=demo-user@example.test');
-    putenv('ADMIN_DEMO_CLIENT_PASSWORD=demo-fixture-password');
+    putenv('ADMIN_DEMO_CLIENT_EMAIL');
+    putenv('ADMIN_DEMO_CLIENT_PASSWORD');
     $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
     $_SERVER['HTTPS'] = 'on';
     foreach (['login', 'register'] as $view) {
         $credentialsHtml = View::render('pages/' . $view, ['pageTitle' => $pages[$view]]);
+        if (!str_contains($credentialsHtml, 'client@webclient.fr') || !str_contains($credentialsHtml, 'sae2026')) {
+            throw new RuntimeException('built-in demo credentials missing on authorized ' . $view . ' page');
+        }
+    }
+    putenv('ADMIN_DEMO_CLIENT_EMAIL=demo-user@example.test');
+    putenv('ADMIN_DEMO_CLIENT_PASSWORD=demo-fixture-password');
+    foreach (['login', 'register'] as $view) {
+        $credentialsHtml = View::render('pages/' . $view, ['pageTitle' => $pages[$view]]);
         if (!str_contains($credentialsHtml, 'demo-user@example.test') || !str_contains($credentialsHtml, 'demo-fixture-password')) {
-            throw new RuntimeException('demo credentials missing on authorized ' . $view . ' page');
+            throw new RuntimeException('configured demo credentials missing on authorized ' . $view . ' page');
         }
     }
     $_SERVER['REMOTE_ADDR'] = '100.64.0.4';
