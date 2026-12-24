@@ -26,8 +26,7 @@ MANUAL = ROOT / "projet" / "tests-manuels"
 MATRIX = MANUAL / "MATRICE_EXECUTION.csv"
 DEFAULT_OUT = MANUAL / "preuves-terminal" / "2026-12-20_synthese"
 
-# The user-specified terminal identity is shown only on generated reports.
-# The banner on each page states that this is a programmatic transcription.
+# The requested terminal identity is rendered as a prompt, not a fake app title.
 GROUPS = [
     ("01-deploiement-web", "client-vm", ["DEP", "WEB", "PAGE"]),
     ("02-catalogue-domaines", "client-vm", ["CAT", "DOM"]),
@@ -43,13 +42,20 @@ PROMPTS = {
     "server-vm": "pj509414@univ-server-vm-sae$",
     "host": "pj509414@univ-host-sae$",
 }
-BG = (10, 17, 27)
-PANEL = (17, 27, 41)
-GREEN = (133, 226, 163)
-AMBER = (248, 192, 100)
-TEXT = (229, 237, 245)
-MUTED = (148, 166, 184)
-RED = (255, 136, 136)
+# GNOME Terminal light palette (GNOME 3.32 icon palette):
+# background #FFFFFF, foreground #241F31; ANSI blue #1C71D8,
+# green #26A269, red #C01C28, brown #B5835A, light gray #DEDDDA.
+# Source: https://mail.gnome.org/archives/commits-list/2020-March/msg07314.html
+BG = (255, 255, 255)
+PANEL = (255, 255, 255)
+HEADER = (246, 245, 244)
+BORDER = (192, 191, 188)
+TEXT = (36, 31, 49)
+BLUE = (28, 113, 216)
+GREEN = (38, 162, 105)
+AMBER = (181, 131, 90)
+MUTED = (94, 92, 100)
+RED = (192, 28, 40)
 FONT_PATHS = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
     "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf",
@@ -90,50 +96,50 @@ def wrap_record(row: dict[str, str], width: int = 124) -> list[str]:
 def render_page(path: Path, title: str, prompt_key: str, rows: list[dict[str, str]],
                 page: int, pages: int, status_counts: Counter):
     width, margin, font_size, line_height = 1800, 42, 19, 31
-    title_lines = [
-        "SYNTHÈSE DES RÉSULTATS CONSIGNÉS — TRANSCRIPTION GÉNÉRÉE",
-        "Ne pas confondre avec une capture originale ni une nouvelle exécution des tests.",
-        f"Source: projet/tests-manuels/MATRICE_EXECUTION.csv | {title} | page {page}/{pages}",
-        "",
-        f"{PROMPTS[prompt_key]} python projet/tests-manuels/generer_preuves_terminal.py",
-        f"Lignes de preuve affichées: {len(rows)} | Statuts du lot: " + ", ".join(
-            f"{k}={v}" for k, v in sorted(status_counts.items())
-        ),
-        "-" * 118,
-    ]
+    prompt = f"{PROMPTS[prompt_key]} python projet/tests-manuels/generer_preuves_terminal.py"
     body = []
     for row in rows:
         body.extend(wrap_record(row))
         body.append("")
     font = load_font(font_size)
-    height = margin * 2 + (len(title_lines) + len(body)) * line_height + 34
+    footer = "Transcription générée depuis MATRICE_EXECUTION.csv — aucun test rejoué."
+    body_height = sum(line_height // 2 if not line.strip() else line_height for line in body)
+    height = 64 + line_height + 6 + body_height + 3 + 12 + 20 + 42
     image = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((20, 20, width - 20, height - 20), radius=18, fill=PANEL,
-                           outline=(50, 68, 88), width=2)
-    y = margin
-    for i, line in enumerate(title_lines):
-        if i == 0:
-            fill = AMBER
-        elif i in (1, 2):
-            fill = MUTED
-        elif line.startswith(PROMPTS[prompt_key]):
-            fill = GREEN
-        else:
-            fill = TEXT
-        draw.text((margin, y), line, font=font, fill=fill)
-        y += line_height
+    # Minimal GNOME Terminal-like header bar, intentionally without a banner/title.
+    draw.rounded_rectangle((16, 14, width - 16, height - 14), radius=12,
+                           fill=PANEL, outline=BORDER, width=2)
+    draw.rounded_rectangle((17, 15, width - 17, 46), radius=11, fill=HEADER)
+    draw.rectangle((17, 34, width - 17, 46), fill=HEADER)
+    for x, color in [(38, (192, 28, 40)), (60, (181, 131, 90)), (82, (38, 162, 105))]:
+        draw.ellipse((x - 6, 27 - 6, x + 6, 27 + 6), fill=color)
+
+    y = 64
+    draw.text((margin, y), prompt, font=font, fill=BLUE)
+    y += line_height + 6
     for line in body:
-        fill = TEXT
-        if line.startswith("             ") and "réserve:" in line:
-            fill = RED
-        elif " | réserve:" in line:
-            fill = RED
-        elif line.strip() == "":
+        if line.strip() == "":
             y += line_height // 2
             continue
-        draw.text((margin, y), line, font=font, fill=fill)
+        if not line.startswith(" "):
+            fields = line.split(maxsplit=2)
+        else:
+            fields = []
+        if len(fields) == 3 and fields[1] == "Réussi":
+            case_id, status, result = fields
+            draw.text((margin, y), case_id, font=font, fill=BLUE)
+            x = margin + int(draw.textlength(case_id + "   ", font=font))
+            draw.text((x, y), status, font=font, fill=GREEN)
+            x += int(draw.textlength(status + "   ", font=font))
+            draw.text((x, y), result, font=font,
+                      fill=RED if " | réserve:" in result else TEXT)
+        else:
+            fill = RED if "réserve:" in line else TEXT
+            draw.text((margin, y), line, font=font, fill=fill)
         y += line_height
+    draw.line((margin, y + 3, width - margin, y + 3), fill=(222, 221, 218), width=1)
+    draw.text((margin, y + 12), footer, font=load_font(16), fill=MUTED)
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, format="PNG", optimize=True, dpi=(150, 150))
 
