@@ -130,6 +130,6 @@ header('Pragma: no-cache');
     <script src="/assets/js/app/bootstrap.js"></script>
     <script src="/assets/js/components/site-shell.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/app.js"></script>
-    <script src="/assets/js/pages/login.js"></script>
+    <script src="/assets/js/pages/login.js?v=active-session-1"></script>
   </body>
 </html>

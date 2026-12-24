@@ -33,6 +33,13 @@
     return;
   }
 
+  // Si une session est déjà active, ne pas laisser l’utilisateur sur l’écran de connexion.
+  api.auth.me().then(function () {
+    window.location.replace('/espace-client/tableau-de-bord');
+  }).catch(function () {
+    // Une session absente ou expirée est normale sur la page de connexion.
+  });
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     hideAlert();
