@@ -46,7 +46,7 @@ python tests/browser/capture_report_screenshots.py \
   --base-url 'URL-ENVIRONNEMENT-ISOLÉ' --client --checkout --place-order
 ```
 
-Au prompt, saisir `CREATE-TEST-ORDER` uniquement si l’environnement est jetable/de recette et si tu acceptes qu’une commande de test soit créée. Si l’écran ne confirme pas le résultat, vérifie d’abord dans l’application et ne relance pas immédiatement.
+Au prompt, saisir `CREATE-TEST-ORDER` uniquement si tu acceptes qu’une commande soit créée dans la base ciblée; même si le paiement est simulé, la commande, le service et la facture créent des enregistrements. Après une confirmation reconnue, le script capture aussi le tableau de bord client, les onglets Services et Factures, et télécharge le PDF affiché. Si l’écran ne confirme pas le résultat, vérifie d’abord dans l’application et ne relance pas immédiatement.
 
 ## Console d’administration (lecture)
 

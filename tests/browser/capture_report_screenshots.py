@@ -151,6 +151,36 @@ def sign_in(page, base: str, out: Path, manifest: list[dict]) -> bool:
     return True
 
 
+def capture_post_order(page, base: str, out: Path, manifest: list[dict]) -> None:
+    """Capture the persisted customer-side evidence after a confirmed order."""
+    dashboard_url = urljoin(base.rstrip("/") + "/", "espace-client/tableau-de-bord")
+    page.goto(dashboard_url, wait_until="domcontentloaded", timeout=45_000)
+    page.locator("#client-name").wait_for(timeout=15_000)
+    capture(page, out, "apres-commande-tableau-de-bord", manifest, category="02-espace-client")
+
+    for tab, screenshot_name in (("services", "apres-commande-services"), ("invoices", "apres-commande-factures")):
+        selector = f'[data-tab="{tab}"]'
+        if page.locator(selector).count() == 0:
+            continue
+        page.locator(selector).click()
+        page.wait_for_timeout(600)
+        capture(page, out, screenshot_name, manifest, category="02-espace-client")
+        if tab == "invoices":
+            links = page.locator('#invoices-body a[href*="/api/invoices/"][href*="/pdf"]')
+            try:
+                if links.count():
+                    href = links.first.get_attribute("href")
+                    response = page.request.get(urljoin(base.rstrip("/") + "/", href.lstrip("/")), timeout=20_000)
+                    if response.ok and "pdf" in response.headers.get("content-type", "").lower():
+                        pdf_path = artifact_path(out, "02-espace-client", "facture-apres-commande.pdf")
+                        pdf_path.write_bytes(response.body())
+                        relative_path = pdf_path.relative_to(out).as_posix()
+                        manifest.append({"file": relative_path, "url": "(PDF depuis Factures après commande)", "note": "Téléchargé après confirmation du parcours de commande"})
+                        print(f"PDF {relative_path}")
+            except Exception as exc:
+                print(f"PDF après commande non téléchargé ({type(exc).__name__}); vérifier manuellement.")
+
+
 def capture_checkout(page, base: str, out: Path, manifest: list[dict], place_order: bool) -> None:
     url = urljoin(base.rstrip("/") + "/", "espace-client/commande")
     page.goto(url, wait_until="domcontentloaded", timeout=45_000)
@@ -184,6 +214,7 @@ def capture_checkout(page, base: str, out: Path, manifest: list[dict], place_ord
     try:
         page.locator("#confirmation").wait_for(state="visible", timeout=30_000)
         capture(page, out, "commande-confirmee", manifest, category="03-commande")
+        capture_post_order(page, base, out, manifest)
     except PlaywrightTimeoutError:
         capture(page, out, "commande-resultat-a-verifier", manifest, category="03-commande")
         print("Pas de confirmation certaine; vérifie l'état dans l'application, sans relancer immédiatement.")
