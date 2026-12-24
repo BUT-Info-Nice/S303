@@ -6,6 +6,8 @@ set -Eeuo pipefail
 SNAPSHOT_INPUT="${1:-/var/backups/sae/latest}"
 MARIADB_IMAGE="${2:-mariadb:10.11.19}"
 BACKUP_ROOT="/var/backups/sae"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 fail() {
   printf 'ERREUR: %s\n' "$*" >&2
@@ -16,7 +18,7 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
   fail "exécute ce contrôle avec sudo pour lire le snapshot protégé."
 fi
 
-for command in docker gzip cp diff mktemp readlink du; do
+for command in docker gzip cp diff mktemp readlink du awk python3; do
   command -v "$command" >/dev/null 2>&1 || fail "commande requise absente : $command"
 done
 
@@ -114,6 +116,69 @@ SENTINEL="$(docker exec "$CONTAINER" mariadb -uroot -Nse \
 # Copy the snapshot to a private temporary directory and compare the restored tree byte-for-byte.
 cp -a -- "$SNAPSHOT_DIR/." "$RESTORE_DIR/"
 diff -qr -- "$SNAPSHOT_DIR" "$RESTORE_DIR"
+
+# Exercise the real 180-day retention code against temporary snapshots only.
+# No path under /var/backups/sae is used or modified by this policy simulation.
+RETENTION_DIR="$RESTORE_DIR/retention-policy"
+mkdir -p "$RETENTION_DIR"
+PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 - "$RETENTION_DIR" <<'PY'
+import gzip
+import os
+import shutil
+import sys
+import time
+from datetime import date
+from pathlib import Path
+
+from sae_provision.setup_server.backups import RETENTION_DAYS, run_backup
+
+root = Path(sys.argv[1])
+backup_root = root / "backups"
+source_root = root / "source"
+backup_root.mkdir(parents=True)
+source_root.mkdir()
+(source_root / "retention-sentinel.txt").write_text("temporary only", encoding="utf-8")
+
+stale = backup_root / "older-than-retention"
+recent = backup_root / "within-retention"
+previous = backup_root / "previous-current-snapshot"
+for snapshot in (stale, recent, previous):
+    snapshot.mkdir()
+    (snapshot / "fixture.txt").write_text("temporary fixture", encoding="utf-8")
+(backup_root / "latest").symlink_to(previous)
+
+now = time.time()
+old_time = now - (RETENTION_DAYS + 1) * 24 * 60 * 60
+recent_time = now - (RETENTION_DAYS - 1) * 24 * 60 * 60
+os.utime(stale, (old_time, old_time))
+os.utime(recent, (recent_time, recent_time))
+
+def copy_source(source, destination, previous_snapshot):
+    shutil.copytree(source, destination, dirs_exist_ok=True)
+
+def write_fixture_dump(output, database):
+    with gzip.open(output, "wb") as stream:
+        stream.write(b"isolated retention policy fixture; no database contents")
+
+run_backup(
+    date.today(),
+    backup_root=backup_root,
+    source_root=source_root,
+    database="sae_retention_test_only",
+    sync_tree=copy_source,
+    dump_database=write_fixture_dump,
+    now=now,
+)
+newest = backup_root / date.today().isoformat()
+assert not stale.exists(), "snapshot older than 180 days should be removed"
+assert recent.is_dir(), "snapshot younger than 180 days should be retained"
+assert previous.is_dir(), "previous current snapshot should be retained"
+assert (backup_root / "latest").resolve() == newest.resolve(), "latest should point to the newly created snapshot"
+assert (newest / "retention-sentinel.txt").read_text(encoding="utf-8") == "temporary only"
+with gzip.open(newest / "datamining.sql.gz", "rb") as stream:
+    assert b"isolated retention policy fixture" in stream.read()
+print("PASS : rétention testée en espace temporaire (snapshot 181 jours purgé, 179 jours conservé).")
+PY
 
 printf 'PASS : dump importé; %s tables trouvées dans datamining.\n' "$TABLE_COUNT"
 printf 'PASS : sentinelle préservée : %s\n' "$SENTINEL"

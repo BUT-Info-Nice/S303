@@ -65,7 +65,8 @@ class BackupRestoreScriptSafetyTests(unittest.TestCase):
             "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1", "trap cleanup EXIT", "trap 'exit 130' INT TERM",
             "cat /proc/1/comm", "== \"mariadbd\"", "docker rm -f", "docker network rm",
             "restore_control.sentinel", "gzip -dc", "docker inspect --format",
-            "docker logs --tail 120", "diff -qr",
+            "docker logs --tail 120", "diff -qr", "from sae_provision.setup_server.backups import RETENTION_DAYS, run_backup",
+            "older-than-retention", "within-retention", "RETENTION_DAYS + 1", "RETENTION_DAYS - 1",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, script)
