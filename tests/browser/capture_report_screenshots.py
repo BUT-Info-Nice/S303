@@ -37,6 +37,20 @@ PUBLIC_ROUTES = {
 }
 CLIENT_TABS = ("overview", "services", "invoices", "notifications", "settings")
 ADMIN_SECTIONS = ("overview", "aging", "clients", "services", "catalog", "payments", "credits", "notifications", "campaigns", "databases", "audit")
+MAX_FILES_PER_FOLDER = 20
+
+
+def artifact_path(root: Path, category: str, filename: str) -> Path:
+    """Allocate an output file in a category folder capped at 20 direct files."""
+    category_dir = root / safe_filename(category)
+    category_dir.mkdir(parents=True, exist_ok=True)
+    target_dir = category_dir
+    part = 1
+    while sum(1 for item in target_dir.iterdir() if item.is_file()) >= MAX_FILES_PER_FOLDER:
+        part += 1
+        target_dir = category_dir / f"part-{part:02d}"
+        target_dir.mkdir(exist_ok=True)
+    return target_dir / filename
 
 
 def safe_url(value: str) -> str:
@@ -63,13 +77,14 @@ def scroll_to_load(page) -> None:
     }""")
 
 
-def capture(page, out: Path, name: str, manifest: list[dict], *, settle_ms: int = 350) -> None:
+def capture(page, out: Path, name: str, manifest: list[dict], *, category: str, settle_ms: int = 350) -> None:
     page.wait_for_timeout(settle_ms)
     scroll_to_load(page)
-    path = out / f"{safe_filename(name)}.png"
+    path = artifact_path(out, category, f"{safe_filename(name)}.png")
     page.screenshot(path=str(path), full_page=True, animations="disabled", caret="hide")
-    manifest.append({"file": path.name, "url": safe_url(page.url), "title": page.title(), "captured_utc": datetime.now(timezone.utc).isoformat(), "full_page": True})
-    print(f"CAPTURE {path.name}  ← {safe_url(page.url)}")
+    relative_path = path.relative_to(out).as_posix()
+    manifest.append({"file": relative_path, "url": safe_url(page.url), "title": page.title(), "captured_utc": datetime.now(timezone.utc).isoformat(), "full_page": True})
+    print(f"CAPTURE {relative_path}  ← {safe_url(page.url)}")
 
 
 def goto_capture(page, base: str, route: str, out: Path, name: str, manifest: list[dict]) -> bool:
@@ -81,7 +96,7 @@ def goto_capture(page, base: str, route: str, out: Path, name: str, manifest: li
             manifest.append({"file": None, "url": page.url, "status": response.status, "note": "HTTP non-success; capture ignorée"})
             print(f"SKIP HTTP {response.status}: {url}")
             return False
-        capture(page, out, name, manifest)
+        capture(page, out, name, manifest, category="01-site-public")
         return True
     except PlaywrightTimeoutError:
         manifest.append({"file": None, "url": url, "note": "timeout de navigation"})
@@ -111,14 +126,14 @@ def sign_in(page, base: str, out: Path, manifest: list[dict]) -> bool:
     except PlaywrightTimeoutError:
         print("Connexion client non confirmée; vérifie le compte de démo et l'environnement.")
         return False
-    capture(page, out, "espace-client-tableau-de-bord", manifest)
+    capture(page, out, "espace-client-tableau-de-bord", manifest, category="02-espace-client")
     for tab in CLIENT_TABS:
         selector = f'[data-tab="{tab}"]'
         if page.locator(selector).count() == 0:
             continue
         page.locator(selector).click()
         page.wait_for_timeout(450)
-        capture(page, out, f"espace-client-{tab}", manifest)
+        capture(page, out, f"espace-client-{tab}", manifest, category="02-espace-client")
     # Save an available invoice PDF as a distinct report artifact; never log query strings.
     links = page.locator('#invoices-body a[href*="/api/invoices/"][href*="/pdf"]')
     try:
@@ -126,10 +141,11 @@ def sign_in(page, base: str, out: Path, manifest: list[dict]) -> bool:
             href = links.first.get_attribute("href")
             response = page.request.get(urljoin(base.rstrip("/") + "/", href.lstrip("/")), timeout=20_000)
             if response.ok and "pdf" in response.headers.get("content-type", "").lower():
-                pdf_path = out / "exemple-facture.pdf"
+                pdf_path = artifact_path(out, "02-espace-client", "exemple-facture.pdf")
                 pdf_path.write_bytes(response.body())
-                manifest.append({"file": pdf_path.name, "url": "(lien PDF depuis l’espace client)", "note": "Téléchargé avec la session de démonstration"})
-                print(f"PDF {pdf_path.name}")
+                relative_path = pdf_path.relative_to(out).as_posix()
+                manifest.append({"file": relative_path, "url": "(lien PDF depuis l’espace client)", "note": "Téléchargé avec la session de démonstration"})
+                print(f"PDF {relative_path}")
     except Exception as exc:
         print(f"PDF non téléchargé ({type(exc).__name__}); le lien reste à vérifier manuellement.")
     return True
@@ -140,7 +156,7 @@ def capture_checkout(page, base: str, out: Path, manifest: list[dict], place_ord
     page.goto(url, wait_until="domcontentloaded", timeout=45_000)
     page.locator("#offer-select").wait_for(timeout=15_000)
     page.wait_for_function("document.querySelectorAll('#offer-select option').length > 0", timeout=15_000)
-    capture(page, out, "commande-panier-vide", manifest)
+    capture(page, out, "commande-panier-vide", manifest, category="03-commande")
     options = page.locator("#offer-select option").evaluate_all("els => els.map(e => ({v:e.value, t:e.textContent.trim(), disabled:e.disabled})).filter(e => e.v && !e.disabled)")
     if not options:
         print("Aucune offre sélectionnable; panier non préparé.")
@@ -149,11 +165,11 @@ def capture_checkout(page, base: str, out: Path, manifest: list[dict], place_ord
     page.locator("#add-offer").click()
     page.locator("#cart-items").wait_for()
     page.wait_for_timeout(500)
-    capture(page, out, "commande-panier-rempli", manifest)
+    capture(page, out, "commande-panier-rempli", manifest, category="03-commande")
     page.locator("#make-quote").click()
     try:
         page.locator("#quote-panel").wait_for(state="visible", timeout=10_000)
-        capture(page, out, "commande-devis", manifest)
+        capture(page, out, "commande-devis", manifest, category="03-commande")
     except PlaywrightTimeoutError:
         print("Devis non affiché; consulte l'alerte visible avant de poursuivre.")
         return
@@ -167,9 +183,9 @@ def capture_checkout(page, base: str, out: Path, manifest: list[dict], place_ord
     page.locator("#place-order").click()
     try:
         page.locator("#confirmation").wait_for(state="visible", timeout=30_000)
-        capture(page, out, "commande-confirmee", manifest)
+        capture(page, out, "commande-confirmee", manifest, category="03-commande")
     except PlaywrightTimeoutError:
-        capture(page, out, "commande-resultat-a-verifier", manifest)
+        capture(page, out, "commande-resultat-a-verifier", manifest, category="03-commande")
         print("Pas de confirmation certaine; vérifie l'état dans l'application, sans relancer immédiatement.")
 
 
@@ -188,7 +204,7 @@ def capture_admin(page, base: str, out: Path, manifest: list[dict]) -> None:
     except PlaywrightTimeoutError:
         print("Console admin non déverrouillée; capture de la page de connexion sans jeton.")
         page.locator("#admin-token").fill("")
-        capture(page, out, "administration-acces", manifest)
+        capture(page, out, "administration-acces", manifest, category="04-administration")
         return
     for section in ADMIN_SECTIONS:
         target = page.locator(f"#{section}")
@@ -199,10 +215,10 @@ def capture_admin(page, base: str, out: Path, manifest: list[dict]) -> None:
         # The admin console is a single long page with many independent sections.
         # Crop each proof to the active section instead of saving the whole console
         # once per section (which produced oversized, near-duplicate screenshots).
-        path = out / f"{safe_filename(f'administration-{section}')}.png"
+        path = artifact_path(out, "04-administration", f"{safe_filename(f'administration-{section}')}.png")
         target.screenshot(path=str(path), animations="disabled", caret="hide")
         manifest.append({
-            "file": path.name,
+            "file": path.relative_to(out).as_posix(),
             "url": safe_url(page.url),
             "title": page.title(),
             "captured_utc": datetime.now(timezone.utc).isoformat(),

@@ -1,6 +1,6 @@
 # Captures du rapport SAE — sortie Playwright
 
-Ce dossier parent est réservé aux preuves d’interface du rapport. Chaque exécution crée un sous-dossier horodaté (`AAAA-MM-JJ_HHMMSS`) contenant les captures PNG pleine page, un éventuel PDF de facture de démonstration et `manifest.json`.
+Ce dossier parent est réservé aux preuves d’interface du rapport. Chaque exécution crée un dossier horodaté (`AAAA-MM-JJ_HHMMSS`) avec un manifeste racine et des sous-dossiers par catégorie : `01-site-public/`, `02-espace-client/`, `03-commande/` et `04-administration/`. Chaque dossier de catégorie contient au plus 20 fichiers; si une catégorie dépasse cette limite, le script ajoute des sous-dossiers `part-02/`, `part-03/`, etc. Les chemins du manifeste sont relatifs au dossier horodaté.
 
 Le script est `tests/browser/capture_report_screenshots.py` à la racine du dépôt. Les sorties générées sont ignorées par Git car elles peuvent contenir des données d’écran; ne versionner que les preuves expurgées que tu as décidé d’inclure dans le rapport.
 
