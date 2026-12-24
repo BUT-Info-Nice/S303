@@ -50,6 +50,7 @@ header('Pragma: no-cache');
     #load-invoices{justify-self:start;min-height:42px;margin-top:2px;padding:0 18px;border:1px solid #1d4ed8;border-radius:11px;background:#2563eb;color:#fff;font-weight:650;box-shadow:0 2px 4px rgba(30,64,175,.18),inset 0 1px 0 rgba(255,255,255,.18);transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
     #load-invoices:hover{border-color:#1e40af;background:#1d4ed8;box-shadow:0 4px 10px rgba(37,99,235,.24);transform:translateY(-1px)}#load-invoices:active{background:#1e40af;transform:translateY(0)}#load-invoices:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:2px}
     .invoice-table-card{margin-top:20px;overflow:auto}.invoice-table-card .table{width:100%;min-width:1240px;border-collapse:separate;border-spacing:0}.invoice-table-card .table th{padding:14px 16px;background:var(--bg);color:var(--text-muted);font-size:12px;font-weight:750;letter-spacing:.05em;text-align:left}.invoice-table-card .table td{padding:14px 16px;border-top:1px solid var(--border);vertical-align:middle}.invoice-table-card .table tbody tr:hover{background:var(--blue-50)}
+    .invoice-client-search{display:block;width:min(100%,250px);min-width:170px;height:36px;margin-top:9px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font:500 12px system-ui,sans-serif;letter-spacing:normal}.invoice-client-search:focus-visible{outline:3px solid rgba(37,99,235,.22);outline-offset:2px;border-color:#60a5fa}.invoice-client-search::placeholder{color:var(--text-muted);font-weight:400}
     .invoice-table-card .table th:first-child{border-top-left-radius:14px}.invoice-table-card .table th:last-child{border-top-right-radius:14px}.invoice-table-card .table th:last-child,.invoice-table-card .table td:last-child{min-width:650px}
     .invoice-action-groups{display:grid;gap:10px;min-width:610px}.invoice-action-group{display:grid;gap:9px;padding:11px 12px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}.invoice-action-group h3{margin:0;color:var(--text-muted);font-size:11px;font-weight:750;letter-spacing:.045em;text-transform:uppercase}
     .invoice-workflow-fields{display:grid;grid-template-columns:auto minmax(170px,220px) auto;align-items:end;gap:10px}.invoice-credit-fields{display:grid;grid-template-columns:minmax(140px,.65fr) minmax(220px,1fr) auto;align-items:end;gap:10px}.invoice-inline-field{display:grid;gap:5px;min-width:0;color:var(--text-muted);font-size:11px;font-weight:650}.invoice-inline-field .input{width:100%;min-width:0;height:38px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
@@ -84,10 +85,10 @@ header('Pragma: no-cache');
       <p id="admin-status" role="status" aria-live="polite"></p>
     </div></div>
     <div class="invoice-table-card"><table class="table">
-      <thead><tr><th>Facture</th><th>Client</th><th>Échéance</th><th>TTC</th><th>Statut</th><th>Relances</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Facture</th><th>Client<label class="sr-only" for="invoice-client-search">Rechercher un client</label><input class="invoice-client-search" id="invoice-client-search" type="search" autocomplete="off" placeholder="Nom ou courriel du client…"></th><th>Échéance</th><th>TTC</th><th>Statut</th><th>Relances</th><th>Actions</th></tr></thead>
       <tbody id="admin-invoices"><tr><td colspan="7">Saisissez le jeton et chargez la liste.</td></tr></tbody>
     </table></div>
   </main>
-  <script src="/admin/factures.js?v=invoice-admin-actions-3"></script>
+  <script src="/admin/factures.js?v=client-search-1"></script>
 </body>
 </html>

@@ -3,6 +3,8 @@
   var tokenInput = document.getElementById('admin-token');
   var body = document.getElementById('admin-invoices');
   var statusNode = document.getElementById('admin-status');
+  var clientSearch = document.getElementById('invoice-client-search');
+  var invoiceCache = [];
   var token = '';
 
   function request(path, data) {
@@ -22,9 +24,16 @@
     button.addEventListener('click', function () { button.disabled = true; Promise.resolve().then(handler).then(load).catch(function (e) { statusNode.textContent = e.message; }).finally(function () { button.disabled = false; }); });
     parent.appendChild(button); return button;
   }
+  function normalize(value) {
+    return String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
+  }
   function render(invoices) {
     body.replaceChildren();
-    invoices.forEach(function (invoice) {
+    var query = normalize(clientSearch ? clientSearch.value.trim() : '');
+    var visibleInvoices = query ? invoices.filter(function (invoice) {
+      return normalize(invoice.client_nom + ' ' + invoice.client_email).indexOf(query) !== -1;
+    }) : invoices;
+    visibleInvoices.forEach(function (invoice) {
       var row = document.createElement('tr');
       cell(row, invoice.numero); cell(row, invoice.client_nom + ' — ' + invoice.client_email);
       cell(row, invoice.echeance); cell(row, new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(invoice.montant_ttc||0))); statusCell(row,invoice.statut); cell(row, Number(invoice.rappel_count||0)+' / 3');
@@ -51,12 +60,13 @@
       groups.append(workflow,credit);actions.appendChild(groups);
       row.appendChild(actions); body.appendChild(row);
     });
-    if (!invoices.length) { var row = document.createElement('tr'); cell(row, 'Aucune facture.'); row.firstChild.colSpan = 7; body.appendChild(row); }
+    if (!visibleInvoices.length) { var row = document.createElement('tr'); cell(row, query ? 'Aucun client ne correspond à cette recherche.' : 'Aucune facture.'); row.firstChild.colSpan = 7; body.appendChild(row); }
   }
   function load() {
     token = tokenInput.value.trim();
     if (!token) return Promise.reject(new Error('Le jeton administrateur est requis.'));
-    return request('admin/invoices').then(function (payload) { render(payload.invoices || []); statusNode.textContent = 'Factures chargées.'; });
+    return request('admin/invoices').then(function (payload) { invoiceCache = payload.invoices || []; render(invoiceCache); statusNode.textContent = 'Factures chargées.'; });
   }
+  if (clientSearch) clientSearch.addEventListener('input', function () { render(invoiceCache); });
   document.getElementById('load-invoices').addEventListener('click', function () { load().catch(function (e) { statusNode.textContent = e.message; }); });
 })();
