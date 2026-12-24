@@ -196,7 +196,20 @@ def capture_admin(page, base: str, out: Path, manifest: list[dict]) -> None:
             continue
         target.scroll_into_view_if_needed()
         page.wait_for_timeout(500)
-        capture(page, out, f"administration-{section}", manifest)
+        # The admin console is a single long page with many independent sections.
+        # Crop each proof to the active section instead of saving the whole console
+        # once per section (which produced oversized, near-duplicate screenshots).
+        path = out / f"{safe_filename(f'administration-{section}')}.png"
+        target.screenshot(path=str(path), animations="disabled", caret="hide")
+        manifest.append({
+            "file": path.name,
+            "url": safe_url(page.url),
+            "title": page.title(),
+            "captured_utc": datetime.now(timezone.utc).isoformat(),
+            "scope": f"admin-section:{section}",
+            "full_page": False,
+        })
+        print(f"CAPTURE {path.name} (section seule)  ← {safe_url(page.url)}")
     # Lock before context shutdown; do not leave the privileged console open.
     if page.locator("#admin-lock").count():
         page.locator("#admin-lock").click()

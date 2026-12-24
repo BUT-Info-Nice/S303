@@ -55,7 +55,7 @@ python tests/browser/capture_report_screenshots.py \
   --base-url 'URL-DE-RECETTE' --admin --headed
 ```
 
-Le jeton admin est demandé sans écho et reste en mémoire dans l’onglet; il n’est pas écrit dans le manifeste ni dans une URL. Les captures couvrent les sections présentes de la console. N’utilise qu’un jeu de données de démonstration et contrôle les captures avant partage : les tableaux peuvent présenter des coordonnées ou des données réelles.
+Le jeton admin est demandé sans écho et reste en mémoire dans l’onglet; il n’est pas écrit dans le manifeste ni dans une URL. La console est une longue page unique : le script capture désormais **l’élément de section seulement** pour chaque preuve d’administration (`overview`, `clients`, `services`, etc.), au lieu de répéter toute la page dans chaque fichier. Les captures publiques et les vues du client restent en pleine page. N’utilise qu’un jeu de données de démonstration et contrôle les captures avant partage : les tableaux peuvent présenter des coordonnées ou des données réelles.
 
 ## Tests Playwright qui préparent une base SQL isolée
 
