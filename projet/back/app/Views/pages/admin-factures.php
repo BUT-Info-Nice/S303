@@ -55,6 +55,12 @@ header('Pragma: no-cache');
     .invoice-workflow-fields{display:grid;grid-template-columns:auto minmax(170px,220px) auto;align-items:end;gap:10px}.invoice-credit-fields{display:grid;grid-template-columns:minmax(140px,.65fr) minmax(220px,1fr) auto;align-items:end;gap:10px}.invoice-inline-field{display:grid;gap:5px;min-width:0;color:var(--text-muted);font-size:11px;font-weight:650}.invoice-inline-field .input{width:100%;min-width:0;height:38px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
     .invoice-table-card .btn{min-height:38px;padding:0 14px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font-weight:650;white-space:nowrap;transition:background .15s,border-color .15s,color .15s,box-shadow .15s}.invoice-table-card .btn:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 2px 6px rgba(37,99,235,.1)}.invoice-table-card .btn:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
     .invoice-admin-status{min-height:20px;margin:2px 0 0;color:var(--text-muted);font-size:13px}
+    .invoice-filters button.btn,.invoice-detail-dialog button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);font:650 13px/1 system-ui,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.06);cursor:pointer;transition:background .16s,border-color .16s,color .16s,box-shadow .16s,transform .16s}
+    .invoice-filters button.btn:hover,.invoice-detail-dialog button.btn:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 3px 8px rgba(37,99,235,.13);transform:translateY(-1px)}
+    .invoice-filters button.btn:focus-visible,.invoice-detail-dialog button.btn:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
+    .invoice-filters button.btn:active,.invoice-detail-dialog button.btn:active{transform:translateY(0);box-shadow:none}
+    .invoice-detail-dialog{position:fixed;top:50%;left:50%;right:auto;bottom:auto;margin:0;transform:translate(-50%,-50%);overflow:auto;overscroll-behavior:contain}
+
     .invoice-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(135px,1fr)) auto;gap:12px;align-items:end;margin-top:20px;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
     .invoice-filter-field{display:grid;gap:6px;color:var(--text-muted);font-size:12px;font-weight:650}.invoice-filter-field .input{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
     .invoice-filter-range{display:grid;grid-template-columns:1fr 1fr;gap:7px}.invoice-filter-result{margin:10px 2px 0;color:var(--text-muted);font-size:13px}
@@ -108,6 +114,6 @@ header('Pragma: no-cache');
       <div class="invoice-detail-foot"><button class="btn btn-secondary" id="invoice-detail-pdf" type="button">Ouvrir le PDF</button></div>
     </dialog>
   </main>
-  <script src="/admin/factures.js?v=invoice-filters-detail-1"></script>
+  <script src="/admin/factures.js?v=invoice-filters-detail-2"></script>
 </body>
 </html>
