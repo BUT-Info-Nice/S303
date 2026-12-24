@@ -24,11 +24,19 @@
       countNode.textContent = count > 99 ? '99+' : String(count);
       countNode.hidden = count === 0;
       linkNode.classList.toggle('has-items', count > 0);
+      var outlineIcon = linkNode.querySelector('.cart-icon-outline');
+      var filledIcon = linkNode.querySelector('.cart-icon-filled');
+      if (outlineIcon) outlineIcon.hidden = count > 0;
+      if (filledIcon) filledIcon.hidden = count === 0;
       linkNode.setAttribute('aria-label', count ? 'Panier, ' + count + (count === 1 ? ' article' : ' articles') : 'Panier');
       linkNode.title = count ? 'Panier (' + count + (count === 1 ? ' article)' : ' articles)') : 'Panier';
     }).catch(function () {
       countNode.hidden = true;
       linkNode.classList.remove('has-items');
+      var outlineIcon = linkNode.querySelector('.cart-icon-outline');
+      var filledIcon = linkNode.querySelector('.cart-icon-filled');
+      if (outlineIcon) outlineIcon.hidden = false;
+      if (filledIcon) filledIcon.hidden = true;
       linkNode.setAttribute('aria-label', 'Panier');
       linkNode.title = 'Panier';
     });
@@ -116,7 +124,7 @@
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>' +
       '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
-      '<svg class="icon cart-icon-filled" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<svg class="icon cart-icon-filled" viewBox="0 0 24 24" hidden aria-hidden="true">' +
       '<path fill="currentColor" d="M2 2h3l.5 2H23l-2.3 9.6a2.2 2.2 0 0 1-2.1 1.7H9a2.2 2.2 0 0 1-2.1-1.8L5 4H2V2Zm6.8 15.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Zm10 0a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Z"/></svg>' +
       '<span class="cart-count" data-cart-count hidden></span></a>';
     var notifications = '<a class="notification-shortcut" data-notification-shortcut ' +

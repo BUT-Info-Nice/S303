@@ -262,9 +262,10 @@ svg {
 }
 .cart-shortcut > .icon,
 .notification-shortcut > .icon { width: 20px; height: 20px; }
-.cart-icon-filled { display: none; }
-.cart-shortcut.has-items .cart-icon-outline { display: none; }
-.cart-shortcut.has-items .cart-icon-filled { display: block; color: #111827; }
+/* Stack the alternate cart glyphs in one cell; grid auto-placement otherwise puts them on separate rows. */
+.cart-shortcut > .icon { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); }
+.cart-shortcut > .icon[hidden] { display: none; }
+.cart-shortcut.has-items .cart-icon-filled { color: #111827; }
 .notification-shortcut.has-notifications { color: #111827; }
 .notification-shortcut.has-notifications .icon-bell path { fill: currentColor; }
 .cart-count,

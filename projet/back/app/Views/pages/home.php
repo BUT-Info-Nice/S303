@@ -21,7 +21,7 @@
       name="description"
       content="Société de Data Mining : espaces web, bases de données, serveurs dédiés, noms de domaine et envoi de mails par lots."
     />
-    <link rel="stylesheet" href="/assets/css/design-system.css?v=notification-icons-1" />
+    <link rel="stylesheet" href="/assets/css/design-system.css?v=cart-icon-stack-2" />
     <link rel="stylesheet" href="/assets/css/pages.css" />
   </head>
   <body>
@@ -287,7 +287,7 @@
     <script src="/assets/js/app/tabs.js"></script>
     <script src="/assets/js/app/overlays.js"></script>
     <script src="/assets/js/app/bootstrap.js"></script>
-    <script src="/assets/js/components/site-shell.js?v=site-icons-notifications-1"></script>
+    <script src="/assets/js/components/site-shell.js?v=cart-icon-stack-2"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/home/dom.js"></script>
     <script src="/assets/js/pages/home/catalog.js"></script>
