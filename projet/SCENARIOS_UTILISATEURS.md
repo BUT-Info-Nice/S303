@@ -1,7 +1,7 @@
 # Scénarios utilisateurs de l’application DataMining
 
 **État du code et des essais consultés :** 11 décembre 2026<br>
-**Références :** pages `front/`, scripts `front/assets/js/`, API PHP et campagne de recette du dépôt.
+**Références :** vues PHP `back/app/Views/pages/`, scripts statiques `front/assets/js/`, API PHP et campagne de recette du dépôt.
 
 > Ce document décrit des scénarios fondés sur l’application livrée, pas les parcours idéaux du cahier des charges. Les scénarios d’interface sont séparés des opérations accessibles uniquement par API. Un scénario marqué « présent dans le code » n’est pas réputé testé tant que la campagne ne le confirme pas.
 
@@ -17,7 +17,7 @@
 **Acteur :** visiteur.<br>
 **Précondition :** les pages sont accessibles; pour charger les tarifs, l’API du catalogue répond.
 
-1. Le visiteur ouvre `front/index.html`.
+1. Le visiteur ouvre `/`, rendu depuis `back/app/Views/pages/home.php`.
 2. L’accueil charge les offres depuis `GET /api/offers`, affiche les offres mises en avant et calcule des statistiques de catalogue à partir des données reçues.
 3. Il ouvre Offres pour consulter le tableau comparatif des offres espace/serveur, les périodes et les prix fournis par l’API.
 4. Il peut ouvrir Serveurs ou Domaines pour lire les informations spécifiques.

@@ -1,7 +1,7 @@
 # Guide complet des pages du site DataMining
 
-**Périmètre :** les huit pages HTML présentes dans `projet/front/`, leurs scripts JavaScript et les réponses de l’API auxquelles ces scripts sont reliés.<br>
-**État décrit :** code consulté le 11 décembre 2026.
+**Périmètre :** les pages rendues depuis `projet/back/app/Views/pages/`, leurs scripts JavaScript statiques et les réponses de l’API auxquelles ces scripts sont reliés.<br>
+**État décrit :** templates PHP serveur et ressources front statiques du dépôt.
 
 > **Comment lire ce guide.** Il décrit le fonctionnement constaté dans le dépôt, pas toutes les intentions de la direction artistique ni les promesses commerciales affichées à l’écran. Une page peut présenter un service sans permettre de l’acheter ou de l’exécuter. Les éléments **dynamiques** sont alimentés par le code/API; les éléments **informatifs** sont du contenu statique; les limites et tests connus sont précisés page par page.
 
@@ -11,14 +11,14 @@
 
 | Page | Fichier | Rôle principal | Script de page | Données/appels principaux |
 |---|---|---|---|---|
-| Accueil | [`front/index.html`](front/index.html) | Présenter la société et orienter vers les offres et les pages spécialisées. | [`home.js`](front/assets/js/pages/home.js) | `GET /api/offers` |
-| Offres / Tarification | [`front/offres.html`](front/offres.html) | Afficher les offres, prix et tableau comparatif. | [`home.js`](front/assets/js/pages/home.js) | `GET /api/offers` |
-| Serveurs dédiés | [`front/serveurs.html`](front/serveurs.html) | Présenter les offres de serveur et ouvrir une modale qui redirige vers la connexion. | [`serveurs.js`](front/assets/js/pages/serveurs.js) | `GET /api/offers` puis filtrage des offres de type `serveur` |
-| Domaines & mail | [`front/domaines.html`](front/domaines.html) | Afficher le tarif de domaine et vérifier un nom par rapport aux données locales. | [`domaines.js`](front/assets/js/pages/domaines.js) | `GET /api/offers`, `GET /api/services/domains/check?name=…` |
-| Documentation | [`front/docs.html`](front/docs.html) | Fournir des informations, une aide et une référence API dans une page à sommaire. | Code de page intégré + interactions globales | Texte statique; recherche globale si utilisée |
-| Contact & support | [`front/contact.html`](front/contact.html) | Donner les coordonnées et préparer un contact par courriel. | Interactions HTML natives + interactions globales | Aucun envoi de formulaire par l’API |
-| Connexion | [`front/client/login.html`](front/client/login.html) | Authentifier un compte client préexistant. | [`login.js`](front/assets/js/pages/login.js) | `GET /api/csrf`, `POST /api/auth/login` |
-| Tableau de bord | [`front/client/dashboard.html`](front/client/dashboard.html) | Consulter les données liées à une session client et se déconnecter. | [`dashboard.js`](front/assets/js/pages/dashboard.js) | `GET /api/dashboard`, `GET /api/offers`, `POST /api/auth/logout`; PDF par `/api/invoices/{id}/pdf` |
+| Accueil | [`back/app/Views/pages/home.php`](back/app/Views/pages/home.php) | Présenter la société et orienter vers les offres et les pages spécialisées; rendu serveur via `PageController`/`View::render()`. | [`home.js`](front/assets/js/pages/home.js) | `GET /api/offers` |
+| Offres / Tarification | [`back/app/Views/pages/offres.php`](back/app/Views/pages/offres.php) | Afficher les offres, prix et tableau comparatif. | [`home.js`](front/assets/js/pages/home.js) | `GET /api/offers` |
+| Serveurs dédiés | [`back/app/Views/pages/serveurs.php`](back/app/Views/pages/serveurs.php) | Présenter les offres de serveur et ouvrir une modale qui redirige vers la connexion. | [`serveurs.js`](front/assets/js/pages/serveurs.js) | `GET /api/offers` puis filtrage des offres de type `serveur` |
+| Domaines & mail | [`back/app/Views/pages/domaines.php`](back/app/Views/pages/domaines.php) | Afficher le tarif de domaine et vérifier un nom par rapport aux données locales. | [`domaines.js`](front/assets/js/pages/domaines.js) | `GET /api/offers`, `GET /api/services/domains/check?name=…` |
+| Documentation | [`back/app/Views/pages/docs.php`](back/app/Views/pages/docs.php) | Fournir des informations, une aide et une référence API dans une page à sommaire. | Code de page intégré + interactions globales | Texte statique; recherche globale si utilisée |
+| Contact & support | [`back/app/Views/pages/contact.php`](back/app/Views/pages/contact.php) | Donner les coordonnées et préparer un contact par courriel. | Interactions HTML natives + interactions globales | Aucun envoi de formulaire par l’API |
+| Connexion | [`back/app/Views/pages/login.php`](back/app/Views/pages/login.php) | Authentifier un compte client préexistant. | [`login.js`](front/assets/js/pages/login.js) | `GET /api/csrf`, `POST /api/auth/login` |
+| Tableau de bord | [`back/app/Views/pages/dashboard.php`](back/app/Views/pages/dashboard.php) | Consulter les données liées à une session client et se déconnecter. | [`dashboard.js`](front/assets/js/pages/dashboard.js) | `GET /api/dashboard`, `GET /api/offers`, `POST /api/auth/logout`; PDF par `/api/invoices/{id}/pdf` |
 
 ## 2. Éléments communs aux pages
 
@@ -47,7 +47,7 @@ Cette recherche est distincte des formulaires de catalogue et de disponibilité 
 
 ## 3. Description détaillée par page
 
-## 3.1 Accueil — `front/index.html`
+## 3.1 Accueil — `back/app/Views/pages/home.php`
 
 ### Objectif et contenu
 
@@ -71,7 +71,7 @@ Pendant le chargement, les squelettes restent visibles. Si l’API échoue, les 
 **Script :** `assets/js/pages/home.js`, commun aussi à Offres.<br>
 **Vérification consignée :** page et ressources chargées localement; cartes testées avec données d’API simulées et en responsive. L’affichage manuel avec le backend réel reste à distinguer des appels `GET /api/offers` vérifiés isolément.
 
-## 3.2 Offres / Tarification — `front/offres.html`
+## 3.2 Offres / Tarification — `back/app/Views/pages/offres.php`
 
 ### Objectif et contenu
 
@@ -92,7 +92,7 @@ En cas de données absentes, le script utilise des tirets ou « Indisponible » 
 **Script :** `assets/js/pages/home.js`.<br>
 **Vérification consignée :** rendu responsive des cartes avec API simulée; `CAT-02` à `CAT-04` et les CTA restent non exécutés dans la recette manuelle. `CAT-12` est échoué : la période renvoyée pour l’offre `domaine` est mensuelle alors que le plan de recette attend une période annuelle.
 
-## 3.3 Serveurs dédiés — `front/serveurs.html`
+## 3.3 Serveurs dédiés — `back/app/Views/pages/serveurs.php`
 
 ### Objectif et contenu
 
@@ -114,7 +114,7 @@ La modale n’a pas de champs de configuration. La sélection n’est pas ajout�
 **Script :** `assets/js/pages/serveurs.js`; données obtenues via `api.offers.byType('serveur')`, qui charge `/api/offers` puis filtre dans le navigateur.<br>
 **Vérification consignée :** affichage responsive des cartes avec données simulées; parcours du bouton/modale/CTA non exécuté (`CAT-09`). Les caractéristiques `cpus`, `ram_go` ou `stockage_go` manquantes dans certaines offres sont signalées dans la matrice (`CAT-11`, non exécuté).
 
-## 3.4 Domaines & mail — `front/domaines.html`
+## 3.4 Domaines & mail — `back/app/Views/pages/domaines.php`
 
 ### Objectif et contenu
 
@@ -142,7 +142,7 @@ Le backend normalise/valide l’entrée et compare le nom avec la table locale `
 **Script :** `assets/js/pages/domaines.js`.<br>
 **Vérification consignée :** chargement des prix et certaines erreurs testés localement avec réponses simulées; `DOM-09` est marqué réussi. Les cas métier domaine déjà pris/disponible restent non exécutés.
 
-## 3.5 Documentation — `front/docs.html`
+## 3.5 Documentation — `back/app/Views/pages/docs.php`
 
 ### Objectif et structure
 
@@ -172,7 +172,7 @@ Le script intégré met à jour le lien actif pendant le défilement (seuil de l
 **Script de page :** petit script intégré pour l’état actif du sommaire; le champ global de recherche et le thème sont gérés par les scripts communs.<br>
 **Vérification consignée :** les onze liens/ancres du sommaire ont été activés localement (`WEB-07`, réussi).
 
-## 3.6 Contact & support — `front/contact.html`
+## 3.6 Contact & support — `back/app/Views/pages/contact.php`
 
 ### Objectif et contenu
 
@@ -192,7 +192,7 @@ La page ne possède pas de champ de saisie, de `POST` ou d’endpoint de support
 **Script de page :** aucun script métier; les détails FAQ utilisent le comportement HTML natif.<br>
 **Vérification consignée :** mise en page responsive, accordéon FAQ et lien `mailto:` contrôlés localement; le lancement du client mail et l’envoi du message ne sont pas vérifiés.
 
-## 3.7 Connexion à l’espace client — `front/client/login.html`
+## 3.7 Connexion à l’espace client — `back/app/Views/pages/login.php`
 
 ### Objectif et éléments visibles
 
@@ -209,7 +209,7 @@ Quand l’URL comporte `?session=expired`, la page affiche l’avertissement de 
 **Script :** `assets/js/pages/login.js` avec `api.js` et `app.js`.<br>
 **Vérification consignée :** page et scripts chargés localement; les tests de connexion valide/invalide ne sont pas exécutés dans la matrice (`AUTH-*`).
 
-## 3.8 Tableau de bord — `front/client/dashboard.html`
+## 3.8 Tableau de bord — `back/app/Views/pages/dashboard.php`
 
 ### Accès et structure générale
 

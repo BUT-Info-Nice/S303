@@ -6,8 +6,11 @@ RewriteEngine On
 # The API and server-rendered page controller are handled by the PHP back-end Alias.
 RewriteRule ^api(?:/|$) - [L]
 
-# Source templates must never be exposed from the public document root.
+# Server-side templates must never be exposed from the public document root.
 RewriteRule ^templates(?:/|$) - [F,END]
+# Block leftovers from the retired JavaScript-generated page-template system.
+RewriteRule ^assets/js/views(?:/|$) - [F,END]
+RewriteRule ^assets/js/router\.js$ - [F,END]
 
 # Redirect legacy page-file URLs to canonical server-rendered routes.
 RewriteRule ^index\.html$ / [R=301,END]

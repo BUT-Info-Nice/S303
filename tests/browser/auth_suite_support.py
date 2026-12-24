@@ -92,8 +92,7 @@ def main(case: str) -> int:
                 response = page.goto(urljoin(BASE + "/", "inscription"), wait_until="domcontentloaded", timeout=35_000)
                 status = response.status if response else "aucune réponse"
                 try:
-                    page.wait_for_function("window.SAERouter && !document.documentElement.hasAttribute('data-route-loading')", timeout=15_000)
-                    page.locator("#register-form").wait_for(timeout=5_000)
+                    page.locator("#register-form").wait_for(timeout=15_000)
                 except Exception as error:
                     excerpt = re.sub(r"\s+", " ", page.locator("body").inner_text())[:300]
                     print(f"ÉCHEC AUTH-19 interface — URL={page.url}, HTTP={status}, titre={page.title()!r}, contenu={excerpt!r}; {error}", file=sys.stderr)

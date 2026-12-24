@@ -747,9 +747,9 @@ def main() -> int:
                           and int(scalar("SELECT COUNT(*) FROM commandes")) == before_orders)
                 else:
                     login(opener_a, email_a); add(opener_a); status, payload = order(opener_a)
-                    page = ROOT / "projet/front/client/checkout.html"
+                    template = ROOT / "projet/back/app/Views/pages/checkout.php"
                     script = ROOT / "projet/front/assets/js/pages/checkout.js"
-                    markup = page.read_text(encoding="utf-8") if page.exists() else ""
+                    markup = template.read_text(encoding="utf-8") if template.exists() else ""
                     ui = script.read_text(encoding="utf-8") if script.exists() else ""
                     order_data = payload.get("order", {})
                     invoice_data = payload.get("invoice", {})

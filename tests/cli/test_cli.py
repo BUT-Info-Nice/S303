@@ -109,14 +109,17 @@ class SchemaGuideTests(unittest.TestCase):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS `{table}`", output.getvalue())
 
 
-class FrontendBuildTests(unittest.TestCase):
-    def test_checkout_spa_view_contains_invoice_type_control(self):
+class ServerRenderedViewTests(unittest.TestCase):
+    def test_checkout_template_lives_in_backend_and_has_invoice_type_control(self):
         root = Path(__file__).resolve().parents[2]
-        source = (root / "projet/front/client/checkout.html").read_text(encoding="utf-8")
-        generated = (root / "projet/front/assets/js/views/checkout.js").read_text(encoding="utf-8")
-        self.assertIn('id="invoice-type"', source)
-        self.assertIn('id=\\"invoice-type\\"', generated)
-        self.assertIn('value=\\"annuelle\\"', generated)
+        template = (root / "projet/back/app/Views/pages/checkout.php").read_text(encoding="utf-8")
+        self.assertIn('id="invoice-type"', template)
+        self.assertIn('value="annuelle"', template)
+        self.assertFalse((root / "projet/front/client/checkout.html").exists())
+        self.assertTrue((root / "projet/back/app/Controllers/PageController.php").is_file())
+        self.assertTrue((root / "projet/back/app/Core/View.php").is_file())
+        self.assertFalse((root / "projet/front/assets/js/router.js").exists())
+        self.assertFalse((root / "projet/front/assets/js/views").exists())
 
 
 class MVCGuideTests(unittest.TestCase):
@@ -124,7 +127,7 @@ class MVCGuideTests(unittest.TestCase):
         full_text = "\n".join(section.title + "\n" + section.body for section in MVC_SECTIONS)
         for expected in (
             "M — Modèle", "C — Contrôleur", "V — Vue", "GET /api/offers",
-            "POST /api/cart", "Core/View.php", "paiement est simulé",
+            "POST /api/cart", "View::render()", "paiement reste simulé",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, full_text)
@@ -136,8 +139,8 @@ class MVCGuideTests(unittest.TestCase):
             output = StringIO()
             with contextlib.redirect_stdout(output):
                 mvc_guide_menu()
-        self.assertIn("Vue d’ensemble : le MVC réellement livré", output.getvalue())
-        self.assertIn("Navigateur (Vue HTML/CSS/JavaScript)", output.getvalue())
+        self.assertIn("Vue d’ensemble : MVC avec rendu serveur", output.getvalue())
+        self.assertIn("PageController → View::render()", output.getvalue())
 
 
 class DomainTests(unittest.TestCase):

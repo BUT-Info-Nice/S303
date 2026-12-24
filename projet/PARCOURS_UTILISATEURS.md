@@ -9,14 +9,14 @@
 
 | Page | Rôle réellement observé dans le code |
 |---|---|
-| `front/index.html` — Accueil | Présentation, offres mises en avant, statistiques du catalogue, navigation et liens vers Offres/Serveurs. |
-| `front/offres.html` — Offres | Tarifs chargés depuis l’API, tableau comparatif des offres espace/serveur et informations statiques sur certains services. Les CTA ne déclenchent pas d’achat. |
-| `front/serveurs.html` — Serveurs | Cartes des offres serveur et modale de configuration qui renvoie à la connexion. |
-| `front/domaines.html` — Domaines | Tarif de l’offre domaine et vérification d’un nom comparé aux données locales. Les sections mail/campagnes sont de la présentation. |
-| `front/docs.html` — Docs | Documentation HTML, sommaire à ancres, informations d’usage et référence API. |
-| `front/contact.html` — Contact | FAQ, coordonnées et liens `mailto:`; aucun formulaire serveur. |
-| `front/client/login.html` — Connexion | Authentification d’un compte existant. Le lien de mot de passe oublié prépare un courriel; aucune inscription n’est proposée. |
-| `front/client/dashboard.html` — Tableau de bord | Synthèse, services, factures, coordonnées en lecture seule et déconnexion, données chargées depuis l’API authentifiée. |
+| `/` — Accueil (`back/app/Views/pages/home.php`) | Présentation, offres mises en avant, statistiques du catalogue, navigation et liens vers Offres/Serveurs. |
+| `/offres` (`back/app/Views/pages/offres.php`) | Tarifs chargés depuis l’API, tableau comparatif des offres espace/serveur et informations statiques sur certains services. |
+| `/serveurs` (`back/app/Views/pages/serveurs.php`) | Cartes des offres serveur et modale de configuration qui renvoie à la connexion. |
+| `/domaines` (`back/app/Views/pages/domaines.php`) | Tarif de l’offre domaine et vérification d’un nom comparé aux données locales. |
+| `/docs` (`back/app/Views/pages/docs.php`) | Documentation, sommaire à ancres, informations d’usage et référence API. |
+| `/contact` (`back/app/Views/pages/contact.php`) | FAQ, coordonnées et liens `mailto:`. |
+| `/espace-client` (`back/app/Views/pages/login.php`) | Authentification d’un compte existant. |
+| `/espace-client/tableau-de-bord` (`back/app/Views/pages/dashboard.php`) | Synthèse, services, factures, notifications, coordonnées et déconnexion via API authentifiée. |
 
 Cette table est un repère de navigation. Pour la description détaillée du contenu, des interactions, des données et des limites de chaque page, voir [`GUIDE_COMPLET_DES_PAGES.md`](GUIDE_COMPLET_DES_PAGES.md). Le tableau de `cahier-des-charges/docs/DA.md` (§ 5.1) reste une vue synthétique de conception.
 

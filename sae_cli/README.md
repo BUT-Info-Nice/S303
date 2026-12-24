@@ -18,7 +18,7 @@ Le menu regroupe les opérations par poste client, serveur et hôte/infrastructu
 
 - « Questions SQL » ouvre un catalogue navigable par catégories et imprime la requête correspondant à la question choisie. Les exemples sont des `SELECT` en lecture seule; ils ne se connectent pas à la base et ne s’exécutent jamais. Les paramètres tels que `:client_id` sont des placeholders à remplacer/paramétrer dans votre client SQL.
 - « Schéma SQL — expliquer la construction de toutes les tables » détaille l’ordre de création, l’objectif, toutes les colonnes, les clés, index, relations, règles de suppression et le DDL réel des 11 tables repérées dans `projet/back/config/database.sql`. L’option `A` affiche le guide complet; les numéros affichent une table à la fois. La documentation est contrôlée par tests pour rester alignée sur les tables et colonnes du fichier SQL.
-- « Architecture MVC — explication complète du code » explique séparément Modèle, Contrôleur et Vue en faisant référence aux fichiers réellement livrés; il trace les parcours catalogue et commande et décrit les écarts (front SPA, absence de rendu PHP, accès SQL directs dans quelques contrôleurs, paiement simulé). L’option `A` affiche le guide complet.
+- « Architecture MVC — explication complète du code » décrit le rendu des vues PHP serveur depuis `projet/back/app/Views/pages/`, le routage par `PageController`/`View::render()`, les ressources JavaScript statiques et les appels API JSON. Il signale aussi les limites métier, les accès SQL directs dans certains contrôleurs et le paiement simulé. L’option `A` affiche le guide complet.
 
 Le point d’entrée historique `./config_ui.sh` lance ce même menu Python.
 
