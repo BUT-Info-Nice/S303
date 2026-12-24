@@ -41,6 +41,29 @@ $clients = [
     ['demo-admin-kilo@example.test', 'Démo Admin — Kilo', '0600000111'],
     ['demo-admin-lima@example.test', 'Démo Admin — Lima', '0600000112'],
 ];
+// Fixtures supplémentaires pour que le compte client de démonstration affiche un tableau de bord réaliste.
+$dashboardServices = [
+    ['hw-s', 'Hébergement web — site principal', ['espace_mo' => 102400, 'espace_utilise_mo' => 68420, 'courriels' => 20, 'courriels_utilises' => 13], 'actif'],
+    ['m', 'Hébergement web — portfolio', ['espace_mo' => 51200, 'espace_utilise_mo' => 32800, 'courriels' => 10, 'courriels_utilises' => 8], 'actif'],
+    ['sd-s', 'Serveur dédié — production', ['cpus' => 2, 'ram_go' => 8, 'stockage_go' => 100], 'actif'],
+    ['domaine', 'Domaine client-demo.fr', null, 'actif'],
+    ['mail-lot', 'Lot de courriels — campagne printemps', null, 'suspendu'],
+    ['base', 'Base de données — boutique', null, 'en_attente'],
+];
+$dashboardInvoices = [
+    ['DEMO-CLIENT-2026-001', 49.00, 'payee', 0, 55, 0],
+    ['DEMO-CLIENT-2026-002', 19.90, 'impayee', 12, 42, 1],
+    ['DEMO-CLIENT-2026-003', 79.00, 'en_attente', -8, 22, 0],
+    ['DEMO-CLIENT-2026-004', 129.00, 'payee', 0, 18, 0],
+    ['DEMO-CLIENT-2026-005', 34.90, 'impayee', 35, 65, 2],
+    ['DEMO-CLIENT-2026-006', 89.00, 'payee', 0, 12, 0],
+    ['DEMO-CLIENT-2026-007', 15.50, 'impayee', 4, 9, 0],
+    ['DEMO-CLIENT-2026-008', 199.00, 'en_attente', -5, 5, 0],
+    ['DEMO-CLIENT-2026-009', 57.80, 'payee', 0, 30, 0],
+    ['DEMO-CLIENT-2026-010', 42.00, 'impayee', 21, 50, 1],
+    ['DEMO-CLIENT-2026-011', 118.90, 'payee', 0, 24, 0],
+    ['DEMO-CLIENT-2026-012', 24.00, 'en_attente', -3, 3, 0],
+];
 $invoicePlan = [
     ['DEMO-ADMIN-PAID-001', 49.00, 'payee', 0, 20, 0],
     ['DEMO-ADMIN-OVERDUE-004', 19.90, 'impayee', 4, 11, 0],
@@ -80,6 +103,23 @@ if ($sqlMode) {
             . ',1) ON DUPLICATE KEY UPDATE nom=VALUES(nom),telephone=VALUES(telephone),est_actif=1;';
         $sql[] = 'SET ' . $variable . '=(SELECT id FROM clients WHERE email=' . $quote($email) . ');';
     }
+    $sql[] = 'SET @demo_dashboard_client=(SELECT id FROM clients WHERE email=' . $quote('client@webclient.fr') . ');';
+    foreach ($dashboardInvoices as [$number, $amount, $status, $daysLate, $age, $reminders]) {
+        $sql[] = 'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) SELECT NULL,@demo_dashboard_client,'
+            . $quote($number) . ',' . number_format($amount, 2, '.', '') . ',' . number_format(round($amount * 1.2, 2), 2, '.', '')
+            . ",'ponctuelle'," . $quote($status) . ',DATE_SUB(CURRENT_DATE, INTERVAL ' . (int) $age . ' DAY),DATE_SUB(CURRENT_DATE, INTERVAL '
+            . (int) $daysLate . ' DAY),' . (int) $reminders . ' WHERE @demo_dashboard_client IS NOT NULL ON DUPLICATE KEY UPDATE '
+            . 'client_id=VALUES(client_id),montant_ht=VALUES(montant_ht),montant_ttc=VALUES(montant_ttc),statut=VALUES(statut),'
+            . 'date_emission=VALUES(date_emission),echeance=VALUES(echeance),rappel_count=VALUES(rappel_count);';
+    }
+    foreach ($dashboardServices as [$offerId, $serviceName, $resource, $status]) {
+        $resourceSql = $resource === null ? 'NULL' : $quote(json_encode($resource, JSON_THROW_ON_ERROR));
+        $sql[] = 'INSERT INTO services (client_id,offre_id,nom,ressource,statut,renouvellement) SELECT @demo_dashboard_client,'
+            . $quote($offerId) . ',' . $quote($serviceName) . ',' . $resourceSql . ',' . $quote($status)
+            . ',DATE_ADD(CURRENT_DATE, INTERVAL 30 DAY) WHERE @demo_dashboard_client IS NOT NULL AND NOT EXISTS '
+            . '(SELECT 1 FROM services WHERE client_id=@demo_dashboard_client AND offre_id=' . $quote($offerId)
+            . ' AND nom=' . $quote($serviceName) . ');';
+    }
     foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age, $reminders]) {
         $invoiceOwner = $clients[$index % count($clients)][0];
         $sql[] = 'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) VALUES '
@@ -114,7 +154,7 @@ if ($sqlMode) {
     exit(0);
 }
 if (!$apply) {
-    fwrite(STDOUT, "Simulation uniquement : " . count($clients) . " clients, " . count($invoicePlan) . " factures, " . count($clients) . " services logiques et 30 événements d’audit dans « " . REQUIRED_DATABASE . " ».\nRelance avec --apply pour effectuer ces écritures.\n");
+    fwrite(STDOUT, "Simulation uniquement : " . count($clients) . " comptes synthétiques, " . count($invoicePlan) . " factures admin, " . count($dashboardInvoices) . " factures et " . count($dashboardServices) . " services pour client@webclient.fr, " . count($clients) . " services logiques et 30 événements d’audit dans « " . REQUIRED_DATABASE . " ».\nPour MySQL local : php generate_admin_demo_data.php --sql | sudo mysql (les données sont idempotentes et marquées DEMO-*).\n");
     exit(0);
 }
 
@@ -139,12 +179,22 @@ try {
         $clientIds[$email] = (int) $selectClient->fetchColumn();
     }
 
+    $selectDashboardClient = $pdo->prepare('SELECT id FROM clients WHERE email=?');
+    $selectDashboardClient->execute(['client@webclient.fr']);
+    $dashboardClientId = (int) $selectDashboardClient->fetchColumn();
+    if ($dashboardClientId <= 0) {
+        throw new RuntimeException('Le compte client@webclient.fr est absent; applique d’abord config/database.sql.');
+    }
+
     $invoiceStmt = $pdo->prepare(
         'INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance,rappel_count) '
         . "VALUES (NULL,?,?,?,? ,'ponctuelle',?,DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),DATE_SUB(CURRENT_DATE, INTERVAL ? DAY),?) "
         . 'ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),montant_ht=VALUES(montant_ht),montant_ttc=VALUES(montant_ttc),'
         . 'statut=VALUES(statut),date_emission=VALUES(date_emission),echeance=VALUES(echeance),rappel_count=VALUES(rappel_count)'
     );
+    foreach ($dashboardInvoices as [$number, $amount, $status, $daysLate, $age, $reminders]) {
+        $invoiceStmt->execute([$dashboardClientId, $number, $amount, round($amount * 1.2, 2), $status, $age, $daysLate, $reminders]);
+    }
     foreach ($invoicePlan as $index => [$number, $amount, $status, $daysLate, $age, $reminders]) {
         $invoiceOwner = $clients[$index % count($clients)][0];
         $invoiceStmt->execute([$clientIds[$invoiceOwner], $number, $amount, round($amount * 1.2, 2), $status, $age, $daysLate, $reminders]);
@@ -162,6 +212,15 @@ try {
         }
     }
 
+    $dashboardServiceExists = $pdo->prepare('SELECT id FROM services WHERE client_id=? AND offre_id=? AND nom=? LIMIT 1');
+    $dashboardServiceInsert = $pdo->prepare('INSERT INTO services (client_id,offre_id,nom,ressource,statut,renouvellement) VALUES (?,?,?,?,?,DATE_ADD(CURRENT_DATE, INTERVAL 30 DAY))');
+    foreach ($dashboardServices as [$offerId, $serviceName, $resource, $status]) {
+        $dashboardServiceExists->execute([$dashboardClientId, $offerId, $serviceName]);
+        if (!$dashboardServiceExists->fetchColumn()) {
+            $dashboardServiceInsert->execute([$dashboardClientId, $offerId, $serviceName, $resource === null ? null : json_encode($resource, JSON_THROW_ON_ERROR), $status]);
+        }
+    }
+
     $auditExists = $pdo->prepare('SELECT id FROM admin_audit_log WHERE entity_id=? LIMIT 1');
     $auditInsert = $pdo->prepare('INSERT INTO admin_audit_log (actor,action,entity,entity_id,details,created_at) VALUES (?,?,?,?,?,DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? HOUR))');
     $auditActions = ['offer_created','offer_activated','client_status_changed','service_suspended','invoice_viewed','notification_recorded'];
@@ -175,12 +234,12 @@ try {
     }
 
     $pdo->commit();
-    fwrite(STDOUT, "Jeu de données de démonstration enregistré dans « " . REQUIRED_DATABASE . " » : " . count($clients) . " clients, " . count($invoicePlan) . " factures, " . count($clients) . " services logiques et 30 événements d’audit.\n");
+    fwrite(STDOUT, "Jeu de données de démonstration enregistré dans « " . REQUIRED_DATABASE . " » : " . count($clients) . " comptes synthétiques, " . count($invoicePlan) . " factures admin, " . count($dashboardInvoices) . " factures et " . count($dashboardServices) . " services pour client@webclient.fr, " . count($clients) . " services logiques et 30 événements d’audit.\n");
     fwrite(STDOUT, "Les comptes utilisent des adresses @example.test et des mots de passe aléatoires non communiqués; aucun courriel n'est envoyé.\n");
 } catch (Throwable $error) {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    fwrite(STDERR, "Échec du générateur; transaction annulée. Vérifie la connexion et le schéma de sae_prov_test.\n");
+    fwrite(STDERR, "Échec du générateur; transaction annulée. Vérifie que la base « " . REQUIRED_DATABASE . " » et son schéma sont prêts.\n");
     exit(1);
 }
