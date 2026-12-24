@@ -64,7 +64,8 @@ class BackupRestoreScriptSafetyTests(unittest.TestCase):
             "docker network create --internal", "--network \"$NETWORK\"", "$SNAPSHOT_DIR:/backup:ro",
             "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1", "trap cleanup EXIT", "trap 'exit 130' INT TERM",
             "docker rm -f", "docker network rm",
-            "restore_control.sentinel", "gzip -dc", "diff -qr",
+            "restore_control.sentinel", "gzip -dc", "docker inspect --format",
+            "docker logs --tail 120", "diff -qr",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, script)

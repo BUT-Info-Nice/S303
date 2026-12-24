@@ -85,8 +85,15 @@ docker exec "$CONTAINER" mariadb -uroot -e "
 "
 
 # The dump names the production schema 'datamining'; importing is safe only inside this isolated container.
-gzip -dc "$SNAPSHOT_DIR/datamining.sql.gz" \
-  | docker exec -i "$CONTAINER" mariadb -uroot
+# Capture container state and logs before the EXIT trap removes it if the import fails.
+if ! gzip -dc "$SNAPSHOT_DIR/datamining.sql.gz" \
+  | docker exec -i "$CONTAINER" mariadb -uroot; then
+  printf 'Import SQL échoué; état du conteneur :\n' >&2
+  docker inspect --format 'State={{.State.Status}} OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' "$CONTAINER" >&2 || true
+  printf 'Journaux MariaDB :\n' >&2
+  docker logs --tail 120 "$CONTAINER" >&2 || true
+  fail "échec de restauration SQL dans le conteneur isolé."
+fi
 
 TABLE_COUNT="$(docker exec "$CONTAINER" mariadb -uroot -Nse \
   "SELECT COUNT(*) FROM information_schema.tables
