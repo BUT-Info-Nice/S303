@@ -9,6 +9,8 @@
 
 ---
 
+> **Périmètre des preuves :** les résultats décrits ci-dessous sont l'historique des essais TLS sur le réseau Tailscale (`100.64.0.3`/`.4`) et le nom `datamining.sae.fr`. Les captures fournies le 24 décembre 2026 montrent un autre état/contexte : interfaces `192.168.100.1`/`.2` et VirtualHosts d'exemple `www.example.com`, `www.exemple1.fr`, `www.exemple2.eu`. Elles sont conservées séparément dans [les preuves terminal](../../projet/tests-manuels/PREUVES_TERMINAL.md); elles ne valident ni le certificat historique ni le VirtualHost SAE documenté ici.
+
 ## 1. Synthèse
 
 Les premiers essais visaient `https://100.127.64.111/`, mais cette adresse n’apparaissait pas dans le `tailscale status` du client et la connexion TCP au port 443 expirait. La VM serveur réellement présente dans le tailnet était `sae-server-vm`, à l’adresse `100.64.0.4`.
@@ -39,6 +41,35 @@ L’état Tailscale affichait également : `Some peers are advertising routes bu
 ---
 
 ## 3. Certificat et configuration Apache vérifiés
+
+### Commandes utiles à la génération et à l'inspection (procédure)
+
+Les commandes de cette sous-section sont une procédure reproductible, et non des résultats de la capture VirtualHosts d'exemple. Le certificat historique observé ailleurs dans ce rapport a ses propres SAN et chaîne; ne pas remplacer ses résultats par un certificat de démonstration.
+
+Pour une feuille de certificat auto-signée de démonstration (le format minimal ci-dessous peut manquer de SAN et n'est pas recommandé pour un serveur moderne) :
+
+```bash
+sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \\
+  -keyout /etc/ssl/private/exemple.key \\
+  -out /etc/ssl/certs/exemple.crt \\
+  -subj '/C=FR/ST=PACA/L=Nice/O=IUT/CN=www.exemple.com'
+```
+
+Pour une configuration réelle, utiliser une feuille `CA:FALSE` avec SAN exact (`DNS:datamining.sae.fr` dans les essais historiques), `keyUsage` adapté et `extendedKeyUsage=serverAuth`; la CA de labo doit être distribuée comme autorité de confiance séparément. Ne jamais publier la clé privée.
+
+Commandes d'inspection et de validation :
+
+```bash
+sudo apache2ctl configtest
+sudo apachectl -S
+sudo apachectl -M | grep -E 'ssl|rewrite|headers'
+openssl s_client -connect 100.64.0.4:443 -servername datamining.sae.fr </dev/null 2>/dev/null \\
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+curl -v --resolve datamining.sae.fr:443:100.64.0.4 https://datamining.sae.fr/
+curl -k -sS -o /dev/null -w '%{http_code}\\n' https://datamining.sae.fr/
+```
+
+Le dernier `curl -k` est seulement diagnostique et ne vérifie pas la confiance. Le test strict consigné plus haut n'utilise pas `-k`. Les commandes d'inspection ci-dessus sont des procédures; les résultats historiques ne sont attribués qu'aux commandes explicitement consignées dans les sections précédentes.
 
 ### Certificat historique
 
