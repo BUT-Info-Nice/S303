@@ -50,12 +50,17 @@ header('Pragma: no-cache');
     #load-invoices{justify-self:start;min-height:42px;margin-top:2px;padding:0 18px;border:1px solid #1d4ed8;border-radius:11px;background:#2563eb;color:#fff;font-weight:650;box-shadow:0 2px 4px rgba(30,64,175,.18),inset 0 1px 0 rgba(255,255,255,.18);transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
     #load-invoices:hover{border-color:#1e40af;background:#1d4ed8;box-shadow:0 4px 10px rgba(37,99,235,.24);transform:translateY(-1px)}#load-invoices:active{background:#1e40af;transform:translateY(0)}#load-invoices:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:2px}
     .invoice-table-card{margin-top:20px;overflow:auto}.invoice-table-card .table{width:100%;min-width:1240px;border-collapse:separate;border-spacing:0}.invoice-table-card .table th{padding:14px 16px;background:var(--bg);color:var(--text-muted);font-size:12px;font-weight:750;letter-spacing:.05em;text-align:left}.invoice-table-card .table td{padding:14px 16px;border-top:1px solid var(--border);vertical-align:middle}.invoice-table-card .table tbody tr:hover{background:var(--blue-50)}
-    .invoice-client-search{display:block;width:min(100%,250px);min-width:170px;height:36px;margin-top:9px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font:500 12px system-ui,sans-serif;letter-spacing:normal}.invoice-client-search:focus-visible{outline:3px solid rgba(37,99,235,.22);outline-offset:2px;border-color:#60a5fa}.invoice-client-search::placeholder{color:var(--text-muted);font-weight:400}
     .invoice-table-card .table th:first-child{border-top-left-radius:14px}.invoice-table-card .table th:last-child{border-top-right-radius:14px}.invoice-table-card .table th:last-child,.invoice-table-card .table td:last-child{min-width:650px}
     .invoice-action-groups{display:grid;gap:10px;min-width:610px}.invoice-action-group{display:grid;gap:9px;padding:11px 12px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}.invoice-action-group h3{margin:0;color:var(--text-muted);font-size:11px;font-weight:750;letter-spacing:.045em;text-transform:uppercase}
     .invoice-workflow-fields{display:grid;grid-template-columns:auto minmax(170px,220px) auto;align-items:end;gap:10px}.invoice-credit-fields{display:grid;grid-template-columns:minmax(140px,.65fr) minmax(220px,1fr) auto;align-items:end;gap:10px}.invoice-inline-field{display:grid;gap:5px;min-width:0;color:var(--text-muted);font-size:11px;font-weight:650}.invoice-inline-field .input{width:100%;min-width:0;height:38px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
     .invoice-table-card .btn{min-height:38px;padding:0 14px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font-weight:650;white-space:nowrap;transition:background .15s,border-color .15s,color .15s,box-shadow .15s}.invoice-table-card .btn:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 2px 6px rgba(37,99,235,.1)}.invoice-table-card .btn:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
     .invoice-admin-status{min-height:20px;margin:2px 0 0;color:var(--text-muted);font-size:13px}
+    .invoice-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(135px,1fr)) auto;gap:12px;align-items:end;margin-top:20px;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+    .invoice-filter-field{display:grid;gap:6px;color:var(--text-muted);font-size:12px;font-weight:650}.invoice-filter-field .input{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
+    .invoice-filter-range{display:grid;grid-template-columns:1fr 1fr;gap:7px}.invoice-filter-result{margin:10px 2px 0;color:var(--text-muted);font-size:13px}
+    .invoice-view-actions{display:flex;gap:8px;flex-wrap:wrap}.invoice-detail-dialog{width:min(620px,calc(100vw - 28px));max-height:85vh;padding:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px rgba(15,23,42,.28)}.invoice-detail-dialog::backdrop{background:rgba(15,23,42,.5);backdrop-filter:blur(2px)}.invoice-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border)}.invoice-detail-head h2{margin:0;font-size:20px}.invoice-detail-body{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:16px 22px}.invoice-detail-item{padding:12px 0;border-bottom:1px solid var(--border)}.invoice-detail-item dt{color:var(--text-muted);font-size:12px}.invoice-detail-item dd{margin:4px 0 0;font-weight:650;overflow-wrap:anywhere}.invoice-detail-foot{display:flex;justify-content:flex-end;gap:9px;padding:14px 22px;border-top:1px solid var(--border)}
+    @media(max-width:760px){.invoice-filters{grid-template-columns:1fr 1fr}.invoice-filters .invoice-filter-query{grid-column:1/-1}}
+    @media(max-width:480px){.invoice-filters{grid-template-columns:1fr}.invoice-filters .invoice-filter-query{grid-column:auto}.invoice-detail-body{grid-template-columns:1fr}}
     @media(max-width:640px){.invoice-admin-layout{padding:14px}.invoice-auth-card .c-body{padding:17px}.invoice-admin-heading{flex-direction:column;gap:14px}#admin-dashboard-link{align-self:flex-start}}
   </style>
 </head>
@@ -84,11 +89,25 @@ header('Pragma: no-cache');
       <button class="btn btn-primary mt-3" id="load-invoices" type="button">Charger les factures</button>
       <p id="admin-status" role="status" aria-live="polite"></p>
     </div></div>
+    <section class="invoice-filters" aria-label="Filtres des factures">
+      <label class="invoice-filter-field invoice-filter-query" for="invoice-search">Recherche facture / client<input class="input" id="invoice-search" type="search" autocomplete="off" placeholder="N° de facture, nom ou courriel…"></label>
+      <label class="invoice-filter-field" for="invoice-status-filter">Statut<select class="input" id="invoice-status-filter"><option value="">Tous les statuts</option><option value="payee">Payée</option><option value="en_attente">En attente</option><option value="impayee">Impayée</option></select></label>
+      <label class="invoice-filter-field" for="invoice-due-from">Échéance à partir du<input class="input" id="invoice-due-from" type="date"></label>
+      <label class="invoice-filter-field" for="invoice-due-to">Échéance jusqu’au<input class="input" id="invoice-due-to" type="date"></label>
+      <label class="invoice-filter-field" for="invoice-amount-min">Montant TTC (€)<span class="invoice-filter-range"><input class="input" id="invoice-amount-min" type="number" min="0" step="0.01" placeholder="Min" aria-label="Montant minimum"><input class="input" id="invoice-amount-max" type="number" min="0" step="0.01" placeholder="Max" aria-label="Montant maximum"></span></label>
+      <button class="btn btn-secondary" id="invoice-filters-reset" type="button">Effacer</button>
+    </section>
+    <p id="invoice-filter-result" class="invoice-filter-result" role="status" aria-live="polite"></p>
     <div class="invoice-table-card"><table class="table">
-      <thead><tr><th>Facture</th><th>Client<label class="sr-only" for="invoice-client-search">Rechercher un client</label><input class="invoice-client-search" id="invoice-client-search" type="search" autocomplete="off" placeholder="Nom ou courriel du client…"></th><th>Échéance</th><th>TTC</th><th>Statut</th><th>Relances</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Facture</th><th>Client</th><th>Échéance</th><th>TTC</th><th>Statut</th><th>Relances</th><th>Actions</th></tr></thead>
       <tbody id="admin-invoices"><tr><td colspan="7">Saisissez le jeton et chargez la liste.</td></tr></tbody>
     </table></div>
+    <dialog class="invoice-detail-dialog" id="invoice-detail-dialog" aria-labelledby="invoice-detail-title">
+      <div class="invoice-detail-head"><h2 id="invoice-detail-title">Détail de la facture</h2><button class="btn btn-secondary" id="invoice-detail-close" type="button" aria-label="Fermer le détail">Fermer</button></div>
+      <dl class="invoice-detail-body" id="invoice-detail-body"></dl>
+      <div class="invoice-detail-foot"><button class="btn btn-secondary" id="invoice-detail-pdf" type="button">Ouvrir le PDF</button></div>
+    </dialog>
   </main>
-  <script src="/admin/factures.js?v=client-search-1"></script>
+  <script src="/admin/factures.js?v=invoice-filters-detail-1"></script>
 </body>
 </html>

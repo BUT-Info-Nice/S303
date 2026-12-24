@@ -3,7 +3,16 @@
   var tokenInput = document.getElementById('admin-token');
   var body = document.getElementById('admin-invoices');
   var statusNode = document.getElementById('admin-status');
-  var clientSearch = document.getElementById('invoice-client-search');
+  var searchInput = document.getElementById('invoice-search');
+  var statusFilter = document.getElementById('invoice-status-filter');
+  var dueFrom = document.getElementById('invoice-due-from');
+  var dueTo = document.getElementById('invoice-due-to');
+  var amountMin = document.getElementById('invoice-amount-min');
+  var amountMax = document.getElementById('invoice-amount-max');
+  var filterResult = document.getElementById('invoice-filter-result');
+  var detailDialog = document.getElementById('invoice-detail-dialog');
+  var detailBody = document.getElementById('invoice-detail-body');
+  var selectedInvoice = null;
   var invoiceCache = [];
   var token = '';
 
@@ -27,18 +36,73 @@
   function normalize(value) {
     return String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
   }
+  function formatMoney(value) { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Number(value || 0)); }
+  function formatDate(value) {
+    if (!value) return '—';
+    var date = new Date(String(value).slice(0, 10) + 'T00:00:00Z');
+    return isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', dateStyle: 'long' }).format(date);
+  }
+  function openDetails(invoice) {
+    selectedInvoice = invoice;
+    detailBody.replaceChildren();
+    var statuses = { payee: 'Payée', impayee: 'Impayée', en_attente: 'En attente' };
+    [
+      ['Numéro', invoice.numero], ['Client', invoice.client_nom], ['Adresse courriel', invoice.client_email],
+      ['Date d’émission', formatDate(invoice.date_emission)], ['Échéance', formatDate(invoice.echeance)],
+      ['Type', invoice.type], ['Montant HT', formatMoney(invoice.montant_ht)],
+      ['Montant TTC', formatMoney(invoice.montant_ttc)], ['Statut', statuses[invoice.statut] || invoice.statut],
+      ['Relances', Number(invoice.rappel_count || 0) + ' / 3'], ['Commande associée', invoice.commande_id || '—'],
+    ].forEach(function (pair) {
+      var wrapper = document.createElement('div'); wrapper.className = 'invoice-detail-item';
+      var term = document.createElement('dt'); term.textContent = pair[0];
+      var value = document.createElement('dd'); value.textContent = String(pair[1] == null ? '—' : pair[1]);
+      wrapper.append(term, value); detailBody.appendChild(wrapper);
+    });
+    document.getElementById('invoice-detail-title').textContent = 'Facture ' + invoice.numero;
+    detailDialog.showModal();
+  }
+  function openPdf(invoice) {
+    var popup = window.open('about:blank', '_blank');
+    return fetch('/api/admin/invoices/' + encodeURIComponent(invoice.id) + '/pdf', {
+      headers: { Accept: 'application/pdf', Authorization: 'Bearer ' + token },
+    }).then(function (response) {
+      if (!response.ok) throw new Error('Impossible de charger le PDF (HTTP ' + response.status + ').');
+      return response.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      if (popup) { popup.location.href = url; }
+      else {
+        var link = document.createElement('a'); link.href = url;
+        link.download = 'facture-' + String(invoice.numero).replace(/[^A-Za-z0-9._-]/g, '_') + '.pdf';
+        link.click();
+      }
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    }).catch(function (error) { if (popup) popup.close(); throw error; });
+  }
   function render(invoices) {
     body.replaceChildren();
-    var query = normalize(clientSearch ? clientSearch.value.trim() : '');
-    var visibleInvoices = query ? invoices.filter(function (invoice) {
-      return normalize(invoice.client_nom + ' ' + invoice.client_email).indexOf(query) !== -1;
-    }) : invoices;
+    var query = normalize(searchInput.value.trim());
+    var min = amountMin.value === '' ? null : Number(amountMin.value);
+    var max = amountMax.value === '' ? null : Number(amountMax.value);
+    var visibleInvoices = invoices.filter(function (invoice) {
+      var matchesQuery = !query || normalize(invoice.numero + ' ' + invoice.client_nom + ' ' + invoice.client_email).indexOf(query) !== -1;
+      var amount = Number(invoice.montant_ttc || 0);
+      return matchesQuery && (!statusFilter.value || invoice.statut === statusFilter.value) &&
+        (!dueFrom.value || String(invoice.echeance || '') >= dueFrom.value) &&
+        (!dueTo.value || String(invoice.echeance || '') <= dueTo.value) &&
+        (min === null || amount >= min) && (max === null || amount <= max);
+    });
+    filterResult.textContent = invoices.length ? visibleInvoices.length + ' facture(s) affichée(s) sur ' + invoices.length + '.' : '';
     visibleInvoices.forEach(function (invoice) {
       var row = document.createElement('tr');
       cell(row, invoice.numero); cell(row, invoice.client_nom + ' — ' + invoice.client_email);
       cell(row, invoice.echeance); cell(row, new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(invoice.montant_ttc||0))); statusCell(row,invoice.statut); cell(row, Number(invoice.rappel_count||0)+' / 3');
       var actions = document.createElement('td'); actions.className='invoice-actions-cell';
       var groups=document.createElement('div');groups.className='invoice-action-groups';
+      var viewActions=document.createElement('div');viewActions.className='invoice-view-actions';
+      var detailButton=document.createElement('button');detailButton.type='button';detailButton.className='btn btn-secondary';detailButton.textContent='Voir le détail';detailButton.setAttribute('aria-label','Voir le détail de la facture '+invoice.numero);detailButton.addEventListener('click',function(){openDetails(invoice);});viewActions.appendChild(detailButton);
+      var pdfButton=document.createElement('button');pdfButton.type='button';pdfButton.className='btn btn-secondary';pdfButton.textContent='Ouvrir le PDF';pdfButton.addEventListener('click',function(){pdfButton.disabled=true;openPdf(invoice).catch(function(error){statusNode.textContent=error.message;}).finally(function(){pdfButton.disabled=false;});});viewActions.appendChild(pdfButton);
+      groups.appendChild(viewActions);
       var workflow=document.createElement('section');workflow.className='invoice-action-group';var workflowTitle=document.createElement('h3');workflowTitle.textContent='Gestion de la facture';var workflowFields=document.createElement('div');workflowFields.className='invoice-workflow-fields';
       workflow.appendChild(workflowTitle);workflow.appendChild(workflowFields);
       actionButton(workflowFields, 'Relancer', function () { return request('admin/invoices/' + invoice.id + '/reminders', {}); });
@@ -60,13 +124,27 @@
       groups.append(workflow,credit);actions.appendChild(groups);
       row.appendChild(actions); body.appendChild(row);
     });
-    if (!visibleInvoices.length) { var row = document.createElement('tr'); cell(row, query ? 'Aucun client ne correspond à cette recherche.' : 'Aucune facture.'); row.firstChild.colSpan = 7; body.appendChild(row); }
+    if (!visibleInvoices.length) { var row = document.createElement('tr'); cell(row, 'Aucune facture ne correspond à ces filtres.'); row.firstChild.colSpan = 7; body.appendChild(row); }
   }
   function load() {
     token = tokenInput.value.trim();
     if (!token) return Promise.reject(new Error('Le jeton administrateur est requis.'));
     return request('admin/invoices').then(function (payload) { invoiceCache = payload.invoices || []; render(invoiceCache); statusNode.textContent = 'Factures chargées.'; });
   }
-  if (clientSearch) clientSearch.addEventListener('input', function () { render(invoiceCache); });
+  [searchInput, statusFilter, dueFrom, dueTo, amountMin, amountMax].forEach(function (filter) {
+    filter.addEventListener(filter.tagName === 'INPUT' ? 'input' : 'change', function () { render(invoiceCache); });
+  });
+  document.getElementById('invoice-filters-reset').addEventListener('click', function () {
+    [searchInput, statusFilter, dueFrom, dueTo, amountMin, amountMax].forEach(function (filter) { filter.value = ''; });
+    render(invoiceCache);
+  });
+  document.getElementById('invoice-detail-close').addEventListener('click', function () { detailDialog.close(); });
+  document.getElementById('invoice-detail-pdf').addEventListener('click', function (event) {
+    var button = event.currentTarget;
+    if (!selectedInvoice) return;
+    button.disabled = true;
+    openPdf(selectedInvoice).catch(function (error) { statusNode.textContent = error.message; }).finally(function () { button.disabled = false; });
+  });
+  detailDialog.addEventListener('click', function (event) { if (event.target === detailDialog) detailDialog.close(); });
   document.getElementById('load-invoices').addEventListener('click', function () { load().catch(function (e) { statusNode.textContent = e.message; }); });
 })();

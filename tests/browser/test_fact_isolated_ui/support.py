@@ -107,7 +107,8 @@ def run(case: str) -> int:
                 elif path == "/api/invoices/9182/send" and req.method == "POST":
                     route.fulfill(status=201, content_type="application/json", body=json.dumps({"notification":{"status":"recorded","recipient":"fact@example.invalid","event_id":"fixture-event"}}))
                 elif path == "/api/admin/invoices":
-                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices":[{**invoice,"client_nom":"FACT test","client_email":"fact@example.invalid","rappel_count":reminder_count}]}))
+                    second_invoice = {**invoice, "id": 9183, "numero": "F-2026-9183", "statut": "impayee", "montant_ttc": "48.00", "client_nom": "Autre client", "client_email": "autre@example.invalid", "rappel_count": 1}
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoices":[{**invoice,"client_nom":"FACT test","client_email":"fact@example.invalid","rappel_count":reminder_count}, second_invoice]}))
                 elif path.endswith("/reminders") and path.startswith("/api/admin/invoices/"):
                     reminder_count += 1
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"invoice_id":9182,"rappel_count":reminder_count,"services_suspended":1 if reminder_count==3 else 0,"notification":"recorded"}))
@@ -198,13 +199,29 @@ def run(case: str) -> int:
                 status.get_by_text("fact@example.invalid").wait_for(timeout=5000)
                 check(any(m == "POST" and path == "/api/invoices/9182/send" for m,path,_ in calls),
                       "clic d'envoi facture absent de l'API")
-            elif case in {"FACT-14", "FACT-15", "FACT-17"}:
+            elif case in {"FACT-06", "FACT-14", "FACT-15", "FACT-17"}:
                 page.goto(base + "/admin/factures.html", wait_until="domcontentloaded")
                 page.locator("#admin-token").fill("fact-fixture-admin")
                 page.locator("#load-invoices").click()
                 page.locator("#admin-invoices tr").first.wait_for()
-                if case == "FACT-14":
-                    page.get_by_role("button", name="Relancer").click()
+                if case == "FACT-06":
+                    page.get_by_role("button", name="Voir le détail de la facture F-2026-9182").click()
+                    dialog = page.get_by_role("dialog", name="Facture F-2026-9182")
+                    dialog.wait_for(state="visible")
+                    check("fact@example.invalid" in dialog.inner_text() and "12,00" in dialog.inner_text(),
+                          "détail facture sans client ou montant TTC")
+                    dialog.get_by_role("button", name="Fermer le détail").click()
+                    check(not dialog.is_visible(), "dialogue de détail ne se ferme pas")
+                elif case == "FACT-14":
+                    page.locator("#invoice-status-filter").select_option("impayee")
+                    check(page.locator("#admin-invoices tr").count() == 1 and "F-2026-9183" in page.locator("#admin-invoices").inner_text(),
+                          "filtre statut impayée incorrect")
+                    page.locator("#invoice-search").fill("FACT test")
+                    check(page.locator("#admin-invoices").inner_text().strip() == "Aucune facture ne correspond à ces filtres.",
+                          "recherche et statut combinés incorrectement")
+                    page.get_by_role("button", name="Effacer").click()
+                    check(page.locator("#admin-invoices tr").count() == 2, "réinitialisation des filtres incorrecte")
+                    page.get_by_role("button", name="Relancer").first.click()
                     check(any(m == "POST" and path.endswith("/reminders") for m,path,_ in calls),
                           "bouton de relance sans POST admin")
                 elif case == "FACT-15":
