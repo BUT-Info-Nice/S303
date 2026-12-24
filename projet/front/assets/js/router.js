@@ -11,7 +11,7 @@
     '/contact': '/assets/js/views/contact.js',
     '/espace-client': '/assets/js/views/login.js',
     '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js',
-    '/espace-client/commande': '/assets/js/views/checkout.js?v=cart-table-1',
+    '/espace-client/commande': '/assets/js/views/checkout.js?v=cart-actions-1',
     '/inscription': '/assets/js/views/register.js',
   };
   var aliases = {

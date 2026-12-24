@@ -634,6 +634,37 @@ h4 {
   font-weight: 750;
 }
 .checkout-cart-table tfoot td { white-space: nowrap; }
+.checkout-remove-button {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #b91c1c;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.checkout-remove-button:hover {
+  background: #b91c1c;
+  box-shadow: 0 2px 6px rgba(185, 28, 28, .25);
+  transform: translateY(-1px);
+}
+.checkout-remove-button:focus-visible {
+  outline: 3px solid rgba(220, 38, 38, .25);
+  outline-offset: 2px;
+}
+.checkout-remove-button:disabled { opacity: .6; cursor: wait; }
+.checkout-remove-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
 @media (max-width: 640px) {
   .checkout-cart-table { font-size: .82rem; }
   .checkout-cart-table th,

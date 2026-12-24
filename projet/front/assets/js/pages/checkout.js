@@ -31,7 +31,7 @@
     table.className = 'checkout-cart-table';
     var head = document.createElement('thead');
     var headerRow = document.createElement('tr');
-    ['Produit', 'Nb produits', 'Périodicité de paiement', 'Total HT'].forEach(function (label) {
+    ['Produit', 'Nb produits', 'Périodicité de paiement', 'Total HT', 'Action'].forEach(function (label) {
       var th = document.createElement('th');
       th.scope = 'col';
       th.textContent = label;
@@ -44,7 +44,9 @@
     var periodicityNode = document.getElementById('invoice-type');
     var periodicity = periodicityNode && periodicityNode.selectedOptions.length
       ? periodicityNode.selectedOptions[0].textContent : 'Ponctuelle';
-    rows.forEach(function (item) {
+    Object.entries(cart || {}).forEach(function (entry) {
+      var itemId = entry[0];
+      var item = entry[1];
       var row = document.createElement('tr');
       var lineTotal = Number(item.qte || 0) * Number(item.prix_ht || 0);
       total += lineTotal;
@@ -53,6 +55,22 @@
         cell.textContent = value;
         row.appendChild(cell);
       });
+      var actionCell = document.createElement('td');
+      var removeButton = document.createElement('button');
+      removeButton.type = 'button';
+      removeButton.className = 'checkout-remove-button';
+      removeButton.setAttribute('aria-label', 'Supprimer ' + item.offre_id + ' du panier');
+      removeButton.title = 'Supprimer ce produit';
+      removeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg>';
+      removeButton.addEventListener('click', function () {
+        removeButton.disabled = true;
+        api.cart.remove(itemId).then(renderCart).catch(function (error) {
+          removeButton.disabled = false;
+          fail(error);
+        });
+      });
+      actionCell.appendChild(removeButton);
+      row.appendChild(actionCell);
       body.appendChild(row);
     });
     table.appendChild(body);
@@ -60,7 +78,7 @@
     var totalRow = document.createElement('tr');
     var totalLabel = document.createElement('th');
     totalLabel.scope = 'row';
-    totalLabel.colSpan = 3;
+    totalLabel.colSpan = 4;
     totalLabel.textContent = 'Total du panier';
     var totalCell = document.createElement('td');
     totalCell.textContent = money(total) + ' HT';
