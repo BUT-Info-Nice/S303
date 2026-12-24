@@ -13,6 +13,11 @@
 
 ## 1. Synthèse
 
+### Re-test récent sur le serveur (`100.64.0.4`)
+
+Un nouvel appel du générateur depuis `sae-server` a rapporté les résultats suivants : ping vers `100.64.0.3` réussi; GET HTTP accueil et `/api/offers` réussis au niveau curl; HTTPS avec `-k` réussi; HTTPS strict échoué avec code curl `60`; inspection du certificat, `apache2ctl configtest` et `apachectl -S` retournés avec code `0`. Les tests unitaires ont également retourné `0`. Le transcript communiqué ne contient ni le texte exact de l'erreur curl 60, ni le code HTTP affiché, ni les champs du certificat; le détail est à examiner dans les fichiers générés localement sur la VM (`PREUVES_TERMINAL_server.md` et PNG). Cette exécution confirme que le service TLS répond lorsqu'on ignore la validation, mais **ne confirme pas** la confiance TLS stricte. Elle est postérieure et distincte des validations historiques réussies rapportées ci-dessous.
+
+
 Les premiers essais visaient `https://100.127.64.111/`, mais cette adresse n’apparaissait pas dans le `tailscale status` du client et la connexion TCP au port 443 expirait. La VM serveur réellement présente dans le tailnet était `sae-server-vm`, à l’adresse `100.64.0.4`.
 
 Depuis le client, `tailscale ping 100.64.0.4` a reçu des réponses par le relais `DERP(maison)`. Une requête HTTPS directe vers l’adresse IP a ensuite abouti en TLS 1.3 et Apache a répondu HTTP 200, mais le certificat présenté était `CN=sae-server.webclient.fr` et était auto-signé. Cette requête IP ne sélectionnait pas le VirtualHost attendu pour le nom historique.

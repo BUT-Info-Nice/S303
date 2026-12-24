@@ -34,9 +34,56 @@ python3 projet/tests-manuels/generer_preuves_terminal.py --role client
 
 Prérequis : Python 3, Pillow, `iproute2`, `iputils-ping`, `curl`, OpenSSL et (pour la capture serveur) `sudo -n apachectl`. La suite unitaire est lancée depuis le dépôt cloné. Le programme ne change pas la configuration système. Il ne génère jamais de clé privée ni de certificat de test dans `/etc`.
 
-Par défaut, les tests utilisent le réseau des captures : serveur `192.168.100.1`, client `192.168.100.2`, HTTP `webclient.fr` et TLS `datamining.sae.fr`. Pour le contexte Tailscale historique, définir explicitement les adresses et noms correspondants avant l'exécution, par exemple `SAE_SERVER_IP=100.64.0.4 SAE_CLIENT_IP=100.64.0.3`; le nom et la validité du certificat doivent également correspondre à l'état réel du serveur.
+Par défaut, les tests ciblent le réseau Tailscale documenté : serveur `100.64.0.4`, client `100.64.0.3`, HTTP `webclient.fr` et TLS `datamining.sae.fr`. Les sorties récentes de `sae-server` confirment `100.64.0.4` comme adresse Tailscale du serveur; l'adresse actuelle du client doit être relevée sur cette VM avant de conclure à la joignabilité. Les trois captures originales `192.168.100.1/.2` sont un autre contexte. Pour un réseau différent, définir `SAE_SERVER_IP` et `SAE_CLIENT_IP`; le nom et le certificat TLS doivent correspondre à l'état réel du serveur.
 
 Le générateur capture tests unitaires provisioning, `ip a`, `ip route`, ping vers l'autre VM, GET HTTP de `/` et `/api/offers`, GET HTTPS strict, GET HTTPS diagnostique avec `-k`, lecture du certificat présenté avec SNI (sujet, émetteur, dates, SAN), et sur le serveur `apache2ctl configtest` et `apachectl -S`. Les codes retour restent visibles; un échec n'est pas remplacé par une sortie de succès. Les captures ne sont une preuve que si le script a été exécuté sur la VM et les paramètres sont ceux de cette exécution.
+
+## Exécution réellement rapportée — `sae-server`
+
+L'utilisateur a ensuite exécuté le générateur sur `sae-server` et a fourni le transcript ci-dessous. Il s'agit d'un résultat observé et rapporté, distinct des trois captures originales. Les sorties détaillées `ip a`, `ip route` et les messages d'erreur des outils n'étaient pas présents dans le transcript partagé; ils ne sont donc pas reconstitués ici.
+
+| Contrôle | Résultat rapporté | Lecture prudente |
+|---|---:|---|
+| Tests unitaires provisioning | code retour 0 | La suite appelée par le script a réussi dans cet environnement. |
+| `ip a`, `ip route` | code retour 0 | Les commandes ont fonctionné; leurs sorties détaillées ne sont pas incluses dans le transcript. |
+| Ping vers `192.168.100.2` | code retour 1 | Le pair n'a pas répondu au test; cela ne permet pas à lui seul de déterminer la cause. |
+| GET HTTP accueil et API | code retour 28 pour chacun | `curl` a expiré selon le code retourné; aucun HTTP 200 n'est établi. |
+| GET HTTPS strict et diagnostic `-k` | code retour 28 pour chacun | Les connexions ont expiré; `-k` ne résout pas une absence de connexion TCP. |
+| `sudo -n apache2ctl configtest`, `sudo -n apachectl -S` | code retour 1 chacun | L'inspection Apache n'a pas réussi; transcript détaillé absent, donc impossible de conclure si c'est sudo ou Apache. |
+| Inspection certificat TLS | code retour 1 | Aucun certificat n'a été inspecté avec succès dans cette exécution. |
+
+Les tests HTTP(S) visaient `192.168.100.1` (adresse de la VM serveur telle que fournie dans les captures), alors que l'exécution se faisait depuis `sae-server`. Le ping visait `192.168.100.2` (adresse client). Ces échecs ne prouvent pas que l'application ou TLS est défectueux : il faut d'abord confirmer les adresses/routes réellement actives avec les sorties complètes, la joignabilité entre VM, l'écoute des ports et les services. Le code 28 de curl indique une échéance de délai; ne pas interpréter le HTTP `000` implicite comme un statut HTTP renvoyé par le serveur.
+
+### Pistes de diagnostic à exécuter sur la VM serveur
+
+```bash
+ip -br address
+ip route
+ping -c 3 -W 2 192.168.100.2
+sudo -v
+sudo apache2ctl configtest
+sudo apachectl -S
+sudo systemctl --no-pager --full status apache2
+sudo ss -ltnp | grep -E ':(80|443)\\b'
+```
+
+Sur le client, relever également `ip -br address`, `ip route` et `ping -c 3 -W 2 192.168.100.1`. Si l'adressage réel diffère des paramètres de test, relancer avec `SAE_SERVER_IP` et `SAE_CLIENT_IP` adaptés. Sur le serveur, une fois la connectivité vérifiée, contrôler le VirtualHost réellement actif et l'état Apache avant de répéter les GET. Ne pas relancer en `sudo -n` si sudo demande un mot de passe; exécuter les commandes d'inspection avec les droits autorisés. Ces pistes ne sont pas des résultats d'exécution.
+
+## Diagnostic exécuté sur `sae-server` — résultats complémentaires
+
+Le transcript fourni après l'échec des premiers contrôles donne les sorties détaillées suivantes. Il établit la configuration **de cette exécution** : `enp0s8=192.168.56.10/24` (pas `192.168.100.1`), route locale `192.168.56.0/24`, et interface Tailscale `100.64.0.4/32`. L'interface `enp0s3` est `10.0.2.15/24`. Apache est actif et écoute sur `*:80` et `*:443`; `apache2ctl configtest` retourne `Syntax OK`. `apachectl -S` montre les VHosts `datamining.fr` (défaut) et `webclient.fr`, avec alias `datamining.sae.fr` sur les deux ports.
+
+Le ping `192.168.100.2` a échoué (3 envoyés, 0 reçus). Les résultats précédents avaient ciblé `192.168.100.1`, adresse absente de cette configuration serveur. Les délais curl vers cette adresse ne constituent donc pas un test valide du serveur observé. Le décalage avec les premières captures `192.168.100.1/.2` est maintenant confirmé comme différence entre deux états/contextes de VM; les captures fournies ne décrivent pas l'adressage actuel affiché par `ip -br address`.
+
+`sudo -v` a demandé le mot de passe puis les commandes Apache suivantes ont réussi. Cela explique les codes 1 du générateur avec `sudo -n`: `-n` interdit la demande interactive de mot de passe. Ce n'était pas un échec de syntaxe ou d'état Apache. Apache est `active (running)` et les sockets affichent les ports 80 et 443 en écoute. Le transcript ne montre toutefois pas encore de requête HTTP(S) réussie ni l'inspection du certificat avec la bonne adresse; la connectivité depuis le client reste à tester.
+
+Pour retester depuis le serveur lui-même sans viser l'adresse obsolète des captures, les valeurs connues sont `SAE_SERVER_IP=100.64.0.4` (Tailscale) et le nom `datamining.sae.fr`. Depuis le client, viser l'adresse réellement joignable après vérification de `ip -br address` côté client. Ne pas supposer que le client est `192.168.100.2` sur le contexte actuel.
+
+### Nouvelle exécution du générateur sur `sae-server` avec Tailscale
+
+Le transcript fourni indique cette fois `SAE_SERVER_IP=100.64.0.4` et `SAE_CLIENT_IP=100.64.0.3`, lancé en root. Les codes retour rapportés : tests unitaires, `ip a`, `ip route`, ping du pair, GET HTTP accueil/API, GET HTTPS diagnostique `-k`, `apache2ctl configtest`, `apachectl -S` et lecture du certificat présenté : **0**. Le GET HTTPS strict retourne **60**. La génération du fichier `PREUVES_TERMINAL_server.md` est annoncée, mais ce fichier généré n'est pas inclus dans le transcript fourni; consulter les PNG et sorties détaillées générés sur la VM pour les statuts HTTP, le texte d'erreur TLS et le certificat inspecté.
+
+Lecture : la communication avec `100.64.0.3` répond désormais au ping, les requêtes HTTP réussissent au niveau curl et l'endpoint HTTPS répond en mode diagnostic en ignorant la validation du certificat. Le code curl 60 en mode strict indique un problème de validation TLS (par exemple confiance, dates ou nom); le code seul ne permet pas d'en identifier la cause. Ce résultat **ne valide pas** la confiance TLS. Examiner le message capturé par curl et le SAN/issuer/validité capturés par OpenSSL avant de choisir une correction. Ne pas utiliser `-k` comme contournement permanent.
 
 ## Commandes de procédure — à distinguer des captures
 

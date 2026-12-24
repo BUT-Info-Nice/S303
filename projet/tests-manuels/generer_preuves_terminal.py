@@ -11,9 +11,10 @@ Examples:
   python3 projet/tests-manuels/generer_preuves_terminal.py --role server
   python3 projet/tests-manuels/generer_preuves_terminal.py --role client
 
-Network defaults follow the latest supplied VM screenshots (server .100.1,
-client .100.2). Override with SAE_SERVER_IP / SAE_CLIENT_IP when running the
-separate Tailscale setup (documented addresses differ).
+Network defaults follow the documented Tailscale VM pair (server .4, client .3).
+The later terminal run shows server .4 and enp0s8 .56.10; the client address
+must be confirmed on that VM. Override with SAE_SERVER_IP / SAE_CLIENT_IP for
+any other current network configuration.
 """
 from __future__ import annotations
 
@@ -293,8 +294,8 @@ def main() -> int:
         parser.error("python3 est requis")
 
     role = detect_role(args.role)
-    server_ip = os.environ.get("SAE_SERVER_IP", "192.168.100.1")
-    client_ip = os.environ.get("SAE_CLIENT_IP", "192.168.100.2")
+    server_ip = os.environ.get("SAE_SERVER_IP", "100.64.0.4")
+    client_ip = os.environ.get("SAE_CLIENT_IP", "100.64.0.3")
     http_host = os.environ.get("SAE_HTTP_HOST", "webclient.fr")
     tls_host = os.environ.get("SAE_TLS_HOST", "datamining.sae.fr")
     out = args.output or (MANUAL / "preuves-terminal" / f"{date.today().isoformat()}_{role}")
