@@ -151,8 +151,14 @@
 
     var percent = Math.max(0, Math.min(100, (used / total) * 100));
     var progress = D.el('div', 'progress' + (percent >= 75 ? ' warn' : ''));
+    progress.setAttribute('role', 'progressbar');
+    progress.setAttribute('aria-label', 'Espace utilisé');
+    progress.setAttribute('aria-valuemin', '0');
+    progress.setAttribute('aria-valuemax', '100');
+    progress.setAttribute('aria-valuenow', String(Math.round(percent)));
     var bar = D.el('div', 'bar');
-    bar.style.width = percent.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + '%';
+    // CSS numeric values require a dot decimal separator; locale formatting yields invalid values such as "65,9%".
+    bar.style.width = percent.toFixed(1) + '%';
     progress.appendChild(bar);
     noteNode.appendChild(progress);
     noteNode.appendChild(document.createTextNode(Math.round(percent) + ' % utilisés'));

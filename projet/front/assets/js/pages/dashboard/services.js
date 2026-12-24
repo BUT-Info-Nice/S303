@@ -154,11 +154,12 @@
       row.appendChild(statusCell);
       var actionCell = D.el('td', 'center');
       if (invoice.id) {
+        var actions = D.el('div', 'invoice-actions');
         var pdf = D.el('a', 'btn btn-ghost btn-sm', 'PDF');
         pdf.href = D.api.invoices.pdfUrl(invoice.id);
         pdf.target = '_blank';
         pdf.rel = 'noopener';
-        actionCell.appendChild(pdf);
+        actions.appendChild(pdf);
         var send = D.el('button', 'btn btn-secondary btn-sm', 'Envoyer par courriel');
         send.type = 'button';
         send.addEventListener('click', function () {
@@ -169,7 +170,8 @@
             D.setText('invoice-action-status', D.api.error.message(error, 'Envoi de la facture impossible.'));
           }).finally(function () { send.disabled = false; });
         });
-        actionCell.appendChild(send);
+        actions.appendChild(send);
+        actionCell.appendChild(actions);
       } else {
         actionCell.textContent = '—';
       }
