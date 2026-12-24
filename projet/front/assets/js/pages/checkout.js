@@ -27,13 +27,47 @@
     itemsNode.replaceChildren();
     var rows = Object.values(cart || {});
     if (!rows.length) { itemsNode.textContent = 'Votre panier est vide.'; return; }
-    var list = document.createElement('ul');
-    rows.forEach(function (item) {
-      var row = document.createElement('li');
-      row.textContent = item.offre_id + ' — ' + item.qte + ' × ' + money(item.prix_ht) + ' HT';
-      list.appendChild(row);
+    var table = document.createElement('table');
+    table.className = 'checkout-cart-table';
+    var head = document.createElement('thead');
+    var headerRow = document.createElement('tr');
+    ['Produit', 'Nb produits', 'Périodicité de paiement', 'Total HT'].forEach(function (label) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      headerRow.appendChild(th);
     });
-    itemsNode.appendChild(list);
+    head.appendChild(headerRow);
+    table.appendChild(head);
+    var body = document.createElement('tbody');
+    var total = 0;
+    var periodicityNode = document.getElementById('invoice-type');
+    var periodicity = periodicityNode && periodicityNode.selectedOptions.length
+      ? periodicityNode.selectedOptions[0].textContent : 'Ponctuelle';
+    rows.forEach(function (item) {
+      var row = document.createElement('tr');
+      var lineTotal = Number(item.qte || 0) * Number(item.prix_ht || 0);
+      total += lineTotal;
+      [item.offre_id, String(item.qte), periodicity, money(lineTotal) + ' HT'].forEach(function (value) {
+        var cell = document.createElement('td');
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    var foot = document.createElement('tfoot');
+    var totalRow = document.createElement('tr');
+    var totalLabel = document.createElement('th');
+    totalLabel.scope = 'row';
+    totalLabel.colSpan = 3;
+    totalLabel.textContent = 'Total du panier';
+    var totalCell = document.createElement('td');
+    totalCell.textContent = money(total) + ' HT';
+    totalRow.append(totalLabel, totalCell);
+    foot.appendChild(totalRow);
+    table.appendChild(foot);
+    itemsNode.appendChild(table);
   }
   function loadCart() { return api.cart.get().then(renderCart); }
   function renderQuote(quote) {
@@ -78,6 +112,9 @@
     });
   }).catch(fail);
   loadCart().catch(fail);
+  document.getElementById('invoice-type').addEventListener('change', function () {
+    loadCart().catch(fail);
+  });
   document.getElementById('add-offer').addEventListener('click', function () {
     var offer = offerSelect.value;
     var options = offer === 'domaine' ? { extension: 'fr' } : (offer === 'mail-lot' ? { lot: 1000 } : {});
