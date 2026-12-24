@@ -23,7 +23,7 @@ python tests/browser/capture_report_screenshots.py \
   --headed
 ```
 
-Le domaine n’a pas de valeur par défaut : le script n’ira pas visiter un site arbitraire. Les pages accueil, offres, serveurs, domaines, documentation, contact, connexion et inscription sont capturées si elles répondent. Le script fait défiler la page pour déclencher les contenus différés puis enregistre une capture pleine page.
+Comme les autres outils Playwright du dépôt, l’URL par défaut est `http://dataminer.sae.fr`; elle peut être remplacée par `SAE_BASE_URL` ou par `--base-url`. Vérifie que cette URL correspond bien à l’environnement que tu veux documenter. Les pages accueil, offres, serveurs, domaines, documentation, contact, connexion et inscription sont capturées si elles répondent. Le script fait défiler la page pour déclencher les contenus différés puis enregistre une capture pleine page.
 
 ## Espace client et parcours de devis
 
@@ -56,6 +56,18 @@ python tests/browser/capture_report_screenshots.py \
 ```
 
 Le jeton admin est demandé sans écho et reste en mémoire dans l’onglet; il n’est pas écrit dans le manifeste ni dans une URL. Les captures couvrent les sections présentes de la console. N’utilise qu’un jeu de données de démonstration et contrôle les captures avant partage : les tableaux peuvent présenter des coordonnées ou des données réelles.
+
+## Tests Playwright qui préparent une base SQL isolée
+
+Le script de captures ci-dessus ne se connecte pas directement à SQL. Les suites d’intégration qui créent et nettoient des schémas temporaires proposent déjà l’option `--admin-via-sudo` pour les installations MariaDB locales configurées en authentification socket, par exemple :
+
+```bash
+python tests/browser/run_reg_suite.py --admin-via-sudo
+python tests/browser/run_dom_suite.py --admin-via-sudo
+python tests/browser/run_cart_suite.py --admin-via-sudo
+```
+
+Cette option utilise `sudo mysql` localement; sudo peut demander le mot de passe système dans le terminal. Elle n’est pas nécessaire pour les captures Playwright et ne doit pas être ajoutée à leur commande. Les suites n’utilisent cette voie que lorsqu’elles doivent créer/supprimer leurs schémas de test jetables.
 
 ## Résultat et vérification avant insertion dans le rapport
 

@@ -13,8 +13,6 @@ import getpass
 import json
 import os
 import re
-import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -206,7 +204,7 @@ def capture_admin(page, base: str, out: Path, manifest: list[dict]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default=os.getenv("SAE_REPORT_BASE_URL"), help="URL de l'environnement de recette (aucune URL par défaut)")
+    parser.add_argument("--base-url", default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"), help="URL de base (défaut SAE_BASE_URL ou http://dataminer.sae.fr)")
     parser.add_argument("--output", type=Path, default=None, help="Dossier de sortie; par défaut captures-rapport/AAAA-MM-JJ_HHMMSS")
     parser.add_argument("--no-public", action="store_true", help="Ne pas capturer les pages publiques")
     parser.add_argument("--client", action="store_true", help="Se connecter au compte client de démonstration et capturer l'espace client")
@@ -219,7 +217,7 @@ def main() -> int:
         parser.error("--place-order nécessite --checkout")
     base = (args.base_url or "").strip()
     if not base:
-        parser.error("Indique --base-url ou SAE_REPORT_BASE_URL; aucun site public ne sera choisi automatiquement.")
+        parser.error("URL vide : indique --base-url ou configure SAE_BASE_URL.")
     parsed = urlsplit(base)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         parser.error("URL invalide; fournis une URL http(s) sans identifiants intégrés.")
