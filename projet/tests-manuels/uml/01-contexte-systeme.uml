@@ -1,7 +1,6 @@
 @startuml
 title Contexte système — DataMining (C4 niveau 1)
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

@@ -1,7 +1,6 @@
 @startuml
 title Packages — organisation PHP et flux de dépendance
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

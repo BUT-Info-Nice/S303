@@ -1,7 +1,6 @@
 @startuml
 title Déploiement — environnement logique de recette
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

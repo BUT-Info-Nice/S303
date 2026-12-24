@@ -1,7 +1,6 @@
 @startuml
 title Classes métier — modèle conceptuel
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

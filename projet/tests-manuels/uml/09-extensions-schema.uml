@@ -1,7 +1,6 @@
 @startuml
 title Extensions du schéma — migrations
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

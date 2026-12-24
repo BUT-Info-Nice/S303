@@ -1,7 +1,6 @@
 @startuml
 title Modèle de données — entités métier principales
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

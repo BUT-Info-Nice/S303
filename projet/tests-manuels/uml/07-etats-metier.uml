@@ -1,7 +1,6 @@
 @startuml
 title États métier — commande, facture, service
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

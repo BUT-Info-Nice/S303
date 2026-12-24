@@ -1,7 +1,6 @@
 @startuml
 title Activité — parcours d’achat et échecs
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

@@ -1,7 +1,6 @@
 @startuml
 title Cas d’utilisation — fonctionnalités principales
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

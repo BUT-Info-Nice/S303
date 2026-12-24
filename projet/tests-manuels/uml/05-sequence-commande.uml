@@ -1,7 +1,6 @@
 @startuml
 title Séquence — devis, commande et facture
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12

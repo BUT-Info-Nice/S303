@@ -1,7 +1,6 @@
 @startuml
 title Composants — application PHP réellement identifiée
 
-!theme plain
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12
