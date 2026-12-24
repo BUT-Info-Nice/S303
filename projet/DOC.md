@@ -56,6 +56,8 @@ Apache transmet ces routes à `/api/pages/{page}`. Ce contrôleur ne permet que 
 | GET | `/api/orders` | Commandes du client | ✅ | — |
 | GET | `/api/orders/{id}` | Détail commande | ✅ | — |
 | GET | `/api/dashboard` | Synthèse espace client | ✅ | — |
+| GET | `/api/notifications` | Notifications du client connecté | ✅ | — |
+| POST | `/api/notifications/{id}/read` | Marquer une notification comme lue | ✅ | ✅ |
 | GET | `/api/invoices` | Factures du client | ✅ | — |
 | GET | `/api/invoices/{id}` | Détail facture | ✅ | — |
 | GET | `/api/invoices/{id}/pdf` | Télécharger le PDF | ✅ | — |

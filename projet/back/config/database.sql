@@ -129,6 +129,19 @@ CREATE TABLE IF NOT EXISTS `avoirs` (
   CONSTRAINT fk_avoir_facture FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- In-app client notifications (not email delivery).
+CREATE TABLE IF NOT EXISTS `client_notifications` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `client_id` INT NOT NULL,
+  `title` VARCHAR(160) NOT NULL,
+  `message` VARCHAR(2000) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `read_at` DATETIME DEFAULT NULL,
+  KEY `idx_client_notifications_client_created` (`client_id`,`created_at`),
+  KEY `idx_client_notifications_unread` (`client_id`,`read_at`),
+  CONSTRAINT `fk_client_notifications_client` FOREIGN KEY (`client_id`) REFERENCES `clients` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Admin audit and mailing campaign controls (no mass-mail transport is implied).
 CREATE TABLE IF NOT EXISTS `admin_audit_log` (
   `id` BIGINT AUTO_INCREMENT PRIMARY KEY,

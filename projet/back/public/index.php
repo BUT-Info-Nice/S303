@@ -64,6 +64,8 @@ try {
 
     // ---------- Espace client ----------
     $router->get('/dashboard', [DashboardController::class, 'get']);
+    $router->get('/notifications', [ClientNotificationController::class, 'index']);
+    $router->post('/notifications/{id}/read', [ClientNotificationController::class, 'markRead']);
 
     // ---------- Factures ----------
     $router->get('/invoices', [InvoiceController::class, 'index']);

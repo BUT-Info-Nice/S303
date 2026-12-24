@@ -49,7 +49,7 @@ def run(case):
      status_filter=req.url.split('statut=',1)[1] if 'statut=' in req.url else ''
      rows=[INVOICE] if not status_filter or INVOICE['statut']==status_filter else []
      data={'payments':rows,'status_filter':status_filter}
-    elif path=='/api/admin/notifications':status=201;data={'notification':{'status':'recorded','delivery':'journal_only','recipient':CLIENT['email'],'event_id':'evt-test'},'message':'Notification enregistrée; aucun transport courriel n’est configuré.'}
+    elif path=='/api/admin/notifications':status=201;data={'notification':{'id':91,'status':'unread','delivery':'in_app','recipient':CLIENT['email']},'message':'Notification ajoutée au centre client; aucun courriel envoyé.'}
     elif path=='/api/admin/campaigns/block':status=201;data={'campaign_id':payload.get('campaign_id'),'status':'blocked','message':'Blocage enregistré localement; aucune passerelle de mailing de masse n’est connectée.'}
     elif path=='/api/admin/databases':data={'connection':{'database':'fixture','status':'connected','server_version':'MariaDB test'},'schema_tables':[{'table_name':'clients','table_rows':1}],'logical_database_services':[],'physical_client_databases_supported':False}
     elif path=='/api/admin/audit':data={'events':[{'id':1,'actor':'admin test','action':'client_blocked','entity':'client','entity_id':'71','details':'{}','created_at':'2026-12-20 12:00:00'}]}
@@ -81,7 +81,7 @@ def run(case):
     elif case=='ADMIN-12':
      page.get_by_role('link',name='Avoirs',exact=True).click();page.get_by_role('link',name='Ouvrir la gestion des factures et avoirs',exact=True).click();page.get_by_label('Jeton administrateur').fill(TOKEN);page.get_by_role('button',name='Charger les factures').click();page.get_by_text('F-2026-9182').wait_for(timeout=5000);page.get_by_label('Montant TTC de l’avoir').fill('6.00');page.get_by_label('Motif de l’avoir').fill('Ajustement de test');page.get_by_role('button',name='Émettre un avoir').click();check(any(c[0]=='POST' and c[1].endswith('/credits') for c in calls),'émission d’avoir absente')
     elif case=='ADMIN-13':
-     page.locator('#notification-message').fill('Information sur votre service.');page.locator('#notification-form button[type=submit]').click();page.get_by_text('journal local uniquement').wait_for(timeout=5000);check(any(c[1]=='/api/admin/notifications' for c in calls),'notification non enregistrée')
+     page.locator('#notification-message').fill('Information sur votre service.');page.locator('#notification-form button[type=submit]').click();page.get_by_text('centre client').wait_for(timeout=5000);check(any(c[1]=='/api/admin/notifications' for c in calls),'notification non enregistrée')
     elif case=='ADMIN-14':
      page.locator('#campaign-id').fill('campaign-test-01');page.locator('#campaign-reason').fill('Activité suspecte');page.locator('#campaign-form button[type=submit]').click();page.get_by_text('Blocage enregistré localement').wait_for(timeout=5000);check(any(c[1]=='/api/admin/campaigns/block' for c in calls),'blocage campagne non transmis')
     elif case=='ADMIN-15':check('MariaDB test' in page.locator('#database-status').inner_text() and 'clients' in page.locator('#database-status').inner_text(),'supervision ne reflète pas la réponse')

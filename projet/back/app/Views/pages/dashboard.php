@@ -18,7 +18,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <link rel="stylesheet" href="/assets/css/design-system.css?v=checkout-actions-1" />
-    <link rel="stylesheet" href="/assets/css/pages.css?v=client-invoice-table-3" />
+    <link rel="stylesheet" href="/assets/css/pages.css?v=client-notifications-1" />
   </head>
   <body>
     <div data-site-header data-root=".." data-page="dashboard" data-audience="client" data-search="true"></div>
@@ -118,6 +118,7 @@
             </svg>
             Paramètres</a
           >
+          <a href="#notifications" data-sidebar-tab="notifications">Notifications <span id="notification-unread-count" class="notification-count" hidden></span></a>
           <div class="divider"></div>
           <a href="/espace-client/commande" data-client-checkout>Panier et commande</a>
           <a href="/espace-client" id="logout-link"
@@ -144,6 +145,7 @@
             <button data-tab="overview" class="active" type="button">Overview</button>
             <button data-tab="services" type="button">Services</button>
             <button data-tab="invoices" type="button">Factures</button>
+            <button data-tab="notifications" type="button">Notifications <span id="notification-tab-count" class="notification-count" hidden></span></button>
             <button data-tab="settings" type="button">Paramètres</button>
           </div>
 
@@ -285,6 +287,14 @@
             <p id="invoice-action-status" role="status" aria-live="polite"></p>
           </div>
 
+          <div class="tab-panel" data-panel="notifications" hidden>
+            <h2 style="margin-bottom: 4px">Notifications</h2>
+            <p class="muted">Messages de l’administration pour votre compte.</p>
+            <div id="client-notifications-list" class="client-notifications-list" aria-live="polite">
+              <p class="center muted">Chargement des notifications…</p>
+            </div>
+          </div>
+
           <div class="tab-panel" data-panel="settings" hidden>
             <h2 style="margin-bottom: 4px">Paramètres</h2>
             <p class="muted">Coordonnées enregistrées pour votre compte.</p>
@@ -330,6 +340,7 @@
     <script src="/assets/js/api/resources/cart.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/api/resources/orders.js"></script>
     <script src="/assets/js/api/resources/dashboard.js"></script>
+    <script src="/assets/js/api/resources/notifications.js?v=client-center-1"></script>
     <script src="/assets/js/api/resources/invoices.js"></script>
     <script src="/assets/js/api/resources/search.js"></script>
     <script src="/assets/js/app/theme.js"></script>
@@ -341,8 +352,9 @@
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/dashboard/dom.js?v=quota-bar-scale-1"></script>
     <script src="/assets/js/pages/dashboard/services.js?v=invoice-action-gap-1"></script>
+    <script src="/assets/js/pages/dashboard/notifications.js?v=client-center-1"></script>
     <script src="/assets/js/pages/dashboard/dashboard.js"></script>
-    <script src="/assets/js/pages/dashboard/load.js"></script>
+    <script src="/assets/js/pages/dashboard/load.js?v=client-notifications-1"></script>
     <script src="/assets/js/pages/dashboard.js"></script>
   </body>
 </html>

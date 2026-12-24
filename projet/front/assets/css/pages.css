@@ -657,6 +657,42 @@
   .auth-card #login-form { gap: 15px; }
 }
 
+.notification-count[hidden] { display: none; }
+.notification-count {
+  display: inline-flex;
+  min-width: 21px;
+  height: 21px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+}
+.client-notifications-list { display: grid; gap: 12px; margin-top: 20px; }
+.client-notification {
+  display: grid;
+  gap: 9px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.client-notification.is-unread { border-left-color: var(--accent); background: var(--blue-50); }
+.client-notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.client-notification-heading h3 { margin: 0; font-size: 16px; }
+.client-notification-date { color: var(--text-muted); font-size: 12px; }
+.client-notification-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.notification-state { color: var(--text-muted); font-size: 12px; font-weight: 700; }
+.notification-state.is-unread { color: var(--accent); }
+.client-notification-status { color: var(--text-muted); font-size: 13px; }
+
 /* Liste de services avec icône */
 .service-item {
   display: flex;

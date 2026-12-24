@@ -10,7 +10,7 @@
     '/docs': '/assets/js/views/docs.js',
     '/contact': '/assets/js/views/contact.js',
     '/espace-client': '/assets/js/views/login.js',
-    '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js',
+    '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js?v=client-notifications-1',
     '/espace-client/commande': '/assets/js/views/checkout.js?v=cart-actions-1',
     '/inscription': '/assets/js/views/register.js',
   };

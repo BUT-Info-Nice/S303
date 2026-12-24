@@ -105,9 +105,11 @@ class AdminManagementController extends Controller
         $q=$this->db()->prepare('SELECT id,email,nom FROM clients WHERE id=?');$q->execute([$id]);$client=$q->fetch(PDO::FETCH_ASSOC);if(!$client)$this->error('Client introuvable.',404);
         $messageLength = preg_match_all('/./us', $message);
         if ($message === '' || $messageLength === false || $messageLength > 2000) $this->error('Message invalide (1 à 2000 caractères).', 422);
-        $event=(new FactureNotification())->record(['type'=>'admin_client_notification','client_id'=>$id,'recipient'=>$client['email'],'message'=>$message,'delivery'=>'journal_only']);
-        $this->audit('client_notification_recorded','client',(string)$id,['event_id'=>$event['event_id']]);
-        $this->json(['notification'=>['status'=>'recorded','delivery'=>'journal_only','recipient'=>$client['email'],'event_id'=>$event['event_id']], 'message'=>'Notification enregistrée; aucun transport courriel n’est configuré.'],201);
+        $insert=$this->db()->prepare('INSERT INTO client_notifications (client_id,title,message) VALUES (?,?,?)');
+        $insert->execute([$id, 'Message de l’administration', $message]);
+        $notificationId=(int)$this->db()->lastInsertId();
+        $this->audit('client_notification_created','client',(string)$id,['notification_id'=>$notificationId]);
+        $this->json(['notification'=>['id'=>$notificationId,'status'=>'unread','delivery'=>'in_app','recipient'=>$client['email']], 'message'=>'Notification ajoutée au centre client; aucun courriel envoyé.'],201);
     }
     public function reportCampaign(Request $request, array $params): void
     {
