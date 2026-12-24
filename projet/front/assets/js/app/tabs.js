@@ -43,6 +43,17 @@
       button.addEventListener('click', function () {
         activate(button);
       });
+      button.addEventListener('pointerenter', function (event) {
+        if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+          moveIndicator(button);
+        }
+      });
+      button.addEventListener('focus', function () {
+        moveIndicator(button);
+      });
+    });
+    tabList.addEventListener('pointerleave', function () {
+      moveIndicator(tabList.querySelector('button.active'));
     });
     tabList.addEventListener('keydown', function (event) {
       var items = Array.prototype.slice.call(buttons);

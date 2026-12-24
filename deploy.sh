@@ -8,6 +8,8 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 FRONT_SOURCE="$ROOT/projet/front"
 BACK_SOURCE="$ROOT/projet/back"
 DEST="${SAE_DEPLOY_ROOT:-/var/www/sae}"
+FRONT_DEST="${SAE_FRONT_DEST:-$DEST/front}"
+BACK_DEST="${SAE_BACK_DEST:-$DEST/back}"
 DO_PULL=0
 DRY_RUN=0
 SEED_SQL=0
@@ -18,14 +20,15 @@ Usage: ./deploy.sh [--pull] [--dry-run] [--seed-sql]
 
   --pull      Récupère d'abord arena/4e26e35f-s303 avec git pull --ff-only.
   --dry-run   Affiche les copies rsync sans rien écrire.
-  --seed-sql  Exécute explicitement config/database.sql via sudo mysql après copie.
+  --seed-sql  Applique le schéma puis les données de démo du compte client à datamining.
 
 Déploie projet/front vers <racine>/front et projet/back vers <racine>/back.
-La racine par défaut est /var/www/sae; SAE_DEPLOY_ROOT permet de la remplacer
-pour une recette isolée. Les tests, le stockage et la configuration locale du
-serveur (config.php, database.sql) ne sont pas copiés. Le SQL n'est exécuté que
-si --seed-sql est fourni explicitement. Aucune migration, configuration Apache
-ou recharge de service n'est exécutée automatiquement.
+Les destinations par défaut sont /var/www/sae/front et /var/www/sae/back.
+SAE_DEPLOY_ROOT remplace la racine; SAE_FRONT_DEST et SAE_BACK_DEST remplacent
+une destination individuellement. Tests, stockage et configuration locale du
+serveur (config.php, database.sql) ne sont pas copiés. --seed-sql applique le
+schéma puis les fixtures générées à datamining. Aucune migration, configuration
+Apache ou recharge de service n'est exécutée automatiquement.
 EOF
 }
 
@@ -63,12 +66,16 @@ if ! command -v sudo >/dev/null 2>&1; then
   printf '[ERREUR] sudo est requis pour écrire sous %s.\n' "$DEST" >&2
   exit 1
 fi
-if ((SEED_SQL)) && [[ ! -f "$BACK_SOURCE/config/database.sql" ]]; then
-  printf '[ERREUR] Fichier seed SQL introuvable : %s/config/database.sql\n' "$BACK_SOURCE" >&2
+if ((SEED_SQL)) && [[ ! -f "$BACK_SOURCE/config/database.sql" || ! -f "$BACK_SOURCE/tests/generate_admin_demo_data.php" ]]; then
+  printf '[ERREUR] Le schéma SQL ou le générateur de données de démo est introuvable.\n' >&2
   exit 1
 fi
 if ((SEED_SQL && !DRY_RUN)) && ! command -v mysql >/dev/null 2>&1; then
   printf '[ERREUR] mysql est requis pour --seed-sql.\n' >&2
+  exit 1
+fi
+if ((SEED_SQL && !DRY_RUN)) && ! command -v php >/dev/null 2>&1; then
+  printf '[ERREUR] PHP CLI est requis pour générer les factures et services de démonstration.\n' >&2
   exit 1
 fi
 
@@ -98,26 +105,26 @@ sync_tree() {
   sudo rsync "${RSYNC_FLAGS[@]}" "$@"
 }
 
-printf '[DEPLOY] Front statique : %s/ -> %s/front/\n' "$FRONT_SOURCE" "$DEST"
-sync_tree "$FRONT_SOURCE/" "$DEST/front/"
+printf '[DEPLOY] Front statique : %s/ -> %s/\n' "$FRONT_SOURCE" "$FRONT_DEST"
+sync_tree "$FRONT_SOURCE/" "$FRONT_DEST/"
 
-printf '[DEPLOY] Back-end MVC/API : %s/ -> %s/back/\n' "$BACK_SOURCE" "$DEST/back"
-if ((DRY_RUN)) && [[ ! -d "$DEST/back" ]]; then
-  printf '[DRY-RUN] Répertoire à créer et à remplir : %s/back\n' "$DEST"
+printf '[DEPLOY] Back-end MVC/API : %s/ -> %s/\n' "$BACK_SOURCE" "$BACK_DEST"
+if ((DRY_RUN)) && [[ ! -d "$BACK_DEST" ]]; then
+  printf '[DRY-RUN] Répertoire à créer et à remplir : %s\n' "$BACK_DEST"
 else
-  if ((!DRY_RUN)); then sudo install -d -o root -g root "$DEST/back"; fi
+  if ((!DRY_RUN)); then sudo install -d -o root -g root "$BACK_DEST"; fi
   sudo rsync "${RSYNC_FLAGS[@]}" \
     --exclude='/tests/***' \
     --exclude='/storage/***' \
     --exclude='/vendor/***' \
     --exclude='/config/config.php' \
     --exclude='/config/database.sql' \
-    "$BACK_SOURCE/" "$DEST/back/"
+    "$BACK_SOURCE/" "$BACK_DEST/"
 fi
 
 if ((DRY_RUN)); then
   if ((SEED_SQL)); then
-    printf '[DRY-RUN] Le seed SQL serait exécuté avec sudo mysql : %s/config/database.sql\n' "$BACK_SOURCE"
+    printf '[DRY-RUN] Schéma et fixtures de démonstration seraient appliqués à datamining.\n'
   fi
   printf '[OK] Simulation terminée; aucun fichier ni aucune base n’a été modifié.\n'
   exit 0
@@ -130,8 +137,9 @@ if command -v php >/dev/null 2>&1; then
       printf '[ERREUR] Syntaxe PHP invalide après copie : %s\n' "$file" >&2
       exit 1
     }
-  done < <(find "$DEST/back" -type f -name '*.php' \
-    -not -path "$DEST/back/vendor/*" -not -path "$DEST/back/storage/*")
+  done < <(find "$BACK_DEST" \
+    \( -path "$BACK_DEST/vendor" -o -path "$BACK_DEST/storage" -o -path "$BACK_DEST/storage.pre-link.*" \) -prune -o \
+    -type f -name '*.php' -print0)
   printf '[OK] Syntaxe PHP valide.\n'
 fi
 
@@ -139,7 +147,9 @@ if ((SEED_SQL)); then
   printf '[SQL] Exécution explicite de %s/config/database.sql (base datamining)...\n' "$BACK_SOURCE"
   printf '[AVERTISSEMENT] Le schéma est créé si absent et les données de démonstration manquantes sont ajoutées; les enregistrements existants ne sont pas réinitialisés.\n'
   sudo mysql < "$BACK_SOURCE/config/database.sql"
-  printf '[OK] Schéma et seed SQL appliqués.\n'
+  printf '[SQL] Génération des données synthétiques pour le tableau de bord client...\n'
+  php "$BACK_SOURCE/tests/generate_admin_demo_data.php" --sql | sudo mysql
+  printf '[OK] Schéma et données de démonstration appliqués à datamining.\n'
 fi
 
 if ((SEED_SQL)); then
