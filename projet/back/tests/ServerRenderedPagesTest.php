@@ -75,7 +75,8 @@ try {
         throw new RuntimeException('demo token leaked over non-HTTPS');
     }
 
-    putenv('ADMIN_DEMO_SHOW_CREDENTIALS=1');
+    // Credentials display is enabled by default, but remains behind HTTPS + exact Tailscale IP.
+    putenv('ADMIN_DEMO_SHOW_CREDENTIALS');
     putenv('ADMIN_DEMO_CLIENT_EMAIL=demo-user@example.test');
     putenv('ADMIN_DEMO_CLIENT_PASSWORD=demo-fixture-password');
     $_SERVER['REMOTE_ADDR'] = '100.64.0.3';

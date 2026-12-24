@@ -84,7 +84,7 @@ $demoClientEmail = '';
 $demoClientPassword = '';
 $remoteIp = $_SERVER['REMOTE_ADDR'] ?? '';
 $allowedDemoIp = $_SERVER['ADMIN_DEMO_ALLOWED_IP'] ?? getenv('ADMIN_DEMO_ALLOWED_IP') ?: '';
-$showDemoCredentials = getenv('ADMIN_DEMO_SHOW_CREDENTIALS') === '1';
+$showDemoCredentials = getenv('ADMIN_DEMO_SHOW_CREDENTIALS') !== '0';
 $remotePacked = is_string($remoteIp) ? @inet_pton($remoteIp) : false;
 $allowedPacked = is_string($allowedDemoIp) ? @inet_pton($allowedDemoIp) : false;
 $isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4

@@ -10,19 +10,22 @@ BACK_SOURCE="$ROOT/projet/back"
 DEST="${SAE_DEPLOY_ROOT:-/var/www/sae}"
 DO_PULL=0
 DRY_RUN=0
+SEED_SQL=0
 
 usage() {
   cat <<'EOF'
-Usage: ./deploy.sh [--pull] [--dry-run]
+Usage: ./deploy.sh [--pull] [--dry-run] [--seed-sql]
 
   --pull      Récupère d'abord arena/4e26e35f-s303 avec git pull --ff-only.
   --dry-run   Affiche les copies rsync sans rien écrire.
+  --seed-sql  Exécute explicitement config/database.sql via sudo mysql après copie.
 
 Déploie projet/front vers <racine>/front et projet/back vers <racine>/back.
 La racine par défaut est /var/www/sae; SAE_DEPLOY_ROOT permet de la remplacer
 pour une recette isolée. Les tests, le stockage et la configuration locale du
-serveur (config.php, database.sql) ne sont pas copiés. Aucune migration SQL,
-configuration Apache ou recharge de service n'est exécutée automatiquement.
+serveur (config.php, database.sql) ne sont pas copiés. Le SQL n'est exécuté que
+si --seed-sql est fourni explicitement. Aucune migration, configuration Apache
+ou recharge de service n'est exécutée automatiquement.
 EOF
 }
 
@@ -30,6 +33,7 @@ while (($#)); do
   case "$1" in
     --pull) DO_PULL=1 ;;
     --dry-run) DRY_RUN=1 ;;
+    --seed-sql) SEED_SQL=1 ;;
     -h|--help) usage; exit 0 ;;
     *) printf '[ERREUR] Option inconnue : %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -57,6 +61,14 @@ if ! command -v rsync >/dev/null 2>&1; then
 fi
 if ! command -v sudo >/dev/null 2>&1; then
   printf '[ERREUR] sudo est requis pour écrire sous %s.\n' "$DEST" >&2
+  exit 1
+fi
+if ((SEED_SQL)) && [[ ! -f "$BACK_SOURCE/config/database.sql" ]]; then
+  printf '[ERREUR] Fichier seed SQL introuvable : %s/config/database.sql\n' "$BACK_SOURCE" >&2
+  exit 1
+fi
+if ((SEED_SQL && !DRY_RUN)) && ! command -v mysql >/dev/null 2>&1; then
+  printf '[ERREUR] mysql est requis pour --seed-sql.\n' >&2
   exit 1
 fi
 
@@ -104,7 +116,10 @@ else
 fi
 
 if ((DRY_RUN)); then
-  printf '[OK] Simulation terminée; aucun fichier n’a été modifié.\n'
+  if ((SEED_SQL)); then
+    printf '[DRY-RUN] Le seed SQL serait exécuté avec sudo mysql : %s/config/database.sql\n' "$BACK_SOURCE"
+  fi
+  printf '[OK] Simulation terminée; aucun fichier ni aucune base n’a été modifié.\n'
   exit 0
 fi
 
@@ -120,5 +135,16 @@ if command -v php >/dev/null 2>&1; then
   printf '[OK] Syntaxe PHP valide.\n'
 fi
 
-printf '[OK] Déploiement des fichiers terminé. Aucun SQL ni service Apache n’a été modifié/rechargé.\n'
+if ((SEED_SQL)); then
+  printf '[SQL] Exécution explicite de %s/config/database.sql (base datamining)...\n' "$BACK_SOURCE"
+  printf '[AVERTISSEMENT] Le schéma est créé si absent et les données de démonstration manquantes sont ajoutées; les enregistrements existants ne sont pas réinitialisés.\n'
+  sudo mysql < "$BACK_SOURCE/config/database.sql"
+  printf '[OK] Schéma et seed SQL appliqués.\n'
+fi
+
+if ((SEED_SQL)); then
+  printf '[OK] Déploiement terminé avec seed SQL. Aucun service Apache n’a été rechargé.\n'
+else
+  printf '[OK] Déploiement des fichiers terminé. Aucun SQL ni service Apache n’a été modifié/rechargé.\n'
+fi
 printf 'Si la route MVC vient d’être ajoutée, vérifie la configuration Apache existante avant toute recharge.\n'
