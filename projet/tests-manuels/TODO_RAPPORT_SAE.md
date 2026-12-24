@@ -90,7 +90,7 @@
 
 ### 4 — Conception et architecture
 
-- [x] 11 sources PlantUML au format `.uml` dans `projet/tests-manuels/uml/`; les anciens PNG et le générateur Pillow ont été supprimés à la demande. Génération PNG/JPG par PlantUML Java : `java -jar plantuml.jar -tpng projet/tests-manuels/uml/*.uml` (nécessite Java et le JAR PlantUML).
+- [x] 11 sources PlantUML `.uml` conservées dans `projet/tests-manuels/uml/` et 11 exports PNG intégrés dans `projet/tests-manuels/uml/png/` puis dans [`DIAGRAMMES_UML.md`](../../cahier-des-charges/docs/DIAGRAMMES_UML.md). Les PNG proviennent du rendu local PlantUML fourni, après correction des figures 03, 06, 07 et 11.
 - [ ] Justifier dans le texte le MVC maison sans framework, avec ses exceptions réelles (SQL/orchestration dans certaines routes/contrôleurs).
 - [x] Frontières navigateur / templates PHP / API JSON / services / base représentées dans `uml/03-composants-mvc.uml`.
 - [ ] Décrire dans le texte les principales routes et contrôleurs, le modèle de session et le flux CSRF sans révéler de valeurs de jeton.

@@ -9,6 +9,56 @@
 
 Le contenu détaillé ci-dessous a été écrit avant plusieurs changements de décembre 2026. Il contient des affirmations obsolètes (par exemple « pas de vues PHP », « pas d’inscription », « pas d’administration » et un contrat de panier `offerId`) qui ne décrivent plus le code du commit courant. Le code maintenant inclut des templates PHP côté serveur, une inscription, une console admin, un parcours panier/checkout, et le contrat d’ajout corrigé. Ne pas citer les tableaux et diagrammes historiques comme état livré sans les mettre à jour. Pour les figures as-built, utiliser les sources PlantUML `.uml` de [`projet/tests-manuels/uml/`](../../projet/tests-manuels/uml/) et la matrice de couverture. Générer les images avec Java et PlantUML, par exemple `java -jar plantuml.jar -tpng projet/tests-manuels/uml/*.uml`. Le contenu historique reste utile pour les intentions de conception, pas comme preuve de réalisation.
 
+## Figures UML validées — exports PlantUML
+
+Les onze images ci-dessous sont les PNG PlantUML régénérés sur les sources de la branche après correction des diagrammes 03, 06, 07 et 11. Elles sont prêtes à être réutilisées comme figures du rapport. Les vues présentent une synthèse as-built et leurs notes de réserve doivent rester avec les figures.
+
+### Figure 1 — Contexte système
+
+![Figure 1 — Contexte système DataMining](../../projet/tests-manuels/uml/png/01-contexte-systeme.png)
+
+### Figure 2 — Déploiement logique de recette
+
+![Figure 2 — Déploiement logique de recette](../../projet/tests-manuels/uml/png/02-deploiement.png)
+
+### Figure 3 — Composants de l’application PHP
+
+![Figure 3 — Composants de l’application PHP](../../projet/tests-manuels/uml/png/03-composants-mvc.png)
+
+### Figure 4 — Cas d’utilisation
+
+![Figure 4 — Cas d’utilisation](../../projet/tests-manuels/uml/png/04-cas-utilisation.png)
+
+### Figure 5 — Séquence de commande
+
+![Figure 5 — Séquence de commande](../../projet/tests-manuels/uml/png/05-sequence-commande.png)
+
+### Figure 6 — Modèle de données et relations FK
+
+![Figure 6 — Modèle de données et relations FK](../../projet/tests-manuels/uml/png/06-modele-donnees.png)
+
+### Figure 7 — États métier indépendants
+
+![Figure 7 — Cycles indépendants de commande, facture et service](../../projet/tests-manuels/uml/png/07-etats-metier.png)
+
+### Figure 8 — Activité du parcours de commande
+
+![Figure 8 — Activité du parcours de commande](../../projet/tests-manuels/uml/png/08-activite-commande.png)
+
+### Figure 9 — Extensions du schéma
+
+![Figure 9 — Extensions du schéma par migrations](../../projet/tests-manuels/uml/png/09-extensions-schema.png)
+
+### Figure 10 — Classes métier
+
+![Figure 10 — Classes métier](../../projet/tests-manuels/uml/png/10-classes-domaine.png)
+
+### Figure 11 — Packages applicatifs
+
+![Figure 11 — Packages applicatifs](../../projet/tests-manuels/uml/png/11-packages.png)
+
+> Avant le rendu final, vérifier que le schéma et les statuts correspondent au commit réellement présenté. Les fichiers sources `.uml` sont conservés dans `projet/tests-manuels/uml/`; les PNG sont leurs exports validés fournis après génération locale avec PlantUML.
+
 ## Comment utiliser ce document
 
 Ce document rassemble les diagrammes UML de base qu’on peut raisonnablement demander pour ce projet : **cas d’utilisation, classes, objets, séquences, activité, états/transitions, communication, packages, composants et déploiement**. Il propose d’abord les vues les plus utiles pour un rendu académique, puis les vues d’architecture.
