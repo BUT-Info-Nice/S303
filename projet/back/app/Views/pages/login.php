@@ -1,5 +1,5 @@
 <?php
-// Generated server-side MVC view. Edit the paired HTML source instead.
+// Server-rendered MVC page template.
 ?>
 <?php
 $demoClientEmail = '';
@@ -45,7 +45,7 @@ header('Pragma: no-cache');
     <link rel="stylesheet" href="/assets/css/pages.css?v=login-moderation-1" />
   </head>
   <body>
-    <div data-site-header data-root=".." data-page="login" data-audience="client" data-search="false"></div>
+    <?php $sitePage = 'login'; $siteAudience = 'client'; $siteSearch = false; require __DIR__ . '/../partials/header.php'; ?>
 
     <main class="layout">
       <div class="breadcrumb">
@@ -108,7 +108,7 @@ header('Pragma: no-cache');
       </section>
     </main>
 
-    <div data-site-footer data-root=".."></div>
+    <?php require __DIR__ . '/../partials/footer.php'; ?>
 
     <script>
       window.DATAMINING_CONFIG = { apiBase: '/api' };

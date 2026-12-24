@@ -2,7 +2,7 @@
 
 ## Décision appliquée
 
-Dans le MVC demandé, les vues/templates de pages résident dans le backend et sont rendus côté serveur. La mise en place a été alignée en conséquence : les templates PHP sont sous `projet/back/app/Views/pages/`; `PageController` les sélectionne par liste blanche et `View::render()` les exécute. Apache réécrit les routes de navigation vers le contrôleur de pages PHP.
+Dans le MVC demandé, les vues/templates de pages résident dans le backend et sont rendus côté serveur. Les templates PHP sont sous `projet/back/app/Views/pages/`; les partials partagés d’en-tête et de pied de page sont sous `projet/back/app/Views/partials/`. `PageController` sélectionne les pages par liste blanche et `View::render()` les exécute. Apache réécrit les routes de navigation vers le contrôleur de pages PHP.
 
 Le répertoire `projet/front/` ne conserve que les ressources publiques statiques (CSS, JavaScript et configuration Apache). Les anciens documents HTML de page, les vues JavaScript générées, le routeur SPA et le générateur de ces vues ont été retirés pour éviter de maintenir un second jeu de templates côté front. Les anciennes URL `.html` peuvent être redirigées par les règles Apache vers les routes canoniques; elles ne correspondent plus à des fichiers de vue.
 

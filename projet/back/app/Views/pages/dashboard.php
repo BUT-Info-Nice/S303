@@ -1,5 +1,5 @@
 <?php
-// Generated server-side MVC view. Edit the paired HTML source instead.
+// Server-rendered MVC page template.
 ?>
 <!doctype html>
 <html lang="fr" data-theme="light">
@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="/assets/css/pages.css?v=notification-center-filters-2" />
   </head>
   <body>
-    <div data-site-header data-root=".." data-page="dashboard" data-audience="client" data-search="true"></div>
+    <?php $sitePage = 'dashboard'; $siteAudience = 'client'; $siteSearch = true; require __DIR__ . '/../partials/header.php'; ?>
 
     <main class="layout">
       <div class="breadcrumb">
@@ -332,7 +332,7 @@
       </div>
     </main>
 
-    <div data-site-footer data-root=".."></div>
+    <?php require __DIR__ . '/../partials/footer.php'; ?>
 
     <script>
       window.DATAMINING_CONFIG = { apiBase: '/api' };

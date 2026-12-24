@@ -27,7 +27,7 @@ Code présent :
 
 Certaines requêtes d’administration restent directement dans les contrôleurs."""),
     MVCSection("C — Contrôleur et routage HTTP", """projet/back/public/index.php déclare les routes; Router les associe aux contrôleurs. Pour les pages, les routes de réécriture Apache / et /offres, par exemple, pointent vers /api/pages/home et /api/pages/offres. PageController choisit une vue depuis sa liste blanche puis View::render() exécute le template PHP correspondant. Les routes JSON sont distinctes et continuent de servir les données et actions au JavaScript."""),
-    MVCSection("V — Vue et ressources front", """Les templates de pages vivent uniquement sous projet/back/app/Views/pages/*.php et sont rendus par PHP côté serveur. projet/front/assets/css/ et projet/front/assets/js/ contiennent des ressources statiques, pas des gabarits HTML de pages.
+    MVCSection("V — Vue et ressources front", """Les templates de pages vivent sous projet/back/app/Views/pages/*.php et les composants partagés d’en-tête/pied de page sous projet/back/app/Views/partials/*.php; tous sont rendus par PHP côté serveur. projet/front/assets/css/ et projet/front/assets/js/ contiennent des ressources statiques, pas des gabarits HTML de pages.
 
 Le JavaScript améliore les pages après rendu : interactions, appels fetch à l’API et mises à jour ciblées du DOM. Il ne choisit pas les pages ni ne charge de vues HTML/JS générées. Les anciennes URL .html sont conservées comme redirections Apache vers les routes MVC canoniques."""),
     MVCSection("Parcours concret : page Offres", """1. Le navigateur demande /offres.

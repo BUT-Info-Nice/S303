@@ -37,6 +37,13 @@ foreach ($pages as $view => $expectedTitle) {
         if (!str_contains($html, 'src="/assets/') && $view !== 'admin' && $view !== 'admin-factures') {
             throw new RuntimeException('absolute server asset reference missing');
         }
+        if (!in_array($view, ['admin', 'admin-factures'], true)
+            && (!str_contains($html, '<nav class="primary-nav" aria-label="Navigation principale">')
+                || !str_contains($html, 'data-cart-shortcut')
+                || !str_contains($html, 'data-notification-shortcut')
+                || !str_contains($html, 'class="footer-inner"'))) {
+            throw new RuntimeException('shared PHP header/footer partial missing');
+        }
         echo "PASS {$view}\n";
     } catch (Throwable $error) {
         ++$failed;

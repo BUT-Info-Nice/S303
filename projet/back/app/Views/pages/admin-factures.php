@@ -1,5 +1,5 @@
 <?php
-// Generated server-side MVC view. Edit the paired HTML source instead.
+// Server-rendered MVC page template.
 ?>
 <?php
 $demoAdminToken = '';

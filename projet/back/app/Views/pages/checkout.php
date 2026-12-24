@@ -1,5 +1,5 @@
 <?php
-// Generated server-side MVC view. Edit the paired HTML source instead.
+// Server-rendered MVC page template.
 ?>
 <!doctype html>
 <html lang="fr" data-theme="light">
@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="/assets/css/pages.css" />
 </head>
 <body>
-  <div data-site-header data-root=".." data-page="checkout" data-audience="client" data-search="true"></div>
+  <?php $sitePage = 'checkout'; $siteAudience = 'client'; $siteSearch = true; require __DIR__ . '/../partials/header.php'; ?>
   <main class="layout">
     <div class="breadcrumb"><a href="/">Accueil</a><span class="sep">/</span><a href="/espace-client/tableau-de-bord">Espace client</a><span class="sep">/</span><span class="crumb-current">Panier et commande</span></div>
     <header class="section"><h1>Finaliser votre commande</h1><p class="muted">Vérifiez le panier, obtenez un devis estimatif, puis confirmez la commande. Le paiement est simulé.</p></header>
@@ -59,7 +59,7 @@
       <div class="c-head"><b id="confirmation-title">Commande confirmée</b></div><div class="c-body" id="confirmation-details" aria-live="polite"></div>
     </section>
   </main>
-  <div data-site-footer data-root=".."></div>
+  <?php require __DIR__ . '/../partials/footer.php'; ?>
   <script>window.DATAMINING_CONFIG = { apiBase: '/api' }; window.DATAMINING = window.DATAMINING || {};</script>
   <script src="/assets/js/api.js"></script><script src="/assets/js/api/validation.js"></script>
   <script src="/assets/js/api/resources/auth.js"></script><script src="/assets/js/api/resources/offers.js"></script>

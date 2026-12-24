@@ -1,5 +1,5 @@
 <?php
-// Generated server-side MVC view. Edit the paired HTML source instead.
+// Server-rendered MVC page template.
 ?>
 <!doctype html>
 <html lang="fr" data-theme="light">
@@ -26,7 +26,7 @@
   </head>
   <body>
     <!-- ===================== TOP BAR ===================== -->
-    <div data-site-header data-root="." data-page="home" data-audience="public" data-search="true"></div>
+    <?php $sitePage = 'home'; $siteAudience = 'public'; $siteSearch = true; require __DIR__ . '/../partials/header.php'; ?>
 
     <main class="layout">
       <!-- ===== HERO ===== -->
@@ -266,7 +266,7 @@
       </section>
     </main>
 
-    <div data-site-footer data-root="."></div>
+    <?php require __DIR__ . '/../partials/footer.php'; ?>
 
     <script>
       window.DATAMINING_CONFIG = { apiBase: '/api' };
