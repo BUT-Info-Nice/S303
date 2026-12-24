@@ -69,7 +69,7 @@ Après déploiement du dépôt sur la VM de recette, lancer depuis sa racine :
 sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest mariadb:10.11.19
 ```
 
-Le script vérifie le gzip, exige une image déjà présente (il ne la télécharge pas), monte le snapshot en lecture seule et démarre MariaDB sur un réseau Docker interne (`--internal`) sans port publié ni accès extérieur. Ce réseau fournit une interface au serveur sans connexion externe. Le dump qui cible le schéma `datamining` est importé uniquement dans ce conteneur jetable. Les fichiers sont copiés vers un dossier temporaire privé et comparés; conteneur et copie sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
+Le script vérifie le gzip, exige une image déjà présente (il ne la télécharge pas), monte le snapshot en lecture seule et démarre MariaDB sur un réseau Docker interne (`--internal`) sans port publié ni accès extérieur. Ce réseau fournit une interface au serveur sans connexion externe. Le script attend que le processus PID 1 soit le serveur MariaDB final (l’image lance d’abord un serveur SQL temporaire pour initialiser ses comptes). Le dump qui cible le schéma `datamining` est importé uniquement dans ce conteneur jetable. Les fichiers sont copiés vers un dossier temporaire privé et comparés; conteneur et copie sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
 
 ## Limites identifiées à traiter
 

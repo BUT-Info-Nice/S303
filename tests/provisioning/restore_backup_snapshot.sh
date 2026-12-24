@@ -59,12 +59,17 @@ docker run -d \
 
 ready=0
 for attempt in $(seq 1 180); do
-  if docker exec "$CONTAINER" mariadb -uroot -Nse 'SELECT 1' >/dev/null 2>&1; then
+  # During first boot the image starts a temporary SQL server to initialize users.
+  # It accepts queries but is shut down before the real server starts; wait for PID 1
+  # to become mariadbd before sending the restore stream.
+  pid1_comm="$(docker exec "$CONTAINER" cat /proc/1/comm 2>/dev/null || true)"
+  if [[ "$pid1_comm" == "mariadbd" ]] \
+    && docker exec "$CONTAINER" mariadb -uroot -Nse 'SELECT 1' >/dev/null 2>&1; then
     ready=1
     break
   fi
   if (( attempt % 10 == 0 )); then
-    printf 'MariaDB de test démarre… %s/180 s\n' "$attempt"
+    printf 'MariaDB finale de test démarre… %s/180 s\n' "$attempt"
   fi
   sleep 1
 done

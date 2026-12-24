@@ -63,7 +63,7 @@ class BackupRestoreScriptSafetyTests(unittest.TestCase):
         for required in (
             "docker network create --internal", "--network \"$NETWORK\"", "$SNAPSHOT_DIR:/backup:ro",
             "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1", "trap cleanup EXIT", "trap 'exit 130' INT TERM",
-            "docker rm -f", "docker network rm",
+            "cat /proc/1/comm", "== \"mariadbd\"", "docker rm -f", "docker network rm",
             "restore_control.sentinel", "gzip -dc", "docker inspect --format",
             "docker logs --tail 120", "diff -qr",
         ):
