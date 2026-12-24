@@ -8,7 +8,7 @@ Exécution depuis la racine du dépôt :
 python3 projet/tests-manuels/generer_preuves_terminal.py
 ```
 
-Le programme ajoute ci-dessous les PNG créés lors de cette exécution. Les configurations restent des liens directs vers les fichiers source, pas des sorties `cat` simulées.
+Le programme ajoute ci-dessous les PNG créés lors de cette exécution. Il capture notamment `ip address`, `ip route`, `ping -c 3` vers le serveur documenté `100.64.0.4`, `tailscale ping`, la résolution de `dataminer.sae.fr` et des GET HTTP pour l’accueil et `/api/offers`. La cible pingable se change par `SAE_SERVER_IP`; l’URL HTTP par `SAE_BASE_URL`. Les configurations restent des liens directs vers les fichiers source, pas des sorties `cat` simulées. L’adresse `192.168.100.1` de l’exemple fourni appartient à un autre réseau et n’est donc pas reprise telle quelle.
 
 Le contrôle facultatif des services et paramètres système de la VM est distinct : `bash projet/tests-manuels/test-vbox-safe.sh`. Il exige le helper de labo `/usr/local/sbin/sae-provision-customer`; si celui-ci manque, le contrôle s’arrête et le résultat ne doit pas être présenté comme une validation système réussie. Il est laissé hors de la suite automatique par défaut pour ne pas confondre les tests unitaires réussis avec un contrôle de VM bloqué.
 
