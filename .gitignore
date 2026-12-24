@@ -15,3 +15,7 @@ node_modules/
 /cahier-des-charges/scripts/debian-*.iso
 /cahier-des-charges/scripts/*.iso.part
 /cahier-des-charges/scripts/*.iso.part.*
+
+# Captures Playwright destinées au rapport (peuvent contenir des données d'écran)
+/projet/tests-manuels/captures-rapport/*
+!/projet/tests-manuels/captures-rapport/README.md
