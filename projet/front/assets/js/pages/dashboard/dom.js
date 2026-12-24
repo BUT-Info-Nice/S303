@@ -128,12 +128,27 @@
       return;
     }
 
-    valueNode.textContent =
-      (used === null ? 'Non disponible' : D.formatNumber(used)) +
-      ' / ' +
-      D.formatNumber(total) +
-      ' ' +
-      unit;
+    var displayUsed = used;
+    var displayTotal = total;
+    var displayUnit = unit;
+    var useGigabytes = unit === 'Mo' && ((used !== null && used > 1000) || (total !== null && total > 1000));
+    if (useGigabytes) {
+      displayUsed = used === null ? null : used / 1000;
+      displayTotal = total === null ? null : total / 1000;
+      displayUnit = 'Go';
+    }
+    var formatQuota = useGigabytes
+      ? function (value) {
+          return value === null ? 'Non disponible' : new Intl.NumberFormat('fr-FR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }).format(value);
+        }
+      : function (value) {
+          return value === null ? 'Non disponible' : D.formatNumber(value);
+        };
+
+    valueNode.textContent = formatQuota(displayUsed) + ' / ' + formatQuota(displayTotal) + ' ' + displayUnit;
     noteNode.innerHTML = '';
 
     if (total === null) {
