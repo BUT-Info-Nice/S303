@@ -93,16 +93,46 @@ try {
 
     // ---------- Recherche globale ----------
     $router->get('/search', function (Request $request, array $params) {
-        $q = strtolower((string) ($request->input('q') ?? ''));
+        $q = trim((string) ($request->input('q') ?? ''));
+        $fold = static function (string $value): string {
+            if (function_exists('iconv')) {
+                $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value);
+                if ($ascii !== false) {
+                    $value = $ascii;
+                }
+            }
+            return strtolower($value);
+        };
+        $needle = $fold($q);
         $rows = Database::instance()->prepare('SELECT label, keywords, href FROM pages_recherche WHERE actif = 1');
         $rows->execute();
         $results = [];
         foreach ($rows->fetchAll() as $row) {
-            if ($q === '' || str_contains(strtolower($row['label'] . ' ' . $row['keywords']), $q)) {
+            if ($needle === '' || str_contains($fold($row['label'] . ' ' . $row['keywords']), $needle)) {
                 $results[] = $row;
             }
         }
-        Response::json(['results' => array_slice($results, 0, 9)]);
+
+        // Add only the signed-in client's own services; never expose another client's data.
+        $serviceResults = [];
+        $client = Auth::client();
+        if ($client && $needle !== '') {
+            $services = Database::instance()->prepare(
+                'SELECT nom, statut FROM services WHERE client_id = ? ORDER BY created_at DESC'
+            );
+            $services->execute([(int) $client['id']]);
+            foreach ($services->fetchAll(PDO::FETCH_ASSOC) as $service) {
+                if (str_contains($fold((string) $service['nom'] . ' ' . (string) $service['statut']), $needle)) {
+                    $serviceResults[] = [
+                        'label' => 'Service : ' . $service['nom'],
+                        'keywords' => (string) $service['statut'],
+                        'href' => '/espace-client/tableau-de-bord#services',
+                    ];
+                }
+            }
+        }
+
+        Response::json(['results' => array_slice(array_merge($serviceResults, $results), 0, 9)]);
     });
 
     // ---------- Exécution ----------

@@ -39,7 +39,7 @@
 3. Le menu affiche les résultats autorisés par la réponse; sélectionner un résultat ouvre sa page.
 4. Cliquer hors du menu le ferme. La flèche bas permet de placer le focus sur le premier résultat.
 
-**Résultat réel :** la recherche renvoie des pages internes indexées dans `pages_recherche`; ce n’est ni une recherche plein texte dans la documentation, ni une recherche de commandes ou de factures.
+**Résultat réel :** la recherche renvoie les pages internes indexées dans `pages_recherche`. Lorsqu’un client est connecté, elle inclut aussi ses propres services (nom et statut) et mène à l’onglet Services du tableau de bord. Elle ne recherche pas dans les commandes ou les factures et n’expose pas les services d’un autre client.
 
 **Branches et erreurs :** aucun résultat affiche un état vide; une indisponibilité de l’API affiche un message d’erreur. Les cibles sont filtrées pour éviter les URL externes dans les résultats.
 
