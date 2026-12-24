@@ -104,6 +104,9 @@ def run_case(case: str, base: str) -> None:
             page.wait_for_function("!!window.SAERouter", timeout=8_000)
             page.evaluate("window.SAERouter.navigate('/espace-client/commande')")
             page.locator("#place-order").wait_for(state="visible", timeout=8_000)
+            for selector in ("#add-offer", "#make-quote", "#place-order"):
+                styles = page.locator(selector).evaluate("el => ({height: getComputedStyle(el).minHeight, display: getComputedStyle(el).display, radius: getComputedStyle(el).borderRadius})")
+                assert styles["height"] == "42px" and styles["display"] == "inline-flex" and styles["radius"] == "10px", (selector, styles)
             # Exercise the generated SPA view, not only its standalone HTML source.
             page.locator("#invoice-type").wait_for(state="attached", timeout=3_000)
             # <option> elements are natively considered hidden by Playwright even

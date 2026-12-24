@@ -36,7 +36,7 @@ header('Pragma: no-cache');
     </script>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-  <link rel="stylesheet" href="/assets/css/design-system.css?v=cart-shortcut-1"><link rel="stylesheet" href="/assets/css/pages.css">
+  <link rel="stylesheet" href="/assets/css/design-system.css?v=checkout-actions-1"><link rel="stylesheet" href="/assets/css/pages.css">
   <style>
     body.invoice-admin-page{min-height:100vh;background:var(--bg)}
     .invoice-admin-layout{max-width:1560px;margin:0 auto;padding:clamp(20px,3vw,42px)}

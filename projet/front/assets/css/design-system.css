@@ -609,6 +609,55 @@ h4 {
   pointer-events: none;
 }
 
+/* Actions du panier : tailles, contraste et états cohérents avec les CTA du site. */
+#add-offer.btn,
+#make-quote.btn,
+#place-order.btn {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, .08);
+}
+#add-offer.btn,
+#make-quote.btn-secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+#add-offer.btn:hover,
+#make-quote.btn-secondary:hover {
+  border-color: #93c5fd;
+  background: var(--blue-50);
+  color: #1d4ed8;
+}
+#place-order.btn-primary {
+  border: 1px solid #1d4ed8;
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 2px 4px rgba(30, 64, 175, .18), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+#place-order.btn-primary:hover {
+  border-color: #1e40af;
+  background: #1d4ed8;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, .24);
+  transform: translateY(-1px);
+}
+#add-offer.btn:focus-visible,
+#make-quote.btn:focus-visible,
+#place-order.btn:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .25);
+  outline-offset: 2px;
+}
+#add-offer.btn:disabled,
+#make-quote.btn:disabled,
+#place-order.btn:disabled {
+  opacity: .55;
+  transform: none;
+  box-shadow: none;
+}
+
 /* ---------- Badges & états ---------- */
 .badge {
   display: inline-flex;
