@@ -1,7 +1,10 @@
 <?php
 /**
  * Lightweight contract checks for the PHP-rendered MVC pages; no DB or web server required.
+ * Buffer CLI output until rendering finishes: a few views set HTTP cache headers, and
+ * printing PASS lines mid-test would make PHP report headers-already-sent warnings.
  */
+ob_start();
 require_once __DIR__ . '/../config/config.php';
 
 $pages = [
@@ -138,6 +141,8 @@ try {
 }
 
 if ($failed !== 0) {
+    ob_end_flush();
     exit(1);
 }
 echo 'PASS all ' . count($pages) . " PHP page templates rendered.\n";
+ob_end_flush();
