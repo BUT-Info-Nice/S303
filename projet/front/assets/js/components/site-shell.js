@@ -23,10 +23,12 @@
       }, 0);
       countNode.textContent = count > 99 ? '99+' : String(count);
       countNode.hidden = count === 0;
+      linkNode.classList.toggle('has-items', count > 0);
       linkNode.setAttribute('aria-label', count ? 'Panier, ' + count + (count === 1 ? ' article' : ' articles') : 'Panier');
       linkNode.title = count ? 'Panier (' + count + (count === 1 ? ' article)' : ' articles)') : 'Panier';
     }).catch(function () {
       countNode.hidden = true;
+      linkNode.classList.remove('has-items');
       linkNode.setAttribute('aria-label', 'Panier');
       linkNode.title = 'Panier';
     });
@@ -55,6 +57,41 @@
     refreshCartCount();
   }
 
+  function refreshNotificationCount() {
+    var linkNode = document.querySelector('[data-notification-shortcut]');
+    var countNode = document.querySelector('[data-notification-count]');
+    if (!linkNode || !countNode) return;
+    fetch('/api/notifications', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Notifications indisponibles');
+        return response.json();
+      }).then(function (payload) {
+        var count = Math.max(0, Number(payload && payload.unread_count) || 0);
+        var hasNotifications = !!(payload && Array.isArray(payload.notifications) && payload.notifications.length);
+        countNode.textContent = count > 99 ? '99+' : String(count);
+        countNode.hidden = count === 0;
+        linkNode.classList.toggle('has-notifications', hasNotifications);
+        linkNode.classList.toggle('has-unread', count > 0);
+        linkNode.setAttribute('aria-label', count ? 'Notifications, ' + count + ' non lue(s)' : 'Notifications');
+        linkNode.title = count ? count + ' notification(s) non lue(s)' : 'Notifications';
+      }).catch(function () {
+        countNode.hidden = true;
+        linkNode.classList.remove('has-unread', 'has-notifications');
+        linkNode.setAttribute('aria-label', 'Notifications');
+        linkNode.title = 'Notifications';
+      });
+  }
+
+  function initNotificationShortcut() {
+    var linkNode = document.querySelector('[data-notification-shortcut]');
+    if (!linkNode) return;
+    if (!window.__saeNotificationCountListener) {
+      window.addEventListener('datamining:notifications-updated', refreshNotificationCount);
+      window.__saeNotificationCountListener = true;
+    }
+    refreshNotificationCount();
+  }
+
   function renderHeader(slot) {
     var root = slot.getAttribute('data-root') || '.';
     var page = slot.getAttribute('data-page') || '';
@@ -75,11 +112,19 @@
     }).join('');
     var cart = '<a class="cart-shortcut" data-cart-shortcut href="/espace-client/commande" ' +
       'aria-label="Panier" title="Panier">' +
-      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      '<svg class="icon cart-icon-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>' +
       '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+      '<svg class="icon cart-icon-filled" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path fill="currentColor" d="M2 2h3l.5 2H23l-2.3 9.6a2.2 2.2 0 0 1-2.1 1.7H9a2.2 2.2 0 0 1-2.1-1.8L5 4H2V2Zm6.8 15.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Zm10 0a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Z"/></svg>' +
       '<span class="cart-count" data-cart-count hidden></span></a>';
+    var notifications = '<a class="notification-shortcut" data-notification-shortcut ' +
+      'href="/espace-client/tableau-de-bord#notifications" aria-label="Notifications" title="Notifications">' +
+      '<svg class="icon icon-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"></path></svg>' +
+      '<span class="notification-count-bubble" id="notification-count" data-notification-count hidden></span></a>';
     var search = searchable ? '<label class="top-search">' +
       '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -99,7 +144,7 @@
       (page === 'admin' ? ' aria-current="page"' : '') + '>Administration</a>' +
       '<a href="' + link(root, login) + '" class="btn btn-primary btn-sm nav-client"' +
       (clientCurrent ? ' aria-current="page"' : '') + '>Espace client</a></nav>' +
-      '<div class="top-actions">' + cart + search +
+      '<div class="top-actions">' + cart + notifications + search +
       '<button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" ' +
       'aria-label="Basculer le thème">' +
       '<svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
@@ -112,6 +157,7 @@
       'aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>' +
       '</button></div></div></header>';
     initCartShortcut();
+    initNotificationShortcut();
   }
 
   function renderFooter(slot) {

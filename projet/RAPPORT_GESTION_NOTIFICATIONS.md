@@ -20,11 +20,12 @@ Le titre créé est « Message de l’administration ». L’enregistrement ne d
 
 ## 3. Parcours client
 
-1. Le client ouvre l’Espace client puis l’onglet ou le lien latéral **Notifications**.
-2. Le navigateur charge uniquement les notifications appartenant au compte connecté.
-3. Chaque carte affiche le titre, le message, la date et l’état **Non lue** ou **Lue**. Un compteur signale les notifications non lues.
-4. Pour une notification non lue, le client choisit **Marquer comme lue**. L’état est mis à jour sur le serveur, la carte et le compteur sont rafraîchis.
-5. Sans notification, un état vide explicite est présenté.
+1. Une cloche dans l’en-tête donne accès à l’onglet **Notifications** du tableau de bord. Elle devient pleine lorsqu’au moins une notification existe; sa bulle bleue affiche le nombre de non lues.
+2. Le client peut ouvrir l’onglet ou le lien latéral **Notifications**. Une recherche par texte, un filtre toutes/non lues/lues et un tri chronologique l’aident à retrouver un message.
+3. Le navigateur charge uniquement les notifications appartenant au compte connecté.
+4. Chaque carte affiche le titre, le message, la date et l’état **Non lue** ou **Lue**. Un compteur signale les notifications non lues.
+5. Pour une notification non lue, le client choisit **Marquer comme lue**. L’état est mis à jour sur le serveur, la carte et le compteur sont rafraîchis.
+6. Sans notification, un état vide explicite est présenté.
 
 ## 4. API et autorisations
 

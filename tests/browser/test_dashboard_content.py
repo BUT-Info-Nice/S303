@@ -106,7 +106,8 @@ def main() -> int:
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
                 elif path == "/api/notifications" and route.request.method == "GET":
                     notification = {"id": 52, "title": "Message de l’administration", "message": "Votre service a été mis à jour.", "created_at": "2026-12-20 10:30:00", "read_at": "2026-12-20 11:00:00" if notification_is_read else None, "read": notification_is_read}
-                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"notifications": [notification], "unread_count": 0 if notification_is_read else 1}))
+                    older = {"id": 51, "title": "Ancien message", "message": "Information précédente.", "created_at": "2026-12-19 09:00:00", "read_at": "2026-12-19 10:00:00", "read": True}
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"notifications": [notification, older], "unread_count": 0 if notification_is_read else 1}))
                 elif path == "/api/notifications/52/read" and route.request.method == "POST":
                     notification_is_read = True
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"notification": {"id": 52, "title": "Message de l’administration", "message": "Votre service a été mis à jour.", "created_at": "2026-12-20 10:30:00", "read_at": "2026-12-20 11:00:00", "read": True}}))
@@ -133,9 +134,19 @@ def main() -> int:
 
             client_page.locator('[data-tab="notifications"]').click()
             client_page.get_by_text("Votre service a été mis à jour.").wait_for(timeout=5000)
+            client_page.locator("#notification-count").wait_for(state="visible", timeout=5000)
             check("notification reçue dans le centre client", "Non lue" in client_page.locator("#client-notifications-list").inner_text())
+            check("cloche d’en-tête remplie avec bulle bleue", client_page.locator("[data-notification-shortcut]").get_attribute("class").find("has-notifications") >= 0 and client_page.locator("#notification-count").inner_text() == "1")
+            client_page.locator("#notification-status-filter").select_option("unread")
+            check("filtre non lues ne conserve que le message concerné", client_page.locator(".client-notification").count() == 1 and "Votre service a été mis à jour." in client_page.locator("#client-notifications-list").inner_text())
+            client_page.locator("#notification-search").fill("texte absent")
+            check("recherche sans résultat affiche un état vide propre", "Aucun résultat" in client_page.locator("#client-notifications-list").inner_text())
+            client_page.locator("#notification-search").fill("")
+            client_page.locator("#notification-status-filter").select_option("all")
             client_page.get_by_role("button", name="Marquer comme lue").click()
+            client_page.locator("#notification-count").wait_for(state="hidden", timeout=5000)
             check("notification marquée lue et badge actualisé", "Lue" in client_page.locator("#client-notifications-list").inner_text() and client_page.locator("#notification-unread-count").is_hidden())
+            check("cloche reste remplie tant qu’une notification existe", client_page.locator("[data-notification-shortcut]").get_attribute("class").find("has-notifications") >= 0)
 
             settings = client_page.locator('[data-panel="settings"]')
             check("informations du compte en lecture seule", settings.locator("input[readonly], input[disabled]").count() >= 1 or settings.locator("input").count() == 0)

@@ -234,7 +234,8 @@ svg {
   gap: 8px;
   flex: 0 0 auto;
 }
-.cart-shortcut {
+.cart-shortcut,
+.notification-shortcut {
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -247,18 +248,27 @@ svg {
   text-decoration: none;
   transition: color .15s, background-color .15s, border-color .15s;
 }
-.cart-shortcut:hover {
+.cart-shortcut:hover,
+.notification-shortcut:hover {
   color: var(--accent);
   background: var(--blue-50);
   border-color: var(--blue-100);
   text-decoration: none;
 }
-.cart-shortcut:focus-visible {
+.cart-shortcut:focus-visible,
+.notification-shortcut:focus-visible {
   outline: 3px solid rgba(37, 99, 235, .24);
   outline-offset: 2px;
 }
-.cart-shortcut > .icon { width: 20px; height: 20px; }
-.cart-count {
+.cart-shortcut > .icon,
+.notification-shortcut > .icon { width: 20px; height: 20px; }
+.cart-icon-filled { display: none; }
+.cart-shortcut.has-items .cart-icon-outline { display: none; }
+.cart-shortcut.has-items .cart-icon-filled { display: block; color: #111827; }
+.notification-shortcut.has-notifications { color: #111827; }
+.notification-shortcut.has-notifications .icon-bell path { fill: currentColor; }
+.cart-count,
+.notification-count-bubble {
   position: absolute;
   top: -5px;
   right: -5px;
@@ -276,7 +286,8 @@ svg {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.cart-count[hidden] { display: none; }
+.cart-count[hidden],
+.notification-count-bubble[hidden] { display: none; }
 .pill {
   display: inline-flex;
   align-items: center;

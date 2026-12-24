@@ -10,7 +10,7 @@
     '/docs': '/assets/js/views/docs.js',
     '/contact': '/assets/js/views/contact.js',
     '/espace-client': '/assets/js/views/login.js',
-    '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js?v=client-notifications-1',
+    '/espace-client/tableau-de-bord': '/assets/js/views/dashboard.js?v=notification-center-filters-2',
     '/espace-client/commande': '/assets/js/views/checkout.js?v=cart-actions-1',
     '/inscription': '/assets/js/views/register.js',
   };
@@ -165,7 +165,7 @@
     form.addEventListener('submit', searchDestinations);
     input.addEventListener('input', searchDestinations);
     var footerScript = document.createElement('script');
-    footerScript.src = '/assets/js/components/site-shell.js?v=cart-shortcut-1';
+    footerScript.src = '/assets/js/components/site-shell.js?v=site-icons-notifications-1';
     document.body.appendChild(footerScript);
     var main = document.querySelector('main');
     if (main) main.focus({ preventScroll: true });

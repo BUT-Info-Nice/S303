@@ -17,8 +17,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="/assets/css/design-system.css?v=checkout-actions-1" />
-    <link rel="stylesheet" href="/assets/css/pages.css?v=client-notifications-1" />
+    <link rel="stylesheet" href="/assets/css/design-system.css?v=notification-icons-1" />
+    <link rel="stylesheet" href="/assets/css/pages.css?v=notification-center-filters-2" />
   </head>
   <body>
     <div data-site-header data-root=".." data-page="dashboard" data-audience="client" data-search="true"></div>
@@ -290,6 +290,12 @@
           <div class="tab-panel" data-panel="notifications" hidden>
             <h2 style="margin-bottom: 4px">Notifications</h2>
             <p class="muted">Messages de l’administration pour votre compte.</p>
+            <div class="notifications-toolbar" role="search" aria-label="Rechercher et filtrer les notifications">
+              <label for="notification-search">Rechercher<input class="input" id="notification-search" type="search" placeholder="Mot dans le titre ou le message…" autocomplete="off"></label>
+              <label for="notification-status-filter">Afficher<select class="input" id="notification-status-filter"><option value="all">Toutes</option><option value="unread">Non lues</option><option value="read">Lues</option></select></label>
+              <label for="notification-sort">Trier<select class="input" id="notification-sort"><option value="newest">Plus récentes</option><option value="oldest">Plus anciennes</option></select></label>
+            </div>
+            <p id="notification-filter-summary" class="notification-filter-summary" aria-live="polite"></p>
             <div id="client-notifications-list" class="client-notifications-list" aria-live="polite">
               <p class="center muted">Chargement des notifications…</p>
             </div>
@@ -348,11 +354,11 @@
     <script src="/assets/js/app/tabs.js"></script>
     <script src="/assets/js/app/overlays.js"></script>
     <script src="/assets/js/app/bootstrap.js"></script>
-    <script src="/assets/js/components/site-shell.js?v=cart-shortcut-1"></script>
+    <script src="/assets/js/components/site-shell.js?v=site-icons-notifications-1"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/dashboard/dom.js?v=quota-bar-scale-1"></script>
     <script src="/assets/js/pages/dashboard/services.js?v=invoice-action-gap-1"></script>
-    <script src="/assets/js/pages/dashboard/notifications.js?v=client-center-1"></script>
+    <script src="/assets/js/pages/dashboard/notifications.js?v=notification-ui-2"></script>
     <script src="/assets/js/pages/dashboard/dashboard.js"></script>
     <script src="/assets/js/pages/dashboard/load.js?v=client-notifications-1"></script>
     <script src="/assets/js/pages/dashboard.js"></script>
