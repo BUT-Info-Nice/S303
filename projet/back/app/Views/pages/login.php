@@ -53,7 +53,8 @@ header('Pragma: no-cache');
         ><span class="crumb-current">Espace client</span>
       </div>
 
-      <section class="section">
+      <p id="login-session-check" class="muted center" role="status">Vérification de votre session…</p>
+      <section class="section" id="login-section" hidden>
         <div class="card auth-card">
           <div class="c-head"><h1>Connexion à l'espace client</h1></div>
           <div class="c-body">
@@ -130,6 +131,6 @@ header('Pragma: no-cache');
     <script src="/assets/js/app/bootstrap.js"></script>
     <script src="/assets/js/components/site-shell.js?v=cart-shortcut-1"></script>
     <script src="/assets/js/app.js"></script>
-    <script src="/assets/js/pages/login.js?v=active-session-1"></script>
+    <script src="/assets/js/pages/login.js?v=active-session-2"></script>
   </body>
 </html>

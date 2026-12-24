@@ -38,6 +38,10 @@
     window.location.replace('/espace-client/tableau-de-bord');
   }).catch(function () {
     // Une session absente ou expirée est normale sur la page de connexion.
+    var checkMessage = document.getElementById('login-session-check');
+    var loginSection = document.getElementById('login-section');
+    if (checkMessage) checkMessage.hidden = true;
+    if (loginSection) loginSection.hidden = false;
   });
 
   form.addEventListener('submit', function (event) {
