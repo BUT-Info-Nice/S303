@@ -24,6 +24,16 @@ header('Pragma: no-cache');
 <!doctype html>
 <html lang="fr" data-theme="light">
 <head>
+    <script data-theme-bootstrap>
+      (function () {
+        try {
+          var theme = localStorage.getItem('dm-theme');
+          if (theme === 'light' || theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', theme);
+          }
+        } catch (_) {}
+      })();
+    </script>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
   <link rel="stylesheet" href="/assets/css/design-system.css"><link rel="stylesheet" href="/assets/css/pages.css">

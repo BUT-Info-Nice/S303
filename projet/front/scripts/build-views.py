@@ -39,6 +39,18 @@ LINKS = {
 
 def compile_view(slug: str, relative_source: str) -> None:
     source = (FRONT / relative_source).read_text(encoding="utf-8")
+    theme_bootstrap = '''<script data-theme-bootstrap>
+      (function () {
+        try {
+          var theme = localStorage.getItem('dm-theme');
+          if (theme === 'light' || theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', theme);
+          }
+        } catch (_) {}
+      })();
+    </script>'''
+    if 'data-theme-bootstrap' not in source:
+        source = re.sub(r'(?i)<head(\s[^>]*)?>', lambda match: match.group(0) + '\n    ' + theme_bootstrap, source, count=1)
     title = re.search(r"<title>(.*?)</title\s*>", source, re.I | re.S)
     if title is None:
         raise ValueError(f"Missing <title> in {relative_source}")
