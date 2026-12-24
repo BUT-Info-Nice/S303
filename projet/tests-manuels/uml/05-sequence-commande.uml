@@ -1,0 +1,32 @@
+@startuml
+title Séquence — devis, commande et facture
+
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam packageStyle rectangle
+actor Client
+boundary "Vue checkout" as View
+control "OrderController" as Controller
+entity "Commande / services" as Order
+control "FacturePdf" as PDF
+database MariaDB as DB
+Client -> View : demander devis / confirmer
+View -> Controller : POST /api/orders + CSRF
+Controller -> Controller : valider session, panier, prix
+Controller -> DB : créer commande + lignes
+note right: Transaction au niveau écriture commande/lignes; ne garantit pas l'atomicité du workflow complet.
+Controller -> Order : enregistrer services applicatifs
+Order -> DB : INSERT services
+Controller -> DB : créer facture
+opt TCPDF disponible / succès
+ Controller -> PDF : générer PDF
+ PDF -> DB : enregistrer chemin / statut selon flux
+end
+Controller --> View : résultat JSON
+View --> Client : confirmation / facture
+note over Client,DB: Paiement simulé. Aucun appel bancaire réel établi.
+@enduml

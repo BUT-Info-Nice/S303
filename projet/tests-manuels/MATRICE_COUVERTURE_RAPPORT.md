@@ -2,7 +2,7 @@
 
 **Analyse du dépôt :** branche `arena/4e26e35f-s303`, HEAD `15263d8` (2026-12-24).
 
-**Références examinées :** code `projet/front/`, `projet/back/`, `tests/`, `projet/tests-manuels/MATRICE_EXECUTION.csv`, plan de recette, suivi de campagne, historique Git et preuves de captures présentes dans le dépôt. Le rapprochement des commits de correction est détaillé dans [`HISTORIQUE_PROBLEMES_GIT.md`](./HISTORIQUE_PROBLEMES_GIT.md); les figures d’architecture reconstruites sont indexées dans [`uml/README.md`](./uml/README.md).
+**Références examinées :** code `projet/front/`, `projet/back/`, `tests/`, `projet/tests-manuels/MATRICE_EXECUTION.csv`, plan de recette, suivi de campagne, historique Git et preuves de captures présentes dans le dépôt. Le rapprochement des commits de correction est détaillé dans [`HISTORIQUE_PROBLEMES_GIT.md`](./HISTORIQUE_PROBLEMES_GIT.md); les sources des figures d’architecture sont dans [`uml/`](./uml/) au format PlantUML `.uml`.
 **Périmètre retenu :** projet complet (application, administration, infrastructure, messagerie et sauvegarde), selon la décision de l’étudiant.
 
 > « Réussi » dans la matrice d’exécution signifie qu’un résultat est consigné, pas que l’agent a rejoué tous les tests sur le HEAD actuel. Les validations datées du 20–24 décembre sont des rapports consignés dans le dépôt/historique; les commits de code postérieurs peuvent avoir changé les pages et composants testés. Distinguer cette traçabilité de l’état strictement vérifié au commit HEAD.

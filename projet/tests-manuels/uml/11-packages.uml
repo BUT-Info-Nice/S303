@@ -1,0 +1,31 @@
+@startuml
+title Packages — organisation PHP et flux de dépendance
+
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam packageStyle rectangle
+left to right direction
+package "Navigateur" { [Pages / CSS] [JavaScript natif] }
+package "back/public" { [index.php] }
+package "app/Core" { [Router] [Request / Response] [Auth / Security] [Database / Model] [View] }
+package "app/Controllers" { [PageController] [Auth / Cart / Order] [Admin / Invoice / Service] }
+package "app/Models" { [Client / Offre] [Commande / Service] [Domaine / Facture / Avoir] }
+package "app/Services" { [Provisionner] [FacturePdf] [Notifications] }
+database "MariaDB" as DB
+[JavaScript natif] --> [index.php] : HTTP JSON / routes
+[index.php] --> [Router]
+[Router] --> [PageController]
+[Router] --> [Auth / Cart / Order]
+[Auth / Cart / Order] --> [Auth / Security]
+[Auth / Cart / Order] --> [Client / Offre]
+[Auth / Cart / Order] --> [Provisionner]
+[Auth / Cart / Order] --> [FacturePdf]
+[Client / Offre] --> [Database / Model]
+[Database / Model] --> DB
+[PageController] --> [View]
+note bottom: MVC identifié; requêtes SQL directes présentes dans certains contrôleurs. Provisionner ne prouve pas des opérations système activées.
+@enduml

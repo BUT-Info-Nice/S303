@@ -1,0 +1,36 @@
+@startuml
+title Cas d’utilisation — fonctionnalités principales
+
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam packageStyle rectangle
+left to right direction
+actor Visiteur
+actor Client
+actor Administrateur as Admin
+actor "Opérateur système" as Operator
+rectangle "DataMining" {
+ usecase "Consulter offres et documentation" as UC1
+ usecase "Vérifier disponibilité domaine" as UC2
+ usecase "Créer compte / se connecter" as UC3
+ usecase "Gérer panier et devis" as UC4
+ usecase "Commander (paiement simulé)" as UC5
+ usecase "Consulter services et factures" as UC6
+ usecase "Gérer clients, services, catalogue" as UC7
+ usecase "Gérer factures, avoirs, audit" as UC8
+}
+Visiteur --> UC1
+Visiteur --> UC2
+Client --> UC3
+Client --> UC4
+Client --> UC5
+Client --> UC6
+Admin --> UC7
+Admin --> UC8
+Operator --> UC7
+note bottom: Banque réelle et registrar public hors périmètre prouvé.
+@enduml

@@ -1,0 +1,31 @@
+@startuml
+title Déploiement — environnement logique de recette
+
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam packageStyle rectangle
+top to bottom direction
+node "VM cliente / poste recette" as Client {
+  artifact "Navigateur" as Browser
+  artifact "Playwright / curl / SSH" as Tests
+}
+node "VM serveur sae-server" as Server {
+  node "Apache HTTPS + PHP" as Web {
+    artifact "front statique"
+    artifact "back/public/index.php"
+  }
+  database "MariaDB / datamining" as DB
+  folder "Stockage PDF privé" as PDF
+  folder "Sauvegardes / journaux" as Backup
+}
+Browser --> Web : HTTPS
+Tests --> Web : scénarios selon recette
+Web --> DB : PDO
+Web --> PDF : génération facultative
+DB --> Backup : sauvegardes selon configuration
+note right of Server: Topologie documentée; état réel, IP et services doivent être mesurés sur la VM retenue.
+@enduml

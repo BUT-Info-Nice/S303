@@ -90,11 +90,11 @@
 
 ### 4 — Conception et architecture
 
-- [x] Première série de diagrammes créée par [`generer_diagrammes_uml.py`](./generer_diagrammes_uml.py), PNG indexés dans [`uml/README.md`](./uml/README.md) : contexte, déploiement, composants MVC, cas d’utilisation, séquence, ERD principal + extensions de migrations, états et activité. Valider l’ERD contre le commit final retenu avant insertion.
+- [x] 11 sources PlantUML au format `.uml` dans `projet/tests-manuels/uml/`; les anciens PNG et le générateur Pillow ont été supprimés à la demande. Génération PNG/JPG par PlantUML Java : `java -jar plantuml.jar -tpng projet/tests-manuels/uml/*.uml` (nécessite Java et le JAR PlantUML).
 - [ ] Justifier dans le texte le MVC maison sans framework, avec ses exceptions réelles (SQL/orchestration dans certaines routes/contrôleurs).
-- [x] Frontières navigateur / templates PHP / API JSON / services / base représentées dans `uml/03-composants-mvc.png`.
+- [x] Frontières navigateur / templates PHP / API JSON / services / base représentées dans `uml/03-composants-mvc.uml`.
 - [ ] Décrire dans le texte les principales routes et contrôleurs, le modèle de session et le flux CSRF sans révéler de valeurs de jeton.
-- [x] Première vue du modèle de données et relations dans `uml/06-modele-donnees.png` et `uml/09-extensions-schema.png`; vérifier les contraintes contre migrations et versions retenues.
+- [x] Première vue du modèle de données et relations dans `uml/06-modele-donnees.uml` et `uml/09-extensions-schema.uml`; vérifier les contraintes contre migrations et versions retenues.
 - [ ] Justifier les choix techniques majeurs par critères, alternatives et compromis (pas par simple liste de technologies).
 
 ### 5 — Réalisation et parcours fonctionnels
@@ -171,7 +171,7 @@
 - Sécurité et confidentialité : `projet/SECURITE_CYBERSECURITE.md`, `projet/RGPD_DONNEES_PERSONNELLES.md`.
 - Scénarios et parcours : `projet/PARCOURS_UTILISATEURS.md`, `projet/SCENARIOS_UTILISATEURS.md`, `projet/CAS_UTILISATION_GARANTIS.md`.
 - Tests, couverture et campagne : `projet/tests-manuels/PLAN_TESTS_MANUELS.md`, `MATRICE_EXECUTION.csv`, `MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`, `MATRICE_COUVERTURE_RAPPORT.md`, `HISTORIQUE_PROBLEMES_GIT.md`, `SUIVI_CAMPAGNE_2026-12-11.md`, suites `tests/`.
-- Diagrammes as-built : `projet/tests-manuels/uml/README.md` et source Python `generer_diagrammes_uml.py`; confronter les figures au commit retenu.
+- Diagrammes as-built : sources PlantUML `.uml` dans `projet/tests-manuels/uml/`; les images se génèrent avec PlantUML Java après installation de Java et du JAR PlantUML.
 - Infrastructure, si dans le périmètre : `projet/TAILSCALE.md`, les rapports de validation/incidents et recettes dans `cahier-des-charges/docs/` et `projet/tests-manuels/`.
 - Exemples personnels reçus : `rapport_sae203.pdf` et `RAPPORT.pdf` (modèles de structure uniquement; ne pas reprendre leur contenu comme fait du présent projet).
 - Captures reçues : sous-dossier horodaté `projet/tests-manuels/captures-rapport/2026-12-24_195717/` sur la VM `vbox`; manifeste associé.
