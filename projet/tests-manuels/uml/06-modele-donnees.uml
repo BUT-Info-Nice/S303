@@ -9,44 +9,58 @@ skinparam ArrowColor #1769AA
 skinparam packageStyle rectangle
 hide methods
 skinparam classAttributeIconSize 0
-entity clients { * id : INT <<PK>>
- --
- email : UNIQUE
- nom : VARCHAR
- actif : BOOL }
-entity offres { * id : VARCHAR <<PK>>
- --
- nom : VARCHAR
- type : VARCHAR
- prix_ht : DECIMAL }
-entity commandes { * id : INT <<PK>>
- --
- client_id : FK
- reference : UNIQUE
- statut : ENUM
- total_ttc : DECIMAL }
-entity commande_lignes { * id : INT <<PK>>
- --
- commande_id : FK
- offre_id : référence sans FK
- quantite : INT
- prix_ht : DECIMAL }
-entity services { * id : INT <<PK>>
- --
- client_id : FK
- offre_id : référence sans FK
- statut : VARCHAR }
-entity domaines { * id : INT <<PK>>
- --
- client_id : FK
- nom_extension : UNIQUE
- statut : VARCHAR }
-entity factures { * id : INT <<PK>>
- --
- client_id : FK
- commande_id : nullable, sans FK
- numero : UNIQUE
- total_ttc : DECIMAL }
+entity clients {
+  * id : INT <<PK>>
+  --
+  email : UNIQUE
+  nom : VARCHAR
+  actif : BOOL
+}
+entity offres {
+  * id : VARCHAR <<PK>>
+  --
+  nom : VARCHAR
+  type : VARCHAR
+  prix_ht : DECIMAL
+}
+entity commandes {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  reference : UNIQUE
+  statut : ENUM
+  total_ttc : DECIMAL
+}
+entity commande_lignes {
+  * id : INT <<PK>>
+  --
+  commande_id : FK
+  offre_id : référence sans FK
+  quantite : INT
+  prix_ht : DECIMAL
+}
+entity services {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  offre_id : référence sans FK
+  statut : VARCHAR
+}
+entity domaines {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  nom_extension : UNIQUE
+  statut : VARCHAR
+}
+entity factures {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  commande_id : nullable, sans FK
+  numero : UNIQUE
+  total_ttc : DECIMAL
+}
 clients ||--o{ commandes
 commandes ||--|{ commande_lignes
 clients ||--o{ services
