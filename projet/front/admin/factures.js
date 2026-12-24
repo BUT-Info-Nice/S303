@@ -13,6 +13,8 @@
   var detailDialog = document.getElementById('invoice-detail-dialog');
   var detailBody = document.getElementById('invoice-detail-body');
   var selectedInvoice = null;
+  var currentPage = 1;
+  var pageSize = 20;
   var invoiceCache = [];
   var token = '';
 
@@ -92,8 +94,17 @@
         (!dueTo.value || String(invoice.echeance || '') <= dueTo.value) &&
         (min === null || amount >= min) && (max === null || amount <= max);
     });
-    filterResult.textContent = invoices.length ? visibleInvoices.length + ' facture(s) affichée(s) sur ' + invoices.length + '.' : '';
-    visibleInvoices.forEach(function (invoice) {
+    var pageCount = Math.max(1, Math.ceil(visibleInvoices.length / pageSize));
+    currentPage = Math.min(currentPage, pageCount);
+    var firstIndex = (currentPage - 1) * pageSize;
+    var pageInvoices = visibleInvoices.slice(firstIndex, firstIndex + pageSize);
+    filterResult.textContent = invoices.length ? visibleInvoices.length + ' facture(s) correspondent aux filtres.' : '';
+    document.getElementById('invoice-page-label').textContent = visibleInvoices.length
+      ? 'Page ' + currentPage + ' sur ' + pageCount + ' · ' + (firstIndex + 1) + '–' + Math.min(firstIndex + pageSize, visibleInvoices.length) + ' sur ' + visibleInvoices.length
+      : 'Aucune facture';
+    document.getElementById('invoice-page-prev').disabled = currentPage <= 1;
+    document.getElementById('invoice-page-next').disabled = currentPage >= pageCount;
+    pageInvoices.forEach(function (invoice) {
       var row = document.createElement('tr');
       cell(row, invoice.numero); cell(row, invoice.client_nom + ' — ' + invoice.client_email);
       cell(row, invoice.echeance); cell(row, new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(invoice.montant_ttc||0))); statusCell(row,invoice.statut); cell(row, Number(invoice.rappel_count||0)+' / 3');
@@ -132,11 +143,18 @@
     return request('admin/invoices').then(function (payload) { invoiceCache = payload.invoices || []; render(invoiceCache); statusNode.textContent = 'Factures chargées.'; });
   }
   [searchInput, statusFilter, dueFrom, dueTo, amountMin, amountMax].forEach(function (filter) {
-    filter.addEventListener(filter.tagName === 'INPUT' ? 'input' : 'change', function () { render(invoiceCache); });
+    filter.addEventListener(filter.tagName === 'INPUT' ? 'input' : 'change', function () { currentPage = 1; render(invoiceCache); });
   });
   document.getElementById('invoice-filters-reset').addEventListener('click', function () {
     [searchInput, statusFilter, dueFrom, dueTo, amountMin, amountMax].forEach(function (filter) { filter.value = ''; });
+    currentPage = 1;
     render(invoiceCache);
+  });
+  document.getElementById('invoice-page-prev').addEventListener('click', function () {
+    if (currentPage > 1) { currentPage -= 1; render(invoiceCache); }
+  });
+  document.getElementById('invoice-page-next').addEventListener('click', function () {
+    currentPage += 1; render(invoiceCache);
   });
   document.getElementById('invoice-detail-close').addEventListener('click', function () { detailDialog.close(); });
   document.getElementById('invoice-detail-pdf').addEventListener('click', function (event) {

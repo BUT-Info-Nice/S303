@@ -61,10 +61,15 @@ header('Pragma: no-cache');
     .invoice-filters button.btn:active,.invoice-detail-dialog button.btn:active{transform:translateY(0);box-shadow:none}
     .invoice-detail-dialog{position:fixed;top:50%;left:50%;right:auto;bottom:auto;margin:0;transform:translate(-50%,-50%);overflow:auto;overscroll-behavior:contain}
 
+    .invoice-pagination{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 4px;color:var(--text-muted);font-size:13px}
+    .invoice-pagination .btn{min-height:38px;padding:0 14px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font:650 13px system-ui,sans-serif;cursor:pointer}
+    .invoice-pagination .btn:hover:not(:disabled){border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+    .invoice-pagination .btn:disabled{opacity:.5;cursor:not-allowed}
+
     .invoice-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(135px,1fr)) auto;gap:12px;align-items:end;margin-top:20px;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
     .invoice-filter-field{display:grid;gap:6px;color:var(--text-muted);font-size:12px;font-weight:650}.invoice-filter-field .input{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
     .invoice-filter-range{display:grid;grid-template-columns:1fr 1fr;gap:7px}.invoice-filter-result{margin:10px 2px 0;color:var(--text-muted);font-size:13px}
-    .invoice-view-actions{display:flex;gap:8px;flex-wrap:wrap}.invoice-detail-dialog{width:min(620px,calc(100vw - 28px));max-height:85vh;padding:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px rgba(15,23,42,.28)}.invoice-detail-dialog::backdrop{background:rgba(15,23,42,.5);backdrop-filter:blur(2px)}.invoice-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border)}.invoice-detail-head h2{margin:0;font-size:20px}.invoice-detail-body{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:16px 22px}.invoice-detail-item{padding:12px 0;border-bottom:1px solid var(--border)}.invoice-detail-item dt{color:var(--text-muted);font-size:12px}.invoice-detail-item dd{margin:4px 0 0;font-weight:650;overflow-wrap:anywhere}.invoice-detail-foot{display:flex;justify-content:flex-end;gap:9px;padding:14px 22px;border-top:1px solid var(--border)}
+    .invoice-view-actions{display:flex;gap:8px;flex-wrap:wrap}.invoice-detail-dialog{width:min(620px,calc(100vw - 28px));max-height:85vh;padding:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px rgba(15,23,42,.28)}.invoice-detail-dialog::backdrop{background:rgba(15,23,42,.5)}.invoice-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border)}.invoice-detail-head h2{margin:0;font-size:20px}.invoice-detail-body{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:16px 22px}.invoice-detail-item{padding:12px 0;border-bottom:1px solid var(--border)}.invoice-detail-item dt{color:var(--text-muted);font-size:12px}.invoice-detail-item dd{margin:4px 0 0;font-weight:650;overflow-wrap:anywhere}.invoice-detail-foot{display:flex;justify-content:flex-end;gap:9px;padding:14px 22px;border-top:1px solid var(--border)}
     @media(max-width:760px){.invoice-filters{grid-template-columns:1fr 1fr}.invoice-filters .invoice-filter-query{grid-column:1/-1}}
     @media(max-width:480px){.invoice-filters{grid-template-columns:1fr}.invoice-filters .invoice-filter-query{grid-column:auto}.invoice-detail-body{grid-template-columns:1fr}}
     @media(max-width:640px){.invoice-admin-layout{padding:14px}.invoice-auth-card .c-body{padding:17px}.invoice-admin-heading{flex-direction:column;gap:14px}#admin-dashboard-link{align-self:flex-start}}
@@ -108,12 +113,13 @@ header('Pragma: no-cache');
       <thead><tr><th>Facture</th><th>Client</th><th>Échéance</th><th>TTC</th><th>Statut</th><th>Relances</th><th>Actions</th></tr></thead>
       <tbody id="admin-invoices"><tr><td colspan="7">Saisissez le jeton et chargez la liste.</td></tr></tbody>
     </table></div>
+    <nav class="invoice-pagination" aria-label="Pagination des factures"><button class="btn" id="invoice-page-prev" type="button">Précédent</button><span id="invoice-page-label" aria-live="polite">Page 1 sur 1</span><button class="btn" id="invoice-page-next" type="button">Suivant</button></nav>
     <dialog class="invoice-detail-dialog" id="invoice-detail-dialog" aria-labelledby="invoice-detail-title">
       <div class="invoice-detail-head"><h2 id="invoice-detail-title">Détail de la facture</h2><button class="btn btn-secondary" id="invoice-detail-close" type="button" aria-label="Fermer le détail">Fermer</button></div>
       <dl class="invoice-detail-body" id="invoice-detail-body"></dl>
       <div class="invoice-detail-foot"><button class="btn btn-secondary" id="invoice-detail-pdf" type="button">Ouvrir le PDF</button></div>
     </dialog>
   </main>
-  <script src="/admin/factures.js?v=invoice-filters-detail-2"></script>
+  <script src="/admin/factures.js?v=invoice-filters-detail-3"></script>
 </body>
 </html>
