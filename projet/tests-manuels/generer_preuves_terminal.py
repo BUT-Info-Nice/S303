@@ -34,11 +34,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MANUAL = ROOT / "projet" / "tests-manuels"
 UNIT_TESTS = ROOT / "tests" / "provisioning"
 
-# GNOME Terminal light palette, based on the GNOME 3.32 palette.
-# Source: https://mail.gnome.org/archives/commits-list/2020-March/msg07314.html
+# Minimal borderless terminal transcript: plain white background, no titlebar,
+# window controls, frame, or simulated terminal chrome.
 BG = (255, 255, 255)
-HEADER = (246, 245, 244)
-BORDER = (192, 191, 188)
 TEXT = (36, 31, 49)
 BLUE = (28, 113, 216)
 GREEN = (38, 162, 105)
@@ -110,16 +108,11 @@ def render_pages(output: Path, key: str, command: str, transcript: str,
     for page_no, page_lines in enumerate(pages, 1):
         shell_line = f"{prompt} {command}" if page_no == 1 else f"{prompt} [suite de la sortie]"
         footer = f"Code retour : {exit_code}" if page_no == len(pages) else "Suite page suivante"
-        height = 63 + line_height + 3 + max(1, len(page_lines)) * line_height + 64
+        top_padding, bottom_padding = 12, 14
+        height = top_padding + line_height + 3 + max(1, len(page_lines)) * line_height + 8 + 20 + bottom_padding
         image = Image.new("RGB", (width, height), BG)
         draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle((14, 12, width - 14, height - 12), radius=12,
-                               fill=BG, outline=BORDER, width=2)
-        draw.rounded_rectangle((15, 13, width - 15, 46), radius=11, fill=HEADER)
-        draw.rectangle((15, 33, width - 15, 46), fill=HEADER)
-        for x, color in [(36, RED), (58, BROWN), (80, GREEN)]:
-            draw.ellipse((x - 6, 20, x + 6, 32), fill=color)
-        y = 61
+        y = top_padding
         draw.text((margin, y), shell_line, font=selected_font, fill=BLUE)
         y += line_height + 3
         for line in page_lines:
@@ -129,8 +122,8 @@ def render_pages(output: Path, key: str, command: str, transcript: str,
                 color = RED
             draw.text((margin, y), line, font=selected_font, fill=color)
             y += line_height
-        draw.line((margin, y + 3, width - margin, y + 3), fill=(222, 221, 218), width=1)
-        draw.text((margin, y + 13), footer, font=small_font,
+        y += 7
+        draw.text((margin, y), footer, font=small_font,
                   fill=GREEN if exit_code == 0 else RED)
         image_path = output / f"{key}-{page_no:02d}.png"
         image.save(image_path, "PNG", optimize=True, dpi=(150, 150))
