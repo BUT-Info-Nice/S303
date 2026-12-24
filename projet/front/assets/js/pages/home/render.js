@@ -2,6 +2,35 @@
 (function (window) {
   'use strict';
   var H = (window.SAEHome = window.SAEHome || {});
+
+  function bindClientOfferAction(link, offerId) {
+    var status = H.el('span', 'sr-only');
+    status.setAttribute('role', 'status');
+    link.parentNode.appendChild(status);
+    var originalLabel = link.textContent;
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
+      if (link.getAttribute('aria-disabled') === 'true') return;
+      link.setAttribute('aria-disabled', 'true');
+      link.textContent = 'Vérification…';
+      status.textContent = '';
+      H.api.auth.me().then(function () {
+        return H.api.cart.add(offerId, {});
+      }).then(function () {
+        window.location.assign('/espace-client/commande');
+      }).catch(function (error) {
+        if (H.api.error.isUnauthorized(error)) {
+          window.location.assign('/espace-client');
+          return;
+        }
+        link.removeAttribute('aria-disabled');
+        link.textContent = originalLabel;
+        status.className = 'offer-action-error';
+        status.textContent = 'Impossible d’ajouter cette offre au panier : ' + H.api.error.message(error);
+      });
+    });
+  }
+
   H.render = function (offers) {
     if (!H.grid) {
       return;
@@ -50,6 +79,7 @@
       );
       link.href = offer.href;
       foot.appendChild(link);
+      if (offer.type !== 'serveur') bindClientOfferAction(link, offer.id);
       card.appendChild(foot);
       H.grid.appendChild(card);
     });
@@ -115,6 +145,7 @@
       );
       action.href = raw.type === 'serveur' ? 'serveurs.html' : 'client/login.html';
       actionCell.appendChild(action);
+      if (raw.type !== 'serveur') bindClientOfferAction(action, raw.id);
       row.appendChild(actionCell);
       body.appendChild(row);
     });

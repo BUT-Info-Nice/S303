@@ -168,7 +168,7 @@
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/home/dom.js"></script>
     <script src="/assets/js/pages/home/catalog.js"></script>
-    <script src="/assets/js/pages/home/render.js"></script>
+    <script src="/assets/js/pages/home/render.js?v=offer-cart-session-1"></script>
     <script src="/assets/js/pages/home/load.js"></script>
     <script src="/assets/js/pages/home.js"></script>
   </body>

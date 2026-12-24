@@ -104,6 +104,7 @@ def main() -> int:
                 )
                 if response.status >= 400
                 and urlsplit(response.url).path != "/api/offers"
+                and not (urlsplit(response.url).path == "/api/auth/me" and response.status == 401)
                 else None,
             )
 
@@ -337,7 +338,7 @@ def main() -> int:
                     checks += 1
                     print("OK  aucune valeur undefined/NaN visible")
 
-                # Test CTA behavior without creating a cart/order: links only navigate.
+                # Anonymous CTA still requests login; authenticated CTA adds one offer to the session cart.
                 choose = page.locator("#offers-grid .offer-card").filter(
                     has=page.get_by_text("HW-S", exact=True)
                 ).get_by_role("link", name="Choisir", exact=True)
@@ -361,6 +362,34 @@ def main() -> int:
                 page.locator("#offers-grid .offer-card").first.wait_for(timeout=10_000)
                 checks += 1
                 print("OK  historique précédent/suivant après CTA")
+
+                authenticated_cart_posts: list[dict] = []
+                page.route("**/api/auth/me", lambda route: route.fulfill(
+                    status=200, content_type="application/json",
+                    body=json.dumps({"client": {"id": 71, "nom": "Client test", "email": "client@example.test"}}),
+                ))
+                page.route("**/api/csrf", lambda route: route.fulfill(
+                    status=200, content_type="application/json", body=json.dumps({"csrfToken": "test-csrf-token"}),
+                ))
+                def mock_cart_add(route):
+                    if route.request.method == "POST":
+                        authenticated_cart_posts.append(route.request.post_data_json)
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart": {"hw-s": {"offre_id": "hw-s", "qte": 1}}}))
+                page.route("**/api/cart", mock_cart_add)
+                choose = page.locator("#offers-grid .offer-card").filter(
+                    has=page.get_by_text("HW-S", exact=True)
+                ).get_by_role("link", name="Choisir", exact=True)
+                choose.click()
+                page.wait_for_url("**/espace-client/commande", timeout=10_000)
+                page.locator("#cart-items").wait_for(timeout=10_000)
+                if len(authenticated_cart_posts) == 1 and authenticated_cart_posts[0].get("offreId") == "hw-s":
+                    checks += 1
+                    print("OK  client connecté : Choisir ajoute HW-S au panier et ouvre la commande")
+                else:
+                    errors.append(f"Choisir n’a pas ajouté l’offre attendue au panier: {authenticated_cart_posts!r}")
+                page.go_back(wait_until="domcontentloaded")
+                page.wait_for_url("**/offres")
+                page.locator("#offers-grid .offer-card").first.wait_for(timeout=10_000)
                 configure = page.locator("#offers-grid .offer-card").filter(
                     has=page.get_by_text("SD-X", exact=True)
                 ).get_by_role("link", name="Configurer", exact=True)
@@ -493,8 +522,9 @@ def main() -> int:
                 checks += 1
                 print(f"OK  viewport {width}px sans débordement document")
 
-        if mutations:
-            errors.append("Requête mutative inattendue : " + "; ".join(mutations))
+        unexpected_mutations = [entry for entry in mutations if "/api/cart" not in entry]
+        if unexpected_mutations:
+            errors.append("Requête mutative inattendue : " + "; ".join(unexpected_mutations))
         browser.close()
 
     elapsed = time.perf_counter() - started
@@ -507,7 +537,7 @@ def main() -> int:
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
-    print(f"SUCCÈS — {checks} contrôles PAGE-02 en {elapsed:.2f} s; aucune action mutative.")
+    print(f"SUCCÈS — {checks} contrôles PAGE-02 en {elapsed:.2f} s; seul l’ajout panier simulé a été intercepté.")
     return 0
 
 
