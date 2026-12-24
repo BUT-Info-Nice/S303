@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 MANUAL = ROOT / "projet" / "tests-manuels"
-SAFE_RUNNER = MANUAL / "test-provisioning-all.py"
+UNIT_TESTS = ROOT / "tests" / "provisioning"
 DEFAULT_OUT = MANUAL / "preuves-terminal" / f"{date.today().isoformat()}_execution"
 
 # GNOME Terminal light palette (GNOME Terminal's GNOME 3.32 palette).
@@ -160,8 +160,8 @@ def write_markdown(manual: Path, images: list[Path], exit_code: int) -> Path:
         "",
         "## Exécution",
         "",
-        "Commande lancée par le programme : `python3 projet/tests-manuels/test-provisioning-all.py` (sans `--live`).",
-        "Cette suite exécute les tests provisioning unitaires/dry-run et les contrôles de sécurité locaux de la VM; elle ne crée pas de ressource cliente.",
+        "Commande lancée par le programme : `python3 -m unittest discover -s tests/provisioning -p 'test_*.py' -v`.",
+        "Cette capture couvre uniquement les tests Python unitaires/dry-run. Les contrôles de configuration/services sur VM ne sont pas inclus par défaut; ils nécessitent le helper de laboratoire et sont séparés de cette suite.",
         f"Code retour de cette exécution : **{exit_code}**.",
         "",
     ]
@@ -185,15 +185,15 @@ def main() -> int:
                         help="dossier pour les captures PNG (défaut : preuves-terminal/<date>_execution)")
     args = parser.parse_args()
 
-    if not SAFE_RUNNER.is_file():
-        parser.error(f"runner de tests sûrs introuvable : {SAFE_RUNNER}")
+    if not UNIT_TESTS.is_dir():
+        parser.error(f"suite de tests provisioning introuvable : {UNIT_TESTS}")
     python = shutil.which("python3")
     if not python:
         parser.error("python3 est requis")
 
     prompt = os.environ.get("SAE_TERMINAL_PROMPT", "pj509414@univ-server-vm-sae$")
-    command = [python, "projet/tests-manuels/test-provisioning-all.py"]
-    display_command = "python3 projet/tests-manuels/test-provisioning-all.py"
+    command = [python, "-m", "unittest", "discover", "-s", "tests/provisioning", "-p", "test_*.py", "-v"]
+    display_command = "python3 -m unittest discover -s tests/provisioning -p 'test_*.py' -v"
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")

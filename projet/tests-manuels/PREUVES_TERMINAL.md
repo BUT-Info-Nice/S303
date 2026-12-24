@@ -1,6 +1,6 @@
 # Configurations et exécutions terminal
 
-Les captures d’exécution sont produites par [`generer_preuves_terminal.py`](./generer_preuves_terminal.py). Le programme lance la suite sûre réelle `test-provisioning-all.py` sans option `--live`, puis rend ses sorties stdout/stderr et son code retour. Il ne transforme pas les lignes de la matrice en résultats de terminal.
+Les captures d’exécution sont produites par [`generer_preuves_terminal.py`](./generer_preuves_terminal.py). Le programme lance réellement la suite Python unitaire/dry-run (`unittest discover`), puis rend ses sorties stdout/stderr et son code retour. Il ne transforme pas les lignes de la matrice en résultats de terminal.
 
 Exécution depuis la racine du dépôt :
 
@@ -9,6 +9,8 @@ python3 projet/tests-manuels/generer_preuves_terminal.py
 ```
 
 Le programme ajoute ci-dessous les PNG créés lors de cette exécution. Les configurations restent des liens directs vers les fichiers source, pas des sorties `cat` simulées.
+
+Le contrôle facultatif des services et paramètres système de la VM est distinct : `bash projet/tests-manuels/test-vbox-safe.sh`. Il exige le helper de labo `/usr/local/sbin/sae-provision-customer`; si celui-ci manque, le contrôle s’arrête et le résultat ne doit pas être présenté comme une validation système réussie. Il est laissé hors de la suite automatique par défaut pour ne pas confondre les tests unitaires réussis avec un contrôle de VM bloqué.
 
 ## Sources de configuration
 
