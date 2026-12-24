@@ -61,8 +61,9 @@ class BackupRestoreScriptSafetyTests(unittest.TestCase):
     def test_real_snapshot_restore_script_is_isolated_and_cleans_up(self):
         script = (Path(__file__).resolve().parents[2] / "tests/provisioning/restore_backup_snapshot.sh").read_text(encoding="utf-8")
         for required in (
-            "--network none", "$SNAPSHOT_DIR:/backup:ro", "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1",
-            "trap cleanup EXIT", "trap 'exit 130' INT TERM", "docker rm -f",
+            "docker network create --internal", "--network \"$NETWORK\"", "$SNAPSHOT_DIR:/backup:ro",
+            "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1", "trap cleanup EXIT", "trap 'exit 130' INT TERM",
+            "docker rm -f", "docker network rm",
             "restore_control.sentinel", "gzip -dc", "diff -qr",
         ):
             with self.subTest(required=required):

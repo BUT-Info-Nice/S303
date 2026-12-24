@@ -37,30 +37,34 @@ total_bytes="$(du -sb -- "$SNAPSHOT_DIR" | awk '{print $1}')"
 printf 'Snapshot : %s (%s octets)\nImage locale : %s\n' "$SNAPSHOT_DIR" "$total_bytes" "$MARIADB_IMAGE"
 
 CONTAINER="sae-backup-restore-test-$$-${RANDOM}"
+NETWORK="sae-backup-restore-net-$$-${RANDOM}"
 RESTORE_DIR="$(mktemp -d /tmp/sae-backup-restore.XXXXXX)"
 cleanup() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
   rm -rf -- "$RESTORE_DIR"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# The snapshot is mounted read-only. The temporary database has no network and no published port.
+# An internal-only network provides MariaDB an interface without external connectivity.
+# No port is published, and the snapshot is mounted read-only.
+docker network create --internal "$NETWORK" >/dev/null
 docker run -d \
   --name "$CONTAINER" \
-  --network none \
+  --network "$NETWORK" \
   -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 \
   -v "$SNAPSHOT_DIR:/backup:ro" \
   "$MARIADB_IMAGE" >/dev/null
 
 ready=0
-for attempt in $(seq 1 90); do
+for attempt in $(seq 1 180); do
   if docker exec "$CONTAINER" mariadb -uroot -Nse 'SELECT 1' >/dev/null 2>&1; then
     ready=1
     break
   fi
   if (( attempt % 10 == 0 )); then
-    printf 'MariaDB de test démarre… %s/90 s\n' "$attempt"
+    printf 'MariaDB de test démarre… %s/180 s\n' "$attempt"
   fi
   sleep 1
 done
