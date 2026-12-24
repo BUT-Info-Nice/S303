@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <link rel="stylesheet" href="/assets/css/design-system.css" />
-    <link rel="stylesheet" href="/assets/css/pages.css?v=client-invoice-table-2" />
+    <link rel="stylesheet" href="/assets/css/pages.css?v=client-invoice-table-3" />
   </head>
   <body>
     <div data-site-header data-root=".." data-page="dashboard" data-audience="client" data-search="true"></div>
@@ -330,7 +330,7 @@
     <script src="/assets/js/components/site-shell.js?v=admin-nav-eeb8a55"></script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/dashboard/dom.js?v=quota-bar-scale-1"></script>
-    <script src="/assets/js/pages/dashboard/services.js"></script>
+    <script src="/assets/js/pages/dashboard/services.js?v=invoice-action-gap-1"></script>
     <script src="/assets/js/pages/dashboard/dashboard.js"></script>
     <script src="/assets/js/pages/dashboard/load.js"></script>
     <script src="/assets/js/pages/dashboard.js"></script>
