@@ -68,6 +68,7 @@ header('Pragma: no-cache');
     .admin-layout.is-unlocked .admin-gate-copy,.admin-layout.is-unlocked .admin-auth-panel{display:none}
     .admin-layout.is-unlocked .admin-nav-list{display:flex}
     .admin-content{min-width:0;display:grid;gap:18px;padding:4px 0 48px}
+    .admin-breadcrumb{display:flex;align-items:center;gap:9px;margin:0 4px;color:var(--text-muted);font-size:13px}.admin-breadcrumb a{color:var(--text-muted);text-decoration:none}.admin-breadcrumb a:hover{color:var(--accent);text-decoration:underline}.admin-breadcrumb [aria-current=page]{color:var(--text);font-weight:650}.admin-breadcrumb-separator{color:var(--text-muted)}
     .admin-topbar{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 4px 22px}
     .admin-topbar h1{margin:4px 0;font-size:clamp(26px,3vw,34px);letter-spacing:-.035em}.admin-topbar p{color:var(--text-muted);font-size:14px}
     .admin-content section{scroll-margin-top:20px;margin:0;border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm)}
@@ -213,6 +214,10 @@ header('Pragma: no-cache');
     </nav>
   </aside>
   <div id="admin-content" class="admin-content admin-hidden">
+    <nav class="admin-breadcrumb" aria-label="Fil d’Ariane">
+      <a href="/">Accueil</a><span class="admin-breadcrumb-separator" aria-hidden="true">/</span>
+      <span aria-current="page">Administration</span>
+    </nav>
     <header class="admin-topbar"><div><span class="admin-eyebrow" style="color:var(--accent)">DataMining · Opérations</span><h1>Console de gestion</h1><p>Les actions sensibles sont journalisées. Le jeton reste en mémoire dans cet onglet.</p></div><button class="btn btn-ghost" id="admin-lock" type="button">Verrouiller</button></header>
     <p id="admin-status" role="status" aria-live="polite"></p>
     <section id="overview" class="card"><div class="c-body"><h2>Synthèse financière et activité</h2><div id="overview-cards" class="admin-grid"><p>Chargement des indicateurs…</p></div><div class="admin-grid mt-3"><div><h3>Clients à risque</h3><div class="admin-table-wrap"><table class="table"><thead><tr><th>Client</th><th>Factures et montant</th></tr></thead><tbody id="risk-clients"></tbody></table></div></div><div><h3>Impayés par ancienneté</h3><div class="admin-table-wrap"><table class="table"><thead><tr><th>Ancienneté</th><th>Factures et montant</th></tr></thead><tbody id="aging-summary"></tbody></table></div></div></div></div></section>

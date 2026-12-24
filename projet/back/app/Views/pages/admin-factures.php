@@ -40,6 +40,7 @@ header('Pragma: no-cache');
   <style>
     body.invoice-admin-page{min-height:100vh;background:var(--bg)}
     .invoice-admin-layout{max-width:1560px;margin:0 auto;padding:clamp(20px,3vw,42px)}
+    .admin-breadcrumb{display:flex;align-items:center;gap:9px;margin-bottom:20px;color:var(--text-muted);font-size:13px}.admin-breadcrumb a{color:var(--text-muted);text-decoration:none}.admin-breadcrumb a:hover{color:var(--primary,#2563eb);text-decoration:underline}.admin-breadcrumb [aria-current=page]{color:var(--text);font-weight:650}.admin-breadcrumb-separator{color:var(--text-muted)}
     .invoice-admin-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}.invoice-admin-heading h1{margin:0 0 8px;font-size:clamp(28px,3vw,36px);letter-spacing:-.035em}.invoice-admin-heading p{margin:0;color:var(--text-muted);line-height:1.55}
     #admin-dashboard-link{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;min-height:40px;padding:0 14px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px;font-weight:650;text-decoration:none;transition:background .16s,border-color .16s,color .16s,box-shadow .16s}
     #admin-dashboard-link:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;box-shadow:0 2px 6px rgba(37,99,235,.12)}#admin-dashboard-link:focus-visible{outline:3px solid rgba(37,99,235,.25);outline-offset:2px}
@@ -59,6 +60,11 @@ header('Pragma: no-cache');
 </head>
 <body class="invoice-admin-page">
   <main class="invoice-admin-layout">
+    <nav class="admin-breadcrumb" aria-label="Fil d’Ariane">
+      <a href="/">Accueil</a><span class="admin-breadcrumb-separator" aria-hidden="true">/</span>
+      <a href="/admin">Administration</a><span class="admin-breadcrumb-separator" aria-hidden="true">/</span>
+      <span aria-current="page">Factures</span>
+    </nav>
     <header class="invoice-admin-heading">
       <div><h1>Administration des factures</h1>
         <p>Accès protégé par le jeton administrateur configuré côté serveur. Le jeton reste uniquement en mémoire dans cette page.</p></div>
