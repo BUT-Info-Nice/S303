@@ -1,6 +1,30 @@
 <?php
 // Generated server-side MVC view. Edit the paired HTML source instead.
 ?>
+<?php
+$demoClientEmail = '';
+$demoClientPassword = '';
+$remoteIp = $_SERVER['REMOTE_ADDR'] ?? '';
+$allowedDemoIp = $_SERVER['ADMIN_DEMO_ALLOWED_IP'] ?? getenv('ADMIN_DEMO_ALLOWED_IP') ?: '';
+$showDemoCredentials = getenv('ADMIN_DEMO_SHOW_CREDENTIALS') === '1';
+$remotePacked = is_string($remoteIp) ? @inet_pton($remoteIp) : false;
+$allowedPacked = is_string($allowedDemoIp) ? @inet_pton($allowedDemoIp) : false;
+$isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4
+    && ord($remotePacked[0]) === 100 && (ord($remotePacked[1]) & 0xC0) === 0x40;
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+$configuredDemoEmail = (string) (getenv('ADMIN_DEMO_CLIENT_EMAIL') ?: '');
+$configuredDemoPassword = (string) (getenv('ADMIN_DEMO_CLIENT_PASSWORD') ?: '');
+if ($showDemoCredentials && $isHttps && $isTailscaleIpv4
+    && is_string($allowedPacked) && strlen($allowedPacked) === 4
+    && hash_equals($allowedDemoIp, $remoteIp)
+    && $configuredDemoEmail !== '' && $configuredDemoPassword !== '') {
+    $demoClientEmail = $configuredDemoEmail;
+    $demoClientPassword = $configuredDemoPassword;
+}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+?>
 <!doctype html>
 <html lang="fr" data-theme="light">
   <head>
@@ -8,7 +32,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <link rel="stylesheet" href="/assets/css/design-system.css" />
-    <link rel="stylesheet" href="/assets/css/pages.css" />
+    <link rel="stylesheet" href="/assets/css/pages.css?v=demo-credentials-1" />
   </head>
   <body>
     <div data-site-header data-root=".." data-page="login" data-audience="client" data-search="false"></div>
@@ -24,6 +48,13 @@
           <div class="c-head"><h1>Connexion à l'espace client</h1></div>
           <div class="c-body">
             <div id="login-alert" class="alert alert-danger hide" role="alert"></div>
+            <?php if ($demoClientEmail !== '' && $demoClientPassword !== ''): ?>
+            <aside class="demo-credential-card" role="note" aria-label="Identifiants du compte de démonstration">
+              <div><strong>Compte de démonstration</strong><span>Réservé à la VM Tailscale autorisée</span></div>
+              <dl><dt>Adresse courriel</dt><dd><code><?= htmlspecialchars($demoClientEmail, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code></dd>
+                <dt>Mot de passe</dt><dd><code><?= htmlspecialchars($demoClientPassword, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code></dd></dl>
+            </aside>
+            <?php endif; ?>
             <form id="login-form">
               <div class="field">
                 <label class="label" for="email">Adresse courriel</label>

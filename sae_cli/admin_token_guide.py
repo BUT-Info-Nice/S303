@@ -24,6 +24,10 @@ l’accès. »
 - Pour une démo, désactiver ensuite ADMIN_DEMO_SHOW_TOKEN. Garder le secret dans la
   configuration protégée du serveur; le renouveler en générant un nouveau secret et
   en mettant à jour cette configuration de manière contrôlée.
+- Les identifiants de démonstration des pages Connexion/Inscription ont un opt-in
+  séparé : ADMIN_DEMO_SHOW_CREDENTIALS=1, ADMIN_DEMO_CLIENT_EMAIL et
+  ADMIN_DEMO_CLIENT_PASSWORD. Ils ne sont rendus que sur HTTPS depuis l’IP Tailscale
+  exacte autorisée; ils ne sont jamais inscrits dans les fichiers front-end.
 
 Commande de génération (affiche une valeur secrète dans le terminal; ne pas la coller
 à l’écran, dans un rapport ou dans le dépôt) :

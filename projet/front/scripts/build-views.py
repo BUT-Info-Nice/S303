@@ -78,6 +78,40 @@ header('Pragma: no-cache');
       <?php endif; ?>'''
         source = source.replace('<!-- ADMIN_DEMO_TOKEN_SERVER_GUARD -->', guard)
         source = source.replace('<!-- ADMIN_DEMO_TOKEN_SLOT -->', token_slot)
+    if slug in {"login", "register"}:
+        guard = '''<?php
+$demoClientEmail = '';
+$demoClientPassword = '';
+$remoteIp = $_SERVER['REMOTE_ADDR'] ?? '';
+$allowedDemoIp = $_SERVER['ADMIN_DEMO_ALLOWED_IP'] ?? getenv('ADMIN_DEMO_ALLOWED_IP') ?: '';
+$showDemoCredentials = getenv('ADMIN_DEMO_SHOW_CREDENTIALS') === '1';
+$remotePacked = is_string($remoteIp) ? @inet_pton($remoteIp) : false;
+$allowedPacked = is_string($allowedDemoIp) ? @inet_pton($allowedDemoIp) : false;
+$isTailscaleIpv4 = is_string($remotePacked) && strlen($remotePacked) === 4
+    && ord($remotePacked[0]) === 100 && (ord($remotePacked[1]) & 0xC0) === 0x40;
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+$configuredDemoEmail = (string) (getenv('ADMIN_DEMO_CLIENT_EMAIL') ?: '');
+$configuredDemoPassword = (string) (getenv('ADMIN_DEMO_CLIENT_PASSWORD') ?: '');
+if ($showDemoCredentials && $isHttps && $isTailscaleIpv4
+    && is_string($allowedPacked) && strlen($allowedPacked) === 4
+    && hash_equals($allowedDemoIp, $remoteIp)
+    && $configuredDemoEmail !== '' && $configuredDemoPassword !== '') {
+    $demoClientEmail = $configuredDemoEmail;
+    $demoClientPassword = $configuredDemoPassword;
+}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+?>'''
+        slot = '''<?php if ($demoClientEmail !== '' && $demoClientPassword !== ''): ?>
+            <aside class="demo-credential-card" role="note" aria-label="Identifiants du compte de démonstration">
+              <div><strong>Compte de démonstration</strong><span>Réservé à la VM Tailscale autorisée</span></div>
+              <dl><dt>Adresse courriel</dt><dd><code><?= htmlspecialchars($demoClientEmail, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code></dd>
+                <dt>Mot de passe</dt><dd><code><?= htmlspecialchars($demoClientPassword, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code></dd></dl>
+            </aside>
+            <?php endif; ?>'''
+        source = source.replace('<!-- DEMO_CREDENTIALS_SERVER_GUARD -->', guard)
+        source = source.replace('<!-- DEMO_CREDENTIALS_SLOT -->', slot)
     for old, route in LINKS.items():
         source = source.replace(f'href="{old}"', f'href="{route}"')
         source = source.replace(f'href="../{old}"', f'href="{route}"')

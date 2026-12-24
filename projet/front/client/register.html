@@ -1,3 +1,4 @@
+<!-- DEMO_CREDENTIALS_SERVER_GUARD -->
 <!doctype html>
 <html lang="fr" data-theme="light">
   <head>
@@ -5,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Espace client — Inscription — DataMining</title>
     <link rel="stylesheet" href="../assets/css/design-system.css" />
-    <link rel="stylesheet" href="../assets/css/pages.css" />
+    <link rel="stylesheet" href="../assets/css/pages.css?v=demo-credentials-1" />
   </head>
   <body>
     <div data-site-header data-root="." data-page="register" data-audience="client" data-search="false"></div>
@@ -21,6 +22,7 @@
           <div class="c-head"><b>Créer un compte client</b></div>
           <div class="c-body">
             <div id="register-alert" class="alert alert-danger hide" role="alert"></div>
+            <!-- DEMO_CREDENTIALS_SLOT -->
             <form id="register-form">
               <div class="field"><label class="label" for="nom">Nom complet</label><input class="input" id="nom" name="nom" maxlength="120" required autocomplete="name" /></div>
               <div class="field"><label class="label" for="email">Adresse courriel</label><input class="input" type="email" id="email" name="email" maxlength="160" required autocomplete="email" /></div>

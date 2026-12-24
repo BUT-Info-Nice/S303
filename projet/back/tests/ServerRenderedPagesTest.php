@@ -45,6 +45,9 @@ foreach ($pages as $view => $expectedTitle) {
 $previousToken = getenv('FACTURE_ADMIN_TOKEN');
 $previousShow = getenv('ADMIN_DEMO_SHOW_TOKEN');
 $previousAllowed = getenv('ADMIN_DEMO_ALLOWED_IP');
+$previousCredentialsShow = getenv('ADMIN_DEMO_SHOW_CREDENTIALS');
+$previousDemoEmail = getenv('ADMIN_DEMO_CLIENT_EMAIL');
+$previousDemoPassword = getenv('ADMIN_DEMO_CLIENT_PASSWORD');
 $previousRemote = $_SERVER['REMOTE_ADDR'] ?? null;
 $previousHttps = $_SERVER['HTTPS'] ?? null;
 try {
@@ -71,7 +74,34 @@ try {
     if (str_contains($httpHtml, 'server-only-demo-fixture') || str_contains($httpInvoiceHtml, 'server-only-demo-fixture')) {
         throw new RuntimeException('demo token leaked over non-HTTPS');
     }
-    echo "PASS admin demo token is opt-in, HTTPS-only and IP-restricted\n";
+
+    putenv('ADMIN_DEMO_SHOW_CREDENTIALS=1');
+    putenv('ADMIN_DEMO_CLIENT_EMAIL=demo-user@example.test');
+    putenv('ADMIN_DEMO_CLIENT_PASSWORD=demo-fixture-password');
+    $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
+    $_SERVER['HTTPS'] = 'on';
+    foreach (['login', 'register'] as $view) {
+        $credentialsHtml = View::render('pages/' . $view, ['pageTitle' => $pages[$view]]);
+        if (!str_contains($credentialsHtml, 'demo-user@example.test') || !str_contains($credentialsHtml, 'demo-fixture-password')) {
+            throw new RuntimeException('demo credentials missing on authorized ' . $view . ' page');
+        }
+    }
+    $_SERVER['REMOTE_ADDR'] = '100.64.0.4';
+    foreach (['login', 'register'] as $view) {
+        $credentialsHtml = View::render('pages/' . $view, ['pageTitle' => $pages[$view]]);
+        if (str_contains($credentialsHtml, 'demo-fixture-password')) {
+            throw new RuntimeException('demo credentials leaked to a non-allowlisted client');
+        }
+    }
+    $_SERVER['REMOTE_ADDR'] = '100.64.0.3';
+    $_SERVER['HTTPS'] = 'off';
+    foreach (['login', 'register'] as $view) {
+        $credentialsHtml = View::render('pages/' . $view, ['pageTitle' => $pages[$view]]);
+        if (str_contains($credentialsHtml, 'demo-fixture-password')) {
+            throw new RuntimeException('demo credentials leaked over non-HTTPS');
+        }
+    }
+    echo "PASS admin token and demo credentials are separately opt-in and Tailscale-restricted\n";
 } catch (Throwable $error) {
     ++$failed;
     fwrite(STDERR, "FAIL admin demo token guard: {$error->getMessage()}\n");
@@ -80,6 +110,9 @@ try {
         'FACTURE_ADMIN_TOKEN' => $previousToken,
         'ADMIN_DEMO_SHOW_TOKEN' => $previousShow,
         'ADMIN_DEMO_ALLOWED_IP' => $previousAllowed,
+        'ADMIN_DEMO_SHOW_CREDENTIALS' => $previousCredentialsShow,
+        'ADMIN_DEMO_CLIENT_EMAIL' => $previousDemoEmail,
+        'ADMIN_DEMO_CLIENT_PASSWORD' => $previousDemoPassword,
     ] as $name => $value) {
         putenv($value === false ? $name : $name . '=' . $value);
     }

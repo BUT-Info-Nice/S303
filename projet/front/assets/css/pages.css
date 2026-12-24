@@ -3,6 +3,13 @@
    (le design system de base est dans design-system.css)
    ===================================================================== */
 
+/* Démonstration Tailscale : identifiants servis uniquement par les vues PHP gardées côté serveur. */
+.demo-credential-card{display:grid;gap:12px;margin:0 0 18px;padding:14px 16px;border:1px solid var(--blue-200);border-radius:12px;background:var(--blue-50);color:var(--text)}
+.demo-credential-card>div{display:grid;gap:3px}.demo-credential-card>div strong{font-size:14px}.demo-credential-card>div span{color:var(--text-muted);font-size:12px}
+.demo-credential-card dl{display:grid;grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);gap:7px 12px;margin:0;align-items:center;font-size:12px}
+.demo-credential-card dt{color:var(--text-muted);font-weight:650}.demo-credential-card dd{margin:0;min-width:0}.demo-credential-card code{display:block;overflow-wrap:anywhere;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font:600 13px var(--mono);user-select:all}
+@media(max-width:480px){.demo-credential-card dl{grid-template-columns:1fr;gap:5px}.demo-credential-card dd+dt{margin-top:5px}}
+
 /* Vérification de domaine : champ et action alignés, résultat clairement séparé. */
 .domain-search-form{display:grid;gap:8px}
 .domain-search-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:16px}
