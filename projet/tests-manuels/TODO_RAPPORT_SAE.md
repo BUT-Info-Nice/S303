@@ -6,9 +6,9 @@
 
 - [x] Aucun barème individuel distinct ne sera fourni. Construire le rapport à partir du sujet transmis, des exigences écrites, des critères d’acceptation et des preuves de tests; ne pas inventer de critères prétendument donnés par l’enseignant.
 - [x] L’utilisateur confirme que la dernière consigne reçue est **SAÉ S3.03**. Utiliser S3.03 dans le rapport et les légendes. Le PDF de sujet présent dans le dépôt porte l’ancien numéro S3.01 : signaler cette différence de version dans les références internes du projet si utile, sans bloquer le rapport sur une nouvelle confirmation.
-- [ ] Confirmer le périmètre de rendu : application web seule, infrastructure complète, VM/Guacamole, messagerie, sauvegarde, ou combinaison de ces éléments.
+- [x] Périmètre confirmé : traiter le projet complet, application et infrastructure (VM/Guacamole, messagerie, sauvegarde comprises); distinguer dans le rapport les composants livrés, simulés et les limites de labo.
 - [x] Travail individuel : il n’y a pas de répartition d’équipe. Décrire le travail et les contributions au singulier; ajouter seulement le nom, groupe et encadrement réellement requis.
-- [ ] Choisir l’environnement exact dont le rapport décrit les résultats : dépôt/commit, URL de recette et jeu de données. Noter la date des captures. Ne pas mélanger des preuves venant de versions ou d’environnements différents.
+- [x] Référence d’analyse du dépôt fixée par l’historique Git : branche `arena/4e26e35f-s303`, HEAD `15263d8` (24/12/2026). Pour chaque recette, conserver sa date et son environnement tels qu’inscrits dans `MATRICE_EXECUTION.csv`; le commit réellement déployé sur serveur n’est pas toujours consigné et ne doit pas être assimilé automatiquement au HEAD. Captures de commande datées du 24/12/2026.
 - [x] L’utilisateur confirme que les coordonnées personnelles visibles dans les captures lui appartiennent et accepte leur présence. Éviter toutefois d’exposer des secrets d’accès, cookies ou données appartenant à des tiers.
 
 ## 1. État des preuves déjà reçues
@@ -34,11 +34,12 @@
 | Panier vide (`commande-panier-vide.png`) | [x] | État vide utile en annexe ou pour le test de refus. |
 | Panier rempli (`commande-panier-rempli.png`) | [x] | Capture montre une offre, quantité et total HT. Ajouter une légende expliquant la valeur démonstrative. |
 | Devis (`commande-devis.png`) | [x] | Capture utile; vérifier HT/TVA/TTC face au calcul attendu. |
-| Résultat de commande final | [ ] | Le script Playwright prend maintenant la capture de confirmation, puis celles du tableau de bord, des services et des factures après commande, ainsi qu’un PDF disponible. L’exécuter avec `--place-order` uniquement sur l’environnement que tu as choisi pour la démonstration; l’option exige la confirmation `CREATE-TEST-ORDER`. Cocher après avoir reçu et vérifié les résultats; la transaction simulée crée tout de même des enregistrements. |
-| Détail/choix d’une offre dans le parcours | [ ] | Compléter avec une offre sélectionnée et le passage réel du catalogue au panier, si demandé. |
-| PDF facture (`exemple-facture.pdf`) | [x] | Contrôler visuellement et comparer au modèle fourni; confirmer données fictives, HT, TVA 20 %, TTC, référence et coordonnées nécessaires. |
+| Résultat de commande final | [x] | Captures et PDF sauvegardés dans `projet/tests-manuels/captures-rapport/recu-2026-12-24/03-commande/` et `02-espace-client/`. Résultat visible : commande `DM-F08260DB` provisionnée, service **Espace web HW-S** actif, facture `F-2026-0002` payée à **6,00 € TTC**. |
+| Détail/choix d’une offre dans le parcours | [ ] | Point visuel facultatif à compléter si tu veux illustrer le clic catalogue → panier; la sélection/CTA est déjà couverte par les tests catalogue, et les captures de panier/devis/commande existent. |
+| PDF facture (`exemple-facture.pdf`, `facture-apres-commande.pdf`) | [x] | Le PDF après commande est reçu. Vérifier son rendu final, la référence `F-2026-0002`, les lignes, les montants HT/TVA 20 %/TTC et le rapprochement avec la facture visible dans l’espace client. |
 | Console admin — synthèse, clients, services, catalogue, paiements, avoirs, notifications, campagnes, BDD, audit, impayés | [x] | 11 captures par section reçues et sauvegardées dans `projet/tests-manuels/captures-rapport/recu-2026-12-24/04-administration/`. Elles sont distinctes et bien cadrées. L’utilisateur confirme que les coordonnées visibles lui appartiennent et accepte leur présence; vérifier seulement qu’aucune donnée de tiers ou secret d’accès ne figure dans les figures retenues. Distinguer fonctions actives, simulations locales et données de démonstration. |
 | URLs / titres / date de capture (`manifest.json`) | [x] | Conserver en annexe ou en registre de preuves; ne pas prétendre que la barre d’adresse figure sur les captures pleine page. |
+| Synthèses terminal PNG (`preuves-terminal/2026-12-20_synthese/`) | [x] | 12 rendus par catégorie + transcription complète des 211 lignes; ce sont des synthèses générées depuis `MATRICE_EXECUTION.csv`, pas des captures de runs originaux ni des tests rejoués. Utiliser les journaux originaux si une preuve de terminal brut est exigée. |
 
 **Comptage des pièces reçues :** 30 fichiers sur les deux envois annoncés (captures PNG, PDF et manifeste). Faire l’inventaire final du dossier transféré sur le laptop; éviter de joindre deux fois les mêmes images.
 
@@ -46,7 +47,7 @@
 
 - [ ] Capture d’un parcours d’erreur/refus utile (ex. panier vide, authentification refusée ou validation de saisie) et explication du résultat attendu/réel.
 - [ ] Résumé des tests automatiques réellement exécutés : commande exacte, environnement, date, résultat, nombre de tests réussis/échoués/ignorés, code de retour. Ne pas confondre tests d’interface avec tests de l’API ou intégration.
-- [ ] Matrice manuelle finale avec statut justifié (`Réussi`, `Échoué`, `Bloqué`, `Non livré`, `Non exécuté`, etc.) et référence vers les preuves.
+- [x] Matrice de couverture initiale créée dans [`MATRICE_COUVERTURE_RAPPORT.md`](./MATRICE_COUVERTURE_RAPPORT.md), en rapprochant code, tests, preuves et limites. La matrice détaillée des résultats reste [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv); ses statuts rapportés ne signifient pas que toute la suite a été rejouée sur HEAD.
 - [ ] Diagramme d’architecture réellement observée (navigateur/client, front, API PHP MVC, base, services/hôtes, réseau). Séparer le déployé du prévu.
 - [ ] Diagramme de données (MCD/MLD/ERD) actualisé à partir du schéma effectivement livré.
 - [ ] Arborescence MVC concise et à jour : contrôleurs, modèles, vues, routeur, configuration, migrations et tests.
@@ -75,7 +76,7 @@
 
 - [ ] Identifier les acteurs (client, administrateur, opérateur) et leurs objectifs.
 - [ ] Synthétiser les parcours principaux : offre → panier → devis → commande/paiement simulé → service/facture; gestion client; gestion admin.
-- [ ] Faire une matrice de traçabilité : exigence du sujet → fonction livrée → test exécuté → preuve/figure → état/limite.
+- [x] Première matrice de traçabilité créée : [`MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`](./MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv), exigences → code → tests/preuves → état/écart. La convertir en synthèse lisible dans le rapport et y ajouter les numéros définitifs de figures.
 - [ ] Distinguer impératifs fonctionnels, contraintes techniques et exigences non fonctionnelles (sécurité, disponibilité, quotas, qualité).
 - [ ] Lister les écarts / exigences non livrées sans les masquer.
 
@@ -84,16 +85,16 @@
 - [ ] Décrire le planning prévu puis le déroulement réel, jalons, retards et réajustements.
 - [x] Travail individuel : aucune répartition des tâches d’équipe à présenter. Expliquer l’organisation personnelle réellement utilisée.
 - [ ] Expliquer l’organisation des versions, revues, branches, tickets et intégration réellement utilisées.
-- [ ] Donner les difficultés majeures avec symptôme, diagnostic, solution, résultat et apprentissage.
+- [x] Difficultés extraites des commits correctifs : [`HISTORIQUE_PROBLEMES_GIT.md`](./HISTORIQUE_PROBLEMES_GIT.md) présente C, son parent C−1, la date Git et le défaut déduit. En sélectionner 4–6 pour le récit et relier chaque correction à son test non-régression réellement consigné.
 - [x] Rédiger le bilan au singulier et attribuer le travail à l’étudiant seul.
 
 ### 4 — Conception et architecture
 
-- [ ] Présenter l’architecture logique et physique à l’aide d’un schéma lisible.
-- [ ] Justifier MVC maison et l’absence de framework imposée par le sujet.
-- [ ] Décrire les frontières navigateur / pages PHP rendues / API JSON / services / base.
-- [ ] Présenter les principales routes et contrôleurs, modèle de session et flux CSRF sans révéler de valeurs de jeton.
-- [ ] Présenter le modèle de données et les contraintes clés (relations, unicité, statuts, montants).
+- [x] Première série de diagrammes créée par [`generer_diagrammes_uml.py`](./generer_diagrammes_uml.py), PNG indexés dans [`uml/README.md`](./uml/README.md) : contexte, déploiement, composants MVC, cas d’utilisation, séquence, ERD principal + extensions de migrations, états et activité. Valider l’ERD contre le commit final retenu avant insertion.
+- [ ] Justifier dans le texte le MVC maison sans framework, avec ses exceptions réelles (SQL/orchestration dans certaines routes/contrôleurs).
+- [x] Frontières navigateur / templates PHP / API JSON / services / base représentées dans `uml/03-composants-mvc.png`.
+- [ ] Décrire dans le texte les principales routes et contrôleurs, le modèle de session et le flux CSRF sans révéler de valeurs de jeton.
+- [x] Première vue du modèle de données et relations dans `uml/06-modele-donnees.png` et `uml/09-extensions-schema.png`; vérifier les contraintes contre migrations et versions retenues.
 - [ ] Justifier les choix techniques majeurs par critères, alternatives et compromis (pas par simple liste de technologies).
 
 ### 5 — Réalisation et parcours fonctionnels
@@ -169,14 +170,15 @@
 - Architecture, données et conception : `cahier-des-charges/docs/ARCHITECTURE.md`, `BASE_DE_DONNEES.md`, `DIAGRAMMES_UML.md`, `STACK.md`.
 - Sécurité et confidentialité : `projet/SECURITE_CYBERSECURITE.md`, `projet/RGPD_DONNEES_PERSONNELLES.md`.
 - Scénarios et parcours : `projet/PARCOURS_UTILISATEURS.md`, `projet/SCENARIOS_UTILISATEURS.md`, `projet/CAS_UTILISATION_GARANTIS.md`.
-- Tests et campagne : `projet/tests-manuels/PLAN_TESTS_MANUELS.md`, `MATRICE_EXECUTION.csv`, `SUIVI_CAMPAGNE_2026-12-11.md`, suites `tests/`.
+- Tests, couverture et campagne : `projet/tests-manuels/PLAN_TESTS_MANUELS.md`, `MATRICE_EXECUTION.csv`, `MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`, `MATRICE_COUVERTURE_RAPPORT.md`, `HISTORIQUE_PROBLEMES_GIT.md`, `SUIVI_CAMPAGNE_2026-12-11.md`, suites `tests/`.
+- Diagrammes as-built : `projet/tests-manuels/uml/README.md` et source Python `generer_diagrammes_uml.py`; confronter les figures au commit retenu.
 - Infrastructure, si dans le périmètre : `projet/TAILSCALE.md`, les rapports de validation/incidents et recettes dans `cahier-des-charges/docs/` et `projet/tests-manuels/`.
 - Exemples personnels reçus : `rapport_sae203.pdf` et `RAPPORT.pdf` (modèles de structure uniquement; ne pas reprendre leur contenu comme fait du présent projet).
 - Captures reçues : sous-dossier horodaté `projet/tests-manuels/captures-rapport/2026-12-24_195717/` sur la VM `vbox`; manifeste associé.
 
 ## 5. Prochaine action
 
-1. Obtenir le barème et confirmer S3.01/S3.03, les membres et le périmètre exact.
-2. Faire l’inventaire des preuves réellement transférées au laptop et les organiser sans doublons.
-3. Exécuter/collecter les résultats des tests qui restent à prouver; ne pas soumettre de commande sur une base de production.
-4. Remplir la matrice d’exigences et rédiger les chapitres à partir des résultats confirmés.
+1. Rédiger le rapport à partir du périmètre complet confirmé et de la référence d’analyse Git; ne pas bloquer sur un barème distinct ni redemander les décisions déjà prises.
+2. Utiliser `MATRICE_COUVERTURE_RAPPORT.md` et `MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv` comme base; intégrer au rapport une version lisible de la traçabilité exigence → fonction → test → preuve/figure → statut/limite.
+3. Décrire les tests avec leur environnement/date/source tels que rapportés; ne pas assimiler automatiquement les tests antérieurs au HEAD ni les tests UI à API simulée à des E2E réels.
+4. Produire les diagrammes architecture/données, synthèse MVC, figures numérotées et légendes; terminer par la relecture et l’export PDF.

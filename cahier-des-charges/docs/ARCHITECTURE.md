@@ -1,8 +1,9 @@
 # ARCHITECTURE.md — SAé S3.01 « Société de Data Mining »
 
-> Description de l'**architecture du système** selon les pratiques des grands bureaux
-> informatiques (modèle **C4** : contexte → conteneurs → composants → code, décisions
-> traçables, diagrammes de séquence). Complète [`STACK.md`](./STACK.md).
+> Architecture de référence du cahier des charges, à lire avec la séparation **cible / code livré / validation** ci-dessous. Le modèle C4 organise contexte → conteneurs → composants → code. Complète [`STACK.md`](./STACK.md).
+
+> [!IMPORTANT]
+> Plusieurs sections de ce document décrivent la cible prévue, pas l’état effectivement livré. La version actuelle sert des pages par templates PHP et des routes API JSON; la commande crée des états applicatifs et le mode système du provisionneur est explicitement gardé/limité aux ressources locales supportées. Ne pas présenter comme actifs tous les effets système décrits plus bas (DNS/Apache, boîtes, backup) sans preuve de recette correspondante. Pour les diagrammes as-built, matrices de couverture et limites de preuve, utiliser [`projet/tests-manuels/uml/README.md`](../../projet/tests-manuels/uml/README.md), [`MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`](../../projet/tests-manuels/MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv) et [`HISTORIQUE_PROBLEMES_GIT.md`](../../projet/tests-manuels/HISTORIQUE_PROBLEMES_GIT.md).
 
 ---
 
@@ -64,14 +65,16 @@ L'application MVC se décompose en modules :
 | **Vues** | Rendu HTML (catalogue, espace client, admin, facture). |
 | **Modèle** | Accès aux données (clients, commandes, factures, services). |
 | **Auth** | Inscription, connexion, rôles `client` / `admin`. |
-| **ProvisioningService** | Crée compte, espace, SGBD, Apache, DNS, boîtes, backup à la commande payée. |
-| **BillingService** | Génère les factures PDF, suit les paiements, relance, suspend. |
+| **Provisionner / SystemProvisioningGateway** | Crée les lignes de service applicatives; mode système de labo facultatif, contrôlé et limité aux ressources supportées par le helper. Ne pas confondre avec le provisioning cible complet. |
+| **FacturePdf / FactureNotification / contrôleurs facture** | Génèrent/servent des PDF et enregistrent les événements de notification; le journal local ne prouve pas une livraison e-mail. Les rappels et suspensions dépendent des actions et tests documentés. |
 | **AdminModule** | Supervision, blocages, prix, avoirs, notifications. |
 | **BackupManager** | Planifie et exécute les `rsync` quotidiens. |
 
 ---
 
-## 4. Flux principal — passer une commande
+## 4. Flux principal — passer une commande (cible pédagogique)
+
+Le diagramme ci-dessous représente l’intention fonctionnelle du sujet. Ce n’est pas un journal d’exécution ni une affirmation que chaque étape appelle un service système réel. Le code à présenter est le diagramme séquence as-built `05-sequence-commande.png`; les suites ORD/REG et les captures de commande indiquent la portée réellement testée.
 
 ```mermaid
 sequenceDiagram
@@ -93,10 +96,9 @@ sequenceDiagram
 
 ---
 
-## 5. Provisioning automatique
+## 5. Provisioning automatique — exigence cible, réalisation partielle/gardée
 
-Dès qu'une commande est **payée**, le `ProvisioningService` exécute (sans action
-manuelle) :
+Le cahier des charges attend ces effets dès qu’une commande est **payée**. Dans le dépôt, le paiement est simulé; `Provisionner.php` enregistre d’abord les services applicatifs. Le mode système exige un opt-in explicite et un helper à privilèges limités; les types serveur, domaine et mailing sont refusés comme nécessitant un fournisseur non disponible. Les étapes ci-dessous sont donc la cible, et ne doivent pas être décrites comme toutes réalisées automatiquement :
 
 1. création d'un **compte** + **espace d'hébergement** (login/mot de passe) ;
 2. ajout d'un **compte SGBD** (si option demandée) ;
@@ -146,7 +148,7 @@ Le guide opérationnel complet est disponible dans [`projet/TAILSCALE.md`](../..
 
 ## 7. Modèle de données réellement livré
 
-Le backend actuel initialise huit tables dans `projet/back/config/database.sql`. Le schéma réel, ses champs, index, relations, limitations de transaction et écarts avec la cible sont détaillés dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md).
+Le script `projet/back/config/database.sql` définit 12 tables dans l’état courant du dépôt (dont extensions admin, notifications et avoirs); les bases de recette déployées à des dates antérieures peuvent en avoir moins. Le schéma, clés, migrations, relations, limites transactionnelles et écarts sont détaillés dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md). Comparer la version de base au commit réellement déployé avant d’associer une recette au schéma courant.
 
 ```mermaid
 erDiagram
@@ -164,14 +166,20 @@ erDiagram
 | `commandes` / `commande_lignes` | Commandes, totaux, quantités, prix et options. |
 | `services` | Services provisionnés et ressources JSON. |
 | `domaines` | Domaines, extension, état et échéance. |
-| `factures` | Numéro, dates, montants, état et chemin PDF. |
+| `factures` | Numéro, dates, montants, état, chemin PDF et compteur de relances. |
+| `avoirs` | Avoirs liés aux factures. |
+| `client_notifications` | Notifications in-app (pas un transport e-mail). |
+| `admin_audit_log` | Journal des actions d’administration. |
+| `admin_campaign_controls` | Signalements/blocages locaux de campagnes (pas une passerelle mailing). |
 | `pages_recherche` | Entrées de l’index de recherche du site. |
 
 Le diagramme ne représente que les clés étrangères SQL déclarées. Les références aux offres et le lien `factures.commande_id` ne sont pas des FK. Les entités `ligne_facture`, `boite_mail`, `sgbd` et `backup` n’existent pas comme tables dans le schéma livré ; elles relèvent de fonctionnalités de la cible ou de l’infrastructure.
 
 ---
 
-## 8. Exigences non fonctionnelles
+## 8. Exigences non fonctionnelles (cible du sujet)
+
+La liste ci-dessous vient du cahier des charges. Les résultats de recette montrent des niveaux de couverture différents; lire l’état mesuré dans la matrice plutôt que conclure que chaque cible est acquise.
 
 - **Conformité** : architecture MVC stricte, aucun framework.
 - **Automatisation** : provisioning & facturation sans action manuelle.

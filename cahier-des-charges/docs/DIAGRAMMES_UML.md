@@ -1,9 +1,13 @@
 # Diagrammes UML de référence — SAÉ Société de Data Mining
 
-> **Projet :** SAÉ S3.01 — Société de Data Mining<br>
-> **Date :** 11 décembre 2026<br>
-> **Périmètre :** diagrammes utiles à la conception, à la présentation et à la recette du front statique et de l’API PHP.<br>
+> **Projet :** SAÉ (numéro actuel utilisé dans le rapport : S3.03) — Société de Data Mining<br>
+> **Version de référence historique :** 11 décembre 2026; certaines vues de ce document décrivent l’état antérieur du dépôt et ne sont pas l’état de code courant.<br>
+> **Périmètre :** document de conception historique à comparer au code actuel; les diagrammes as-built générés et images PNG sont indexés dans [`projet/tests-manuels/uml/README.md`](../../projet/tests-manuels/uml/README.md).<br>
 **Convention :** la vue « réalisé » décrit le dépôt observé ; toute fonction absente est explicitement marquée **cible / non implémentée**. Les blocs Mermaid sont rendus dans les visualiseurs compatibles Markdown. Mermaid fournit ici une notation dédiée pour les classes, séquences et états ; les vues de cas d’utilisation, d’objets, de communication, de packages, de composants et de déploiement sont représentées par des `flowchart` lisibles, pas par une notation UML formelle complète. Si le barème exige la notation UML stricte, les redessiner dans un outil UML avant remise.
+
+## Important — écart entre cette conception historique et le dépôt courant
+
+Le contenu détaillé ci-dessous a été écrit avant plusieurs changements de décembre 2026. Il contient des affirmations obsolètes (par exemple « pas de vues PHP », « pas d’inscription », « pas d’administration » et un contrat de panier `offerId`) qui ne décrivent plus le code du commit courant. Le code maintenant inclut des templates PHP côté serveur, une inscription, une console admin, un parcours panier/checkout, et le contrat d’ajout corrigé. Ne pas citer les tableaux et diagrammes historiques comme état livré sans les mettre à jour. Pour les figures as-built, utiliser les PNG de [`projet/tests-manuels/uml/README.md`](../../projet/tests-manuels/uml/README.md) et la matrice de couverture. Le contenu historique reste utile pour les intentions de conception, pas comme preuve de réalisation.
 
 ## Comment utiliser ce document
 

@@ -1,0 +1,12 @@
+PREUVES TERMINAL — INVENTAIRE
+PNG: rendus programmatiquement des résultats consignés, pas des screenshots originaux.
+Source: projet/tests-manuels/MATRICE_EXECUTION.csv | total cas: 211 | PNG: 12
+
+01-deploiement-web: 35 cas — Réussi=35
+02-catalogue-domaines: 22 cas — Réussi=22
+03-auth-panier: 34 cas — Réussi=34
+04-commande-client: 42 cas — Réussi=42
+05-factures-admin: 34 cas — Réussi=34
+06-messagerie-sauvegarde: 12 cas — Réussi=12
+07-non-fonctionnel: 14 cas — Réussi=14
+08-regression: 18 cas — Réussi=18

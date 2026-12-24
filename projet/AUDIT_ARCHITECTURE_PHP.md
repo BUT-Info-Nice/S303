@@ -1,6 +1,8 @@
 # Audit de l’architecture PHP — DataMining
 
-**Date :** 20 décembre 2026  
+**Audit initial :** 20 décembre 2026
+
+**Mise à jour documentaire :** 24 décembre 2026, après les commits PHP templates/partiels du 24/12; vérifier le déploiement séparément.
 **Référence du sujet :** `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md`  
 **Périmètre :** architecture du dépôt `projet/back/` et son intégration avec `projet/front/`.
 
@@ -79,9 +81,9 @@ Le routeur instancie les contrôleurs, et ceux-ci instancient directement les mo
 
 ### 5. La documentation cible parfois une architecture plus complète que le code livré
 
-`cahier-des-charges/docs/ARCHITECTURE.md` décrit des vues HTML dans l’application MVC et un provisioning réel de comptes, DNS, vhosts, mail et sauvegardes. Le dépôt actuel sert un front statique avec API JSON; `Provisionner.php` enregistre principalement des services dans la base et n’exécute pas le provisioning système réel. Le paiement est explicitement simulé.
+`cahier-des-charges/docs/ARCHITECTURE.md` décrit une cible et certains détails datent d’un état antérieur. Au commit actuel, les pages PHP sont rendues côté serveur; les routes API renvoient du JSON. `Provisionner.php` crée des services applicatifs en base, tandis que la portée d’exécution système doit être décrite selon les scripts/passerelles et recettes réellement utilisés. Le paiement est explicitement simulé. Les extensions admin, notifications et avoirs sont aussi introduites par migrations séparées.
 
-Pour une soutenance, distinguer systématiquement **architecture cible** et **architecture effectivement livrée**. Sinon, le professeur pourrait penser que des composants décrits sont implémentés alors qu’ils restent simulés ou documentaires.
+Pour le rapport, distinguer **cible**, **code livré**, **test rapporté** et **effet effectivement observé dans l’environnement**. Le statut d’une fonctionnalité en base ne prouve pas automatiquement la création d’une ressource système externe.
 
 ## Est-ce ce que veut le professeur ?
 
@@ -90,8 +92,8 @@ Pour une soutenance, distinguer systématiquement **architecture cible** et **ar
 | PHP côté serveur | API PHP avec routeur et contrôleurs maison. | **Oui.** |
 | Aucun framework applicatif | Pas de framework PHP ou JS repéré; structure maison. | **Oui, d’après le dépôt examiné.** |
 | Séparation Modèle / Contrôleur | Classes dédiées et flux HTTP identifiable, avec quelques accès SQL directement dans les contrôleurs/routeur. | **Oui dans l’ensemble; séparation perfectible.** |
-| Présence d’une Vue | HTML/CSS/JS dans le front, séparés du backend. | **Oui au niveau système; pas de vues PHP.** |
-| MVC PHP strict avec templates côté serveur | `View.php` inutilisé, les pages sont statiques et l’API renvoie du JSON. | **Non, si c’est l’interprétation littérale attendue. À clarifier avec le professeur.** |
+| Présence d’une Vue | Templates PHP sous `back/app/Views/pages/`, plus CSS/JavaScript natifs sous `front/`. | **Oui, les vues initiales sont rendues par PHP; le JS assure les interactions.** |
+| MVC PHP avec templates côté serveur | `PageController` sélectionne les vues autorisées et `Core/View.php` les rend; les routes API restent JSON. | **Présent dans l’état courant du dépôt. La séparation demeure perfectible dans quelques contrôleurs/routes.** |
 | « 100 % MVC » comme indicateur | Le dépôt a une séparation MVC adaptée, mais des exceptions existent. | **Défendable comme MVC orienté API; ne pas affirmer « MVC strict parfait ».** |
 
 Mon estimation prudente : **le cœur de l’exigence est probablement satisfait**, surtout le « PHP sans framework » et les responsabilités distinctes. Le risque académique principal est une différence d’interprétation sur le mot « MVC », puis l’écart entre l’architecture cible et le provisioning réellement livré. Je ne peux pas garantir la note ou l’interprétation personnelle du professeur sans son barème détaillé.
@@ -99,9 +101,9 @@ Mon estimation prudente : **le cœur de l’exigence est probablement satisfait*
 ## Recommandations avant la soutenance
 
 1. **Présenter un schéma réel**, pas seulement le schéma cible : navigateur/vue → API PHP → routeur → contrôleur → modèle/service → MariaDB.
-2. Dire explicitement : « Le front est la vue, rendu côté navigateur; le backend PHP est une API REST JSON en architecture MVC adaptée, sans framework. »
+2. Dire explicitement : « Les pages sont des templates PHP rendus côté serveur; JavaScript natif gère les interactions et appelle l’API REST JSON; le backend suit une architecture MVC maison sans framework. »
 3. Montrer un parcours de code concret, par exemple `POST /api/cart` : route dans `public/index.php`, dispatch par `Router`, validation/authentification dans `CartController`, lecture `Offre`, écriture de session, réponse JSON consommée par `front/assets/js/api.js`.
-4. Expliquer que `View.php` est inutilisé et que les vues PHP serveur ne sont pas le choix de cette version. Ne pas le présenter comme un composant actif.
+4. Présenter `PageController` et `Core/View.php` comme composants actifs des routes de pages PHP. Le rendu initial vient du serveur; les interactions riches sont côté navigateur.
 5. Corriger ou annoter `cahier-des-charges/docs/ARCHITECTURE.md` pour séparer « cible du cahier des charges » et « état livré ».
 6. Comme petite amélioration de code, déplacer les requêtes d’administration et la logique de commande hors des contrôleurs vers des modèles/services dédiés, sans ajouter de framework.
 7. Garder les limites fonctionnelles visibles : paiement simulé, provisioning système partiellement simulé, transports mail/backup à valider sur l’infrastructure. Ne pas confondre conformité MVC et réalisation complète du cahier des charges.
@@ -113,4 +115,4 @@ Mon estimation prudente : **le cœur de l’exigence est probablement satisfait*
 - `cahier-des-charges/docs/benchmarks/BENCHMARK_MVC.md` — analyse qualitative qui décrit déjà l’application comme une API PHP maison structurée autour de contrôleurs et modèles, avec représentation JSON.
 - `projet/README.md` et `projet/DOC.md` — structure, API et limites réelles.
 - `projet/back/public/index.php`, `app/Core/*`, `app/Controllers/*`, `app/Models/*`, `app/Services/*` — implémentation observée.
-- `projet/front/` — vues statiques/JS et routeur client.
+- `projet/front/` — assets CSS/JavaScript natifs; les templates PHP actifs résident sous `projet/back/app/Views/pages/`.
