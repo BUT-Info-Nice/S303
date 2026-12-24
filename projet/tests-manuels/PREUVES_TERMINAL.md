@@ -1,0 +1,29 @@
+# Configurations et exécutions terminal
+
+Les captures d’exécution sont produites par [`generer_preuves_terminal.py`](./generer_preuves_terminal.py). Le programme lance la suite sûre réelle `test-provisioning-all.py` sans option `--live`, puis rend ses sorties stdout/stderr et son code retour. Il ne transforme pas les lignes de la matrice en résultats de terminal.
+
+Exécution depuis la racine du dépôt :
+
+```bash
+python3 projet/tests-manuels/generer_preuves_terminal.py
+```
+
+Le programme ajoute ci-dessous les PNG créés lors de cette exécution. Les configurations restent des liens directs vers les fichiers source, pas des sorties `cat` simulées.
+
+## Sources de configuration
+
+- SQL initial : [`projet/back/config/database.sql`](../back/config/database.sql)
+- Migration domaine/offre annuelle : [`2026-12-22-domain-offer-annual.sql`](../back/config/migrations/2026-12-22-domain-offer-annual.sql)
+- Migration console admin : [`20261220_admin_console.sql`](../back/migrations/20261220_admin_console.sql)
+- Migration notifications client : [`20261220_client_notifications.sql`](../back/migrations/20261220_client_notifications.sql)
+- Migration factures/avoirs : [`20261222_facturation_avoirs.sql`](../back/migrations/20261222_facturation_avoirs.sql)
+- Règles Apache / réécriture : [`.htaccess`](../back/public/.htaccess)
+- Génération de configuration Apache : [`apache.py`](../../sae_provision/setup_server/apache.py)
+- Génération de configuration BIND : [`bind.py`](../../sae_provision/setup_server/bind.py)
+- Génération de configuration MariaDB : [`database.py`](../../sae_provision/setup_server/database.py)
+- Génération des sauvegardes : [`backups.py`](../../sae_provision/setup_server/backups.py)
+- Génération de configuration mail : [`mail.py`](../../sae_provision/setup_server/mail.py)
+- Configuration réseau : [`network.py`](../../sae_provision/setup_server/network.py)
+- Configuration sécurité : [`security.py`](../../sae_provision/setup_server/security.py)
+- Provisionnement applicatif : [`customer_resources.py`](../../sae_provision/customer_resources.py)
+- Configuration VM : [`sae_vm/config.py`](../../sae_vm/config.py)
