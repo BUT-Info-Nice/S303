@@ -12,6 +12,7 @@ import html
 import os
 import re
 import textwrap
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -39,6 +40,38 @@ INK = colors.HexColor("#202833")
 GRAY = colors.HexColor("#667085")
 GREEN = colors.HexColor("#27825F")
 RED = colors.HexColor("#B42318")
+INLINE_CODE_DIR: Path | None = None
+INLINE_CODE_INDEX = 0
+
+
+def make_inline_code_chip(escaped_value: str) -> str:
+    """Create a small raster chip with a complete rounded border for inline code."""
+    global INLINE_CODE_INDEX
+    if INLINE_CODE_DIR is None:
+        return f'<font name="DejaVuMono" backColor="#EEF4F8">{escaped_value}</font>'
+
+    from PIL import Image as PILImage, ImageDraw, ImageFont
+
+    value = html.unescape(escaped_value)
+    scale = 3
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+    font = ImageFont.truetype(font_path, 8 * scale)
+    left, top, right, bottom = font.getbbox(value)
+    pad_x, pad_y = 4 * scale, 2 * scale
+    width = right - left + 2 * pad_x
+    height = bottom - top + 2 * pad_y
+    image = PILImage.new("RGB", (width, height), "#EEF4F8")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=5 * scale,
+                           fill="#EEF4F8", outline="#CAD8E5", width=scale)
+    draw.text((pad_x - left, pad_y - top), value, font=font, fill="#20384E")
+
+    INLINE_CODE_INDEX += 1
+    asset = INLINE_CODE_DIR / f"inline-code-{INLINE_CODE_INDEX}.png"
+    image.save(asset, format="PNG")
+    width_pt, height_pt = width / scale, height / scale
+    return (f'<img src="{html.escape(str(asset), quote=True)}" '
+            f'width="{width_pt:.2f}" height="{height_pt:.2f}" valign="-1.5"/>')
 
 
 def inline_markup(text: str) -> str:
@@ -56,12 +89,7 @@ def inline_markup(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", text)
     for index, value in enumerate(code_values):
-        # Inline code gets a compact tinted chip with visible side rules so
-        # paths, commands and identifiers stand apart from prose.
-        text = text.replace(
-            f"ZZCODE{index}ZZ",
-            f'<font name="DejaVuMono" size="8.2" color="#20384E" backColor="#EEF4F8">'
-            f'│ {value} │</font>')
+        text = text.replace(f"ZZCODE{index}ZZ", make_inline_code_chip(value))
     return text
 
 
@@ -560,15 +588,22 @@ def main():
     styles.add(ParagraphStyle(name="TableCell", fontName=styles["BodyTextCustom"].fontName,
                               fontSize=6.8, leading=8.5, textColor=INK))
     doc = ReportDoc(str(OUTPUT), styles)
-    # Use doc-owned navigation lists so their entries are filled over multiBuild passes.
-    story = parse_report(SOURCE, styles)
-    for index, item in enumerate(story):
-        if isinstance(item, TableOfContents):
-            if item._notifyKind == "TOCEntry":
-                story[index] = doc.toc
-            elif item._notifyKind == "FigureEntry":
-                story[index] = doc.figures
-    doc.multiBuild(story, maxPasses=5)
+    # Keep generated code-chip images alive for every multiBuild pass, then
+    # discard them so no intermediate assets remain in the repository.
+    global INLINE_CODE_DIR, INLINE_CODE_INDEX
+    with tempfile.TemporaryDirectory(prefix="rapport-inline-code-") as code_dir:
+        INLINE_CODE_DIR = Path(code_dir)
+        INLINE_CODE_INDEX = 0
+        # Use doc-owned navigation lists so their entries are filled over multiBuild passes.
+        story = parse_report(SOURCE, styles)
+        for index, item in enumerate(story):
+            if isinstance(item, TableOfContents):
+                if item._notifyKind == "TOCEntry":
+                    story[index] = doc.toc
+                elif item._notifyKind == "FigureEntry":
+                    story[index] = doc.figures
+        doc.multiBuild(story, maxPasses=5)
+    INLINE_CODE_DIR = None
     print(f"PDF généré : {OUTPUT.relative_to(ROOT)} ({OUTPUT.stat().st_size:,} octets)")
 
 
