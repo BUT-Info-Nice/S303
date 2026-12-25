@@ -115,6 +115,9 @@
       (service.provisioning_credentials || []).forEach(function (credential) {
         if (credential.address && credential.password) {
           appendLine(confirmationDetails, 'Adresse de boîte mail', credential.address);
+          if (credential.username) {
+            appendLine(confirmationDetails, 'Identifiant de connexion au courrier', credential.username);
+          }
           appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
         }
       });
