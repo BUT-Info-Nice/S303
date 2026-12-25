@@ -12,8 +12,20 @@ bash projet/sysenv/setup-debian.sh
 
 Le script installe les paquets natifs Debian, crée `.venv-weasyprint` à la racine du dépôt et installe les dépendances Python décrites dans `requirements-weasyprint.txt`. Il nécessite `sudo` si le shell n'est pas root et un accès aux dépôts apt et à PyPI.
 
-## État de la migration
+## Génération du rapport
 
-Ce dossier prépare l'environnement requis, mais le générateur actuel `projet/generer_rapport_pdf.py` utilise encore ReportLab. La conversion du générateur vers WeasyPrint et sa validation restent à effectuer après installation réussie des bibliothèques natives.
+Le générateur `projet/generer_rapport_pdf.py` convertit maintenant le Markdown en HTML paginé, puis utilise WeasyPrint pour produire `projet/RAPPORT_SAE_S303.pdf`. Les textes de code restent du texte PDF sélectionnable; la mise en forme est pilotée par CSS.
 
-Le conteneur Arena ne possède pas `libpango-1.0-0`, et ses dépôts apt ne sont pas accessibles depuis cet environnement. Le script d'installation est fourni pour une machine Debian autorisée à utiliser apt; l'import de WeasyPrint doit réussir avant de migrer et valider le générateur.
+Après l'installation des dépendances système et Python :
+
+```bash
+.venv-weasyprint/bin/python projet/generer_rapport_pdf.py
+```
+
+Pour inspecter le HTML généré sans appeler WeasyPrint :
+
+```bash
+.venv-weasyprint/bin/python projet/generer_rapport_pdf.py --html-preview
+```
+
+L'aperçu HTML est écrit dans `projet/RAPPORT_SAE_S303.preview.html`. L'environnement Arena courant ne fournit toujours pas `libpango-1.0-0`; le rendu PDF final doit donc être validé sur une machine Debian autorisée à installer les paquets apt décrits dans `setup-debian.sh`.
