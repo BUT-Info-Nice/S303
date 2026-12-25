@@ -12,6 +12,7 @@ import html
 import os
 import re
 import textwrap
+import unicodedata
 from pathlib import Path
 
 # Keep PDF metadata consistent with the report edition, not the lab VM clock.
@@ -221,6 +222,14 @@ def make_styles():
                          textColor=INK, spaceBefore=7, spaceAfter=3, keepWithNext=True))
     s.add(ParagraphStyle(name="CaptionCustom", fontName=base, fontSize=8, leading=10,
                          textColor=GRAY, alignment=TA_CENTER, spaceAfter=9))
+    s.add(ParagraphStyle(name="GlossaryIntro", fontName=base, fontSize=9.1, leading=13,
+                         textColor=GRAY, alignment=TA_LEFT, spaceAfter=8))
+    s.add(ParagraphStyle(name="GlossaryLetter", fontName=bold_name, fontSize=9.2, leading=12,
+                         textColor=BLUE, backColor=PALE, borderPadding=(3, 6, 3, 6),
+                         spaceBefore=7, spaceAfter=4, keepWithNext=True))
+    s.add(ParagraphStyle(name="GlossaryEntry", fontName=base, fontSize=8.8, leading=12.2,
+                         textColor=INK, alignment=TA_LEFT, leftIndent=8, firstLineIndent=-8,
+                         spaceAfter=4))
     s.add(ParagraphStyle(name="QuoteCustom", fontName=base, fontSize=9, leading=13,
                          textColor=GRAY, leftIndent=10, borderColor=BLUE, borderWidth=0,
                          borderPadding=4, spaceBefore=4, spaceAfter=8))
@@ -228,12 +237,14 @@ def make_styles():
                          fontSize=7.4, leading=10, textColor=INK, backColor=PALE,
                          borderColor=colors.HexColor("#D4DFE9"), borderWidth=0.5,
                          borderPadding=7, spaceBefore=4, spaceAfter=8))
+    # Keep TOC page numbers visually distinct: ReportLab's repeated-dot leader
+    # can run into the page number with this document's narrow right margin.
     s.add(ParagraphStyle(name="TOC1", fontName=bold_name, fontSize=9.3, leading=14,
                          textColor=NAVY, leftIndent=0, firstLineIndent=0, spaceBefore=3,
-                         rightIndent=12, endDots=" ."))
+                         rightIndent=12))
     s.add(ParagraphStyle(name="TOC2", fontName=base, fontSize=8.2, leading=11,
                          textColor=GRAY, leftIndent=12, firstLineIndent=0, spaceBefore=1,
-                         rightIndent=12, endDots=" ."))
+                         rightIndent=12))
     s.add(ParagraphStyle(name="CoverTitle", fontName=bold_name, fontSize=36, leading=42,
                          textColor=NAVY, alignment=TA_LEFT, spaceAfter=8))
     s.add(ParagraphStyle(name="CoverSubtitle", fontName=base, fontSize=13, leading=19,
@@ -262,11 +273,13 @@ def parse_report(path: Path, styles):
         if "SAÉ S3.03" in line:
             subtitle = "SAÉ S3.03 · Développement d'une application Web et de son infrastructure de laboratoire"
     # Formal cover: clear hierarchy, concise academic metadata and real fill-in fields.
+    card_value = ParagraphStyle("CoverCardValue", parent=styles["CoverFieldValue"],
+                                textColor=NAVY, fontSize=8.2, leading=10)
     course_card = Table([
-        [Paragraph("SAÉ", styles["CoverFieldLabel"]), Paragraph("S3.03", styles["CoverFieldValue"]),
-         Paragraph("FORMAT", styles["CoverFieldLabel"]), Paragraph("Travail individuel ou à 2", styles["CoverFieldValue"])],
-        [Paragraph("PARCOURS", styles["CoverFieldLabel"]), Paragraph("BUT Informatique · Semestre 3", styles["CoverFieldValue"]),
-         Paragraph("ANNÉE", styles["CoverFieldLabel"]), Paragraph("2026–2027", styles["CoverFieldValue"])],
+        [Paragraph("SAÉ", styles["CoverFieldLabel"]), Paragraph("S3.03", card_value),
+         Paragraph("FORMAT", styles["CoverFieldLabel"]), Paragraph("Individuel / binôme", card_value)],
+        [Paragraph("PARCOURS", styles["CoverFieldLabel"]), Paragraph("BUT Informatique · S3", card_value),
+         Paragraph("ANNÉE", styles["CoverFieldLabel"]), Paragraph("2026–2027", card_value)],
     ], colWidths=[30 * mm, 48 * mm, 26 * mm, 56 * mm])
     course_card.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), PALE),
@@ -443,6 +456,39 @@ def parse_report(path: Path, styles):
             else:
                 story.append(p)
             i += 1
+            if heading.casefold() == "glossaire":
+                # Render this section as a real, easy-to-scan alphabetical glossary:
+                # bold term + plain definition, left aligned, grouped by initial.
+                raw_entries = []
+                intro_parts = []
+                while i < len(lines) and not lines[i].strip().startswith("## "):
+                    current = lines[i].strip()
+                    if not current:
+                        i += 1
+                        continue
+                    match = re.match(r"^-\s+\*\*(.+?)\*\*\s*:\s*(.*)$", current)
+                    if match:
+                        raw_entries.append((match.group(1), match.group(2)))
+                    elif not current.startswith("#"):
+                        intro_parts.append(current)
+                    i += 1
+                for intro in intro_parts:
+                    story.append(Paragraph(inline_markup(intro), styles["GlossaryIntro"]))
+                def alpha_key(entry):
+                    normalized = unicodedata.normalize("NFKD", entry[0]).casefold()
+                    return "".join(char for char in normalized if not unicodedata.combining(char))
+                raw_entries.sort(key=alpha_key)
+                current_letter = None
+                for term, definition in raw_entries:
+                    letter = alpha_key((term,))[0][:1].upper()
+                    if letter != current_letter:
+                        story.append(Paragraph(letter, styles["GlossaryLetter"]))
+                        current_letter = letter
+                    term_markup = inline_markup(term)
+                    definition_markup = inline_markup(definition)
+                    story.append(Paragraph(
+                        f'<font color="#14283F"><b>{term_markup}</b></font>  —  {definition_markup}',
+                        styles["GlossaryEntry"]))
             continue
         if stripped.startswith(">"):
             flush_list()

@@ -10,14 +10,6 @@
 
 Je remercie **Erol Acundeger**, notre encadrant, pour son accompagnement et ses retours au cours de ce projet. Je remercie également les enseignants du BUT Informatique pour les connaissances et méthodes mobilisées, ainsi que les personnes qui ont contribué aux échanges, essais et retours utiles à la réalisation de la SAÉ. Ces remerciements expriment ma reconnaissance et ne prétendent pas attribuer à chacun une contribution technique précise qui ne serait pas documentée. Ce document porte sur une SAÉ de projet et non sur un stage en entreprise; il n’y a donc pas de tuteur de stage ni de visite de stage à remercier.
 
-## Sommaire
-
-Le sommaire et sa pagination sont générés automatiquement dans la version PDF.
-
-## Table des figures
-
-La liste et la pagination des figures sont générées automatiquement dans la version PDF.
-
 ## Glossaire
 
 Les définitions ci-dessous précisent le sens des termes techniques dans le contexte de ce rapport. Elles ne prétendent pas remplacer les normes, spécifications ou textes juridiques cités.
