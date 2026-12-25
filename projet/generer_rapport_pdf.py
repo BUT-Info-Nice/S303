@@ -56,7 +56,12 @@ def inline_markup(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", text)
     for index, value in enumerate(code_values):
-        text = text.replace(f"ZZCODE{index}ZZ", f'<font name="DejaVuMono">{value}</font>')
+        # Inline code gets a compact tinted chip with visible side rules so
+        # paths, commands and identifiers stand apart from prose.
+        text = text.replace(
+            f"ZZCODE{index}ZZ",
+            f'<font name="DejaVuMono" size="8.2" color="#20384E" backColor="#EEF4F8">'
+            f'│ {value} │</font>')
     return text
 
 
