@@ -132,7 +132,7 @@ Ces objectifs portent à la fois sur les compétences techniques (développement
 
 **Limites et exclusions explicites :** le paiement bancaire est simulé; l'enregistrement applicatif d'un service ne prouve pas la création effective d'un compte Linux, d'un hébergement public, d'une zone DNS ou d'une boîte mail; les notifications internes ne sont pas des courriels envoyés; la résolution par `/etc/hosts` n'est pas du DNS public; la confiance TLS doit être jugée selon le contrôle strict et le magasin client considéré. La démonstration n'est donc pas présentée comme une plateforme commerciale de production.
 
-Le périmètre de preuve est lui aussi borné : les tests historiques sont rapportés avec leur environnement et leur date, et ne sont pas assimilés à une exécution générale de la suite sur le commit de remise. Le commit réellement déployé n'est pas déduit du HEAD Git lorsqu'il n'est pas consigné.
+Le périmètre de preuve est lui aussi borné : je n’ai pas tenu de fiche de suivi au fur et à mesure des tests. Les erreurs et corrections n’ont donc pas toutes été consignées au moment où elles se sont produites; il n’est pas possible d’attribuer rétrospectivement une date fiable à chaque anomalie, tentative ou correction. Les dates ne sont indiquées que lorsqu’elles sont présentes dans une capture, une transcription ou un document conservé. Les résultats historiques sont rapportés avec leur environnement lorsqu’il est connu, sans être assimilés à une exécution générale de la suite sur le commit de remise. Le commit réellement déployé n'est pas déduit du HEAD Git lorsqu'il n'est pas consigné.
 
 ### 1.4 Démarche
 
