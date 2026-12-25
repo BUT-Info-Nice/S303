@@ -112,7 +112,22 @@
     }
     (payload.services || []).forEach(function (service) {
       appendLine(confirmationDetails, 'Service', service.nom + ' — ' + service.statut);
+      (service.provisioning_credentials || []).forEach(function (credential) {
+        if (credential.address && credential.password) {
+          appendLine(confirmationDetails, 'Adresse de boîte mail', credential.address);
+          appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
+        }
+      });
     });
+    if (payload.provisioning_pending) {
+      appendLine(confirmationDetails, 'Provisionnement', 'En attente : aucune boîte n’est confirmée comme créée. Les identifiants ne sont pas affichés.');
+    } else if ((payload.services || []).some(function (service) {
+      return (service.provisioning_credentials || []).some(function (credential) {
+        return Boolean(credential.address && credential.password);
+      });
+    })) {
+      appendLine(confirmationDetails, 'Sécurité', 'Ces mots de passe initiaux ne seront affichés qu’à cette confirmation. Copiez-les dans un gestionnaire de mots de passe.');
+    }
     if (payload.invoice) {
       appendLine(confirmationDetails, 'Facture', payload.invoice.numero + ' — ' + payload.invoice.statut + ' — ' + payload.invoice.type);
     }
