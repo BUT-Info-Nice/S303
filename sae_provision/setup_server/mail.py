@@ -4,9 +4,11 @@ from pathlib import Path
 
 from .common import SetupState, enable, log, run, write_file
 
+MAIL_DOMAIN = "dataminer.sae.fr"
+
 POSTFIX_OPTIONS = {
     "myhostname": "webclient.fr", "mydomain": "webclient.fr", "myorigin": "/etc/mailname",
-    "mydestination": "$myhostname, localhost.$mydomain, localhost", "inet_interfaces": "all",
+    "mydestination": f"$myhostname, $mydomain, {MAIL_DOMAIN}, localhost.$mydomain, localhost", "inet_interfaces": "all",
     "mynetworks": "127.0.0.0/8, 192.168.56.0/24, 100.64.0.0/10",
     "smtpd_relay_restrictions": "permit_sasl_authenticated, reject_unauth_destination",
     "smtpd_recipient_restrictions": "reject_unauth_destination, permit_mynetworks, permit_sasl_authenticated",

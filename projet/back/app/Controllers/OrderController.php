@@ -130,6 +130,7 @@ class OrderController extends Controller
             'invoice' => $facture,
             'pdf_error' => $pdfError,
             'provisioning_pending' => $provisioningPending,
+            'provisioning_mode' => $provisionner->isSystemMode() ? 'system' : 'simulation',
             'message' => $provisioningPending
                 ? 'Commande enregistrée; le provisionnement système est en attente de correction.'
                 : 'Paiement simulé : commande et services traités selon le mode de provisionnement configuré.',

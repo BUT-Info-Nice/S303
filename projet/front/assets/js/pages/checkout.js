@@ -121,6 +121,8 @@
     });
     if (payload.provisioning_pending) {
       appendLine(confirmationDetails, 'Provisionnement', 'En attente : aucune boîte n’est confirmée comme créée. Les identifiants ne sont pas affichés.');
+    } else if (payload.provisioning_mode !== 'system') {
+      appendLine(confirmationDetails, 'Provisionnement', 'Mode simulation : aucune boîte réelle n’a été créée sur le serveur.');
     } else if ((payload.services || []).some(function (service) {
       return (service.provisioning_credentials || []).some(function (credential) {
         return Boolean(credential.address && credential.password);

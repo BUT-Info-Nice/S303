@@ -64,6 +64,6 @@
   <script src="/assets/js/api.js"></script><script src="/assets/js/api/validation.js"></script>
   <script src="/assets/js/api/resources/auth.js"></script><script src="/assets/js/api/resources/offers.js"></script>
   <script src="/assets/js/api/resources/cart.js?v=cart-shortcut-1"></script><script src="/assets/js/api/resources/orders.js"></script>
-  <script src="/assets/js/components/site-shell.js?v=notification-bell-empty-3"></script><script src="/assets/js/pages/checkout.js?v=cart-actions-1"></script>
+  <script src="/assets/js/components/site-shell.js?v=notification-bell-empty-3"></script><script src="/assets/js/pages/checkout.js?v=mailbox-provisioning-status-1"></script>
 </body>
 </html>

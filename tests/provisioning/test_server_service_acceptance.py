@@ -14,6 +14,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+from sae_provision.setup_server.bind import CUSTOMER_DB_ZONE, ZONE as BIND_ZONES
 from sae_provision.setup_server.backups import (
     CRON,
     DATABASE_NAME,
@@ -21,13 +22,19 @@ from sae_provision.setup_server.backups import (
     run_backup,
     _sync_tree,
 )
-from sae_provision.setup_server.mail import DOVECOT_CONF, POSTFIX_OPTIONS
+from sae_provision.setup_server.mail import DOVECOT_CONF, MAIL_DOMAIN, POSTFIX_OPTIONS
 from sae_provision.setup_server.quotas import (
     QUOTA_SHIM, QUOTA_UNIT, ROOT_QUOTA_OPTIONS, enable_quotas,
 )
 
 
 class MailConfigurationAcceptanceTests(unittest.TestCase):
+    def test_customer_mail_domain_is_local_in_postfix_and_bind(self):
+        self.assertIn(MAIL_DOMAIN, POSTFIX_OPTIONS["mydestination"])
+        self.assertIn('zone "dataminer.sae.fr"', BIND_ZONES)
+        self.assertIn("@       IN  MX  10  mail.dataminer.sae.fr.", CUSTOMER_DB_ZONE)
+        self.assertRegex(CUSTOMER_DB_ZONE, r"\d{10} ; serial")
+
     def test_postfix_rejects_messages_above_five_megabytes(self):
         # Postfix message_size_limit includes envelope/queue overhead; configure
         # 5 MiB as required by the assignment and verify the exact value supplied.
@@ -39,6 +46,7 @@ class MailConfigurationAcceptanceTests(unittest.TestCase):
         self.assertIn("quota_rule = *:storage=1G", DOVECOT_CONF)
         self.assertIn("mail_plugins = $mail_plugins imap_quota", DOVECOT_CONF)
         self.assertEqual(POSTFIX_OPTIONS["home_mailbox"], "Maildir/")
+        self.assertIn(MAIL_DOMAIN, POSTFIX_OPTIONS["mydestination"])
 
     def test_mail_configuration_requires_encrypted_authentication(self):
         self.assertIn("disable_plaintext_auth = yes", DOVECOT_CONF)

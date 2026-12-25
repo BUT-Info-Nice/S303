@@ -22,6 +22,10 @@ class PhpOrderProvisioningContract(unittest.TestCase):
         self.assertLess(self.controller.index("$db->commit();"), self.controller.index("$provisionner->activerCommande"))
         self.assertIn("SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING", self.controller)
         self.assertIn("provisioning_pending", self.controller)
+        self.assertIn("'provisioning_mode' => $provisionner->isSystemMode() ? 'system' : 'simulation'", self.controller)
+        checkout = (ROOT / "projet/front/assets/js/pages/checkout.js").read_text()
+        self.assertIn("Mode simulation : aucune boîte réelle n’a été créée", checkout)
+        self.assertIn("provisioning_credentials", checkout)
 
     def test_system_mode_disabled_by_default_and_explicitly_gated(self):
         self.assertIn("getenv('SAE_PROVISIONING_MODE') === 'system'", self.gateway)
