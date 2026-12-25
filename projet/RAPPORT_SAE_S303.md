@@ -274,8 +274,6 @@ Cette section décrit la stack **effectivement observée dans le dépôt et les 
 | Messagerie | Postfix et Dovecot dans les scénarios de service | Transport et accès mail étudiés dans l'infrastructure | Ne pas revendiquer une livraison Internet garantie sans test externe et preuve de réception. |
 | Sauvegarde | Scripts et rsync selon les documents du dépôt | Copie de données et procédure de reprise | L'existence d'un script n'atteste pas une restauration vérifiée ni six mois de rétention effectivement écoulés. |
 
-Les adresses IP ne sont pas une propriété fixe de la stack : les traces du dépôt décrivent plusieurs plans réseau à des dates différentes. La dernière observation citée pour le serveur indique `10.0.2.15/24` sur l'interface NAT, `192.168.56.10/24` sur le réseau host-only et `100.64.0.4/32` sur Tailscale. Les valeurs historiques en `192.168.100.0/24` sont conservées comme anciennes observations, pas fusionnées avec la configuration récente.
-
 #### 2.9.3 Développement, vérification et exploitation
 
 Le code applicatif s'appuie sur Git pour le versionnement, des scripts de configuration/provisionnement documentés et une suite de tests mêlant contrôles applicatifs, tests d'interface et recettes manuelles d'infrastructure. Les outils d'automatisation étudiés incluent Playwright, Selenium et Cypress; leur présence dans l'étude ne signifie pas que chacun est adopté comme dépendance d'exécution. De même, les commandes `curl`, `openssl`, `ip`, `ping` et les utilitaires Apache servent à vérifier des comportements précis, sans constituer à eux seuls une supervision continue.
@@ -321,7 +319,7 @@ L'étude compare les produits selon leur rôle, adéquation au besoin, compatibi
 - **test d'intégration local fourni** : mesure/observation vérifiée dans les sorties d'exécution ci-jointes;
 - **benchmark non exécuté** : comparaison fonctionnelle de critères ou protocole futur, sans chiffres inventés.
 
-Les scores `++ / + / 0 / –` utilisés dans les matrices ci-dessous sont des appréciations qualitatives pour le contexte du projet, non des notes de performance. `++` signifie très adapté, `+` adapté, `0` neutre ou à confirmer, `–` moins adapté dans ce contexte. Les contraintes éliminatoires du sujet priment sur le score. Les mesures publiées dans `cahier-des-charges/docs/benchmarks/BENCHMARKS.md` proviennent de sources et protocoles différents; la qualité et reproductibilité de chaque référence doivent être relues avant de réutiliser un chiffre dans une soutenance.
+Les scores `++ / + / 0 / –` utilisés dans les matrices ci-dessous sont des appréciations qualitatives pour le contexte du projet, non des notes de performance. `++` signifie très adapté, `+` adapté, `0` neutre ou à confirmer, `–` moins adapté dans ce contexte. Les contraintes éliminatoires du sujet priment sur le score. Les mesures publiées dans `cahier-des-charges/docs/benchmarks/BENCHMARKS.md` proviennent de sources et protocoles différents.
 
 | Critère décisionnel | Poids pratique dans ce projet | Raison |
 |---|---:|---|
@@ -365,7 +363,7 @@ Le benchmark documentaire Phoronix repris dans `BENCHMARKS.md` mentionne un essa
 
 **Décision.** VirtualBox demeure le choix de laboratoire pour le déploiement reproductible multi-OS et les snapshots. KVM serait naturellement intéressant sur un hôte Linux dédié, surtout pour automatisation et performance, mais sa migration n'est pas justifiée par un test local comparatif ni nécessaire à la recette existante.
 
-Le dépôt décrit aussi un HP EliteDesk 805 G6 utilisé ou envisagé comme hôte API, avec un Ryzen 3 PRO 4350GE, huit processeurs logiques et environ 15 Gio de mémoire d'après un inventaire `fastfetch` rapporté. Ce relevé n'est pas un benchmark; le document matériel propose des essais à exécuter pour Apache/PHP, base, réseau Tailscale et sauvegarde. Aucun débit ou score matériel propre à cet hôte n'est rapporté. Les caractéristiques complètes et le protocole sont dans `HARDWARE_BENCHMARK_SERVEUR_API.md`.
+Le HP EliteDesk 805 G6 est l’hôte physique de la VM serveur `sae-server`. Il est équipé d’un Ryzen 3 PRO 4350GE, de huit processeurs logiques et d’environ 15 Gio de mémoire, d’après l’inventaire `fastfetch` rapporté. Ce relevé n’est pas un benchmark; le document matériel propose des essais à exécuter pour Apache/PHP, base, réseau Tailscale et sauvegarde. Aucun débit ou score matériel propre à cet hôte n’est rapporté. Les caractéristiques complètes et le protocole sont dans `HARDWARE_BENCHMARK_SERVEUR_API.md`.
 
 ### 3.3 Serveurs Web
 
@@ -425,7 +423,6 @@ Le tableau sysbench repris dans `BENCHMARKS.md` (Rocky Linux 10, quatre cœurs s
 | Conformité directe au sujet | **++** | – | – | – |
 | Compatibilité Apache/linserv visée | **++** | 0 | 0 | 0 |
 | Parité du code et des compétences du dépôt | **++** | – | – | – |
-| Mesure de performance de l'application SAE | Non faite | Non faite | Non faite | Non faite |
 
 Les mesures PHP 8.x issues de benchmarks externes reprises dans `BENCHMARKS.md` comparent certaines versions PHP (p. ex. test Symfony/PHP et calcul synthétique) et rapportent une amélioration de PHP 8.3 par rapport à PHP 7.4. Ce n'est pas un benchmark PHP vs Node/Python/Java, ni un débit de l'API DataMining. L'interprétation quantitative doit rester attachée aux versions et charges source.
 
@@ -447,7 +444,7 @@ Les mesures PHP 8.x issues de benchmarks externes reprises dans `BENCHMARKS.md` 
 
 Les mesures Postfix/Sendmail consignées dans `BENCHMARKS.md` rapportent des écarts de message/s et de consommation DNS pour des essais de relais. Leur protocole, charge, CPU, configuration anti-spam et versions ne sont pas les mêmes que l'environnement de SAE; aucun chiffre propre au mail SAE n'est déduit. L'efficacité de livraison dépend aussi de SPF/DKIM/DMARC, réputation IP, DNS public et règles des fournisseurs; les req/s du MTA ne prouvent pas la réception d'un mail.
 
-**Décision et limite.** Postfix/Dovecot restent la pile de laboratoire documentée. Il faut démontrer l'envoi et la réception sur les services concernés sans exposer de comptes. Le parcours commande actuel ne crée pas automatiquement de boîtes externes; l'existence d'un service mail installé ou de tests Docker n'est pas une preuve de livraison vers Internet.
+**Décision et limite.** Postfix/Dovecot restent la pile de laboratoire documentée. Il faut démontrer l'envoi et la réception sur les services concernés. Le parcours commande actuel ne crée pas automatiquement de boîtes externes; l'existence d'un service mail installé ou de tests Docker n'est pas une preuve de livraison vers Internet.
 
 ### 3.8 Synthèse des choix technologiques
 
@@ -476,9 +473,7 @@ Tailscale et Headscale ne sont pas deux produits concurrents au même niveau : T
 | Simplicité SAE deux VM | **++** | + | 0 | + |
 | Performance mesurée sur SAE | Non | Pas de débit mesuré; ping uniquement | Non testée | Non testée |
 
-Dans l'environnement rapporté, les VM ont rejoint Headscale et utilisent Tailscale : serveur `.4`, client `.3`. Les captures fournissent des pings réussis, l'un via DERP dans le rapport historique et un ping de 3/3 réponses dans le dernier transcript. Les temps ICMP ne sont pas un benchmark de débit; on ne connaît pas dans la nouvelle capture le chemin direct vs relayé. Les flux HTTP sont testés séparément. Le `100.64.0.4` est un réseau Tailnet utilisé dans ce laboratoire, pas une adresse Internet publique.
-
-**Protocole de benchmark à exécuter (pas réalisé comparativement).** Versionner la topologie et ACL, utiliser les mêmes machines et même trajet; relever `tailscale ping` (établissement, médiane/min/max), `iperf3` TCP/UDP pendant une durée fixée entre deux pairs autorisés, débit, pertes, RTT, CPU; comparer route directe, DERP et WireGuard/NetBird sur un réseau où chaque option est configurée avec sécurité équivalente. Répéter plusieurs runs, consigner les régions/relays, MTU, CPU et pare-feu. Le test existant rapporte uniquement ping; aucune conclusion de throughput n'est possible.
+Dans l'environnement rapporté, les VM ont rejoint Headscale et utilisent Tailscale : serveur `.4`, client `.3`. Les captures fournissent des pings réussis, l'un via DERP dans le rapport historique et un ping de 3/3 réponses dans le dernier transcript. Les temps ICMP ne sont pas un benchmark de débit. Les flux HTTP sont testés séparément. Le `100.64.0.4` est un réseau Tailnet utilisé dans ce laboratoire, pas une adresse Internet publique.
 
 **Décision.** Garder Tailscale/Headscale pour les VM déjà inscrites et autorisées; conserver OpenSSH et SCP au-dessus du Tailnet. Éviter SSH public; maintenir des clés/identités et ACL distinctes. Headscale auto-hébergé demande mises à jour et sauvegarde de son état; un outil managé est plus simple mais ajoute une dépendance au fournisseur.
 
@@ -497,8 +492,6 @@ Apache Guacamole est une passerelle clientless de bureau distant accessible dans
 
 Cette grille est une **comparaison fonctionnelle qualitative**, pas un score de qualité produit ni un benchmark de latence. Dans les notes locales, Guacamole est déployé avec Authentik/Traefik et PostgreSQL; le chemin RDP vers `100.64.0.3:3389` est rapporté joignable, et XFCE a demandé une configuration de session `.xsession`. Ces preuves doivent être associées au document de recette Guacamole, non à l'exécution de l'application SAE.
 
-**Benchmark à exécuter.** Sur les deux mêmes VM/hôtes et même réseau privé, créer une session identique (même résolution, profondeur couleur, codec, chiffrement, mouvement écran et durée); comparer temps d'ouverture, latence entrée-affichage, FPS/qualité perceptuelle, débit, pertes, CPU/RAM client et serveur, reconnexion après perte, partage presse-papiers/fichiers, authentification/autorisation, audit et fermeture de session. Refaire sur LAN, Tailnet direct et relais si disponible. Ne jamais comparer des sessions différentes ou exposer le port RDP public. Aucun score de performance comparatif Guacamole/RustDesk/MeshCentral n'est disponible dans le dépôt.
-
 **Décision.** Guacamole est pertinent si le besoin est un portail Web multi-protocoles centralisé; pour une simple administration SSH ou un seul RDP de VM, SSH/Remmina peuvent réduire les composants. La pile Guacamole n'est pas une dépendance requise du site SAE.
 
 ### 3.11 Navigateur client : Brave Browser et alternatives
@@ -515,8 +508,6 @@ Brave et Firefox ne sont pas seulement deux noms d'interface : Brave/Chromium ut
 | Performance du site DataMining mesurée | Non | Non | Non | Non |
 
 **Interprétation.** Brave est un navigateur de travail candidat et utile pour tester Chromium avec les protections activées. Pour une validation fonctionnelle, il faut un profil propre connu, régler ou désactiver les protections qui bloquent les requêtes locales quand elles constituent un facteur, puis répéter dans Firefox. Une capture du site dans Brave ne remplace pas la recette multi-navigateur. Les rapports TLS historiques montrent aussi que la confiance CA dépend du magasin utilisé par `curl`, NSS/Brave ou le navigateur : importer une CA dans un magasin ne valide pas automatiquement les autres.
-
-**Protocole de benchmark.** Mesurer dans le même poste, versions exactes et pages identiques : BrowserBench Speedometer/JetStream seulement si versions et script identiques; durée du parcours client, LCP/INP/CLS via outils navigateur, CPU/RAM et erreurs console/réseau. Faire au moins cinq répétitions après cache propre puis cache chaud, même nombre d'onglets, même profil/extensions. Séparer la mesure synthétique navigateur de la compatibilité et de la validation TLS. Aucune comparaison locale de Brave/Firefox/Chromium n'est exécutée ou attestée ici.
 
 **Décision.** Utiliser le navigateur demandé/connu pour le travail mais inclure au minimum une validation de parcours dans un moteur différent. Pour le test strict TLS, préférer les commandes `curl` sans `-k` et vérifier séparément le magasin du navigateur ciblé.
 
@@ -572,9 +563,9 @@ Mesures pertinentes : poids initial transféré, coût JS, temps d'interaction, 
 
 ### 3.16 Éditeurs et outils de développement
 
-Le benchmark du dépôt compare Brave, Neovim, VS Code/Codeium et Tailscale; Neovim et VS Code sont complémentaires plutôt que des logiciels serveur concurrents. Une grille d'outils doit inclure version, extensions/plugins, ressources consommées, temps sur des tâches identiques et risque de confidentialité pour les assistants connectés. Aucun essai comparatif n'a été exécuté; ne pas annoncer de gain de productivité.
+Le benchmark du dépôt compare Brave, Neovim, VS Code/Codeium et Tailscale; Neovim et VS Code sont complémentaires plutôt que des logiciels serveur concurrents. Une grille d'outils doit inclure version, extensions/plugins, ressources consommées, temps sur des tâches identiques et risque de confidentialité pour les assistants connectés. Aucun essai comparatif n'a été exécuté.
 
-Git sert au versionnage et aux PR. Le choix de Git est standard et déjà intégré; le benchmark de performance du système VCS n'est pas pertinent à cette échelle. Les critères sont branches, review, historique, reproduction d'un commit, tests et prévention des secrets. Les secrets ne doivent jamais être mis dans un commit ou une capture.
+Git sert au versionnage et aux PR. Le choix de Git est standard et déjà intégré; le benchmark de performance du système VCS n'est pas pertinent à cette échelle. Les critères sont branches, review, historique, reproduction d'un commit et tests.
 
 ### 3.17 Conteneurisation et orchestration légère
 
@@ -643,27 +634,38 @@ La preuve serveur actuelle montre OpenSSL capable d'inspecter le certificat mais
 
 Cette matrice est un inventaire décisionnel de logiciels repérés dans le dépôt ou ses notes. Elle ne signifie pas que chacun est installé dans la même VM ni qu'ils font partie du cœur applicatif. Les sections spécialisées indiquent leurs limites et protocoles.
 
-### 3.21 Plan d'essais comparatifs à réaliser
+### 3.21 Conclusion de l'étude de l'existant
 
-1. **Inventorier** versions exactes, OS, CPU/RAM, confs, extensions, volumes/données et état de l'horloge; préserver les secrets hors rapport.
-2. **Épingler une base d'essai** et une même version du commit pour toutes comparaisons; repartir d'une image/snapshot propre.
-3. **Définir les workloads** avant exécution : API GET/POST synthétiques non destructifs, jeu de requêtes DB, sessions réseau, remote desktop, navigation, copie/restauration; fixer le seuil utile.
-4. **Répéter** chaque test avec au moins un run de chauffe et plusieurs mesures; rapporter médiane et dispersion, versions, commande, date, code retour et logs expurgés.
-5. **Mesurer la bonne couche** : API (p95/erreurs), DNS (qps/latence/rôle), réseau (iperf/RTT), bureau distant (latence d'affichage), navigateur (Core Web Vitals/CPU/mémoire), sauvegarde (octets/durée/restore), sans mélanger leurs résultats.
-6. **Sécurité et qualité** : même politique TLS, auth et ACL pour chaque candidat; vérifier mises à jour, journaux, secrets, restauration et accessibilité.
-7. **Publier les négatifs** : échec, timeout, manque de donnée ou essai non exécuté reste visible; aucune table de score ne doit convertir un absent en victoire.
-
-### 3.22 Conclusion de l'étude de l'existant
-
-Les choix qui restent les plus défendables aujourd'hui sont ceux imposés ou déjà intégrés : PHP sans framework, Apache, MariaDB, Debian, VirtualBox pour les VM de formation, Tailscale/Headscale pour la liaison privée du laboratoire, et outils de test versionnés. Apache Guacamole peut compléter l'accès distant graphique lorsqu'un portail Web est utile; Brave sert un contexte navigateur Chromium mais Firefox reste nécessaire pour la diversité des moteurs. Les benchmarks chiffrés du dépôt sont des références externes à vérifier, tandis que les mesures SAE réellement disponibles sont principalement des tests fonctionnels : 47 tests provisioning dans la dernière capture, ping, HTTP 200, validation de configuration Apache, réponse HTTPS 200 et validation stricte depuis `vbox`, mais échec strict depuis `sae-server` (code 60).
+Les choix qui restent les plus défendables aujourd'hui sont ceux imposés ou déjà intégrés : PHP sans framework, Apache, MariaDB, Debian, VirtualBox pour les VM de formation, Tailscale/Headscale pour la liaison privée du laboratoire, et outils de test versionnés. Apache Guacamole peut compléter l'accès distant graphique lorsqu'un portail Web est utile; Brave sert un contexte navigateur Chromium mais Firefox reste nécessaire pour la diversité des moteurs. Les benchmarks chiffrés du dépôt sont des références externes à vérifier, tandis que les mesures SAE réellement disponibles sont principalement des tests fonctionnels : 47 tests provisioning dans une capture, ping, HTTP 200, validation de configuration Apache, réponse HTTPS 200 et validation TLS stricte depuis `vbox` et `sae-server`. Aucun benchmark de débit comparatif du réseau SAE n’a été effectué.
 
 Aucun benchmark de performance propre à la SAE ne compare actuellement Tailscale à WireGuard/NetBird, Guacamole à RustDesk/MeshCentral, Brave à Firefox, ou les logiciels serveurs sur une charge commune. Le résultat professionnel est donc de documenter les critères, les alternatives, les performances publiées avec leurs limites, et les protocoles reproductibles; il serait incorrect de fabriquer un « gagnant » chiffré sans les exécuter.
 
-### 3.23 Benchmark matériel et financier déjà documenté
+### 3.22 Benchmark matériel et financier déjà documenté
 
-Le benchmark d'optimisation d'infrastructure propose un modèle de coût public Scaleway Paris, pas une facture réelle de la SAÉ ni un test de performance. Son scénario hypothétique estime une VM API+base à **11,53–12,26 € HT/mois** (tarif avant le changement annoncé), puis **12,28–13,01 €**; l'ajout d'une VM de front statique donne un surcoût de **4,31–5,04 €/mois**, puis **4,36–5,09 €/mois**. Ces calculs supposent 730 h/mois, une taille de volumes et une IPv4 facturable; ils excluent la main-d'œuvre, TVA, disponibilité garantie et autres frais. L'application actuelle sert déjà son front depuis Apache sur le serveur, donc cette VM front est une hypothèse contrefactuelle et non une dépense supprimée ou une économie réellement observée.
+Les documents `OPTIMISATION_INFRASTRUCTURE.md` et `HARDWARE_BENCHMARK_SERVEUR_API.md` présentent deux éléments différents : un inventaire de l’hôte matériel et un modèle hypothétique de coûts Scaleway. Aucun benchmark de charge n’a été exécuté sur l’hôte, et les montants cloud ne sont ni une facture réelle ni un coût actuellement payé.
 
-Le même document calcule des scénarios de stockage 180 jours en fonction des données modifiées et dumps SQL; ces valeurs sont illustratives et ne constituent pas une mesure du volume DataMining réel. Le document matériel propose de mesurer charge API, latences p50/p95/p99, erreurs, CPU/RAM, I/O, Tailscale/SSH et restauration sur le HP EliteDesk. Toutes ces mesures restent à exécuter. Les hypothèses et formules sont conservées dans `OPTIMISATION_INFRASTRUCTURE.md` et `HARDWARE_BENCHMARK_SERVEUR_API.md`.
+**Comparaison des environnements et scénarios**
+
+| Option | Configuration comparée | Coût connu | État et interprétation |
+|---|---|---:|---|
+| Hôte physique du laboratoire | HP EliteDesk 805 G6, Ryzen 3 PRO 4350GE, 8 processeurs logiques, environ 15 Gio RAM; hôte de la VM serveur selon l’inventaire rapporté | Non calculé : prix d’achat, électricité et amortissement inconnus | Matériel relevé via `fastfetch`; ce n’est pas un résultat de performance. |
+| VM serveur de laboratoire | 2 vCPU, 2 Go RAM, 20 Go disque; services du projet dans l’environnement VirtualBox | Pas de coût mensuel isolé calculé | Configuration de laboratoire; les ressources physiques sont partagées avec l’hôte. Aucun débit local de l’application n’est rapporté ici. |
+| Scénario cloud A — API, base et front sur une instance | DEV1-S (2 vCPU, 2 Go), volume Block Storage 20 Go, une IPv4 publique; copie indicative de 20 Go en Object Storage | **11,53–12,26 € HT/mois** avant le 1er janvier 2027; **12,28–13,01 € HT/mois** aux nouveaux tarifs estimés | Modèle Scaleway Paris, 730 h/mois. Le stockage objet est une hypothèse séparée, pas une sauvegarde actuellement déployée. |
+| Scénario cloud B — instance supplémentaire pour le front | Scénario A + STARDUST1-S (1 vCPU, 1 Go), volume 10 Go et deuxième IPv4 | **15,84–17,30 € HT/mois** avant le 1er janvier 2027; **16,64–18,10 € HT/mois** ensuite | Hypothèse de deux instances. Le projet actuel sert déjà le front et l’API ensemble; cette instance front distincte n’existe pas dans le déploiement observé. |
+| Surcoût de B par rapport à A | Instance statique supplémentaire, son volume et une IPv4 | **+4,31–5,04 € HT/mois** avant le 1er janvier 2027; **+4,36–5,09 € HT/mois** ensuite | Écart arithmétique dans le modèle, pas une économie réellement réalisée. Cela correspond environ à **51,68–60,44 € HT/an** avant changement et **52,29–61,05 € HT/an** après. |
+
+Les scénarios cloud excluent TVA, main-d’œuvre, support, frais additionnels, disponibilité garantie et coûts non listés. La plage vient de deux tarifs horaires possibles pour l’IPv4 (`0,004–0,005 €/h`); le tarif applicable est à confirmer avant toute commande. Le modèle ne permet pas de comparer directement un coût cloud à l’hôte physique tant que ses coûts d’achat, d’énergie, de réseau et d’amortissement ne sont pas calculés.
+
+**Comparaison des mesures de performance**
+
+| Indicateur | HP / VM locale | Scénario cloud A | Scénario cloud B | Conclusion permise |
+|---|---|---|---|---|
+| CPU/RAM et stockage | Inventaire matériel et ressources VM relevés; charge non mesurée | Profil cloud hypothétique (2 vCPU/2 Go + 20 Go) | Profils hypothétiques (2 vCPU/2 Go + 1 vCPU/1 Go, volumes 20/10 Go) | Les capacités nominales sont connues pour le modèle, mais aucune mesure ne permet de dire quelle option est plus rapide. |
+| Latence et débit de l’application | Non mesurés comparativement | Non mesurés | Non mesurés | Aucun gagnant de performance ne peut être annoncé. |
+| Charge API / base | Mesure locale prévue sur l’EliteDesk | À mesurer après déploiement | À mesurer après déploiement | Le document matériel propose p50/p95/p99, débit, erreurs, CPU/RAM et I/O; ces essais restent à réaliser. |
+| Sauvegarde / restauration | Volume réel et coûts inconnus; un stockage local distinct n’est pas une sauvegarde externe | Copie objet indicative de 20 Go seulement | Même hypothèse de copie objet; pas de scénarios de versioning inclus dans le coût de base | Le stockage 180 jours dépend des données modifiées et des dumps; le modèle détaillé est illustratif, pas une mesure du volume réel. |
+
+Les hypothèses, formules, tarifs unitaires et protocole de mesure figurent dans [`OPTIMISATION_INFRASTRUCTURE.md`](../cahier-des-charges/docs/benchmarks/OPTIMISATION_INFRASTRUCTURE.md) et [`HARDWARE_BENCHMARK_SERVEUR_API.md`](../cahier-des-charges/docs/benchmarks/HARDWARE_BENCHMARK_SERVEUR_API.md).
 
 ## 4. Travail réalisé
 
@@ -677,7 +679,7 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 **Vérification et résultat.** Le ping client→serveur Tailscale est rapporté avec 3 réponses sur 3 dans la dernière preuve serveur; les essais de connexion HTTP sont détaillés aux sections suivantes et dans `RAPPORT_CONNEXION_VM_HEADSCALE.md`. Un incident graphique sur la VM cliente a été résolu par le passage du contrôleur vidéo VirtualBox à `vmsvga` avec accélération 3D désactivée; l’utilisateur a confirmé le rétablissement de l’affichage.
 
-**Limites.** Les IP dépendent de la configuration réellement démarrée. Les VM sont un environnement de TP; elles ne prouvent ni haute disponibilité ni capacité de production. Les preuves d’adressage proviennent de dates et de configurations diverses, à relier au commit et à l’exécution considérés.
+**Limites.** Les IP dépendent de la configuration réellement démarrée. Les VM sont un environnement de TP; elles ne prouvent ni haute disponibilité ni capacité de production.
 
 ### 4.2 Service Web Apache2 et HTTPS
 
@@ -693,31 +695,38 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 **Objectif.** Permettre de résoudre les noms des services du laboratoire et préparer une architecture où les noms peuvent correspondre aux VirtualHosts et certificats.
 
-**Réalisation prévue/documentée.** BIND9 (`bind9`, avec outils de diagnostic DNS) est présent dans les scripts et les documents de pile serveur comme choix de service DNS autoritatif. Une zone DNS de laboratoire, ses enregistrements et l’interface d’administration sont des opérations distinctes du service web. Le code de commande applicatif n’effectue pas automatiquement l’enregistrement d’un domaine auprès d’un registrar ni la publication/modification d’une zone publique.
+**Réalisation.** J’ai créé une configuration BIND9 pour une zone de laboratoire et j’en ai vérifié la syntaxe et la résolution dans la recette `UT-14`. Les commandes `named-checkconf` et `named-checkzone` ont réussi; `dig` interrogé explicitement sur `192.168.56.50` a renvoyé une réponse autoritative pour `dataminer.sae.fr`, avec l’adresse `192.168.56.50`. La recette rapporte aussi un serveur DNS à l’écoute sur `127.0.0.1` et le réseau host-only, sans écoute sur l’interface NAT. Le suivi détaillé se trouve dans [`SUIVI_PROVISIONNEMENT_REEL.csv`](tests-manuels/SUIVI_PROVISIONNEMENT_REEL.csv), ligne `UT-14`.
 
-**État et preuve.** Dans la recette réseau attestée, le nom de démonstration `datamining.sae.fr` est résolu par une entrée `/etc/hosts` sur la VM cliente vers `100.64.0.4`; Apache répond ensuite au nom attendu. Cette preuve démontre une résolution locale sur ce poste, pas que BIND9 a servi la requête ni que le domaine public appartient au projet. Les rapports signalent que l’entrée hosts n’est pas partagée entre machines.
+**Distinction avec l’essai TLS.** Le nom `datamining.sae.fr` utilisé pour HTTPS sur `sae-server` (`100.64.0.4`) était résolu par une entrée `/etc/hosts` sur la VM cliente; cet essai-là ne passait pas par BIND9. La configuration BIND testée concerne un autre nom (`dataminer.sae.fr`) et un autre réseau (host-only, `192.168.56.50`). Les deux preuves ne doivent donc pas être confondues. La recette BIND valide une zone privée de laboratoire, pas le DNS public ni l’enregistrement auprès d’un registrar; le code de commande n’effectue pas ces opérations externes.
 
-**Limites / suite.** Il faut interroger explicitement le serveur DNS configuré (`dig @<serveur> <nom> A`), vérifier la zone et le journal, et documenter la portée privée avant de conclure à une recette BIND. La publication publique est hors du périmètre démontré et ne doit pas être faite sans autorisation du titulaire du domaine.
+### 4.4 SGBD MariaDB et outil d’administration choisi
 
-### 4.4 SGBD MariaDB et outil d’administration (écart PostgreSQL/phpPgAdmin)
+**Choix.** Le sujet propose MySQL ou PostgreSQL comme choix de SGBD. J’ai retenu MariaDB, compatible avec le pilote MySQL utilisé par l’application. Le schéma et les migrations sont écrits pour MariaDB/MySQL; je ne revendique pas une compatibilité PostgreSQL. L’application se connecte avec PDO et un DSN `mysql:`. Les scripts serveur du dépôt prévoient phpMyAdmin; les clients MariaDB/PostgreSQL du preseed client sont des outils distincts et ne rendent pas le backend compatible avec ces deux moteurs.
 
-**Besoin de cadrage.** Le cahier des charges historique cite MySQL ou PostgreSQL et phpMyAdmin. L’intitulé PostgreSQL/phpPgAdmin parfois utilisé comme modèle de rapport ne correspond pas à la stack applicative réellement livrée; le présent rapport ne prétend pas avoir livré cette paire.
+**Vérification dans le dépôt.** Le code PDO, le schéma versionné, les migrations et les scripts d’installation sont présents. Des résultats de tests de base sont rapportés, mais ils ne prouvent pas que phpMyAdmin soit installé et accessible sur chaque VM. Le nombre de tables peut varier selon les migrations appliquées à une base préexistante.
 
-**Réalisation.** L’application utilise MariaDB avec PDO et un DSN `mysql:`. Le schéma SQL est orienté MariaDB/MySQL (notamment types, auto-incrément et moteur InnoDB). phpMyAdmin est l’outil d’administration Web déclaré dans les scripts de serveur; les clients MariaDB/PostgreSQL présents dans un preseed client sont des outils de connexion/diagnostic et ne rendent pas le backend compatible PostgreSQL.
+**Vérification communiquée sur `vbox` (poste client).** Le contrôle transmis indique que PostgreSQL et phpPgAdmin ne sont pas installés sur cette VM : `systemctl is-active postgresql` renvoie `inactive`, l’utilisateur système `postgres` est absent, et `/usr/share/phppgadmin` n’existe pas. La liste de pilotes PDO retournée par le PHP local est vide. Ce résultat concerne `vbox` seulement; il ne décrit pas l’état de `sae-server` ni ne contredit le choix MariaDB de l’application. PostgreSQL/phpPgAdmin ne sont pas nécessaires à la configuration retenue. Références : `BASE_DE_DONNEES.md` et `PRESEED_SERVER.md`.
 
-**Vérification.** La présence du code PDO, du schéma versionné, des migrations et des scripts d’installation est vérifiable dans le dépôt. Certaines recettes applicatives rapportent les tests de base, mais le rapport ne transforme pas ces éléments en mesure de disponibilité actuelle de l’interface phpMyAdmin sur toutes les VM. Le nombre de tables peut varier entre schéma courant et base préexistante avant migration.
+### 4.5 Base de données métier DataMining
 
-**Sécurité et limites.** phpMyAdmin ne doit être accessible qu’aux opérateurs autorisés, idéalement via le réseau privé ou SSH, avec secrets hors dépôt et mises à jour. PostgreSQL/phpPgAdmin ne sont pas des composants actifs démontrés; leur adoption exigerait un pilote PDO_PGSQL, un schéma/migrations compatibles, une configuration et une suite de tests distinctes. Références : `BASE_DE_DONNEES.md` et `PRESEED_SERVER.md`.
+Dans mon projet, la base `datamining` est construite avec MariaDB/MySQL. Le schéma courant définit 12 tables dans InnoDB avec `utf8mb4`. Le détail de l’architecture, des types, des clés, des relations et des requêtes se trouve dans la note [`BASE_DE_DONNEES.md`](../cahier-des-charges/docs/BASE_DE_DONNEES.md); l’annexe E de ce rapport décrit chaque table champ par champ.
 
-### 4.5 Base de données métier DataMining (et non « Carte Grise »)
+| Table | Rôle dans l’application | Clés et relations principales |
+|---|---|---|
+| `clients` | Comptes clients et coordonnées | Clé `id`; parent des commandes, services, domaines, factures et notifications |
+| `offres` | Catalogue et tarifs HT | Clé textuelle `id`; période, prix décimal, type et quotas; les références d’offre dans les tables enfants ne sont pas des FK |
+| `commandes` | Référence, état et totaux de commande | `client_id` référence `clients`; montants HT/TTC en `DECIMAL` |
+| `commande_lignes` | Offres, quantités, prix et options figés à la commande | `commande_id` référence `commandes`; `offre_id` est une référence logique sans FK |
+| `services` | Services applicatifs associés au client | `client_id` référence `clients`; `ressource` contient des données JSON; `offre_id` sans FK |
+| `domaines` | Noms de domaine et renouvellement enregistré | `client_id` référence `clients`; unicité de `(nom, extension)` |
+| `factures` | Montants, dates, échéance, état et rappels | `client_id` référence `clients`; `commande_id` nullable sans FK |
+| `avoirs` | Avoirs rattachés à une facture | `facture_id` référence `factures` |
+| `client_notifications` | Messages affichés dans l’espace client | `client_id` référence `clients`; leur présence ne signifie pas un e-mail envoyé |
+| `admin_audit_log` | Journal des opérations d’administration | Identifiant d’acteur et détails JSON; pas de FK vers l’acteur |
+| `admin_campaign_controls` | État de blocage d’une campagne | `campaign_id` unique; suivi applicatif, sans transport d’e-mail |
+| `pages_recherche` | Index des pages proposées par la recherche | `label` unique; mots-clés et cible du site |
 
-Aucune application « Carte Grise » ni base métier de véhicules n’est identifiée dans le dépôt consulté. Le modèle de données livré correspond au scénario de la société fictive d’hébergement; le titre « Base de données Carte Grise » d’un plan-type ne peut donc pas être repris comme une réalisation du projet.
-
-**Modèle métier.** Le schéma de l’application couvre les clients, offres, commandes et lignes de commande, services, domaines, factures, avoirs, notifications et données d’administration. Les migrations ajoutent certaines fonctions au fil du projet. La base `datamining` utilise MariaDB/MySQL; les entités représentent le suivi applicatif de services et non une preuve qu’une ressource Linux, un domaine public ou une boîte distante a été créée.
-
-**Règles et intégrité.** Les parcours relient l’utilisateur authentifié à ses ressources; les prix, périodes, états de commande et montants de facture sont des données métier. Les montants doivent rester décimaux et les modifications de schéma/code suivre les migrations. Des limites figurent dans les audits : toutes les références applicatives ne sont pas des clés étrangères SQL, certaines actions d’administration conservent du SQL direct, et l’état de la base déployée peut être antérieur au schéma courant.
-
-**Vérification et limites.** Les tests rapportés couvrent des cas de commandes, comptes et factures, avec des bases de test et parfois des mocks. Une recette de livraison doit consigner base, schéma/migrations, commit, données utilisées et code retour. Le dossier de base de données du dépôt est la référence détaillée; aucun jeu « carte grise » n’a été créé ni testé.
+Le DDL déclare sept clés étrangères. Il ne crée pas de tables séparées pour les boîtes mail, les sauvegardes ou les bases des clients; certaines informations de service sont décrites dans `services.ressource`, et les opérations système correspondantes restent distinctes des données applicatives. Les résultats de tests de commandes et factures sont rapportés dans la matrice; ils ne constituent pas une validation de chaque table ni de toutes les bases déployées.
 
 ### 4.6 Application PHP — interface avec MariaDB
 
@@ -1448,7 +1457,7 @@ Ces STAR reprennent les rapports d'incident, le rapport de connectivité, les no
 
 ### 4.17 Partie technique — données, opérations et stratégie de tests
 
-Cette partie adapte les rubriques techniques d’un dossier de réalisation au produit réellement développé. Elle décrit le schéma métier DataMining, les relations, les étapes d’implémentation, les commandes de génération/contrôle et les opérations de gestion du catalogue. Les exemples de « cartes grises » d’un plan générique ne sont pas repris : le dépôt ne contient pas d’application automobile; les opérations équivalentes portent ici sur les **offres d’hébergement et les services clients**.
+Cette partie décrit le schéma métier DataMining, les relations, les étapes d’implémentation, les commandes de génération/contrôle et les opérations de gestion du catalogue des **offres d’hébergement et des services clients**.
 
 #### 4.17.1 Composition des tables
 
@@ -1503,7 +1512,7 @@ Cette chaîne est une méthode de réalisation recommandée adaptée au dépôt.
 
 #### 4.17.4 Exemples d’exécution des programmes de génération et de contrôle
 
-Le dépôt contient des programmes de tests et de génération de données de démonstration, pas un générateur de fiches « cartes grises ». Les commandes ci-dessous sont des **exemples de recette**; elles ne sont pas exécutées par l’insertion dans ce rapport. Toute commande qui écrit en base doit être lancée sur une base isolée et sauvegardable.
+Le dépôt contient des programmes de tests et de génération de données de démonstration. Les commandes ci-dessous sont des **exemples de recette**; elles ne sont pas exécutées par l’insertion dans ce rapport. Toute commande qui écrit en base doit être lancée sur une base isolée et sauvegardable.
 
 ```bash
 # Contrôle syntaxique d’un fichier PHP
@@ -1688,7 +1697,7 @@ Pour chaque route, le cas de contrat compare méthode, URL, code HTTP, type/stru
 
 **Portée actuelle des tests.** Le dépôt possède tests PHP (`SecurityTest`, `IntegrationTest`, `ProvisioningGatewayTest`, `ServerRenderedPagesTest`, `ApiContractTest`), suites navigateur Python par domaines fonctionnels, scripts CLI/provisioning, matrices et un plan de recette manuelle. Les rapports consignent différents nombres et résultats selon date/contexte : 47 tests provisioning dans une preuve terminal antérieure; un résultat utilisateur de 128 assertions API et sous-suites AUTH/CART/ORD/FACT; 20 scénarios dans le lanceur API actuel selon README. Ces chiffres ne sont pas interchangeables et ne sont pas revalidés par la seule écriture de ce chapitre. Le plan manuel précise également que ses cas de campagne démarrent « Non exécuté » tant qu’une preuve n’est pas ajoutée.
 
-**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 30 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining (aucun contrôle sur marques, cartes grises, permis ou Crit’Air). Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30).
+**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 30 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining. Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30).
 
 Chaque requête retourne un identifiant, un nom de contrôle, `PASS` ou `FAIL` et un détail exploitable; le lanceur renvoie un code non nul en cas de requête SQL en erreur, de résultat `FAIL` ou si le nombre attendu de lignes de test change. Le lancement est : `DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='…' projet/back/tests/sql/run.sh`. Le script vise par défaut la base `datamining` et refuse une autre valeur de `DB_NAME`, sauf autorisation explicite pour un schéma jetable. Il ne doit être exécuté que sur la base de recette/dev que l’on a vérifiée. Il ne modifie aucune donnée, mais la connexion doit disposer de droits de lecture sur les tables et métadonnées. La commande ne doit jamais exposer le secret dans un historique ou un rapport.
 
@@ -1894,14 +1903,18 @@ Pour l’oral, ces apports seront mieux démontrés par des exemples précis —
 
 ### 5.3 Perspectives
 
-La suite peut être menée par étapes :
+Pour la suite du projet, je prévois les étapes suivantes :
 
-1. **Stabiliser la démonstration :** corriger TLS et secrets, fixer le commit candidat, inventorier les paquets sur les deux VM VirtualBox, exécuter les contrôles SQL sur une base jetable et rejouer les parcours critiques PHP/API/Python/Playwright.
-2. **Compléter les fonctions retenues :** décider si le service doit prendre en charge paiement, délivrabilité e-mail, DNS public et provisioning réel. Pour chaque fonction retenue, développer les intégrations et les tests idempotents/erreurs/rollback; sinon conserver une exclusion claire du périmètre.
-3. **Préparer l’exploitation :** protéger et isoler les sauvegardes, tester une restauration, vérifier rétention et réapplication des effacements, ajouter monitoring/alerting, durcir le déploiement, élaborer des procédures d’incident et de retour arrière.
-4. **Finaliser la conformité et la qualité :** faire valider les bases légales, informations, droits, sous-traitants et conservation par l’organisme responsable; faire une revue de sécurité adaptée au risque et compléter les tests d’accessibilité et de compatibilité.
+1. **Stabiliser ma démonstration :** je fixerai le commit candidat, inventorierai les paquets des deux VM VirtualBox, exécuterai les contrôles SQL sur une base jetable et rejouerai les parcours critiques PHP/API/Python/Playwright.
+2. **Délimiter les fonctions à compléter :** je déciderai si mon projet doit prendre en charge un paiement réel, la délivrabilité e-mail, le DNS public ou le provisionnement réel. Je développerai et testerai uniquement les intégrations retenues; je garderai les autres clairement hors périmètre.
+3. **Préparer l’exploitation :** je protégerai et isolerai les sauvegardes, testerai une restauration, vérifierai la rétention et la réapplication des effacements, puis préparerai le monitoring, le durcissement et mes procédures d’incident et de retour arrière.
+4. **Finaliser la conformité et la qualité :** je ferai valider les bases légales, les informations, les droits, les sous-traitants et la conservation par l’organisme responsable; je compléterai ma revue de sécurité ainsi que mes tests d’accessibilité et de compatibilité.
+5. **Évaluer les solutions de bureau distant :** je créerai une session identique sur les mêmes VM/hôtes et le même réseau privé (résolution, profondeur de couleur, codec, chiffrement, mouvements à l’écran et durée). Je relèverai le temps d’ouverture, la latence entrée-affichage, les FPS/qualité perceptuelle, le débit/pertes, le CPU/RAM client et serveur, la reconnexion après coupure, le partage presse-papiers/fichiers, l’authentification/autorisation, l’audit et la fermeture. Je comparerai LAN, Tailnet direct et relais si disponibles. Je garderai le port RDP hors exposition publique.
+6. **Évaluer les navigateurs sur un poste de test identique :** je relèverai les versions précises et utiliserai les mêmes pages, le même nombre d’onglets et le même profil/extensions. Je mesurerai le temps du parcours client, LCP/INP/CLS, CPU/RAM et les erreurs console/réseau, avec au moins cinq répétitions en cache froid puis chaud. J’utiliserai Speedometer/JetStream uniquement si versions et scripts sont identiques, et distinguerai les mesures de performance des contrôles de compatibilité fonctionnelle et de TLS.
+7. **Préparer mes campagnes de comparaison :** j’inventorierai les versions, OS, CPU/RAM, configuration, extensions, volumes et état de l’horloge. Je garderai la même image/snapshot et le même commit, définirai des workloads non destructifs (API GET/POST, requêtes DB, réseau, bureau distant, navigateur et sauvegarde) et leurs seuils attendus. Je ferai un run de chauffe et plusieurs répétitions, puis consignerai médiane/dispersion, commandes, date, code retour et résultats. Je choisirai des indicateurs adaptés à chaque couche (API p95/erreurs, DNS qps/latence, réseau iperf/RTT, bureau distant latence d’affichage, navigateur Core Web Vitals/CPU/mémoire, sauvegarde durée/volume/restauration). J’appliquerai une politique TLS, authentification et ACL identique aux candidats et consignerai aussi les échecs, timeouts et essais non exécutés.
+8. **Mesurer le réseau de mon laboratoire :** je comparerai route directe, relais DERP et WireGuard/NetBird sur les mêmes machines et trajets, à sécurité équivalente. Je relèverai l’établissement et les temps de `tailscale ping`, puis `iperf3` TCP/UDP (débit, pertes, RTT, CPU); je répéterai les essais et noterai relais/région, MTU et pare-feu.
 
-Une ouverture en production ne devrait être envisagée qu’après satisfaction des conditions go/no-go de la section 4.19, sur un environnement et un commit identifiés. L’objectif immédiat réaliste reste une démonstration de laboratoire sûre et reproductible.
+Je ne prévois pas d’ouverture en production dans le cadre de ce projet; mon objectif immédiat est de maintenir une démonstration de laboratoire sûre et reproductible, sur un environnement et un commit identifiés.
 
 ## 6. Auto-évaluation
 
@@ -2015,8 +2028,6 @@ S303/
 └── composer.json                                    # outils de style PHP
 ```
 
-Le livrable est la **SAÉ S3.03 DataMining**. Il ne s’agit pas d’un projet de base de données « Carte Grise » : cette appellation et les tables automobile n’appartiennent pas au périmètre décrit dans ce rapport.
-
 ## Annexe B — technologies utilisées
 
 | Couche | Technologie | Usage réel dans le projet | Limite / précision |
@@ -2090,7 +2101,7 @@ php projet/back/tests/generate_admin_demo_data.php
 php projet/back/tests/generate_admin_demo_data.php --sql
 ```
 
-Ne pas lancer `--apply`, `--init-db` ou un runner mutateur sur une base de production/partagée. Le jeu de démo est synthétique et n’est pas l’objet de tests automobile.
+Ne pas lancer `--apply`, `--init-db` ou un runner mutateur sur une base de production/partagée. Le jeu de démonstration est synthétique.
 
 ### Python, Playwright et provisioning
 
@@ -2140,7 +2151,7 @@ Liens internes (chemins relatifs à la racine du dépôt) :
 - [Plan de tests manuels](tests-manuels/PLAN_TESTS_MANUELS.md), [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv), [matrice de traçabilité](tests-manuels/MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv).
 - Compléments documentaires : annexe F (preuves terminal), annexe G (index des documents), annexe H (volume par langage).
 
-La bibliographie complète et les sources Web consultées sont listées dans la section « Références et documents internes » qui précède les annexes. Les recommandations externes y sont séparées des résultats réellement observés dans DataMining.
+De nombreux liens et références sont déjà consignés dans les documents spécialisés du dépôt; ils ne sont pas tous recopiés dans cette annexe. Cela concerne notamment les sources de benchmarks, qui restent citées dans leurs rapports et fiches comparatives, ainsi que les références techniques associées aux sujets concernés. Pour éviter les doublons, cette annexe fournit surtout des liens de reprise vers les documents internes. La bibliographie et les sources Web consultées pour le rapport sont listées dans la section « Références et documents internes » qui précède les annexes; les recommandations externes y sont séparées des résultats réellement observés dans DataMining.
 
 ## Annexe E — dictionnaire complet de la base de données
 
