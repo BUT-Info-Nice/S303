@@ -10,6 +10,7 @@
     D.initNavigation();
     D.initLogout();
     D.loadDashboard();
+    if (D.loadMailboxes) D.loadMailboxes();
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start);

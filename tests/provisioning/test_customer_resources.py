@@ -99,6 +99,20 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             sql_call = next(call for call in runner.calls if call[0][0] == "mariadb")
             self.assertIn("CREATE DATABASE IF NOT EXISTS `sae_c81_s7`", sql_call[1])
 
+    def test_mailbox_password_reset_dry_run_never_reaches_host(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner = FakeRunner()
+            request = self.request("mailbox-password-reset", mailbox_index=2, local_name="")
+            provisioner = LocalTenantProvisioner(self.config(root), runner=runner, dry_run=True)
+            result = provisioner.provision(request)
+            self.assertEqual(result["username"], "saec81s7m2")
+            self.assertEqual(result["address"], "saec81s7m2@dataminer.sae.fr")
+            self.assertTrue(result["password"])
+            self.assertIn(("chpasswd",), provisioner.commands)
+            self.assertEqual(runner.calls, [])
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_system_execution_requires_root_and_dry_run_never_invokes_host(self):
         with tempfile.TemporaryDirectory() as temporary:
             runner = FakeRunner()

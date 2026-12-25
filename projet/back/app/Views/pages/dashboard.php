@@ -236,6 +236,13 @@
           <div class="tab-panel" data-panel="services" hidden>
             <h2 style="margin-bottom: 4px">Services</h2>
             <p class="muted">Retrouvez les services rattachés à votre compte.</p>
+            <section class="card mt-4 mb-4" aria-labelledby="mailboxes-title">
+              <div class="c-head"><b id="mailboxes-title">Mes boîtes mail</b></div>
+              <div class="c-body">
+                <p class="muted">Les adresses et identifiants restent consultables ici. Un nouveau mot de passe n’est montré qu’une fois après sa création ou sa réinitialisation.</p>
+                <div id="mailboxes-list" aria-live="polite"><p class="muted">Chargement des boîtes mail…</p></div>
+              </div>
+            </section>
             <div class="row mt-4 mb-4">
               <a class="btn btn-primary btn-md" href="/offres">Découvrir les offres</a>
             </div>
@@ -348,6 +355,7 @@
     <script src="/assets/js/api/resources/dashboard.js"></script>
     <script src="/assets/js/api/resources/notifications.js?v=client-center-1"></script>
     <script src="/assets/js/api/resources/invoices.js"></script>
+    <script src="/assets/js/api/resources/mailboxes.js?v=mailbox-reset-1"></script>
     <script src="/assets/js/api/resources/search.js"></script>
     <script src="/assets/js/app/theme.js"></script>
     <script src="/assets/js/app/search.js"></script>
@@ -358,9 +366,10 @@
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/pages/dashboard/dom.js?v=quota-bar-scale-1"></script>
     <script src="/assets/js/pages/dashboard/services.js?v=invoice-action-gap-1"></script>
+    <script src="/assets/js/pages/dashboard/mailboxes.js?v=mailbox-reset-1"></script>
     <script src="/assets/js/pages/dashboard/notifications.js?v=notification-ui-2"></script>
     <script src="/assets/js/pages/dashboard/dashboard.js"></script>
     <script src="/assets/js/pages/dashboard/load.js?v=client-notifications-1"></script>
-    <script src="/assets/js/pages/dashboard.js"></script>
+    <script src="/assets/js/pages/dashboard.js?v=mailbox-list-1"></script>
   </body>
 </html>

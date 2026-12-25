@@ -49,6 +49,8 @@ try {
     $router->get('/services', [ServiceController::class, 'index']);
     $router->get('/services/domains', [ServiceController::class, 'domains']);
     $router->get('/services/domains/check', [ServiceController::class, 'checkDomain']);
+    $router->get('/mailboxes', [MailboxController::class, 'index']);
+    $router->post('/mailboxes/{service_id}/{mailbox_index}/reset-password', [MailboxController::class, 'resetPassword']);
 
     // ---------- Panier ----------
     $router->get('/cart', [CartController::class, 'get']);

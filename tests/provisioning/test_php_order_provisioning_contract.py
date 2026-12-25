@@ -37,7 +37,7 @@ class PhpOrderProvisioningContract(unittest.TestCase):
         self.assertIn("sae-provision-customer", self.gateway)
 
     def test_helper_has_only_local_resource_kinds(self):
-        for kind in ("hosting", "database", "mailbox", "local-domain"):
+        for kind in ("hosting", "database", "mailbox", "mailbox-password-reset", "local-domain"):
             self.assertIn(f'"{kind}"', self.helper)
         self.assertNotIn('"registrar"', self.helper)
         self.assertNotIn('"dedicated-server"', self.helper)

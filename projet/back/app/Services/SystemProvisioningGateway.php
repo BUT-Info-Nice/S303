@@ -10,12 +10,17 @@ final class SystemProvisioningGateway
         return getenv('SAE_PROVISIONING_MODE') === 'system';
     }
 
-    public static function provision(array $payload): array
+    public static function provision(array $payload, bool $passwordReset = false): array
     {
         if (!self::enabled()) {
             throw new RuntimeException('Le provisionnement système est désactivé.');
         }
-        if (getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING') !== '1') {
+        if ($passwordReset) {
+            if (($payload['kind'] ?? null) !== 'mailbox-password-reset'
+                || getenv('SAE_ALLOW_MAILBOX_PASSWORD_RESET') !== '1') {
+                throw new RuntimeException('La réinitialisation des mots de passe de boîte est désactivée.');
+            }
+        } elseif (getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING') !== '1') {
             throw new RuntimeException('Le provisionnement est bloqué tant que le paiement est simulé.');
         }
         if (!function_exists('proc_open')) {

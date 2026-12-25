@@ -36,7 +36,7 @@ class ProvisionRequest:
         if not isinstance(payload, dict) or payload.get("version") != 1:
             raise ProvisioningError("Unsupported provisioning request.")
         kind = payload.get("kind")
-        if kind not in {"hosting", "database", "mailbox", "local-domain"}:
+        if kind not in {"hosting", "database", "mailbox", "mailbox-password-reset", "local-domain"}:
             raise ProvisioningError("Resource type is not supported by the local lab provider.")
         client_id = payload.get("client_id")
         service_id = payload.get("service_id")
@@ -153,7 +153,7 @@ class LocalTenantProvisioner:
 
     @staticmethod
     def username(request: ProvisionRequest) -> str:
-        suffix = f"m{request.mailbox_index}" if request.kind == "mailbox" else ""
+        suffix = f"m{request.mailbox_index}" if request.kind in {"mailbox", "mailbox-password-reset"} else ""
         return f"saec{request.client_id}s{request.service_id}{suffix}"
 
     @staticmethod
@@ -333,35 +333,62 @@ class LocalTenantProvisioner:
         # The password is returned once to the trusted caller; it is never logged.
         return {"database": db_name, "username": user, "password": secret}
 
-    def provision_mailbox(self, request: ProvisionRequest) -> dict[str, str]:
+    def provision_mailbox(self, request: ProvisionRequest) -> dict[str, object]:
         self._require_root()
         user = self.username(request)
         domain = self.config.local_zone
         home = Path("/var/mail/sae") / user
         secret_file = self.config.secret_root / f"{user}.mail.json"
-        if secret_file.is_file() and not self.dry_run:
-            saved = json.loads(secret_file.read_text(encoding="utf-8"))
-            password = saved["password"]
-        else:
-            password = secrets.token_urlsafe(32)
+        existing = bool(self._run("getent", "passwd", user, check=False))
+        password = "" if existing else secrets.token_urlsafe(32)
         if not self.dry_run:
-            secret_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            secret_file.write_text(json.dumps({"username": user, "password": password}), encoding="utf-8")
-            secret_file.chmod(0o600)
             home.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+            if secret_file.is_file():
+                # Remove cleartext mailbox secrets left by older helper versions.
+                secret_file.unlink()
         user = self._ensure_account(request, home)
         if not self.dry_run:
             maildir = home / "Maildir"
             for folder in (maildir, maildir / "cur", maildir / "new", maildir / "tmp"):
                 folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             self._run("chown", "-R", f"{user}:{user}", str(home))
-        self._run("chpasswd", input_text=f"{user}:{password}\n")
-        self._run("setfacl", "-m", f"u:vmail:rx", str(home))
+        if not existing:
+            self._run("chpasswd", input_text=f"{user}:{password}\n")
+        self._run("setfacl", "-m", "u:vmail:rx", str(home))
         self._run("setfacl", "-d", "-m", "u:vmail:rx", str(home))
         if request.quota_mb:
             mb = str(request.quota_mb * 1024)
             self._run("setquota", "-u", user, mb, mb, "0", "0", "/")
-        return {"address": f"{user}@{domain}", "username": user, "password": password}
+        result: dict[str, object] = {
+            "address": f"{user}@{domain}", "username": user,
+            "mailbox_index": request.mailbox_index, "quota_mb": request.quota_mb,
+        }
+        if password:
+            result["password"] = password
+        return result
+
+    def reset_mailbox_password(self, request: ProvisionRequest) -> dict[str, object]:
+        self._require_root()
+        user = self.username(request)
+        home = Path("/var/mail/sae") / user
+        if not self.dry_run:
+            lookup = self._run("getent", "passwd", user, check=False)
+            fields = lookup.strip().split(":")
+            if len(fields) < 6 or fields[0] != user or fields[5] != str(home):
+                raise ProvisioningError("Refusing to reset a mailbox without its expected system account and home.")
+            maildir = home / "Maildir"
+            if not maildir.is_dir() or maildir.is_symlink():
+                raise ProvisioningError("Mailbox Maildir is missing or unsafe; password reset refused.")
+        password = secrets.token_urlsafe(32)
+        secret_file = self.config.secret_root / f"{user}.mail.json"
+        if not self.dry_run:
+            secret_file.unlink(missing_ok=True)
+        self._run("chpasswd", input_text=f"{user}:{password}\n")
+        return {
+            "address": f"{user}@{self.config.local_zone}", "username": user,
+            "mailbox_index": request.mailbox_index, "quota_mb": 1024,
+            "password": password,
+        }
 
     def provision(self, request: ProvisionRequest) -> dict[str, object]:
         if request.kind == "hosting":
@@ -370,6 +397,8 @@ class LocalTenantProvisioner:
             return self.provision_database(request)
         if request.kind == "mailbox":
             return self.provision_mailbox(request)
+        if request.kind == "mailbox-password-reset":
+            return self.reset_mailbox_password(request)
         if request.kind == "local-domain":
             return self.provision_local_domain(request)
         raise ProvisioningError("Unsupported provisioning kind.")

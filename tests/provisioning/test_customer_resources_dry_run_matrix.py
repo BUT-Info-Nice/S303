@@ -28,6 +28,7 @@ class CustomerResourceDryRunMatrixTests(unittest.TestCase):
             ("hosting", {"local_name": "dryrun.dataminer.sae.fr"}, {"useradd", "apache2ctl", "named-checkzone"}),
             ("database", {}, {"mariadb"}),
             ("mailbox", {}, {"useradd", "chpasswd", "setfacl"}),
+            ("mailbox-password-reset", {}, {"chpasswd"}),
             ("local-domain", {"local_name": "dryrun.dataminer.sae.fr"}, {"named-checkzone", "rndc"}),
         )
 
