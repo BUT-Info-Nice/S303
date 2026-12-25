@@ -1049,6 +1049,53 @@ Le backend comporte des contrôleurs d'authentification, des mécanismes de sess
 
 Le parcours applicatif inclut un panier, des lignes de commande, un devis et une confirmation. Le paiement montré est simulé; le parcours ne se connecte pas à une passerelle bancaire réelle. La commande de démonstration rapportée porte la référence `DM-F08260DB`; le service « Espace web HW-S » apparaît actif et la facture `F-2026-0002` est rapportée payée pour 6,00 € TTC. Ces éléments sont le scénario de démonstration consigné, pas une transaction commerciale.
 
+##### Exemples d’implémentation des règles métier
+
+Les extraits ci-dessous montrent où certaines règles sont codées. Ils illustrent l’implémentation, mais ne remplacent pas les tests ni ne prouvent les effets auprès d’un fournisseur externe.
+
+**Calcul du devis HT, TVA et TTC.** Dans [`OrderController.php`](back/app/Controllers/OrderController.php), la TVA est calculée au taux configuré (`TVA_RATE`, défini à 20 %) et les montants sont renvoyés séparément :
+
+```php
+$tva = round($totalHt * TVA_RATE / 100, 2);
+$this->json(['quote' => [
+    'total_ht' => round($totalHt, 2),
+    'tva' => $tva,
+    'total_ttc' => round($totalHt + $tva, 2),
+]]);
+```
+
+Le scénario `ORD-03` de la [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv) rapporte 5,00 € HT, 1,00 € de TVA et 6,00 € TTC; `ORD-23` rapporte également un devis de 5,00/1,00/6,00 sans écriture de commande. Les scénarios correspondants sont définis dans [`test_cart_isolated_db.py`](../tests/browser/test_cart_isolated_db.py); ces résultats sont rapportés dans la matrice, pas rejoués pour cette édition.
+
+**Renouvellement selon le type de service.** Dans [`Provisionner.php`](back/app/Services/Provisionner.php), la date de renouvellement diffère pour le domaine et les autres services :
+
+```php
+$renouvellement = date(
+    'Y-m-d',
+    strtotime($offre['type'] === 'domaine' ? '+1 year' : '+1 month')
+);
+```
+
+Les scénarios `ORD-08` et `ORD-22` de la [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv) sont rapportés réussis pour le renouvellement annuel du domaine; le code de scénario est dans [`test_cart_isolated_db.py`](../tests/browser/test_cart_isolated_db.py). Cela décrit l’enregistrement applicatif de la période; le provisionnement auprès d’un registrar externe n’est pas réalisé par cette opération.
+
+**Troisième relance et suspension.** Dans [`AdminInvoiceController.php`](back/app/Controllers/AdminInvoiceController.php), le nombre de rappels est borné à trois et les services actifs du client sont suspendus au troisième :
+
+```php
+if ($count >= 3) {
+    $this->error('Les trois relances ont déjà été effectuées.', 409);
+}
+$count++;
+if ($count === 3) {
+    $suspend = $db->prepare(
+        "UPDATE services SET statut='suspendu' WHERE client_id=? AND statut='actif'"
+    );
+    $suspend->execute([(int) $invoice['client_id']]);
+}
+```
+
+Le scénario backend `FACT-14` de la [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv), défini dans [`test_cart_isolated_db.py`](../tests/browser/test_cart_isolated_db.py), vérifie trois réponses positives, un compteur à trois et au moins un service suspendu; son exécution est rapportée réussie le 20 décembre 2026. Le contrôle de l’échéance d’un mois doit rester distingué de cette logique de déclenchement manuel.
+
+**Quotas de messagerie.** Le provisionneur attribue 1 024 Mo à une boîte dans son plan local; en revanche, le code cité ne démontre pas la limite de 5 Mo par message ni l’application de quotas par un serveur mail réel. Ces points ne sont donc pas présentés comme validés de bout en bout.
+
 La génération de PDF est présente et un essai de facture par TCPDF est rapporté. Des avertissements PHP TCPDF relatifs à une conversion tableau-chaîne et à une clé d'index absente ont été consignés dans une recette; une génération valide ne supprime pas ces avertissements. La cohérence HT/TVA/TTC doit être vérifiée sur le document et les données du scénario retenu.
 
 ![Confirmation de commande](tests-manuels/captures-rapport/recu-2026-12-24/03-commande/commande-confirmee.png)
