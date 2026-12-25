@@ -60,11 +60,11 @@ def make_inline_code_chip(escaped_value: str) -> str:
     pad_x, pad_y = 4 * scale, 2 * scale
     width = right - left + 2 * pad_x
     height = bottom - top + 2 * pad_y
-    image = PILImage.new("RGB", (width, height), "#EEF4F8")
+    image = PILImage.new("RGB", (width, height), "#EBEDF0")
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=5 * scale,
-                           fill="#EEF4F8", outline="#CAD8E5", width=scale)
-    draw.text((pad_x - left, pad_y - top), value, font=font, fill="#20384E")
+                           fill="#EBEDF0", outline="#D2D6DB", width=scale)
+    draw.text((pad_x - left, pad_y - top), value, font=font, fill="#2E3338")
 
     INLINE_CODE_INDEX += 1
     asset = INLINE_CODE_DIR / f"inline-code-{INLINE_CODE_INDEX}.png"
