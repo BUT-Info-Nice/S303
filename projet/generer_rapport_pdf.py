@@ -279,6 +279,10 @@ def make_styles():
     s = getSampleStyleSheet()
     s.add(ParagraphStyle(name="BodyTextCustom", parent=s["BodyText"], fontName=base, fontSize=9.2,
                          leading=13.4, textColor=INK, alignment=TA_JUSTIFY, spaceAfter=6))
+    # Justification can stretch spaces around inline code chips; keep those
+    # paragraphs ragged-right so the labels and their text remain compact.
+    s.add(ParagraphStyle(name="BodyTextInlineCode", parent=s["BodyTextCustom"],
+                         alignment=TA_LEFT))
     s.add(ParagraphStyle(name="H1Custom", fontName=bold_name, fontSize=17, leading=21,
                          textColor=NAVY, spaceBefore=13, spaceAfter=8, keepWithNext=True))
     s.add(ParagraphStyle(name="H2Custom", fontName=bold_name, fontSize=12.2, leading=16,
@@ -410,7 +414,8 @@ def parse_report(path: Path, styles):
             return
         for level, item in list_items:
             prefix = "–"
-            story.append(Paragraph("&nbsp;" * (level * 3) + prefix + "&nbsp; " + inline_markup(item), styles["BodyTextCustom"]))
+            paragraph_style = styles["BodyTextInlineCode"] if "`" in item else styles["BodyTextCustom"]
+            story.append(Paragraph("&nbsp;" * (level * 3) + prefix + "&nbsp; " + inline_markup(item), paragraph_style))
         list_items = []
 
     while i < len(lines):
@@ -595,7 +600,9 @@ def parse_report(path: Path, styles):
                 break
             para.append(nxt)
             i += 1
-        story.append(Paragraph(inline_markup(" ".join(para)), styles["BodyTextCustom"]))
+        paragraph_text = " ".join(para)
+        paragraph_style = styles["BodyTextInlineCode"] if "`" in paragraph_text else styles["BodyTextCustom"]
+        story.append(Paragraph(inline_markup(paragraph_text), paragraph_style))
     return story
 
 
