@@ -59,8 +59,14 @@ def configure_quotas(state: SetupState) -> None:
     state.mark("quotas")
 
 
-def enable_quotas() -> None:
-    run("quotacheck", "-cug", "/")
+def enable_quotas(quota_root: Path = Path("/")) -> None:
+    if not quota_root.is_absolute():
+        raise ValueError("Quota root must be an absolute path.")
+    # Rebuild accounting files only when missing. Rechecking every boot tries
+    # to remount the live root read-only and can fail once services are active.
+    quota_files = (quota_root / "aquota.user", quota_root / "aquota.group")
+    if not all(path.is_file() for path in quota_files):
+        run("quotacheck", "-cugm", str(quota_root))
     run("quotaon", "-av")
 
 

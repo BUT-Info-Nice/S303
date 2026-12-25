@@ -63,11 +63,18 @@ class MailConfigurationAcceptanceTests(unittest.TestCase):
         self.assertEqual(set(ROOT_QUOTA_OPTIONS), {"usrquota", "grpquota"})
         self.assertIn("sae_provision.setup_server.quotas", QUOTA_SHIM)
         self.assertIn("ExecStart=/usr/local/sbin/sae-enable-quotas.sh", QUOTA_UNIT)
-        with patch("sae_provision.setup_server.quotas.run") as run:
-            enable_quotas()
-        self.assertEqual([call.args for call in run.call_args_list], [
-            ("quotacheck", "-cug", "/"), ("quotaon", "-av"),
-        ])
+        with tempfile.TemporaryDirectory() as temporary:
+            quota_root = Path(temporary)
+            with patch("sae_provision.setup_server.quotas.run") as run:
+                enable_quotas(quota_root)
+            self.assertEqual([call.args for call in run.call_args_list], [
+                ("quotacheck", "-cugm", str(quota_root)), ("quotaon", "-av"),
+            ])
+            (quota_root / "aquota.user").touch()
+            (quota_root / "aquota.group").touch()
+            with patch("sae_provision.setup_server.quotas.run") as run:
+                enable_quotas(quota_root)
+            self.assertEqual([call.args for call in run.call_args_list], [("quotaon", "-av")])
 
 
 class BackupRestoreScriptSafetyTests(unittest.TestCase):
