@@ -4,7 +4,7 @@
 **BUT Informatique · Semestre 3**
 **Étudiant :** Johan Polsinelli · **Groupe :** 3
 **Encadrant :** Erol Acundeger
-**Cadre :** travail individuel ou à 2 · **Édition :** décembre 2026
+**Cadre :** réalisation individuelle · **Édition :** décembre 2026
 
 ## Remerciements
 
@@ -98,7 +98,7 @@ Le rapport distingue intention pédagogique, code livré, résultat observé et 
 
 La SAÉ met en scène DataMining, une société fictive qui propose des services d'hébergement Web, de bases de données, de serveurs dédiés, de noms de domaine et de messagerie. Le projet consiste à concevoir une application qui matérialise les échanges entre un visiteur, un client et un administrateur, puis à relier cette application à un environnement technique de démonstration. Le « Data Mining » décrit le nom et l'univers de l'entreprise fictive : l'application réalisée porte principalement sur la gestion d'offres d'hébergement, et non sur l'analyse de données.
 
-Le travail associe deux dimensions complémentaires : le produit logiciel (interface, API, règles métier et base relationnelle) et son environnement de laboratoire (machines virtuelles, serveur Web, réseau privé et services de test). Le projet est réalisé dans le cadre de S3.03 en individuel ou en binôme. Le document de sujet conservé dans le dépôt porte l'identifiant S3.01; cette différence est signalée pour la traçabilité et ne signifie pas que le document source a été officiellement remplacé.
+Le travail associe deux dimensions complémentaires : le produit logiciel (interface, API, règles métier et base relationnelle) et son environnement de laboratoire (machines virtuelles, serveur Web, réseau privé et services de test). La SAÉ peut être réalisée individuellement ou en binôme; j’ai réalisé ce projet seul.
 
 ### 1.2 Objectifs pédagogiques
 
@@ -1850,7 +1850,7 @@ Cette auto-évaluation porte sur les éléments observables du dépôt et les pr
 
 Le projet est ambitieux par l’étendue des couches abordées : application, données, tests, VM et services d’exploitation. Le travail a permis de construire une base cohérente et de documenter des parcours concrets. En revanche, l’étendue a rendu nécessaire un cadrage strict : plusieurs fonctionnalités décrites dans l’environnement (paiement réel, services externes, mails automatiques) ne sont pas entièrement opérationnelles ou prouvées. Avec le recul, mieux isoler un périmètre MVP et une recette reproductible plus tôt aurait réduit le risque d’écart entre la cible documentaire et le niveau effectivement validé.
 
-Le rapport est porté par **Johan Polsinelli, Groupe 3** et présente le travail comme individuel ou en binôme selon la composition finale réelle. Le dépôt ne fournit pas de feuille de temps ou d’attribution nominative exhaustive. Si la réalisation finale est en binôme, le nom du second membre et les lots réellement partagés doivent être confirmés avant la remise; aucun pourcentage n’est inventé à partir des commits ou des lignes de code.
+Le rapport est porté par **Johan Polsinelli, Groupe 3**. La SAÉ autorise un travail individuel ou en binôme; j’ai réalisé ce projet seul.
 
 ### 6.2 Détail du travail par composant
 

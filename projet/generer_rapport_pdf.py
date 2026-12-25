@@ -12,7 +12,6 @@ import html
 import os
 import re
 import textwrap
-import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -40,38 +39,44 @@ INK = colors.HexColor("#202833")
 GRAY = colors.HexColor("#667085")
 GREEN = colors.HexColor("#27825F")
 RED = colors.HexColor("#B42318")
-INLINE_CODE_DIR: Path | None = None
-INLINE_CODE_INDEX = 0
+CODE_BG = colors.HexColor("#EBEDF0")
+CODE_BORDER = colors.HexColor("#D2D6DB")
 
 
-def make_inline_code_chip(escaped_value: str) -> str:
-    """Create a small raster chip with a complete rounded border for inline code."""
-    global INLINE_CODE_INDEX
-    if INLINE_CODE_DIR is None:
-        return f'<font name="DejaVuMono" backColor="#EEF4F8">{escaped_value}</font>'
+def install_inline_code_borders():
+    """Draw a rounded outline around ReportLab's text-backed code highlights."""
+    from reportlab.platypus import paragraph as paragraph_module
+    original = paragraph_module._do_post_text
+    if getattr(original, "_code_border_patch", False):
+        return
 
-    from PIL import Image as PILImage, ImageDraw, ImageFont
+    def draw_post_text(tx):
+        xs = tx.XtraState
+        runs = list(xs.backColors)
+        y0 = xs.cur_y
+        font_size = xs.f.fontSize
+        leading = xs.style.leading
+        if xs.autoLeading == "max":
+            leading = max(leading, 1.2 * font_size)
+        elif xs.autoLeading == "min":
+            leading = 1.2 * font_size
+        original(tx)
+        for x1, x2, bg in runs:
+            if bg != CODE_BG:
+                continue
+            canvas = tx._canvas
+            canvas.saveState()
+            canvas.setStrokeColor(CODE_BORDER)
+            canvas.setLineWidth(0.55)
+            pad_x, pad_y = 1.5, 1.0
+            y = y0 + font_size - leading
+            canvas.roundRect(x1 - pad_x, y - pad_y,
+                             x2 - x1 + 2 * pad_x, leading + 2 * pad_y,
+                             2.2, fill=0, stroke=1)
+            canvas.restoreState()
 
-    value = html.unescape(escaped_value)
-    scale = 3
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-    font = ImageFont.truetype(font_path, 8 * scale)
-    left, top, right, bottom = font.getbbox(value)
-    pad_x, pad_y = 4 * scale, 2 * scale
-    width = right - left + 2 * pad_x
-    height = bottom - top + 2 * pad_y
-    image = PILImage.new("RGB", (width, height), "#EBEDF0")
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=5 * scale,
-                           fill="#EBEDF0", outline="#D2D6DB", width=scale)
-    draw.text((pad_x - left, pad_y - top), value, font=font, fill="#2E3338")
-
-    INLINE_CODE_INDEX += 1
-    asset = INLINE_CODE_DIR / f"inline-code-{INLINE_CODE_INDEX}.png"
-    image.save(asset, format="PNG")
-    width_pt, height_pt = width / scale, height / scale
-    return (f'<img src="{html.escape(str(asset), quote=True)}" '
-            f'width="{width_pt:.2f}" height="{height_pt:.2f}" valign="-1.5"/>')
+    draw_post_text._code_border_patch = True
+    paragraph_module._do_post_text = draw_post_text
 
 
 def inline_markup(text: str) -> str:
@@ -89,7 +94,10 @@ def inline_markup(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", text)
     for index, value in enumerate(code_values):
-        text = text.replace(f"ZZCODE{index}ZZ", make_inline_code_chip(value))
+        text = text.replace(
+            f"ZZCODE{index}ZZ",
+            f'<font name="DejaVuMono" size="8.2" color="#2E3338" '
+            f'backColor="#EBEDF0">{value}</font>')
     return text
 
 
@@ -312,7 +320,7 @@ def parse_report(path: Path, styles):
                                 textColor=NAVY, fontSize=8.2, leading=10)
     course_card = Table([
         [Paragraph("SAÉ", styles["CoverFieldLabel"]), Paragraph("S3.03", card_value),
-         Paragraph("FORMAT", styles["CoverFieldLabel"]), Paragraph("Individuel / binôme", card_value)],
+         Paragraph("FORMAT", styles["CoverFieldLabel"]), Paragraph("Individuel ou à 2", card_value)],
         [Paragraph("PARCOURS", styles["CoverFieldLabel"]), Paragraph("BUT Informatique · S3", card_value),
          Paragraph("ANNÉE", styles["CoverFieldLabel"]), Paragraph("2026–2027", card_value)],
     ], colWidths=[30 * mm, 48 * mm, 26 * mm, 56 * mm])
@@ -358,7 +366,7 @@ def parse_report(path: Path, styles):
               Paragraph("SAÉ S3.03 · Développement d'une application Web et de son infrastructure de laboratoire",
                         ParagraphStyle("TitlePageSubtitle", parent=styles["CoverSubtitle"], fontName="Helvetica", alignment=TA_CENTER)),
               Spacer(1, 14 * mm),
-              Paragraph("Johan Polsinelli · Groupe 3<br/>Encadrant : Erol Acundeger<br/>Travail individuel ou en binôme selon la composition effective de l’équipe",
+              Paragraph("Johan Polsinelli · Groupe 3<br/>Encadrant : Erol Acundeger<br/>Projet réalisé seul par Johan Polsinelli",
                         ParagraphStyle("TitlePageDetails", parent=styles["CoverMeta"], fontName="Helvetica", alignment=TA_CENTER, leading=18)),
               Spacer(1, 16 * mm),
               Paragraph("BUT Informatique · Semestre 3<br/>Décembre 2026", ParagraphStyle("TitlePageDate", parent=styles["CoverMeta"], alignment=TA_CENTER, textColor=BLUE)),
@@ -587,23 +595,17 @@ def main():
                               fontSize=7.2, leading=9, textColor=NAVY))
     styles.add(ParagraphStyle(name="TableCell", fontName=styles["BodyTextCustom"].fontName,
                               fontSize=6.8, leading=8.5, textColor=INK))
+    install_inline_code_borders()
     doc = ReportDoc(str(OUTPUT), styles)
-    # Keep generated code-chip images alive for every multiBuild pass, then
-    # discard them so no intermediate assets remain in the repository.
-    global INLINE_CODE_DIR, INLINE_CODE_INDEX
-    with tempfile.TemporaryDirectory(prefix="rapport-inline-code-") as code_dir:
-        INLINE_CODE_DIR = Path(code_dir)
-        INLINE_CODE_INDEX = 0
-        # Use doc-owned navigation lists so their entries are filled over multiBuild passes.
-        story = parse_report(SOURCE, styles)
-        for index, item in enumerate(story):
-            if isinstance(item, TableOfContents):
-                if item._notifyKind == "TOCEntry":
-                    story[index] = doc.toc
-                elif item._notifyKind == "FigureEntry":
-                    story[index] = doc.figures
-        doc.multiBuild(story, maxPasses=5)
-    INLINE_CODE_DIR = None
+    # Use doc-owned navigation lists so their entries are filled over multiBuild passes.
+    story = parse_report(SOURCE, styles)
+    for index, item in enumerate(story):
+        if isinstance(item, TableOfContents):
+            if item._notifyKind == "TOCEntry":
+                story[index] = doc.toc
+            elif item._notifyKind == "FigureEntry":
+                story[index] = doc.figures
+    doc.multiBuild(story, maxPasses=5)
     print(f"PDF généré : {OUTPUT.relative_to(ROOT)} ({OUTPUT.stat().st_size:,} octets)")
 
 
