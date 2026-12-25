@@ -354,8 +354,6 @@ class LocalTenantProvisioner:
             self._run("chown", "-R", f"{user}:{user}", str(home))
         if not existing:
             self._run("chpasswd", input_text=f"{user}:{password}\n")
-        self._run("setfacl", "-m", "u:vmail:rx", str(home))
-        self._run("setfacl", "-d", "-m", "u:vmail:rx", str(home))
         if request.quota_mb:
             mb = str(request.quota_mb * 1024)
             self._run("setquota", "-u", user, mb, mb, "0", "0", "/")

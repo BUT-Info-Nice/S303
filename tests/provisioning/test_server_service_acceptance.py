@@ -29,6 +29,11 @@ from sae_provision.setup_server.quotas import (
 
 
 class MailConfigurationAcceptanceTests(unittest.TestCase):
+    def test_customer_zone_is_reconfigured_before_rndc_reload(self):
+        source = (Path(__file__).resolve().parents[2] / "sae_provision/setup_server/bind.py").read_text()
+        branch = source[source.index('if state.done("bind"):'):source.index('    log("Configuration de BIND9")')]
+        self.assertLess(branch.index('run("rndc", "reconfig")'), branch.index('run("rndc", "reload", "dataminer.sae.fr")'))
+
     def test_customer_mail_domain_is_local_in_postfix_and_bind(self):
         self.assertIn(MAIL_DOMAIN, POSTFIX_OPTIONS["mydestination"])
         self.assertIn('zone "dataminer.sae.fr"', BIND_ZONES)

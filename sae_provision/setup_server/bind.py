@@ -73,6 +73,7 @@ def configure_bind(state: SetupState) -> None:
             write_file(customer_zone_file, CUSTOMER_DB_ZONE)
         run("named-checkconf")
         run("named-checkzone", "dataminer.sae.fr", str(customer_zone_file))
+        run("rndc", "reconfig")
         run("rndc", "reload", "dataminer.sae.fr")
         return
     log("Configuration de BIND9")

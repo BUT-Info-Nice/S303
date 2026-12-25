@@ -15,8 +15,8 @@ The live suite is not executed by the development tests.
   script never edits this policy, updates the helper, or turns the opt-in on.
 - In test mode, the helper accepts only the exact database target
   `sae_prov_test`; a different database target or lab identity is rejected.
-- The suite preflights BIND, Apache, MariaDB, Postfix, Dovecot, the vmail user/group,
-  active user quotas, network binding, `www-data` traversal of the tenant root,
+- The suite preflights BIND, Apache, MariaDB, Postfix, Dovecot, active user
+  quotas, network binding, `www-data` traversal of the tenant root,
   IDs, DNS names and resource paths before the first helper request. Hosting and mailbox canaries request a 50 MiB quota;
   the suite refuses before provisioning if user quotas are not active on `/`.
 - The database test uses only `sae_prov_test`. It does not query or write the

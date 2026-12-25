@@ -129,9 +129,6 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     for service in ("mariadb", "named", "apache2", "postfix", "dovecot"):
         require(command(["systemctl", "is-active", "--quiet", service]).returncode == 0,
                 f"required service is not active: {service}; no live calls made")
-    require_command_ok(["getent", "group", "vmail"], "mailbox preflight requires the vmail group")
-    require_command_ok(["getent", "passwd", "vmail"], "mailbox preflight requires the vmail account")
-
     addr = require_command_ok(["ip", "-4", "-o", "addr", "show", "dev", "enp0s8"],
                               "cannot inspect host-only interface")
     require("inet 192.168.56.50/24" in addr, "enp0s8 must be 192.168.56.50/24")
