@@ -491,6 +491,22 @@ def parse_report(path: Path, styles):
                     story.append(Paragraph(
                         f'<font color="#14283F"><b>{term_markup}</b></font>  —  {definition_markup}',
                         styles["GlossaryEntry"]))
+            elif heading.casefold() == "repères de lecture et terminologie":
+                # These short terminology cues use the same typographic treatment
+                # as glossary entries, without the extra Markdown bullet and inset.
+                while i < len(lines) and not lines[i].strip().startswith("## "):
+                    current = lines[i].strip()
+                    if not current:
+                        i += 1
+                        continue
+                    match = re.match(r"^-\s+\*\*(.+?)\*\*\s*:\s*(.*)$", current)
+                    if match:
+                        term_markup = inline_markup(match.group(1))
+                        definition_markup = inline_markup(match.group(2))
+                        story.append(Paragraph(
+                            f'<font color="#14283F"><b>{term_markup}</b></font>  —  {definition_markup}',
+                            styles["GlossaryEntry"]))
+                    i += 1
             continue
         if stripped.startswith(">"):
             flush_list()
