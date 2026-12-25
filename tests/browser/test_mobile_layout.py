@@ -70,7 +70,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
-        default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"),
+        default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"),
         help="Site à tester (ou définir SAE_BASE_URL).",
     )
     parser.add_argument("--width", type=int, default=375, help="Largeur viewport mobile.")

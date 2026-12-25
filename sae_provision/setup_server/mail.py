@@ -4,6 +4,23 @@ from pathlib import Path
 
 from .common import SetupState, enable, log, run, write_file
 
+MAIL_DOMAIN = "dataminer.sae.fr"
+
+POSTFIX_OPTIONS = {
+    "myhostname": "webclient.fr", "mydomain": "webclient.fr", "myorigin": "/etc/mailname",
+    "mydestination": f"$myhostname, $mydomain, {MAIL_DOMAIN}, localhost.$mydomain, localhost", "inet_interfaces": "all",
+    "mynetworks": "127.0.0.0/8, 192.168.56.0/24, 100.64.0.0/10",
+    "smtpd_relay_restrictions": "permit_sasl_authenticated, reject_unauth_destination",
+    "smtpd_recipient_restrictions": "reject_unauth_destination, permit_mynetworks, permit_sasl_authenticated",
+    "smtpd_sasl_type": "dovecot", "smtpd_sasl_path": "private/auth",
+    "smtpd_sasl_auth_enable": "yes", "smtpd_tls_security_level": "may",
+    "smtpd_tls_cert_file": "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+    "smtpd_tls_key_file": "/etc/ssl/private/ssl-cert-snakeoil.key",
+    "smtpd_tls_auth_only": "yes", "smtp_tls_security_level": "may",
+    "home_mailbox": "Maildir/",
+    "smtpd_banner": "$myhostname ESMTP", "message_size_limit": "5242880",
+}
+
 DOVECOT_CONF = '''protocols = imap pop3
 listen = *, ::
 mail_location = maildir:~/Maildir
@@ -45,20 +62,7 @@ def configure_postfix(state: SetupState) -> None:
     if not master.is_file() and Path("/usr/share/postfix/master.cf.debian").is_file():
         write_file(master, Path("/usr/share/postfix/master.cf.debian").read_text(errors="replace"))
     write_file(Path("/etc/mailname"), "webclient.fr\n")
-    options = {
-        "myhostname": "webclient.fr", "mydomain": "webclient.fr", "myorigin": "/etc/mailname",
-        "mydestination": "$myhostname, localhost.$mydomain, localhost", "inet_interfaces": "all",
-        "mynetworks": "127.0.0.0/8, 192.168.56.0/24, 100.64.0.0/10",
-        "smtpd_relay_restrictions": "permit_sasl_authenticated, reject_unauth_destination",
-        "smtpd_recipient_restrictions": "reject_unauth_destination, permit_mynetworks, permit_sasl_authenticated",
-        "smtpd_sasl_type": "dovecot", "smtpd_sasl_path": "private/auth",
-        "smtpd_sasl_auth_enable": "yes", "smtpd_tls_security_level": "may",
-        "smtpd_tls_cert_file": "/etc/ssl/certs/ssl-cert-snakeoil.pem",
-        "smtpd_tls_key_file": "/etc/ssl/private/ssl-cert-snakeoil.key",
-        "smtpd_tls_auth_only": "yes", "smtp_tls_security_level": "may",
-        "smtpd_banner": "$myhostname ESMTP", "message_size_limit": "5242880",
-    }
-    for key, value in options.items():
+    for key, value in POSTFIX_OPTIONS.items():
         run("postconf", "-e", f"{key} = {value}")
     run("postconf", "-M", "submission/inet = submission inet n - y - - smtpd")
     submission = {

@@ -67,7 +67,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
-        default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"),
+        default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"),
         help="Origine du site de recette (ou définir SAE_BASE_URL).",
     )
     args = parser.parse_args()
@@ -104,6 +104,7 @@ def main() -> int:
                 )
                 if response.status >= 400
                 and urlsplit(response.url).path != "/api/offers"
+                and not (urlsplit(response.url).path == "/api/auth/me" and response.status == 401)
                 else None,
             )
 
@@ -133,6 +134,12 @@ def main() -> int:
                     print(f"OK  {label} visible")
                 else:
                     errors.append(f"/offres : {label} absent ou invisible.")
+            cart_shortcut = page.locator("[data-cart-shortcut]")
+            if cart_shortcut.count() == 1 and cart_shortcut.is_visible() and page.locator(".top-actions > [data-cart-shortcut] + .top-search").count() == 1:
+                checks += 1
+                print("OK  icône Panier visible immédiatement à gauche de la recherche")
+            else:
+                errors.append("Icône Panier absente, masquée ou mal positionnée dans l’en-tête.")
             page.reload(wait_until="domcontentloaded")
             page.locator("#tariff-body tr[data-offer]").first.wait_for(timeout=15_000)
             if page.title() == "Tarification — DataMining":
@@ -337,7 +344,7 @@ def main() -> int:
                     checks += 1
                     print("OK  aucune valeur undefined/NaN visible")
 
-                # Test CTA behavior without creating a cart/order: links only navigate.
+                # Anonymous CTA still requests login; authenticated CTA adds one offer to the session cart.
                 choose = page.locator("#offers-grid .offer-card").filter(
                     has=page.get_by_text("HW-S", exact=True)
                 ).get_by_role("link", name="Choisir", exact=True)
@@ -361,6 +368,41 @@ def main() -> int:
                 page.locator("#offers-grid .offer-card").first.wait_for(timeout=10_000)
                 checks += 1
                 print("OK  historique précédent/suivant après CTA")
+
+                authenticated_cart_posts: list[dict] = []
+                page.route("**/api/auth/me", lambda route: route.fulfill(
+                    status=200, content_type="application/json",
+                    body=json.dumps({"client": {"id": 71, "nom": "Client test", "email": "client@example.test"}}),
+                ))
+                page.route("**/api/csrf", lambda route: route.fulfill(
+                    status=200, content_type="application/json", body=json.dumps({"csrfToken": "test-csrf-token"}),
+                ))
+                def mock_cart_add(route):
+                    if route.request.method == "POST":
+                        authenticated_cart_posts.append(route.request.post_data_json)
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"cart": {"hw-s": {"offre_id": "hw-s", "qte": 1}}}))
+                page.route("**/api/cart", mock_cart_add)
+                choose = page.locator("#offers-grid .offer-card").filter(
+                    has=page.get_by_text("HW-S", exact=True)
+                ).get_by_role("link", name="Choisir", exact=True)
+                choose.click()
+                page.wait_for_url("**/espace-client/commande", timeout=10_000)
+                page.locator("#cart-items").wait_for(timeout=10_000)
+                badge = page.locator("[data-cart-count]")
+                badge.wait_for(state="visible", timeout=10_000)
+                if badge.inner_text().strip() == "1":
+                    checks += 1
+                    print("OK  badge panier affiche le nombre d’articles après ajout")
+                else:
+                    errors.append("Le badge panier n’affiche pas le nombre d’articles ajouté.")
+                if len(authenticated_cart_posts) == 1 and authenticated_cart_posts[0].get("offreId") == "hw-s":
+                    checks += 1
+                    print("OK  client connecté : Choisir ajoute HW-S au panier et ouvre la commande")
+                else:
+                    errors.append(f"Choisir n’a pas ajouté l’offre attendue au panier: {authenticated_cart_posts!r}")
+                page.go_back(wait_until="domcontentloaded")
+                page.wait_for_url("**/offres")
+                page.locator("#offers-grid .offer-card").first.wait_for(timeout=10_000)
                 configure = page.locator("#offers-grid .offer-card").filter(
                     has=page.get_by_text("SD-X", exact=True)
                 ).get_by_role("link", name="Configurer", exact=True)
@@ -493,8 +535,9 @@ def main() -> int:
                 checks += 1
                 print(f"OK  viewport {width}px sans débordement document")
 
-        if mutations:
-            errors.append("Requête mutative inattendue : " + "; ".join(mutations))
+        unexpected_mutations = [entry for entry in mutations if "/api/cart" not in entry]
+        if unexpected_mutations:
+            errors.append("Requête mutative inattendue : " + "; ".join(unexpected_mutations))
         browser.close()
 
     elapsed = time.perf_counter() - started
@@ -507,7 +550,7 @@ def main() -> int:
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
-    print(f"SUCCÈS — {checks} contrôles PAGE-02 en {elapsed:.2f} s; aucune action mutative.")
+    print(f"SUCCÈS — {checks} contrôles PAGE-02 en {elapsed:.2f} s; seul l’ajout panier simulé a été intercepté.")
     return 0
 
 

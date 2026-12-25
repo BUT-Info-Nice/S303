@@ -1,7 +1,7 @@
 # Scénarios utilisateurs de l’application DataMining
 
 **État du code et des essais consultés :** 11 décembre 2026<br>
-**Références :** pages `front/`, scripts `front/assets/js/`, API PHP et campagne de recette du dépôt.
+**Références :** vues PHP `back/app/Views/pages/`, scripts statiques `front/assets/js/`, API PHP et campagne de recette du dépôt.
 
 > Ce document décrit des scénarios fondés sur l’application livrée, pas les parcours idéaux du cahier des charges. Les scénarios d’interface sont séparés des opérations accessibles uniquement par API. Un scénario marqué « présent dans le code » n’est pas réputé testé tant que la campagne ne le confirme pas.
 
@@ -17,7 +17,7 @@
 **Acteur :** visiteur.<br>
 **Précondition :** les pages sont accessibles; pour charger les tarifs, l’API du catalogue répond.
 
-1. Le visiteur ouvre `front/index.html`.
+1. Le visiteur ouvre `/`, rendu depuis `back/app/Views/pages/home.php`.
 2. L’accueil charge les offres depuis `GET /api/offers`, affiche les offres mises en avant et calcule des statistiques de catalogue à partir des données reçues.
 3. Il ouvre Offres pour consulter le tableau comparatif des offres espace/serveur, les périodes et les prix fournis par l’API.
 4. Il peut ouvrir Serveurs ou Domaines pour lire les informations spécifiques.
@@ -39,7 +39,7 @@
 3. Le menu affiche les résultats autorisés par la réponse; sélectionner un résultat ouvre sa page.
 4. Cliquer hors du menu le ferme. La flèche bas permet de placer le focus sur le premier résultat.
 
-**Résultat réel :** la recherche renvoie des pages internes indexées dans `pages_recherche`; ce n’est ni une recherche plein texte dans la documentation, ni une recherche de commandes ou de factures.
+**Résultat réel :** la recherche renvoie les pages internes indexées dans `pages_recherche`. Lorsqu’un client est connecté, elle inclut aussi ses propres services (nom et statut) et mène à l’onglet Services du tableau de bord. Elle ne recherche pas dans les commandes ou les factures et n’expose pas les services d’un autre client.
 
 **Branches et erreurs :** aucun résultat affiche un état vide; une indisponibilité de l’API affiche un message d’erreur. Les cibles sont filtrées pour éviter les URL externes dans les résultats.
 
@@ -134,7 +134,7 @@
 3. Il peut revenir au tableau de bord et consulter les autres onglets.
 4. Il clique sur Déconnexion; le front appelle l’API avec le jeton CSRF, puis revient à Connexion si l’appel aboutit.
 
-**Limites :** la facture et son statut proviennent de l’application; ils ne prouvent pas qu’un paiement bancaire a été reçu. TCPDF est une dépendance de génération PDF; son installation et la livraison d’un document valide ne sont pas confirmées par le dépôt seul.
+**Limites :** la facture et son statut proviennent de l’application; ils ne prouvent pas qu’un paiement bancaire a été reçu. TCPDF produit le modèle graphique complet; si la dépendance manque, un fallback PDF minimal permet le téléchargement, sans garantir l'habillage de l'annexe A.
 
 **État de test :** `CLI-07`, `CLI-08`, `CLI-10`, `AUTH-08` et `DEP-05` non exécutés.
 

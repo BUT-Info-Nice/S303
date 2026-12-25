@@ -68,11 +68,7 @@
             button.appendChild(name);
             button.appendChild(keyword);
             button.addEventListener('click', function () {
-              if (window.SAERouter && entry.href.charAt(0) === '/') {
-                window.SAERouter.navigate(entry.href);
-              } else {
-                window.location.href = entry.href;
-              }
+              window.location.href = entry.href;
               results.hidden = true;
               search.blur();
             });

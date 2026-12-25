@@ -27,7 +27,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
-        default=os.environ.get("SAE_BASE_URL", "http://datamining.sae.fr"),
+        default=os.environ.get("SAE_BASE_URL", "http://dataminer.sae.fr"),
         help="Deployed site base URL (or set SAE_BASE_URL)",
     )
     parser.add_argument("--headed", action="store_true", help="Show Chromium window")
@@ -73,6 +73,8 @@ def main() -> int:
             ok("en-tête visible", page.locator("header.topbar").is_visible())
             ok("pied de page visible", page.locator("footer.site").is_visible())
             ok("navigation principale présente", page.locator("header.topbar .primary-nav a").count() > 0)
+            admin_link = page.get_by_role("link", name="Administration")
+            ok("bouton Administration ouvre le dashboard", admin_link.count() == 1 and admin_link.get_attribute("href") == "/admin")
             ok("fil d’Ariane Documentation", "Documentation" in clean(page.locator(".breadcrumb").inner_text()))
 
             page.reload(wait_until="domcontentloaded")

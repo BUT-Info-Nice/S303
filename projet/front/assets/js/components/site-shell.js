@@ -1,90 +1,98 @@
-/* Shared site header/footer for every static front-end page. */
+/* Behaviour for the PHP-rendered shared site header (cart and notification shortcuts). */
 (function (window, document) {
   'use strict';
 
-  function link(root, path) {
-    return (root ? root.replace(/\/$/, '') + '/' : '') + path;
+  function refreshCartCount() {
+    var linkNode = document.querySelector('[data-cart-shortcut]');
+    var countNode = document.querySelector('[data-cart-count]');
+    var api = window.API;
+    if (!linkNode || !countNode || !api || !api.auth || !api.cart) return;
+    api.auth.me().then(function () {
+      return api.cart.get();
+    }).then(function (cart) {
+      var count = Object.keys(cart || {}).reduce(function (sum, key) {
+        return sum + Math.max(0, Number(cart[key] && cart[key].qte) || 0);
+      }, 0);
+      countNode.textContent = count > 99 ? '99+' : String(count);
+      countNode.hidden = count === 0;
+      linkNode.classList.toggle('has-items', count > 0);
+      var outlineIcon = linkNode.querySelector('.cart-icon-outline');
+      var filledIcon = linkNode.querySelector('.cart-icon-filled');
+      if (outlineIcon) outlineIcon.hidden = count > 0;
+      if (filledIcon) filledIcon.hidden = count === 0;
+      linkNode.setAttribute('aria-label', count ? 'Panier, ' + count + (count === 1 ? ' article' : ' articles') : 'Panier');
+      linkNode.title = count ? 'Panier (' + count + (count === 1 ? ' article)' : ' articles)') : 'Panier';
+    }).catch(function () {
+      countNode.hidden = true;
+      linkNode.classList.remove('has-items');
+      var outlineIcon = linkNode.querySelector('.cart-icon-outline');
+      var filledIcon = linkNode.querySelector('.cart-icon-filled');
+      if (outlineIcon) outlineIcon.hidden = false;
+      if (filledIcon) filledIcon.hidden = true;
+      linkNode.setAttribute('aria-label', 'Panier');
+      linkNode.title = 'Panier';
+    });
   }
 
-  function active(page, name) {
-    return page === name ? ' aria-current="page"' : '';
+  function initCartShortcut() {
+    var linkNode = document.querySelector('[data-cart-shortcut]');
+    var api = window.API;
+    if (!linkNode || !api || !api.auth || !api.cart) return;
+    linkNode.addEventListener('click', function (event) {
+      event.preventDefault();
+      api.auth.me().then(function () {
+        window.location.assign('/espace-client/commande');
+      }).catch(function (error) {
+        if (api.error && api.error.isUnauthorized(error)) {
+          window.location.assign('/espace-client');
+        } else {
+          window.location.assign('/espace-client/commande');
+        }
+      });
+    });
+    if (!window.__saeCartCountListener) {
+      window.addEventListener('datamining:cart-updated', refreshCartCount);
+      window.__saeCartCountListener = true;
+    }
+    refreshCartCount();
   }
 
-  function renderHeader(slot) {
-    var root = slot.getAttribute('data-root') || '.';
-    var page = slot.getAttribute('data-page') || '';
-    var client = slot.getAttribute('data-audience') === 'client';
-    var searchable = slot.getAttribute('data-search') !== 'false';
-    var tagline = client ? 'Espace client' : 'Société de Data Mining';
-    var links = [
-      ['home', 'Accueil', 'index.html'],
-      ['offers', 'Offres', 'offres.html'],
-      ['servers', 'Serveurs', 'serveurs.html'],
-      ['domains', 'Domaines', 'domaines.html'],
-      ['docs', 'Docs', 'docs.html'],
-      ['contact', 'Contact', 'contact.html'],
-    ];
-    var nav = links.map(function (item) {
-      return '<a href="' + link(root, item[2]) + '"' + active(page, item[0]) + '>' +
-        item[1] + '</a>';
-    }).join('');
-    var search = searchable ? '<label class="top-search">' +
-      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>' +
-      '<input type="search" id="global-search" placeholder="Rechercher" ' +
-      'aria-label="Rechercher un service">' +
-      '<div class="search-results" id="search-results" hidden></div></label>' : '';
-    var login = page === 'dashboard' ? 'dashboard.html' : 'login.html';
-    var clientCurrent = page === 'login' || page === 'dashboard';
-
-    slot.outerHTML = '<header class="topbar"><div class="topbar-inner">' +
-      '<a class="brand" href="' + link(root, 'index.html') + '">' +
-      '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
-      '<span>' + tagline + '</span></span></a>' +
-      '<nav class="primary-nav" aria-label="Navigation principale">' + nav +
-      '<a href="' + link(root, 'client/' + login) + '" class="btn btn-primary btn-sm nav-client"' +
-      (clientCurrent ? ' aria-current="page"' : '') + '>Espace client</a></nav>' +
-      '<div class="top-actions">' + search +
-      '<button class="btn btn-secondary btn-sm" data-theme-toggle title="Basculer le thème" ' +
-      'aria-label="Basculer le thème">' +
-      '<svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41' +
-      'M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41-1.41' +
-      'M19.07 4.93l-1.41 1.41"></path></svg>' +
-      '<svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none" ' +
-      'aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>' +
-      '</button></div></div></header>';
+  function refreshNotificationCount() {
+    var linkNode = document.querySelector('[data-notification-shortcut]');
+    var countNode = document.querySelector('[data-notification-count]');
+    if (!linkNode || !countNode) return;
+    fetch('/api/notifications', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Notifications indisponibles');
+        return response.json();
+      }).then(function (payload) {
+        var count = Math.max(0, Number(payload && payload.unread_count) || 0);
+        // Keep the bell filled only while there is something unread; read history must not leave it filled.
+        var hasNotifications = count > 0;
+        countNode.textContent = count > 99 ? '99+' : String(count);
+        countNode.hidden = count === 0;
+        linkNode.classList.toggle('has-notifications', hasNotifications);
+        linkNode.classList.toggle('has-unread', count > 0);
+        linkNode.setAttribute('aria-label', count ? 'Notifications, ' + count + ' non lue(s)' : 'Notifications');
+        linkNode.title = count ? count + ' notification(s) non lue(s)' : 'Notifications';
+      }).catch(function () {
+        countNode.hidden = true;
+        linkNode.classList.remove('has-unread', 'has-notifications');
+        linkNode.setAttribute('aria-label', 'Notifications');
+        linkNode.title = 'Notifications';
+      });
   }
 
-  function renderFooter(slot) {
-    var root = slot.getAttribute('data-root') || '.';
-    slot.outerHTML = '<footer class="site"><div class="footer-inner"><div class="footer-main">' +
-      '<div class="footer-brand"><a class="brand" href="' + link(root, 'index.html') + '">' +
-      '<span class="mono">DM</span><span class="brand-copy"><b>DataMining</b>' +
-      '<span>Société de Data Mining</span></span></a>' +
-      '<p>Retrouvez les offres, les informations sur les services et les ressources utiles ' +
-      'dans un même espace.</p><a class="footer-email" href="mailto:support@datamining.fr">' +
-      'support@datamining.fr</a></div><div class="footer-links">' +
-      '<section aria-labelledby="footer-offres-title"><h2 id="footer-offres-title">Nos services</h2>' +
-      '<ul><li><a href="' + link(root, 'offres.html') + '">Offres d’hébergement</a></li>' +
-      '<li><a href="' + link(root, 'serveurs.html') + '">Serveurs dédiés</a></li>' +
-      '<li><a href="' + link(root, 'domaines.html') + '">Noms de domaine</a></li></ul></section>' +
-      '<section aria-labelledby="footer-ressources-title"><h2 id="footer-ressources-title">' +
-      'Ressources</h2><ul><li><a href="' + link(root, 'index.html') + '">Accueil</a></li>' +
-      '<li><a href="' + link(root, 'docs.html') + '">Documentation</a></li>' +
-      '<li><a href="' + link(root, 'contact.html') + '">Contact &amp; support</a></li></ul></section>' +
-      '<section aria-labelledby="footer-client-title"><h2 id="footer-client-title">Espace client</h2>' +
-      '<ul><li><a href="' + link(root, 'client/login.html') + '">Connexion au compte</a></li>' +
-      '<li><a href="mailto:support@datamining.fr?subject=Demande%20d%27assistance">' +
-      'Écrire au support</a></li></ul></section></div></div>' +
-      '<div class="footer-bottom"><span>© 2026–2027 DataMining · Société de Data Mining</span>' +
-      '<span>Projet SAE S3.03 · IUT de Nice</span><span>TVA 20&nbsp;%</span></div>' +
-      '</div></footer>';
+  function initNotificationShortcut() {
+    var linkNode = document.querySelector('[data-notification-shortcut]');
+    if (!linkNode) return;
+    if (!window.__saeNotificationCountListener) {
+      window.addEventListener('datamining:notifications-updated', refreshNotificationCount);
+      window.__saeNotificationCountListener = true;
+    }
+    refreshNotificationCount();
   }
 
-  document.querySelectorAll('[data-site-header]').forEach(renderHeader);
-  document.querySelectorAll('[data-site-footer]').forEach(renderFooter);
+  initCartShortcut();
+  initNotificationShortcut();
 })(window, document);

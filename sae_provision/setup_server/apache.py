@@ -60,15 +60,6 @@ VHOST = '''<VirtualHost *:80>
 </VirtualHost>
 '''
 
-PLACEHOLDER = '''<!doctype html>
-<html lang="fr">
-<head><meta charset="utf-8"><title>DataMining</title></head>
-<body><h1>DataMining</h1>
-<p>La pile serveur SAE S3.01 est prête. Déployez les dossiers <code>front/</code> et <code>back/</code> du projet.</p>
-</body></html>
-'''
-
-
 def configure_apache(state: SetupState) -> None:
     if state.done("apache"):
         log("Apache, PHP et phpMyAdmin déjà configurés — ignorés.")
@@ -78,9 +69,6 @@ def configure_apache(state: SetupState) -> None:
     for directory in ("/var/www/sae/front/client", "/var/www/sae/back/public",
                       "/var/www/sae/storage/invoices", "/var/log/sae"):
         Path(directory).mkdir(mode=0o755, parents=True, exist_ok=True)
-    index = Path("/var/www/sae/front/index.html")
-    if not index.exists():
-        write_file(index, PLACEHOLDER)
     storage = Path("/var/www/sae/back/storage")
     if not storage.exists() and not storage.is_symlink():
         storage.symlink_to("../storage")

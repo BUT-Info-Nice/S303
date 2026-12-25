@@ -28,6 +28,7 @@
       .get()
       .then(function (data) {
         D.renderDashboard(data);
+        D.loadNotifications();
         return D.loadOffers();
       })
       .catch(function (error) {
@@ -70,7 +71,7 @@
     });
 
     var initialTab = window.location.hash.replace('#', '');
-    if (['overview', 'services', 'invoices', 'settings'].indexOf(initialTab) !== -1) {
+    if (['overview', 'services', 'invoices', 'notifications', 'settings'].indexOf(initialTab) !== -1) {
       D.activateTab(initialTab);
     }
   };

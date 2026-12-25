@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compatibilité avec les anciens lancements ; l’interface est désormais en Python.
+# Point d’entrée historique : le menu Python inclut aussi l’explication du jeton Admin (Serveur > option 16).
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"

@@ -38,7 +38,7 @@ class PreseedTests(unittest.TestCase):
             cert.touch()
             with patch("sae_vm.iso_builder.run") as command:
                 command.side_effect = [None, None,
-                                       type("Result", (), {"stdout": "DNS:datamining.sae.fr"})(),
+                                       type("Result", (), {"stdout": "DNS:dataminer.sae.fr"})(),
                                        type("Result", (), {"stdout": "CA:TRUE"})()]
                 with self.assertRaisesRegex(ValueError, "dataminer.sae.fr"):
                     _validate_certificate(settings(cert))

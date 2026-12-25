@@ -117,6 +117,53 @@ CREATE TABLE IF NOT EXISTS `factures` (
   CONSTRAINT fk_facture_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Credit notes issued against invoices.
+CREATE TABLE IF NOT EXISTS `avoirs` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `facture_id` INT NOT NULL,
+  `numero` VARCHAR(40) NOT NULL UNIQUE,
+  `montant_ht` DECIMAL(10,2) NOT NULL,
+  `montant_ttc` DECIMAL(10,2) NOT NULL,
+  `motif` VARCHAR(500) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_avoir_facture FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- In-app client notifications (not email delivery).
+CREATE TABLE IF NOT EXISTS `client_notifications` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `client_id` INT NOT NULL,
+  `title` VARCHAR(160) NOT NULL,
+  `message` VARCHAR(2000) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `read_at` DATETIME DEFAULT NULL,
+  KEY `idx_client_notifications_client_created` (`client_id`,`created_at`),
+  KEY `idx_client_notifications_unread` (`client_id`,`read_at`),
+  CONSTRAINT `fk_client_notifications_client` FOREIGN KEY (`client_id`) REFERENCES `clients` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Admin audit and mailing campaign controls (no mass-mail transport is implied).
+CREATE TABLE IF NOT EXISTS `admin_audit_log` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `actor` VARCHAR(120) NOT NULL,
+  `action` VARCHAR(80) NOT NULL,
+  `entity` VARCHAR(80) NOT NULL,
+  `entity_id` VARCHAR(120) DEFAULT NULL,
+  `details` JSON DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY `idx_admin_audit_created` (`created_at`),
+  KEY `idx_admin_audit_entity` (`entity`,`entity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `admin_campaign_controls` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `campaign_id` VARCHAR(120) NOT NULL UNIQUE,
+  `reason` VARCHAR(1000) NOT NULL,
+  `status` ENUM('blocked') NOT NULL DEFAULT 'blocked',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ---------------------------------------------------------------------
 -- Contenu de recherche (index pour la recherche globale du front)
 -- ---------------------------------------------------------------------
@@ -147,6 +194,12 @@ INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `per
   ('base', 'base', 'Base de données', 'MySQL ou PostgreSQL', 10.00, 'mensuel', 0, 0, 1, 0),
   ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 'annuel', 0, 0, 0, 0),
   ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 'mensuel', 0, 0, 0, 0);
+
+-- Caractéristiques matérielles déclarées pour les offres serveur.
+-- COALESCE préserve toute valeur personnalisée déjà configurée.
+UPDATE `offres` SET `cpus` = COALESCE(`cpus`, 2), `ram_go` = COALESCE(`ram_go`, 8), `stockage_go` = COALESCE(`stockage_go`, 100) WHERE `id` = 'sd-s' AND `type` = 'serveur';
+UPDATE `offres` SET `cpus` = COALESCE(`cpus`, 4), `ram_go` = COALESCE(`ram_go`, 16), `stockage_go` = COALESCE(`stockage_go`, 200) WHERE `id` = 'sd-l' AND `type` = 'serveur';
+UPDATE `offres` SET `cpus` = COALESCE(`cpus`, 8), `ram_go` = COALESCE(`ram_go`, 64), `stockage_go` = COALESCE(`stockage_go`, 500) WHERE `id` = 'sd-x' AND `type` = 'serveur';
 
 INSERT IGNORE INTO `pages_recherche` (`label`, `keywords`, `href`) VALUES
   ('Formules d\'espace web', 'hébergement espace web offert tarification', '/offres.html'),

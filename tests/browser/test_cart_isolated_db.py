@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import getpass
 import json
 import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -21,6 +23,8 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.parse import quote
 
+from test_card_isolated_db.terminal import orange, red
+
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "projet/back/config/database.sql"
 CONFIG = ROOT / "projet/back/config/config.php"
@@ -29,6 +33,10 @@ PASSWORD_HASH = "$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy"  
 
 
 class TestFailure(RuntimeError):
+    pass
+
+
+class NonImplementedFeature(RuntimeError):
     pass
 
 
@@ -49,20 +57,259 @@ def decode_response(response) -> tuple[int, dict]:
         return response.status, {"raw": body[:300]}
 
 
+def run_order_unauthenticated_without_db(php: str, config: dict[str, str]) -> int:
+    """ORD-17 is HTTP/session-only: exercise it without creating a database."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = os.environ.copy()
+    env.update({"DB_HOST": config["host"], "DB_PORT": config["port"]})
+    server = subprocess.Popen(
+        [php, "-S", f"127.0.0.1:{port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")],
+        cwd=ROOT / "projet/back", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if server.poll() is not None:
+                raise TestFailure("Serveur PHP local arrêté avant ORD-17.")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise TestFailure("Serveur PHP local indisponible pour ORD-17.")
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/orders", data=b"{}",
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                status, payload = decode_response(response)
+        except urllib.error.HTTPError as error:
+            status, payload = decode_response(error)
+        if status != 401:
+            raise TestFailure(f"ORD-17 attendu HTTP 401 sans session; reçu HTTP {status}: {payload}")
+        print("OK  ORD-17 — HTTP 401 sans session (aucun schéma créé ni modifié)")
+        return 0
+    except (TestFailure, OSError, urllib.error.URLError) as error:
+        print(red(f"ÉCHEC ORD-17 — {error}", sys.stderr), file=sys.stderr)
+        return 1
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=3)
+
+
+def run_shared_readonly_session_case(php: str, case: str) -> int:
+    """Exercise read-only ORD cases with a throwaway PHP session, never a DB schema."""
+    session_dir = tempfile.mkdtemp(prefix="sae-ord23-sessions-")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = subprocess.Popen(
+        [php, "-d", f"session.save_path={session_dir}", "-S", f"127.0.0.1:{port}",
+         "-t", str(PUBLIC), str(PUBLIC / "index.php")],
+        cwd=ROOT / "projet/back", env={**os.environ, "APP_DEBUG": "0", "RATE_LIMIT_DIR": str(Path(session_dir) / "rate-limits")},
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+    base = f"http://127.0.0.1:{port}"
+
+    def api(method: str, path: str, payload: dict | None = None, *, csrf: bool = True, session=None) -> tuple[int, dict]:
+        session = session or opener
+        data = dict(payload) if payload is not None else None
+        headers = {"Accept": "application/json"}
+        if method in {"POST", "PUT", "DELETE"} and csrf:
+            with session.open(urllib.request.Request(base + "/api/csrf", headers=headers), timeout=5) as response:
+                token = json.loads(response.read().decode("utf-8"))["csrfToken"]
+            headers["X-CSRF-Token"] = token
+            if method != "DELETE":
+                data = data or {}
+        body = json.dumps(data).encode() if data is not None else None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(base + path, data=body, headers=headers, method=method)
+        try:
+            with session.open(request, timeout=8) as response:
+                return decode_response(response)
+        except urllib.error.HTTPError as error:
+            return decode_response(error)
+
+    try:
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and server.poll() is None:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise TestFailure("Serveur PHP local indisponible pour ORD-23.")
+        status, login_payload = api("POST", "/api/auth/login", {"email": "client@webclient.fr", "password": "sae2026"})
+        if status != 200:
+            raise TestFailure(f"{case} lecture seule: compte de démonstration absent/inaccessible (HTTP {status}).")
+        if case.startswith("FACT-"):
+            status, listed = api("GET", "/api/invoices")
+            invoices = listed.get("invoices", [])
+            if status != 200 or not isinstance(invoices, list):
+                raise TestFailure(f"GET /api/invoices inattendu: HTTP {status}, {listed}")
+            if case == "FACT-07":
+                email_b = os.getenv("FACT_CLIENT_B_EMAIL", "").strip()
+                password_b = os.getenv("FACT_CLIENT_B_PASSWORD", "")
+                if not email_b or not password_b:
+                    raise NonImplementedFeature("définir FACT_CLIENT_B_EMAIL et FACT_CLIENT_B_PASSWORD pour tester l'IDOR sans créer de base")
+                if not invoices:
+                    raise NonImplementedFeature("client A ne possède pas de facture de référence pour ce contrôle en lecture seule")
+                other = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+                status, client_b = api("POST", "/api/auth/login", {"email": email_b, "password": password_b}, session=other)
+                if status != 200:
+                    raise TestFailure(f"Connexion Client B impossible: HTTP {status}")
+                invoice_id = int(invoices[0].get("id", 0))
+                status, denied = api("GET", f"/api/invoices/{invoice_id}", session=other)
+                if status != 404:
+                    raise TestFailure(f"FACT-07 attendu HTTP 404 pour la facture de Client A; reçu HTTP {status}: {denied}")
+                print("OK  FACT-07 — Client B reçoit HTTP 404 pour la facture de A; aucun schéma créé")
+                return 0
+            if case == "FACT-05":
+                client_id = login_payload.get("client", {}).get("id")
+                if any(str(item.get("client_id")) != str(client_id) for item in invoices):
+                    raise TestFailure("La liste expose une facture qui n'appartient pas au client connecté.")
+                print("OK  FACT-05 — GET factures réel, propriété vérifiée; aucune base recréée")
+                return 0
+            requested_id = os.getenv("FACT_TEST_INVOICE_ID", "").strip()
+            if requested_id:
+                invoices = [item for item in invoices if str(item.get("id")) == requested_id]
+            if not invoices:
+                hint = f" (FACT_TEST_INVOICE_ID={requested_id} absent de la liste)" if requested_id else ""
+                print(orange(f"NON LIVRÉ {case} — compte de démonstration sans facture de référence{hint}; aucun schéma créé"))
+                return 3
+            invoice_id = int(invoices[0].get("id", 0))
+            if case == "FACT-06":
+                status, detail = api("GET", f"/api/invoices/{invoice_id}")
+                invoice = detail.get("invoice", {})
+                required = {"id", "client_id", "numero", "montant_ht", "montant_ttc", "type", "statut", "date_emission", "echeance"}
+                if status != 200 or not required.issubset(invoice) or str(invoice.get("client_id")) != str(login_payload.get("client", {}).get("id")):
+                    raise TestFailure(f"Détail facture incomplet ou mauvais propriétaire: HTTP {status}, {detail}")
+                print("OK  FACT-06 — détail facture réel complet; aucune base recréée")
+                return 0
+            if case in {"FACT-08", "FACT-09"} and not Path(invoices[0].get("pdf_path") or "").is_file():
+                print(orange(f"NON LIVRÉ {case} — aucune facture avec PDF déjà présent; pour respecter la lecture seule, aucune génération n'a été déclenchée"))
+                return 3
+            if case == "FACT-08":
+                request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                try:
+                    with opener.open(request, timeout=15) as response:
+                        content = response.read()
+                        content_type = response.headers.get("Content-Type", "")
+                        status = response.status
+                except urllib.error.HTTPError as error:
+                    status, content_type, content = error.code, error.headers.get("Content-Type", ""), error.read()
+                if status != 200 or not content_type.startswith("application/pdf") or not content.startswith(b"%PDF"):
+                    raise TestFailure(f"PDF invalide: HTTP {status}, type={content_type}, prefix={content[:20]!r}")
+                print("OK  FACT-08 — PDF réel servi et signature vérifiée; aucune base recréée")
+                return 0
+            if case == "FACT-09":
+                request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                try:
+                    with opener.open(request, timeout=15) as response: content = response.read(); status = response.status
+                except urllib.error.HTTPError as error: status, content = error.code, error.read()
+                if status != 200 or not content.startswith(b"%PDF"):
+                    raise TestFailure(f"PDF indisponible pour conformité: HTTP {status}")
+                extractor = shutil.which("pdftotext")
+                if not extractor:
+                    print(orange("NON LIVRÉ FACT-09 — pdftotext absent; PDF reçu mais contenu de l'annexe A non vérifiable"))
+                    return 3
+                with tempfile.NamedTemporaryFile(suffix=".pdf") as pdf_file, tempfile.NamedTemporaryFile(suffix=".txt") as text_file:
+                    pdf_file.write(content); pdf_file.flush()
+                    extracted = subprocess.run([extractor, pdf_file.name, text_file.name], capture_output=True, text=True, check=False)
+                    text = Path(text_file.name).read_text(errors="replace") if extracted.returncode == 0 else ""
+                invoice = invoices[0]
+                client_data = login_payload.get("client", {})
+                tokens = [invoice.get("numero", ""), client_data.get("nom", ""), client_data.get("email", ""),
+                          "DM DataMining", "Émis le", "Échéance", "Service", "Qté", "PU HT",
+                          "Total HT", "Sous-total HT", "TVA 20 %", "Total TTC"]
+                tokens = [token for token in tokens if token]
+                if not all(token.lower() in text.lower() for token in tokens):
+                    raise TestFailure("Le contenu PDF ne contient pas les références/montants obligatoires.")
+                print("OK  FACT-09 — contenu PDF extrait et champs minimaux vérifiés; aucune base recréée")
+                return 0
+        status, _ = api("POST", "/api/cart", {"offreId": "hw-s", "options": []})
+        if status != 200:
+            raise TestFailure(f"{case} session isolée: ajout au panier impossible (HTTP {status}).")
+        if case == "ORD-18":
+            status, _ = api("POST", "/api/orders", {}, csrf=False)
+            cart_status, cart_payload = api("GET", "/api/cart")
+            if status != 403 or cart_status != 200 or not cart_payload.get("cart"):
+                raise TestFailure(f"ORD-18 attendu HTTP 403 avec panier conservé; reçu HTTP {status}.")
+            print("OK  ORD-18 — POST sans CSRF refusé, session jetable supprimée, aucune base recréée")
+            return 0
+        status, before = api("GET", "/api/orders")
+        if status != 200:
+            raise TestFailure(f"ORD-23 lecture seule: GET /api/orders -> HTTP {status}.")
+        status, payload = api("POST", "/api/orders/quote", {})
+        if status == 404:
+            print(orange("NON LIVRÉ — endpoint de devis absent (/api/orders/quote -> 404)"))
+        quote_data = payload.get("quote", {})
+        status_after, after = api("GET", "/api/orders")
+        if not (status == 200 and len(quote_data.get("items", [])) == 1
+                and float(quote_data.get("total_ht", 0)) == 5
+                and float(quote_data.get("tva", 0)) == 1
+                and float(quote_data.get("total_ttc", 0)) == 6
+                and status_after == 200
+                and [o.get("id") for o in before.get("orders", [])] == [o.get("id") for o in after.get("orders", [])]):
+            raise TestFailure(f"ORD-23 devis incorrect ou écriture détectée: HTTP {status}, {payload}")
+        print("OK  ORD-23 — devis vérifié, aucune écriture DB, session isolée supprimée")
+        return 0
+    except NonImplementedFeature as error:
+        print(orange(f"NON LIVRÉ {case} — {error}", sys.stderr), file=sys.stderr)
+        return 3
+    except (TestFailure, OSError, urllib.error.URLError, json.JSONDecodeError, KeyError) as error:
+        print(red(f"ÉCHEC {case} — {error}", sys.stderr), file=sys.stderr)
+        return 1
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=3)
+        shutil.rmtree(session_dir, ignore_errors=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", required=True, choices=[f"CART-{n:02d}" for n in range(1, 15)])
+    parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26)), *(f"FACT-{n:02d}" for n in range(1, 19))])
     parser.add_argument("--admin", default=os.getenv("CART_ADMIN_DB_USER"), metavar="UTILISATEUR", help="Compte MySQL administrateur TCP.")
     parser.add_argument("--admin-via-sudo", action="store_true", default=os.getenv("CART_ADMIN_VIA_SUDO") == "1", help="Utiliser sudo mysql via socket local.")
     args = parser.parse_args()
     mysql, php = shutil.which("mysql"), shutil.which("php")
-    if not mysql or not php:
-        print("ERREUR — mysql et PHP CLI sont requis; aucun schéma n’a été créé.", file=sys.stderr)
+    if not php:
+        print("ERREUR — PHP CLI est requis.", file=sys.stderr)
         return 2
     try:
         config = read_database_config(php)
     except (TestFailure, json.JSONDecodeError) as error:
         print(f"ERREUR — configuration DB illisible: {error}", file=sys.stderr)
+        return 2
+    if args.case in {"FACT-05", "FACT-06", "FACT-07", "FACT-08"}:
+        fixture_env = os.environ.copy()
+        fixture_env["FACT_READONLY_CASE"] = args.case
+        return subprocess.run([sys.executable, str(ROOT / "tests/browser/test_fact_shared_readonly.py")], cwd=ROOT, env=fixture_env, check=False).returncode
+    if args.case == "FACT-09":
+        return subprocess.run([sys.executable, str(ROOT / "tests/browser/test_fact_isolated_db_pdf.py")], cwd=ROOT, check=False).returncode
+    if args.case == "ORD-17":
+        return run_order_unauthenticated_without_db(php, config)
+    if args.case in {"ORD-18", "ORD-23"}:
+        return run_shared_readonly_session_case(php, args.case)
+    if not mysql:
+        print("ERREUR — mysql est requis pour ce scénario; aucun schéma n’a été créé.", file=sys.stderr)
         return 2
 
     if args.admin_via_sudo:
@@ -90,8 +337,9 @@ def main() -> int:
     host = os.getenv("DB_HOST", config["host"])
     port = os.getenv("DB_PORT", config["port"])
     suffix = uuid.uuid4().hex[:12]
-    db_name = f"dm_cart_test_{suffix}"
-    db_user = f"dm_cart_{suffix}"
+    prefix = "fact" if args.case.startswith("FACT-") else ("cart" if args.case.startswith("CART-") else "ord")
+    db_name = f"dm_{prefix}_test_{suffix}"
+    db_user = f"dm_{prefix}_{suffix}"
     db_pass = secrets.token_hex(24)
     sql_user = db_user.replace("'", "''")
     db_ident = f"`{db_name}`"
@@ -101,6 +349,8 @@ def main() -> int:
     created_db = created_user = False
     server: subprocess.Popen | None = None
     invoice_dir: str | None = None
+    notification_dir: str | None = None
+    admin_token = secrets.token_hex(32)
     outcome = 1
 
     def admin_sql(sql: str) -> subprocess.CompletedProcess:
@@ -155,6 +405,30 @@ def main() -> int:
         payload.update(extra)
         return request(opener, "POST", "/api/cart", payload, csrf=csrf)
 
+    def order(opener: urllib.request.OpenerDirector, *, csrf: bool = True, invoice_type: str | None = None) -> tuple[int, dict]:
+        payload = {"invoice_type": invoice_type} if invoice_type is not None else {}
+        return request(opener, "POST", "/api/orders", payload, csrf=csrf)
+
+    def scalar(query: str) -> str:
+        result = sql(query)
+        if result.returncode:
+            raise TestFailure("Requête de vérification SQL impossible: " + result.stderr.strip())
+        return result.stdout.strip()
+
+    def admin_request(path: str, payload: dict) -> tuple[int, dict]:
+        body = json.dumps(payload).encode()
+        req = urllib.request.Request(base + path, data=body, headers={
+            "Accept": "application/json", "Content-Type": "application/json",
+            "Authorization": "Bearer " + admin_token,
+        }, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=12) as response:
+                return response.status, json.loads(response.read().decode())
+        except urllib.error.HTTPError as error:
+            try: result = json.loads(error.read().decode())
+            except json.JSONDecodeError: result = {}
+            return error.code, result
+
     try:
         print(f"Création des ressources isolées : {db_name} / {db_user}")
         result = admin_sql(f"CREATE DATABASE {db_ident} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;")
@@ -185,8 +459,13 @@ def main() -> int:
             sock.bind(("127.0.0.1", 0))
             api_port = sock.getsockname()[1]
         invoice_dir = tempfile.mkdtemp(prefix="sae-cart-invoices-")
+        notification_dir = tempfile.mkdtemp(prefix="sae-fact-notifications-")
         php_env = os.environ.copy()
-        php_env.update({"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": db_name, "DB_USER": db_user, "DB_PASS": db_pass, "APP_DEBUG": "0", "INVOICE_DIR": invoice_dir})
+        php_env.update({"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": db_name, "DB_USER": db_user, "DB_PASS": db_pass, "APP_DEBUG": "0", "INVOICE_DIR": invoice_dir, "FACTURE_NOTIFICATION_DIR": notification_dir})
+        if args.case in {"FACT-14", "FACT-15", "FACT-17"}:
+            php_env["FACTURE_ADMIN_TOKEN"] = admin_token
+        if args.case == "FACT-11":
+            php_env["FACTURE_PDF_FORCE_FAILURE"] = "1"
         server = subprocess.Popen([php, "-S", f"127.0.0.1:{api_port}", "-t", str(PUBLIC), str(PUBLIC / "index.php")], cwd=ROOT / "projet/back", env=php_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         base = f"http://127.0.0.1:{api_port}"
         deadline = time.monotonic() + 12
@@ -208,7 +487,130 @@ def main() -> int:
         opener_a = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
         opener_b = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
         case = args.case
-        if case == "CART-01":
+        if case.startswith("FACT-"):
+            number = int(case[-2:])
+            login(opener_a, email_a)
+            before_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
+            if number in {14, 15, 17}:
+                if not scalar("SHOW TABLES LIKE 'avoirs'"):
+                    raise TestFailure("Table avoirs absente; appliquer la migration facturation_avoirs.sql.")
+            if number == 15 and scalar("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='factures' AND column_name='rappel_count'") != "1":
+                raise TestFailure("La colonne factures.rappel_count est absente; appliquer la migration facturation_avoirs.sql.")
+            if number == 2:
+                add(opener_a); status_a, response_a = order(opener_a)
+                login(opener_b, email_b); add(opener_b); status_b, response_b = order(opener_b)
+                number_a = response_a.get("invoice", {}).get("numero", "")
+                number_b = response_b.get("invoice", {}).get("numero", "")
+                ok = (status_a == 200 and status_b == 200 and number_a != number_b
+                      and bool(re.fullmatch(r"F-\d{4}-\d{4}", number_a))
+                      and bool(re.fullmatch(r"F-\d{4}-\d{4}", number_b)))
+            elif number == 16:
+                seen_types = []
+                statuses = []
+                for invoice_type in ("mensuelle", "ponctuelle", "annuelle"):
+                    add(opener_a)
+                    type_status, type_payload = order(opener_a, invoice_type=invoice_type)
+                    statuses.append(type_status)
+                    seen_types.append((type_payload.get("invoice") or {}).get("type"))
+                ok = statuses == [200, 200, 200] and seen_types == ["mensuelle", "ponctuelle", "annuelle"]
+            else:
+                add(opener_a)
+                status, payload = order(opener_a)
+                invoice = payload.get("invoice") or {}
+                invoice_id = int(invoice.get("id") or 0)
+                order_id = int((payload.get("order") or {}).get("id") or 0)
+                if number == 1:
+                    owner = scalar(f"SELECT CONCAT(client_id, '|', commande_id) FROM factures WHERE id={invoice_id}") if invoice_id else ""
+                    expected = f"{(payload.get('order') or {}).get('client_id')}|{order_id}"
+                    ok = status == 200 and invoice_id > 0 and owner == expected
+                elif number == 3:
+                    ht, ttc = float(invoice.get("montant_ht", 0)), float(invoice.get("montant_ttc", 0))
+                    ok = status == 200 and round(ht * 1.2, 2) == ttc and round(ht, 2) == ht and round(ttc, 2) == ttc
+                elif number == 4:
+                    issued = date.fromisoformat(invoice.get("date_emission", "1900-01-01"))
+                    due = date.fromisoformat(invoice.get("echeance", "1900-01-01"))
+                    ok = status == 200 and (due - issued).days == 30
+                elif number == 10:
+                    path = Path(invoice.get("pdf_path") or "")
+                    if not path.is_file():
+                        raise TestFailure("La commande ne crée aucun PDF, même avec le fallback intégré.")
+                    path.unlink()
+                    pdf_request = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                    try:
+                        with opener_a.open(pdf_request, timeout=15) as response:
+                            content = response.read(); pdf_status = response.status
+                    except urllib.error.HTTPError as error:
+                        content, pdf_status = error.read(), error.code
+                    refreshed = scalar(f"SELECT pdf_path FROM factures WHERE id={invoice_id}")
+                    ok = pdf_status == 200 and content.startswith(b"%PDF") and bool(refreshed) and Path(refreshed).is_file()
+                elif number == 11:
+                    invoice_count = int(scalar("SELECT COUNT(*) FROM factures"))
+                    db_invoice = scalar(f"SELECT COALESCE(pdf_path, '') FROM factures WHERE id={invoice_id}") if invoice_id else ""
+                    ok = (status == 200 and invoice_id > 0 and invoice.get("statut") == "payee"
+                          and invoice_count == before_invoices + 1 and not db_invoice
+                          and bool(payload.get("pdf_error")))
+                elif number == 12:
+                    sql_result = sql(f"UPDATE factures SET pdf_path='/etc/passwd' WHERE id={invoice_id}")
+                    if sql_result.returncode:
+                        raise TestFailure("Impossible de placer le chemin traversant dans la facture isolée.")
+                    req = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept": "application/pdf"})
+                    try:
+                        with opener_a.open(req, timeout=10) as response: pdf_status, body = response.status, response.read()
+                    except urllib.error.HTTPError as error: pdf_status, body = error.code, error.read()
+                    ok = pdf_status == 403 and b"CREATE TABLE" not in body
+                elif number == 13:
+                    send_status, sent = request(opener_a, "POST", f"/api/invoices/{invoice_id}/send", {})
+                    log_path = Path(notification_dir) / "factures.jsonl"
+                    events = [json.loads(line) for line in log_path.read_text().splitlines()] if log_path.exists() else []
+                    ok = (send_status == 201 and sent.get("notification", {}).get("status") == "recorded"
+                          and sent.get("notification", {}).get("recipient") == email_a
+                          and any(e.get("type") == "invoice_delivery_requested" and e.get("invoice_id") == invoice_id for e in events))
+                elif number == 14:
+                    sql(f"UPDATE factures SET statut='impayee' WHERE id={invoice_id}")
+                    reminders = [admin_request(f"/api/admin/invoices/{invoice_id}/reminders", {}) for _ in range(3)]
+                    suspended = int(scalar(f"SELECT COUNT(*) FROM services WHERE client_id=(SELECT client_id FROM factures WHERE id={invoice_id}) AND statut='suspendu'"))
+                    last = reminders[-1][1] if reminders else {}
+                    ok = ([code for code, _ in reminders] == [200, 200, 200] and last.get("rappel_count") == 3
+                          and int(last.get("services_suspended", 0)) >= 1 and suspended >= 1)
+                elif number == 15:
+                    sql(f"UPDATE factures SET statut='impayee' WHERE id={invoice_id}")
+                    old_pdf = Path(invoice["pdf_path"]) if invoice.get("pdf_path") else None
+                    admin_status, changed = admin_request(f"/api/admin/invoices/{invoice_id}/status", {"statut":"payee"})
+                    reset_path = scalar(f"SELECT COALESCE(pdf_path,'') FROM factures WHERE id={invoice_id}")
+                    status_get, detail = request(opener_a, "GET", f"/api/invoices/{invoice_id}")
+                    dashboard_status, dash = request(opener_a, "GET", "/api/dashboard")
+                    statuses = [row.get("statut") for row in dash.get("invoices", []) if int(row.get("id", 0)) == invoice_id]
+                    req = urllib.request.Request(base + f"/api/invoices/{invoice_id}/pdf", headers={"Accept":"application/pdf"})
+                    try:
+                        with opener_a.open(req, timeout=15) as response: pdf_status, pdf = response.status, response.read()
+                    except urllib.error.HTTPError as error: pdf_status, pdf = error.code, error.read()
+                    new_path = scalar(f"SELECT COALESCE(pdf_path,'') FROM factures WHERE id={invoice_id}")
+                    ok = (admin_status == 200 and changed.get("invoice", {}).get("statut") == "payee"
+                          and changed.get("pdf_regeneration_required") is True and reset_path == ""
+                          and status_get == 200 and detail.get("invoice", {}).get("statut") == "payee"
+                          and dashboard_status == 200 and statuses == ["payee"] and pdf_status == 200
+                          and pdf.startswith(b"%PDF") and bool(new_path) and Path(new_path).is_file()
+                          and (old_pdf is None or str(old_pdf) == new_path))
+                elif number == 17:
+                    credit_status, credit_payload = admin_request(f"/api/admin/invoices/{invoice_id}/credits", {"montant_ttc": 6.00, "motif":"Ajustement de test"})
+                    credit = credit_payload.get("credit", {})
+                    row = scalar(f"SELECT CONCAT(facture_id, '|', montant_ht, '|', montant_ttc, '|', motif) FROM avoirs WHERE id={int(credit.get('id',0))}") if credit.get("id") else ""
+                    ok = (credit_status == 201 and credit.get("facture_id") == invoice_id
+                          and bool(re.fullmatch(r"A-\d{4}-\d{4}", credit.get("numero", "")))
+                          and row == f"{invoice_id}|5.00|6.00|Ajustement de test")
+                elif number == 18:
+                    ok = status == 200 and invoice.get("statut") == "payee" and "pdf_path" in invoice and bool(invoice.get("numero"))
+                else:
+                    raise NonImplementedFeature("contrôle non disponible sans altérer l'état réel; cas protégé contre les mutations partagées")
+            if not ok:
+                details = (f"status A/B={locals().get('status_a')}/{locals().get('status_b')}, "
+                           f"numéros={locals().get('number_a')!r}/{locals().get('number_b')!r}, "
+                           f"réponses={locals().get('response_a')}/{locals().get('response_b')}") if number == 2 else (
+                           f"statut={locals().get('status')}, facture={locals().get('invoice', {})}")
+                raise TestFailure(f"{case} — critère non satisfait; {details}")
+            print(f"OK  {case} — backend réel vérifié sur schéma jetable; DB partagée intacte")
+            outcome = 0
+        elif case == "CART-01":
             login(opener_a, email_a)
             status, payload = add(opener_a)
             rows = payload.get("cart", {})
@@ -276,6 +678,8 @@ def main() -> int:
         elif case == "CART-13":
             login(opener_a, email_a)
             hostile = "<script>alert(1)</script>\"; DROP TABLE clients;--"
+            clients_before = sql("SELECT COUNT(*) FROM clients")
+            before_count = clients_before.stdout.strip() if clients_before.returncode == 0 else "erreur SQL"
             status, payload = add(opener_a, "domaine", {"extension": hostile})
             rows = payload.get("cart", {})
             row = next(iter(rows.values()), {}) if isinstance(rows, dict) else {}
@@ -287,22 +691,175 @@ def main() -> int:
                 options_safe = cart(opener_a) == {}
             else:
                 options_safe = False
-            ok = options_safe and clients_count == "2"
+            ok = options_safe and before_count != "erreur SQL" and clients_count == before_count
             if not ok:
-                raise TestFailure(f"CART-13 options hostiles: HTTP {status}, réponse={payload}, nombre de clients={clients_count}")
-        else:  # CART-14
+                raise TestFailure(f"CART-13 options hostiles: HTTP {status}, réponse={payload}, clients avant/après={before_count}/{clients_count}")
+        elif case == "CART-14":
             login(opener_a, email_a)
             status, payload = request(opener_a, "POST", "/api/orders", {})
             count = sql("SELECT COUNT(*) FROM commandes").stdout.strip()
             ok = status == 400 and "panier est vide" in payload.get("error", "").lower() and count == "0"
+        elif case.startswith("ORD-"):
+            number = int(case[-2:])
+            login(opener_a, email_a)
+            before_orders = int(scalar("SELECT COUNT(*) FROM commandes"))
+            before_services = int(scalar("SELECT COUNT(*) FROM services"))
+            before_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
+            before_domains = int(scalar("SELECT COUNT(*) FROM domaines"))
+            offer = {1:"hw-s",2:"hw-s",3:"hw-s",4:"hw-s",5:"hw-s",6:"sd-s",7:"base",8:"domaine",9:"mail-lot",10:"hw-s",11:"hw-s",12:"hw-s",13:"hw-s",20:"hw-s",21:"hw-s",22:"domaine",25:"hw-s"}.get(number)
+            if number in (17,):
+                status, payload = order(opener_a)
+                ok = status == 401
+            elif number == 18:
+                login(opener_a, email_a); add(opener_a)
+                status, payload = order(opener_a, csrf=False)
+                ok = status == 403 and cart(opener_a) != {}
+            elif number == 14:
+                login(opener_a, email_a); add(opener_a); order(opener_a)
+                login(opener_b, email_b); status, payload = request(opener_b, "GET", "/api/orders")
+                client_b_id = scalar("SELECT id FROM clients WHERE email='" + email_b + "'")
+                ok = status == 200 and all(int(row["client_id"]) == int(client_b_id) for row in payload.get("orders", []))
+            elif number == 16:
+                login(opener_a, email_a); add(opener_a); status, created = order(opener_a)
+                order_id = created.get("order", {}).get("id")
+                login(opener_b, email_b); status, payload = request(opener_b, "GET", f"/api/orders/{order_id}")
+                ok = status == 404 and "order" not in payload
+            elif number == 15:
+                login(opener_a, email_a); add(opener_a); status, created = order(opener_a)
+                order_id = created.get("order", {}).get("id")
+                status, detail = request(opener_a, "GET", f"/api/orders/{order_id}")
+                ok = status == 200 and detail.get("order", {}).get("id") == order_id
+            elif number in (19, 23, 24):
+                if number == 19:
+                    add(opener_a); status, payload = order(opener_a)
+                    ok = (status == 200 and "simul" in payload.get("message", "").lower()
+                          and bool(payload.get("services")) and all(s.get("statut") == "actif" for s in payload["services"])
+                          and payload.get("invoice", {}).get("statut") == "payee")
+                elif number == 23:
+                    login(opener_a, email_a); add(opener_a)
+                    status, payload = request(opener_a, "POST", "/api/orders/quote", {})
+                    quote_data = payload.get("quote", {})
+                    ok = (status == 200 and len(quote_data.get("items", [])) == 1
+                          and float(quote_data.get("total_ht", 0)) == 5
+                          and float(quote_data.get("tva", 0)) == 1
+                          and float(quote_data.get("total_ttc", 0)) == 6
+                          and cart(opener_a) != {}
+                          and int(scalar("SELECT COUNT(*) FROM commandes")) == before_orders)
+                else:
+                    login(opener_a, email_a); add(opener_a); status, payload = order(opener_a)
+                    template = ROOT / "projet/back/app/Views/pages/checkout.php"
+                    script = ROOT / "projet/front/assets/js/pages/checkout.js"
+                    markup = template.read_text(encoding="utf-8") if template.exists() else ""
+                    ui = script.read_text(encoding="utf-8") if script.exists() else ""
+                    order_data = payload.get("order", {})
+                    invoice_data = payload.get("invoice", {})
+                    ok = (status == 200 and bool(order_data.get("reference"))
+                          and bool(invoice_data.get("numero")) and bool(payload.get("services"))
+                          and all(token in markup + ui for token in ("confirmation", "reference", "total_ttc", "invoice", "services")))
+            elif number in (13,20):
+                # Fail injection: a temporary trigger makes provisioning fail, without touching shared data.
+                login(opener_a, email_a); add(opener_a)
+                trigger = sql("CREATE TRIGGER fail_service_insert BEFORE INSERT ON services FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated provisioning failure'")
+                if trigger.returncode:
+                    raise TestFailure("Impossible d'installer le déclencheur d'échec isolé: " + trigger.stderr.strip())
+                status, payload = order(opener_a)
+                after_cart = cart(opener_a)
+                after_orders = int(scalar("SELECT COUNT(*) FROM commandes"))
+                after_services = int(scalar("SELECT COUNT(*) FROM services"))
+                after_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
+                after_domains = int(scalar("SELECT COUNT(*) FROM domaines"))
+                ok = (status >= 400 and after_cart != {} and after_orders == before_orders
+                      and after_services == before_services and after_invoices == before_invoices
+                      and after_domains == before_domains)
+            else:
+                if offer is None: raise TestFailure(f"{case}: scénario sans procédure automatisable")
+                add(opener_a, offer, {"extension":"fr"} if offer == "domaine" else ({"lot":2000} if offer == "mail-lot" else None))
+                if number in (4,): add(opener_a)
+                if number == 10:
+                    add(opener_a,"base"); add(opener_a,"domaine",{"extension":"fr"}); add(opener_a,"sd-s")
+                status, payload = order(opener_a)
+                result_order = payload.get("order", {})
+                services = payload.get("services", [])
+                invoice = payload.get("invoice", {})
+                if number == 11:
+                    second_status, _ = order(opener_a)
+                    ok = status == 200 and second_status == 400 and int(scalar("SELECT COUNT(*) FROM commandes")) == before_orders + 1
+                elif number == 12:
+                    ok = status == 200 and cart(opener_a) == {}
+                elif number == 21:
+                    ok = status == 200 and bool(re.fullmatch(r"DM-[A-F0-9]{8}", result_order.get("reference", ""))) and int(scalar("SELECT COUNT(DISTINCT reference) FROM commandes")) == int(scalar("SELECT COUNT(*) FROM commandes"))
+                elif number == 22:
+                    today = date.today()
+                    try:
+                        next_year = today.replace(year=today.year + 1)
+                    except ValueError:
+                        next_year = today.replace(year=today.year + 1, day=28)
+                    ok = status == 200 and len(services) == 1 and services[0].get("renouvellement") == next_year.isoformat()
+                elif number == 3:
+                    ok = status == 200 and float(result_order.get("total_ht", 0)) == 5 and float(result_order.get("total_ttc", 0)) == 6 and float(invoice.get("montant_ttc", 0)) == 6
+                elif number == 4:
+                    ok = status == 200 and float(result_order.get("total_ht", 0)) == 10 and float(result_order.get("total_ttc", 0)) == 12 and len(services) == 2
+                elif number == 2:
+                    db_status = scalar("SELECT statut FROM commandes WHERE id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
+                    invoice_status = scalar("SELECT statut FROM factures WHERE commande_id=" + str(int(result_order.get("id", 0)))) if result_order.get("id") else ""
+                    ok = status == 200 and result_order.get("statut") == "provisionnee" and invoice.get("statut") == "payee" and db_status == "provisionnee" and invoice_status == "payee" and all(s.get("statut") == "actif" for s in services)
+                elif number == 5:
+                    r = services[0].get("ressource", {})
+                    if isinstance(r,str): r=json.loads(r)
+                    ok = status == 200 and services[0].get("statut") == "actif" and int(r.get("espace_mo",0)) == 10 and int(r.get("courriels",0)) == 3
+                elif number == 6:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    ok=status==200 and int(r.get("cpus",0))==2 and int(r.get("ram_go",0))==8 and int(r.get("stockage_go",0))==100 and r.get("root") is True
+                elif number == 7:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    ok=status==200 and services[0].get("statut")=="actif" and bool(r.get("nom_base"))
+                elif number == 8:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    domain=scalar("SELECT CONCAT(nom,'|',extension,'|',statut,'|',renouvellement) FROM domaines WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"')")
+                    today=date.today()
+                    try:
+                        next_year=today.replace(year=today.year+1)
+                    except ValueError:
+                        next_year=today.replace(year=today.year+1,day=28)
+                    parts=domain.split("|")
+                    ok=status==200 and r.get("extension")=="fr" and len(parts)==4 and parts[1]=="fr" and parts[2]=="enregistre" and parts[3]==next_year.isoformat() and r.get("nom")==parts[0] and services[0].get("renouvellement")==parts[3]
+                elif number == 9:
+                    r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
+                    ok=status==200 and int(r.get("lot",0))==2000
+                elif number == 10:
+                    ok=status==200 and len(services)==4
+                elif number == 1:
+                    db_status=scalar("SELECT statut FROM commandes WHERE id="+str(int(result_order.get("id",0)))) if result_order.get("id") else ""
+                    ok=status==200 and db_status=="provisionnee" and cart(opener_a)=={} and int(scalar("SELECT COUNT(*) FROM commandes"))==before_orders+1
+                elif number == 25:
+                    visible=scalar("SELECT COUNT(*) FROM services WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"') AND statut='actif'")
+                    ok=status==200 and int(visible)>0 and all(s.get("statut")=="actif" for s in services)
+                else:
+                    ok=False
+            if not ok and number == 23 and locals().get("status") == 404:
+                print(orange("NON LIVRÉ — endpoint de devis absent (/api/orders/quote -> 404)"))
+            if not ok and number == 24:
+                print(orange("NON LIVRÉ — écran de confirmation absent ou incomplet"))
+            if not ok:
+                raise TestFailure(f"{case} attendu selon matrice, reçu HTTP {locals().get('status')}, réponse={locals().get('payload')}")
+        else:  # CART-14
+            raise TestFailure(f"Cas inconnu: {case}")
 
         if not ok:
             raise TestFailure(f"{case} échoué — statut/réponse inattendus; aucune mutation hors de la base jetable.")
         print(f"OK  {case} — contrôle exécuté dans un schéma et une session isolés")
         outcome = 0
-    except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError) as error:
-        print(f"ÉCHEC {args.case} — {error}", file=sys.stderr)
+    except KeyboardInterrupt:
+        outcome = 130
+        print(f"INTERRUPTION {args.case} — arrêt demandé; nettoyage des ressources temporaires.", file=sys.stderr)
+    except NonImplementedFeature as error:
+        outcome = 3
+        print(orange(f"NON LIVRÉ {args.case} — {error}", sys.stderr), file=sys.stderr)
+    except (TestFailure, OSError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError, IndexError, KeyError, TypeError, ValueError) as error:
+        print(red(f"ÉCHEC {args.case} — {error}", sys.stderr), file=sys.stderr)
     finally:
+        # Once teardown starts, ignore Ctrl-C so disposable DB/user cleanup can finish.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         if server is not None:
             server.terminate()
             try:
@@ -311,6 +868,8 @@ def main() -> int:
                 server.kill(); server.wait(timeout=3)
         if invoice_dir:
             shutil.rmtree(invoice_dir, ignore_errors=True)
+        if notification_dir:
+            shutil.rmtree(notification_dir, ignore_errors=True)
         if created_db or created_user:
             cleanup_sql = f"DROP DATABASE IF EXISTS {db_ident}; DROP USER IF EXISTS '{sql_user}'@'127.0.0.1';"
             cleaned = admin_sql(cleanup_sql)

@@ -1,0 +1,69 @@
+@startuml
+title Classes métier — modèle conceptuel
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam classAttributeIconSize 0
+
+class Client {
+  id : int
+  email : string
+  actif : bool
+  --
+  findByEmail()
+  update()
+}
+class Offre {
+  id : string
+  nom : string
+  prixHT : decimal
+  --
+  findActive()
+}
+class Commande {
+  id : int
+  reference : string
+  statut : string
+  --
+  createWithLignes()
+}
+class CommandeLigne {
+  offreId : string
+  quantite : int
+  prixHT : decimal
+}
+class Service {
+  id : int
+  statut : string
+  ressource : JSON
+}
+class Domaine {
+  id : int
+  nom : string
+  extension : string
+}
+class Facture {
+  id : int
+  numero : string
+  montants : decimal
+  --
+  nextNumero()
+}
+class Avoir {
+  id : int
+  numero : string
+  motif : string
+}
+Client "1" -- "0..*" Commande
+Commande "1" *-- "1..*" CommandeLigne
+Client "1" -- "0..*" Service
+Client "1" -- "0..*" Domaine
+Client "1" -- "0..*" Facture
+Facture "1" -- "0..*" Avoir
+Offre .. CommandeLigne : ID logique, FK à confirmer
+Offre .. Service : ID logique, FK à confirmer
+note bottom: Associations conceptuelles; contraintes physiques détaillées dans le diagramme ERD et le DDL.
+@enduml

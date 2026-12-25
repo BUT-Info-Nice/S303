@@ -23,7 +23,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--base-url",
-        default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"),
+        default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"),
         help="Site à tester (ou définir SAE_BASE_URL).",
     )
     args = parser.parse_args()
@@ -47,16 +47,16 @@ def main() -> int:
             "!document.documentElement.hasAttribute('data-route-loading')", timeout=12_000
         )
 
-        email_link = page.locator('a[href^="mailto:"]').filter(has_text="support@datamining.fr")
+        email_link = page.locator('a[href^="mailto:"]').filter(has_text="support@dataminer.sae.fr")
         if email_link.count() and email_link.first.is_visible():
             href = email_link.first.get_attribute("href") or ""
-            if not href.startswith("mailto:support@datamining.fr"):
+            if not href.startswith("mailto:support@dataminer.sae.fr"):
                 errors.append(f"Adresse e-mail de support incorrecte : {href!r}.")
             else:
                 checks += 1
                 print("OK  adresse de support visible et lien mailto valide")
         else:
-            errors.append("Adresse support@datamining.fr absente ou invisible.")
+            errors.append("Adresse support@dataminer.sae.fr absente ou invisible.")
 
         weekday = page.locator(".contact-hours-label")
         hours = page.locator(".contact-hours")

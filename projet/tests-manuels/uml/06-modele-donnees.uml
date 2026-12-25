@@ -1,0 +1,63 @@
+@startuml
+title Modèle de données — entités métier et relations FK
+
+left to right direction
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam linetype ortho
+hide methods
+skinparam classAttributeIconSize 0
+
+entity clients {
+  * id : INT <<PK>>
+  --
+  email : UNIQUE
+}
+entity commandes {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  reference : UNIQUE
+  total_ttc : DECIMAL
+}
+entity commande_lignes {
+  * id : INT <<PK>>
+  --
+  commande_id : FK
+  offre_id : sans FK
+  quantite : INT
+}
+entity services {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  offre_id : sans FK
+  statut : VARCHAR
+}
+entity domaines {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  nom + extension : UNIQUE
+}
+entity factures {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  numero : UNIQUE
+  commande_id : nullable, sans FK
+}
+
+clients ||--o{ commandes : client_id
+commandes ||--|{ commande_lignes : commande_id
+clients ||--o{ services : client_id
+clients ||--o{ domaines : client_id
+clients ||--o{ factures : client_id
+
+legend bottom
+Les champs offre_id et commande_id ne sont pas des FK dans ce schéma; les relations métier correspondantes sont donc omises.
+Vérifier le DDL et les migrations du commit retenu avant la version finale du rapport.
+endlegend
+@enduml

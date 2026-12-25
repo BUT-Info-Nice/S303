@@ -25,7 +25,27 @@ class Auth
     public static function client(): ?array
     {
         self::start();
-        return $_SESSION['client'] ?? null;
+        $sessionClient = $_SESSION['client'] ?? null;
+        if (!is_array($sessionClient) || empty($sessionClient['id'])) {
+            return null;
+        }
+        try {
+            $query = Database::instance()->prepare('SELECT * FROM clients WHERE id = ? AND est_actif = 1');
+            $query->execute([(int) $sessionClient['id']]);
+            $client = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$client) {
+                unset($_SESSION['client']);
+                return null;
+            }
+            unset($client['mot_de_passe']);
+            $_SESSION['client'] = $client;
+            return $client;
+        } catch (Throwable $error) {
+            // Fail closed if account status cannot be verified against the source of truth.
+            error_log('[auth] impossible de vérifier le statut du compte : ' . $error->getMessage());
+            unset($_SESSION['client']);
+            return null;
+        }
     }
 
     public static function login(array $client): void

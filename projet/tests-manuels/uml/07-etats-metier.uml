@@ -1,0 +1,47 @@
+@startuml
+title États métier — trois cycles indépendants
+
+left to right direction
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam linetype ortho
+skinparam state {
+  BackgroundColor #FFFDE8
+  BorderColor #1769AA
+  FontColor #203247
+}
+
+state "Cycle commande" as Commande {
+  state "En attente" as EnAttenteCommande
+  state "Payée" as PayeeCommande
+  state "Provisionnée" as Provisionnee
+  state "Annulée (valeur DDL)" as Annulee
+  [*] --> EnAttenteCommande : création
+  EnAttenteCommande --> PayeeCommande : paiement simulé
+  PayeeCommande --> Provisionnee : services enregistrés
+  EnAttenteCommande --> Annulee : transition à confirmer
+}
+
+state "Cycle facture" as Facture {
+  state "En attente" as EnAttenteFacture
+  state "Payée" as PayeeFacture
+  [*] --> EnAttenteFacture : création
+  EnAttenteFacture --> PayeeFacture : mise à jour selon le flux applicatif
+  EnAttenteFacture --> EnAttenteFacture : PDF absent / erreur possible
+}
+
+state "Cycle service" as Service {
+  state "En attente" as EnAttenteService
+  state "Actif" as Actif
+  state "Suspendu" as Suspendu
+  [*] --> EnAttenteService : création
+  EnAttenteService --> Actif : activation applicative
+  Actif --> Suspendu : action admin / règle métier
+}
+
+legend bottom
+Les trois machines sont indépendantes. « Payée » et « actif » sont des statuts applicatifs; ils ne prouvent ni encaissement bancaire ni provisioning système externe.
+endlegend
+@enduml

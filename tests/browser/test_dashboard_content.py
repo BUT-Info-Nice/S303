@@ -27,7 +27,7 @@ DASHBOARD = {
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default=os.getenv("SAE_BASE_URL", "http://datamining.sae.fr"))
+    parser.add_argument("--base-url", default=os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr"))
     parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
     base = args.base_url.rstrip("/") + "/"
@@ -88,7 +88,9 @@ def main() -> int:
             # Create an isolated mock context to verify authenticated dashboard rendering.
             client_page = context.new_page()
             client_page.on("request", lambda req: mutations.append(f"{req.method} {req.url}") if req.method not in {"GET", "HEAD", "OPTIONS"} else None)
+            notification_is_read = False
             def client_api(route: Route) -> None:
+                nonlocal notification_is_read
                 path = urlsplit(route.request.url).path
                 # Do not intercept /assets/js/api/*.js when matching API routes.
                 if not path.startswith("/api/"):
@@ -102,6 +104,13 @@ def main() -> int:
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"csrfToken": "dashboard-csrf"}))
                 elif path.endswith("/api/auth/logout"):
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+                elif path == "/api/notifications" and route.request.method == "GET":
+                    notification = {"id": 52, "title": "Message de l’administration", "message": "Votre service a été mis à jour.", "created_at": "2026-12-20 10:30:00", "read_at": "2026-12-20 11:00:00" if notification_is_read else None, "read": notification_is_read}
+                    older = {"id": 51, "title": "Ancien message", "message": "Information précédente.", "created_at": "2026-12-19 09:00:00", "read_at": "2026-12-19 10:00:00", "read": True}
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"notifications": [notification, older], "unread_count": 0 if notification_is_read else 1}))
+                elif path == "/api/notifications/52/read" and route.request.method == "POST":
+                    notification_is_read = True
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"notification": {"id": 52, "title": "Message de l’administration", "message": "Votre service a été mis à jour.", "created_at": "2026-12-20 10:30:00", "read_at": "2026-12-20 11:00:00", "read": True}}))
                 elif "/api/invoices/" in path:
                     route.fulfill(status=403, content_type="application/json", body=json.dumps({"error": "Accès refusé."}))
                 else:
@@ -123,6 +132,23 @@ def main() -> int:
             client_page.locator('[data-sidebar-tab="invoices"]').click()
             check("navigation par sidebar active l’onglet et le hash", client_page.locator('[data-tab="invoices"]').get_attribute("class").find("active") >= 0)
 
+            client_page.locator('[data-tab="notifications"]').click()
+            client_page.get_by_text("Votre service a été mis à jour.").wait_for(timeout=5000)
+            client_page.locator("#notification-count").wait_for(state="visible", timeout=5000)
+            check("notification reçue dans le centre client", "Non lue" in client_page.locator("#client-notifications-list").inner_text())
+            check("cloche d’en-tête remplie avec bulle bleue", client_page.locator("[data-notification-shortcut]").get_attribute("class").find("has-notifications") >= 0 and client_page.locator("#notification-count").inner_text() == "1")
+            client_page.locator("#notification-status-filter").select_option("unread")
+            check("filtre non lues ne conserve que le message concerné", client_page.locator(".client-notification").count() == 1 and "Votre service a été mis à jour." in client_page.locator("#client-notifications-list").inner_text())
+            client_page.locator("#notification-search").fill("texte absent")
+            check("recherche sans résultat affiche un état vide propre", "Aucun résultat" in client_page.locator("#client-notifications-list").inner_text())
+            client_page.locator("#notification-search").fill("")
+            client_page.locator("#notification-status-filter").select_option("all")
+            client_page.get_by_role("button", name="Marquer comme lue").click()
+            client_page.locator("#notification-count").wait_for(state="hidden", timeout=5000)
+            check("notification marquée lue et badge actualisé", "Lue" in client_page.locator("#client-notifications-list").inner_text() and client_page.locator("#notification-unread-count").is_hidden())
+            client_page.wait_for_function("!document.querySelector('[data-notification-shortcut]').classList.contains('has-notifications')", timeout=5_000)
+            check("cloche redevenue vide quand toutes les notifications sont lues", client_page.locator("[data-notification-shortcut]").get_attribute("class").find("has-notifications") < 0 and client_page.locator("#notification-count").is_hidden())
+
             settings = client_page.locator('[data-panel="settings"]')
             check("informations du compte en lecture seule", settings.locator("input[readonly], input[disabled]").count() >= 1 or settings.locator("input").count() == 0)
             check("facture simulée visible et lien PDF interne", client_page.locator("#invoices-body").inner_text().find("FACT-RECETTE") >= 0 and client_page.locator('#invoices-body a[href*="/api/invoices/9182/pdf"]').count() == 1)
@@ -134,11 +160,11 @@ def main() -> int:
                 bounds = client_page.evaluate("({doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, width: innerWidth})")
                 check(f"viewport {width}px sans débordement", bounds["doc"] <= bounds["width"] and bounds["body"] <= bounds["width"], repr(bounds))
 
-            # Logout is a mutating request in production; this test intercepts it locally.
+            # Notification read-state and logout are mutating requests; both are intercepted locally.
             client_page.locator("#logout-link").click()
             client_page.wait_for_url("**/espace-client", timeout=15_000)
             check("déconnexion simulée retourne à la connexion", urlsplit(client_page.url).path.endswith("/espace-client") or urlsplit(client_page.url).path.endswith("/client/login.html"))
-            check("seul POST de déconnexion, intercepté localement", len(mutations) == 1 and "/api/auth/logout" in mutations[0], "; ".join(mutations))
+            check("seuls les POST de lecture notification et déconnexion sont simulés", len(mutations) == 2 and any("/api/notifications/52/read" in call for call in mutations) and any("/api/auth/logout" in call for call in mutations), "; ".join(mutations))
         except Exception as error:
             errors.append(f"exception pendant la recette: {type(error).__name__}: {error}")
         finally:

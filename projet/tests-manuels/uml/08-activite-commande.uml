@@ -1,0 +1,34 @@
+@startuml
+title Activité — parcours d’achat et échecs
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam packageStyle rectangle
+start
+:Client choisit offre et quantité;
+:Consulte devis;
+if (Confirme ?) then (oui)
+ :POST commande + CSRF;
+ :Contrôler session, jeton, panier et prix;
+ if (Validation OK ?) then (oui)
+  :Créer commande + lignes (transaction modèle);
+  :Créer service(s) en base;
+  :Créer facture;
+  if (PDF disponible ?) then (oui)
+   :Générer / enregistrer PDF;
+  else (non)
+   :Facture sans PDF selon chemin d’erreur;
+  endif
+  :Répondre succès et vider panier selon flux;
+ else (non)
+  :Répondre erreur, conserver le panier;
+ endif
+else (non)
+ :Rester sur devis;
+endif
+stop
+note right: Transaction commande/lignes ne couvre pas nécessairement toutes les étapes ultérieures.
+@enduml

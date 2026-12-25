@@ -2,15 +2,15 @@
 
 **Projet :** Société de Data Mining (SAE S3.01, IUT de Nice, 2026-2027)
 **Back-end :** PHP MVC maison (sans framework) — `back/`
-**Point d'entrée :** `back/public/index.php` — base URL : **`/api`**
-**Format :** JSON (`Content-Type: application/json`), encodage UTF-8
+**Point d'entrée :** `back/public/index.php` — pages MVC via `/api/pages/{page}`; API JSON sous **`/api`**
+**Format :** HTML rendu côté serveur pour les pages; JSON UTF-8 pour l’API REST
 **Authentification :** cookie de session (httpOnly) + **token CSRF** pour les mutations
 
 ---
 
 ## 1. Vue d'ensemble
 
-L'API est un REST JSON servi par le back-end PHP MVC maison. Le front-end (`front/assets/js/api.js`) y accède via `fetch` sur `/api/*`. Elle couvre l'authentification, le catalogue d'offres, les services & domaines, le panier, les commandes (avec provisionnement automatique), le tableau de bord client et les factures (dont PDF).
+Les routes web (`/`, `/offres`, `/serveurs`, `/domaines`, `/docs`, `/contact`, les routes client et `/admin`) sont réécrites par Apache vers `/api/pages/{page}`. `PageController` sélectionne, par liste blanche, un template PHP sous `back/app/Views/pages/`, puis `Core/View.php` le rend. Le HTML initial est donc produit côté serveur; les assets JavaScript assurent l’interactivité et consomment l’API REST JSON via `fetch` sur `/api/*`. L’API couvre l’authentification, le catalogue, les services/domaines, le panier, les commandes, le tableau de bord et les factures PDF.
 
 ### 1.1 Configuration de la base URL
 
@@ -24,7 +24,18 @@ Le client JS lit `window.DATAMINING_CONFIG.apiBase` (défaut **`/api`**) :
 
 En production (Apache sur `sae-server`), l'API est sur le même host : `/api`.
 
-### 1.2 Endpoints principaux
+### 1.2 Pages HTML rendues côté serveur
+
+| Route navigateur | Vue PHP |
+|---|---|
+| `/` | `back/app/Views/pages/home.php` |
+| `/offres`, `/serveurs`, `/domaines`, `/docs`, `/contact` | Vue correspondante sous `back/app/Views/pages/` |
+| `/espace-client`, `/espace-client/tableau-de-bord`, `/espace-client/commande`, `/inscription` | `login.php`, `dashboard.php`, `checkout.php`, `register.php` |
+| `/admin`, `/admin/factures` | `admin.php`, `admin-factures.php` |
+
+Apache transmet ces routes à `/api/pages/{page}`. Ce contrôleur ne permet que les identifiants de page prévus dans sa liste blanche.
+
+### 1.3 Endpoints principaux
 
 | Méthode | Route | Action | Auth | CSRF |
 |---|---|---|---|---|
@@ -45,6 +56,8 @@ En production (Apache sur `sae-server`), l'API est sur le même host : `/api`.
 | GET | `/api/orders` | Commandes du client | ✅ | — |
 | GET | `/api/orders/{id}` | Détail commande | ✅ | — |
 | GET | `/api/dashboard` | Synthèse espace client | ✅ | — |
+| GET | `/api/notifications` | Notifications du client connecté | ✅ | — |
+| POST | `/api/notifications/{id}/read` | Marquer une notification comme lue | ✅ | ✅ |
 | GET | `/api/invoices` | Factures du client | ✅ | — |
 | GET | `/api/invoices/{id}` | Détail facture | ✅ | — |
 | GET | `/api/invoices/{id}/pdf` | Télécharger le PDF | ✅ | — |
@@ -526,9 +539,9 @@ API.auth.login(email, pass).catch(err => {
 | `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 courriels |
 | `m` | espace | M | 20 €/mois | 100 Mo, 20 courriels, 1 base |
 | `xxl` | espace | XXL | 100 €/mois | 1000 Mo, 200 courriels, 5 bases |
-| `sd-s` | serveur | SD-S | 200 €/mois | 2c / 8 Go |
-| `sd-l` | serveur | SD-L | 300 €/mois | 4c / 16 Go |
-| `sd-x` | serveur | SD-X | 400 €/mois | 8c / 64 Go |
+| `sd-s` | serveur | SD-S | 200 €/mois | 2 cœurs, 8 Go RAM, 100 Go SSD |
+| `sd-l` | serveur | SD-L | 300 €/mois | 4 cœurs, 16 Go RAM, 200 Go SSD |
+| `sd-x` | serveur | SD-X | 400 €/mois | 8 cœurs, 64 Go RAM, 500 Go SSD |
 | `base` | base | Base de données | 10 €/mois | MySQL/PostgreSQL |
 | `domaine` | domaine | Nom de domaine | 10 €/an | .fr / .com / .eu |
 | `mail-lot` | mail | Envoi mails par lots | 5 € | par 1000 |
@@ -587,7 +600,7 @@ Elle couvre notamment les codes HTTP, le JSON/UTF-8, le CSRF, l’IDOR, les inje
 | `401` | Session absente/expiree → se reconnecter |
 | `429` | Trop de tentatives de connexion → attendre la fin de la fenêtre |
 | `404` sur `/api/orders/{id}` | Commande rattachée à un autre client (IDOR protégé) |
-| PDF vide / erreur 500 | TCPDF non installé → `composer require tecnickcom/tcpdf` |
+| PDF indisponible | Le générateur utilise un fallback PDF minimal si TCPDF manque; installer `composer require tecnickcom/tcpdf` pour retrouver le modèle graphique complet. |
 
 ---
 

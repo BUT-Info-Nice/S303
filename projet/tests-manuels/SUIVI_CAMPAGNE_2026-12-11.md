@@ -61,6 +61,58 @@ Prévisualisation statique locale de `projet/front` en HTTP, contrôlée dans Ch
 7. **ORD-01 à ORD-03, FACT-01, FACT-08** : uniquement en base de test, commander une offre, vérifier le paiement simulé, les statuts, le panier vidé et le PDF.
 8. **Sécurité/isolation** : vérifier le refus anonyme (`401`), le refus de mutation sans CSRF (`403`) et l’impossibilité d’accéder aux données d’un autre client (`404`).
 
+## Exécution complémentaire — suite REG automatisée
+
+**Source du résultat :** sortie `tests/browser/run_reg_suite.py --admin-via-sudo` fournie par l’équipe dans la conversation. La date et l’identifiant du serveur ayant produit cette sortie ne sont pas indiqués; ces résultats sont donc consignés comme **exécution rapportée**, et non comme une exécution indépendante reproduite ici.
+
+| Sous-suite / cas | Statut rapporté | Portée et limites |
+|---|---|---|
+| REG-07 — index de traçabilité | Réussi : 137 rattachements, identifiants uniques. | Contrôle documentaire uniquement; ne vérifie pas l’exécution ni la conformité fonctionnelle. |
+| Checkout UI — REG-01/02/08/09/10/15/16 | Réussi, aucun échec. | Interface testée avec réponses API simulées. REG-01 n’est donc pas le parcours navigateur→API réelle→base jetable. |
+| REG-06 — contrat API | Réussi : 128/128 assertions. | Suite de contrat/sécurité API telle qu’exécutée par le runner. |
+| AUTH-01 à AUTH-20 | Réussis, aucun ignoré, aucun échec. | Les contrôles DB indiqués ont utilisé des schémas temporaires supprimés ensuite; le groupe inclut aussi des contrôles UI séparés. |
+| CART-01 à CART-14 | Réussis, aucun échec. | Scénarios isolés; schémas et comptes temporaires supprimés selon la sortie. |
+| ORD-01 à ORD-25 | Réussis, aucun échec ni cas non exécuté. | Scénarios isolés; le résultat ne prouve pas un parcours UI complet branché sur la même base. |
+| FACT-01/02/03/07/08/09/11/16/18 | Réussis, aucun échec dans la sélection lancée. | Les cas UI utilisent des réponses API simulées; les cas backend utilisent fixtures ou schémas isolés. |
+| FACT-04/05/06/10/12/13/14/15/17 | Non exécutés dans cette commande. | Ils ne doivent pas être marqués réussis sur la base de cette sortie. Plusieurs ont des tests individuels disponibles dans `tests/browser/test_fact_isolated_ui/`. |
+| REG-01 + REG-17 | Réussis selon la sortie utilisateur fournie. | REG-01 : Playwright réel, front → API PHP → schéma MySQL jetable; onglets Services/Factures et PDF du propriétaire vérifiés. REG-17 : suppression limitée au client de campagne, données liées absentes et sentinelle préservée. La date exacte et le commit exécuté sur sae-server ne sont pas fournis. |
+| REG-18 | Réussi selon la sortie utilisateur fournie. | Migrations appliquées sur schéma legacy non vide; données client/commande/facture conservées avec 2 migrations. Exécuté sur sae-server avec `--admin-via-sudo`; date et commit exacts non fournis. |
+
+**Bilan REG :** REG-01 et REG-17 sont validés selon la sortie E2E réelle communiquée précédemment; REG-18 est maintenant également réussi selon la sortie fournie. Les trois cas sont terminés sur la base de ces résultats rapportés et ne sont pas assimilés aux tests UI avec fixtures simulées. Date et commit serveur restent à préciser pour une traçabilité complète. Les cas FACT listés « non exécutés » ne sont pas couverts par ces résultats REG.
+
+### Cas REG validés par la sortie fournie
+
+| Cas REG | Statut | Preuve consignée / limite |
+|---|---|---|
+| REG-02 | Réussi | UI Playwright : le panier vide est refusé, aucun panneau de confirmation n’apparaît; les suites CART-01 à CART-14 sont aussi rapportées réussies en schémas isolés. |
+| REG-10 | Réussi (UI) | Réponse de refus simulée : message affiché, aucune confirmation, panier conservé et bouton réactivé. Cela valide la réaction du front, pas une passerelle de paiement externe. |
+| REG-15 | Réussi (UI) | API fixture renvoie HTTP 409 pour catalogue modifié; message visible et aucune confirmation. |
+| REG-16 | Réussi (UI) | Playwright utilise précédent/suivant; le panier reste présent et aucune commande n’est envoyée. |
+| REG-13 | Non exécuté | Le run fourni n’inclut pas de téléchargement PDF client authentifié via l’interface. Les contrôles FACT/PDF présents ne remplacent pas ce scénario complet. |
+
+Les statuts UI ci-dessus s’appuient sur des API fixtures simulées et ne sont pas des E2E complets. À la différence de ces cas, REG-01 E2E réel et REG-17 ont été rapportés réussis sur sae-server; REG-18 reste en attente.
+
+## Prochaine suite conseillée
+
+1. **Compléter d’abord les cas FACT automatisables qui n’étaient pas sélectionnés**, sur l’environnement autorisé par les tests isolés :
+
+   ```bash
+   python tests/browser/run_fact_suite.py --tests FACT-04 FACT-05 FACT-06 FACT-10 FACT-12 FACT-13 FACT-14 FACT-15 FACT-17
+   ```
+
+   Vérifier les prérequis du guide `tests/browser/test_fact_isolated_ui/README.md`; ne pas lancer contre une base de production. Consigner les cas en `Réussi`, `Échoué`, `Bloqué` ou `Non livré` selon la sortie réelle.
+
+2. REG-01, REG-17 et REG-18 sont maintenant rapportés réussis sur `sae-server`; les trois cas REG couverts par ce runner sont terminés. Pour reproduire, `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-01` lance REG-01 et son nettoyage REG-17; REG-18 se relance seul avec `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`.
+3. Conserver les sorties complètes et compléter date/commit réellement exécutés au prochain passage de traçabilité. Aucun autre cas REG n’est déclaré par ce runner.
+
+Ne pas utiliser de comptes ou base de production pour ces scénarios mutateurs.
+
+## Diagnostic du blocage REG-01 E2E rapporté
+
+La sortie du serveur a montré `POST /api/cart` en HTTP 404 avec `Offre introuvable.`. L’API catalogue renvoyait pourtant bien `hw-s`. La cause était un décalage de nom de champ : le client JavaScript envoyait `offerId`, alors que `CartController` lit `offreId`. Le client API a été corrigé pour envoyer `offreId`, et la fixture Playwright REG checkout vérifie désormais explicitement ce contrat et échoue si la mauvaise clé revient.
+
+**Mise à jour :** l’attente REG-01 est levée par une sortie Playwright réelle : REG-01 et REG-17 sont rapportés réussis sur `sae-server` avec schéma MySQL jetable. Une sortie ultérieure confirme aussi REG-18 réussi sur schéma legacy temporaire. Les dates et commits déployés ne sont pas précisés; cette réserve de traçabilité est conservée.
+
 ## Accès utiles
 
 Depuis la VM cliente :
@@ -72,3 +124,34 @@ curl -k -i "https://$SERVER_IP/api/offers"
 ```
 
 Pour consulter tous les cas, utiliser [`PLAN_TESTS_MANUELS.md`](./PLAN_TESTS_MANUELS.md) et reporter les statuts dans [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv).
+## Exécution complémentaire — mail Docker et sauvegarde
+
+**Source :** sorties de commandes fournies par l’utilisateur sur `sae-server`. Le commit exact exécuté au build Docker et la date d’exécution ne sont pas consignés ici. Les tests modifient uniquement un compte Unix temporaire à l’intérieur du conteneur Docker; aucun compte hôte ni base SQL n’est touché.
+
+| Cas | Résultat consigné | Portée / limite |
+|---|---|---|
+| MAIL-01 — build et lancement conteneur | Réussi | Build Docker achevé en 378.2 s; lancé avec `--network none`, sans ports publiés. |
+| MAIL-02 — SMTP local | Réussi | Authentification TLS et envoi à soi-même sur le port 587. |
+| MAIL-03 — IMAP local | Réussi | Message reçu et lu par IMAP STARTTLS dans l’INBOX du compte jetable. |
+| MAIL-04 — quota Dovecot | Réussi | `doveadm quota get` affiche `User quota STORAGE 1 1048576 0`; aucune écriture de 1 GiB n’a été tentée. |
+| MAIL-05 — limite 5 MiB | Réussi | Message supérieur à 5 MiB rejeté par SMTP. |
+| MAIL-06 — nettoyage | Réussi | Compte temporaire et home supprimés; conteneur supprimé avec `--rm`. |
+| MAIL-07 — réseau depuis `sae-client` | Non exécuté | Docker `--network none` n’évalue pas le chemin client → serveur ni le pare-feu. |
+| MAIL-08 — mail sur les services de l’hôte | Non exécuté | La pile Docker est isolée; cette preuve ne valide pas l’authentification/livraison des démons hôte avec un compte temporaire. |
+| BACKUP-01 — snapshot manuel | Réussi | Sortie utilisateur : `/var/backups/sae/2026-12-23` créé, `latest` pointe dessus, arbres `back`, `front`, `storage` et dump compressé `datamining.sql.gz` de 2.8K observés. |
+| BACKUP-02 — planification/rétention | Partiel | Cron quotidien 03:00 observé; tests unitaires temporaires 179/181 jours réussis. L’exécution automatique et le passage réel de six mois ne sont pas prouvés. |
+| BACKUP-03 — restauration | Non exécuté | Aucun dump ni fichier n’a été restauré dans une cible jetable. |
+
+**Conclusion limitée :** la copie Docker valide SMTP/IMAP/quota/limite et nettoyage au niveau de la pile isolée; le snapshot manuel est créé et pointe via `latest`. Ces résultats ne valident ni le pare-feu depuis une autre VM, ni une boîte sur les daemons hôte, ni la restauration. Les cas correspondants restent non exécutés comme indiqué dans la matrice.
+
+## Envoi SMTP réel via Tailscale — résultat rapporté
+
+Depuis `sae-vbox`, les ports IMAP 143 et SMTP submission 587 de `sae-server-vm` (100.64.0.4) sont rapportés ouverts. Le compte local `tbtest` a été authentifié en SMTP STARTTLS; un message adressé à `tbtest@dataminer.sae.fr` a ensuite été retrouvé dans l’INBOX avec le même identifiant UUID. Résultat communiqué par l’utilisateur, non rejoué indépendamment. La validation du certificat était désactivée dans le script de test et le compte reste présent sur le serveur. Cela prouve le parcours local SMTP→IMAP sur le réseau Tailscale, pas une livraison Internet ni l’envoi des notifications applicatives. Voir MAIL-09 réussi et MAIL-07/08 partiels dans la matrice.
+
+### MAIL-08 — services mail hôte, résultat rapporté
+
+L’utilisateur rapporte une exécution réussie de `sudo python3 tests/provisioning/test_mail_acceptance.py --local` sur `sae-server`: SMTP/STARTTLS, IMAP/STARTTLS, quota Dovecot (STORAGE limit 1048576; MESSAGE sans limite), rejet >5 MiB et nettoyage de `sae-mail-test-fc137197e4` avec son home. L’ancienne copie du script a utilisé le domaine par défaut `webclient.fr`; le compte manuel `tbtest` est resté présent. Le script a signalé que la validation du certificat TLS était désactivée. La preuve est rapportée, pas rejouée indépendamment.
+
+### MAIL-07 — connectivité cliente, résultat rapporté
+
+Depuis `sae-vbox`, l’utilisateur rapporte `OK` pour SMTP/25, SMTP submission/587 STARTTLS et IMAP/143 STARTTLS vers `100.64.0.4` (3/3). Aucun identifiant ni message n’a été utilisé. Le certificat TLS n’a pas été validé en mode labo; cela ne clôt pas le contrôle d’identité/certificat.

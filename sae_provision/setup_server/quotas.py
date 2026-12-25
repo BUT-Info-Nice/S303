@@ -9,6 +9,8 @@ set -euo pipefail
 export PYTHONPATH="/usr/local/lib/sae-python${PYTHONPATH:+:$PYTHONPATH}"
 exec python3 -m sae_provision.setup_server.quotas
 '''
+ROOT_QUOTA_OPTIONS = ("usrquota", "grpquota")
+
 QUOTA_UNIT = '''[Unit]
 Description=Activation des quotas disque DataMining
 After=local-fs.target
@@ -38,7 +40,7 @@ def configure_quotas(state: SetupState) -> None:
             fields = line.split()
             if fields and not fields[0].startswith("#") and len(fields) >= 4 and fields[1] == "/":
                 options = fields[3].split(",")
-                for option in ("usrquota", "grpquota"):
+                for option in ROOT_QUOTA_OPTIONS:
                     if option not in options:
                         options.append(option)
                         changed = True
@@ -57,8 +59,14 @@ def configure_quotas(state: SetupState) -> None:
     state.mark("quotas")
 
 
-def enable_quotas() -> None:
-    run("quotacheck", "-cug", "/")
+def enable_quotas(quota_root: Path = Path("/")) -> None:
+    if not quota_root.is_absolute():
+        raise ValueError("Quota root must be an absolute path.")
+    # Rebuild accounting files only when missing. Rechecking every boot tries
+    # to remount the live root read-only and can fail once services are active.
+    quota_files = (quota_root / "aquota.user", quota_root / "aquota.group")
+    if not all(path.is_file() for path in quota_files):
+        run("quotacheck", "-cugm", str(quota_root))
     run("quotaon", "-av")
 
 

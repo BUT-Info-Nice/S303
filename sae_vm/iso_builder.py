@@ -83,7 +83,7 @@ def _needs_rebuild(settings: VMSettings, role: str, backend: str, preseed: Path,
     if not iso_is_valid(settings, output):
         return True
     dependencies = [preseed, settings.iso, SCRIPT_DIR / "install-vm.sh"]
-    if role == "server":
+    if role == "server" and os.environ.get("SAE_VM_MINIMAL_SERVER") != "1":
         dependencies += [Path(os.environ.get("SETUP_SERVER", SCRIPT_DIR / "setup-server.sh")),
                          Path(os.environ.get("DB_SCHEMA", SCRIPT_DIR / "../../projet/back/config/database.sql")),
                          SCRIPT_DIR / "../../sae_provision/__init__.py"]

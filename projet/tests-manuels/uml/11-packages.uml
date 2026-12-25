@@ -1,0 +1,41 @@
+@startuml
+title Packages — organisation PHP et dépendances principales
+
+left to right direction
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam linetype ortho
+skinparam packageStyle rectangle
+
+package "Navigateur" as Browser {
+  [Pages / CSS] as Pages
+  [JavaScript natif] as JS
+}
+package "Entrée HTTP" as Http {
+  [back/public/index.php] as Entry
+  [Core / Router] as Router
+}
+package "Application PHP" as App {
+  [Controllers] as Controllers
+  [Core / Auth, Security] as Security
+  [Models] as Models
+  [Services] as Services
+  [Views / templates PHP] as Views
+}
+database "MariaDB" as DB
+
+JS --> Entry : requêtes HTTP / JSON
+Entry --> Router
+Router --> Controllers
+Controllers --> Security
+Controllers --> Models
+Controllers --> Services
+Controllers --> Views : pages PHP
+Models --> DB : PDO
+
+legend bottom
+Vue simplifiée : certains contrôleurs exécutent aussi des requêtes SQL directes. Les opérations système de provisioning ne sont pas réputées actives sans preuve dédiée.
+endlegend
+@enduml

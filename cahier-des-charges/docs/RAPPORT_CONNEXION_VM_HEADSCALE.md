@@ -9,6 +9,9 @@
 
 ## 1. Synthèse exécutive
 
+> **Ajout de périmètre — captures réseau du 24 décembre 2026 :** deux captures `ip a` fournies ultérieurement montrent serveur `enp0s3=10.0.2.15/24`, `enp0s8=192.168.100.1/24` et client `enp0s3=10.0.2.15/24`, `enp0s8=192.168.100.2/24`. Elles sont référencées dans [les preuves terminal](../../projet/tests-manuels/PREUVES_TERMINAL.md). Elles ne montrent pas l'interface Tailscale et leur `enp0s8` diffère du `192.168.56.10/24` rapporté pour le serveur dans le contexte historique ci-dessous. Elles sont donc consignées comme une observation distincte, sans conclure que les deux descriptions représentent le même instantané de configuration. La capture Apache associée montre les VHosts d'exemple et non `sae.conf`.
+
+
 Les hôtes physiques communiquaient déjà sur le réseau Headscale : le ThinkPad était `100.64.0.2` et le HP EliteDesk `100.64.0.1`. Cette connectivité ne rendait pas automatiquement les VM joignables entre elles : chaque VM est un nœud réseau distinct.
 
 La solution retenue a été d’installer/activer Tailscale **dans chaque VM** et de les inscrire au même serveur Headscale, à l’adresse de contrôle `https://headscale.dress-shot.app`.

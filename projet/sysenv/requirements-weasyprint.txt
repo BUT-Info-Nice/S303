@@ -1,0 +1,2 @@
+WeasyPrint>=70,<71
+Markdown>=3.7,<4

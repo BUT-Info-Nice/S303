@@ -217,9 +217,13 @@ svg {
 .primary-nav a:not(.btn)[aria-current='page'] {
   font-weight: 600;
 }
+.primary-nav .nav-admin,
 .primary-nav .nav-client {
   flex: 0 0 auto;
   margin-left: 4px;
+}
+.primary-nav .nav-admin {
+  color: var(--text);
 }
 .primary-nav .nav-client[aria-current='page'] {
   box-shadow: 0 0 0 2px var(--blue-100);
@@ -230,6 +234,61 @@ svg {
   gap: 8px;
   flex: 0 0 auto;
 }
+.cart-shortcut,
+.notification-shortcut {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color .15s, background-color .15s, border-color .15s;
+}
+.cart-shortcut:hover,
+.notification-shortcut:hover {
+  color: var(--accent);
+  background: var(--blue-50);
+  border-color: var(--blue-100);
+  text-decoration: none;
+}
+.cart-shortcut:focus-visible,
+.notification-shortcut:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .24);
+  outline-offset: 2px;
+}
+.cart-shortcut > .icon,
+.notification-shortcut > .icon { width: 20px; height: 20px; }
+/* Stack the alternate cart glyphs in one cell; grid auto-placement otherwise puts them on separate rows. */
+.cart-shortcut > .icon { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); }
+.cart-shortcut > .icon[hidden] { display: none; }
+.cart-shortcut.has-items .cart-icon-filled { color: #111827; }
+.notification-shortcut.has-notifications { color: #111827; }
+.notification-shortcut.has-notifications .icon-bell path { fill: currentColor; }
+.cart-count,
+.notification-count-bubble {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cart-count[hidden],
+.notification-count-bubble[hidden] { display: none; }
 .pill {
   display: inline-flex;
   align-items: center;
@@ -560,6 +619,117 @@ h4 {
   opacity: 0.5;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+.checkout-cart-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text);
+  font-size: .95rem;
+}
+.checkout-cart-table th,
+.checkout-cart-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.checkout-cart-table thead th {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: .82rem;
+  font-weight: 700;
+}
+.checkout-cart-table tfoot th,
+.checkout-cart-table tfoot td {
+  border-bottom: 0;
+  font-weight: 750;
+}
+.checkout-cart-table tfoot td { white-space: nowrap; }
+.checkout-remove-button {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #b91c1c;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.checkout-remove-button:hover {
+  background: #b91c1c;
+  box-shadow: 0 2px 6px rgba(185, 28, 28, .25);
+  transform: translateY(-1px);
+}
+.checkout-remove-button:focus-visible {
+  outline: 3px solid rgba(220, 38, 38, .25);
+  outline-offset: 2px;
+}
+.checkout-remove-button:disabled { opacity: .6; cursor: wait; }
+.checkout-remove-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+@media (max-width: 640px) {
+  .checkout-cart-table { font-size: .82rem; }
+  .checkout-cart-table th,
+  .checkout-cart-table td { padding: 10px 7px; }
+}
+
+/* Actions du panier : tailles, contraste et états cohérents avec les CTA du site. */
+#add-offer.btn,
+#make-quote.btn,
+#place-order.btn {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, .08);
+}
+#add-offer.btn,
+#make-quote.btn-secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+#add-offer.btn:hover,
+#make-quote.btn-secondary:hover {
+  border-color: #93c5fd;
+  background: var(--blue-50);
+  color: #1d4ed8;
+}
+#place-order.btn-primary {
+  border: 1px solid #1d4ed8;
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 2px 4px rgba(30, 64, 175, .18), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+#place-order.btn-primary:hover {
+  border-color: #1e40af;
+  background: #1d4ed8;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, .24);
+  transform: translateY(-1px);
+}
+#add-offer.btn:focus-visible,
+#make-quote.btn:focus-visible,
+#place-order.btn:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .25);
+  outline-offset: 2px;
+}
+#add-offer.btn:disabled,
+#make-quote.btn:disabled,
+#place-order.btn:disabled {
+  opacity: .55;
+  transform: none;
+  box-shadow: none;
 }
 
 /* ---------- Badges & états ---------- */

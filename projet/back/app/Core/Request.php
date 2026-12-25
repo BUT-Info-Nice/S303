@@ -14,10 +14,30 @@ class Request
     {
         $this->method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
-        // on retire le préfixe /api
-        $prefix = '/api';
-        if (str_starts_with($uri, $prefix)) {
-            $uri = substr($uri, strlen($prefix));
+        $uri = rtrim($uri, '/') ?: '/';
+
+        // Apache conserve souvent l'URI publique originale dans REQUEST_URI après
+        // une réécriture interne (.htaccess) vers /api/pages/{page}. Normaliser
+        // ces routes ici évite que le routeur reçoive /offres ou / au lieu de
+        // /pages/offres ou /pages/home.
+        if ($uri === '/api' || str_starts_with($uri, '/api/')) {
+            $uri = substr($uri, strlen('/api')) ?: '/';
+        } else {
+            $publicPages = [
+                '/' => '/pages/home',
+                '/offres' => '/pages/offres',
+                '/serveurs' => '/pages/serveurs',
+                '/domaines' => '/pages/domaines',
+                '/docs' => '/pages/docs',
+                '/contact' => '/pages/contact',
+                '/espace-client' => '/pages/login',
+                '/espace-client/tableau-de-bord' => '/pages/dashboard',
+                '/espace-client/commande' => '/pages/checkout',
+                '/inscription' => '/pages/register',
+                '/admin' => '/pages/admin',
+                '/admin/factures' => '/pages/admin-factures',
+            ];
+            $uri = $publicPages[$uri] ?? $uri;
         }
         $this->uri = rtrim($uri, '/') ?: '/';
         $this->query = $_GET;

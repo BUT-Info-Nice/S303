@@ -1,0 +1,55 @@
+@startuml
+title Extensions du schéma — migrations
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam packageStyle rectangle
+hide methods
+entity clients {
+  * id : INT <<PK>>
+}
+entity factures {
+  * id : INT <<PK>>
+  --
+  numero : UNIQUE
+  rappel_count : INT
+}
+entity client_notifications {
+  * id : INT <<PK>>
+  --
+  client_id : FK
+  title : VARCHAR
+  message : TEXT
+  read_at : DATETIME
+}
+entity avoirs {
+  * id : INT <<PK>>
+  --
+  facture_id : FK
+  numero : UNIQUE
+  montant_ttc : DECIMAL
+}
+entity admin_audit_log {
+  * id : INT <<PK>>
+  --
+  actor : VARCHAR
+  action : VARCHAR
+  entity_id : VARCHAR
+  details : JSON
+}
+entity admin_campaign_controls {
+  * id : INT <<PK>>
+  --
+  campaign_id : UNIQUE
+  reason : TEXT
+  status : VARCHAR
+}
+clients ||--o{ client_notifications : cascade selon DDL
+factures ||--o{ avoirs : cascade selon DDL
+admin_audit_log .. clients : identifiants textuels, pas FK
+admin_campaign_controls .. clients : aucune FK métier
+note bottom: Présentation logique; dates et détails exacts dépendent des migrations du dépôt.
+@enduml

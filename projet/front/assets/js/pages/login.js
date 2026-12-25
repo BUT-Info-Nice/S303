@@ -33,6 +33,17 @@
     return;
   }
 
+  // Si une session est déjà active, ne pas laisser l’utilisateur sur l’écran de connexion.
+  api.auth.me().then(function () {
+    window.location.replace('/espace-client/tableau-de-bord');
+  }).catch(function () {
+    // Une session absente ou expirée est normale sur la page de connexion.
+    var checkMessage = document.getElementById('login-session-check');
+    var loginSection = document.getElementById('login-section');
+    if (checkMessage) checkMessage.hidden = true;
+    if (loginSection) loginSection.hidden = false;
+  });
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     hideAlert();
@@ -55,7 +66,11 @@
         window.location.assign('/espace-client/tableau-de-bord');
       })
       .catch(function (error) {
-        showAlert('Connexion impossible : ' + api.error.message(error));
+        if (api.error.isUnauthorized(error)) {
+          showAlert('Identifiants invalides ou accès désactivé. Si votre accès a été suspendu par la modération, contactez le support.');
+        } else {
+          showAlert('Connexion impossible : ' + api.error.message(error));
+        }
       })
       .finally(function () {
         if (submit) {

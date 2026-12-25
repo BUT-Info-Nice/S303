@@ -1,0 +1,44 @@
+@startuml
+title Composants — application PHP réellement identifiée
+
+left to right direction
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #1769AA
+skinparam linetype ortho
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+component "Navigateur" as Browser
+package "Entrée HTTP" {
+  component "Apache / rewrite" as Apache
+  component "public/index.php" as Entry
+  component "Router" as Router
+}
+package "Application PHP" {
+  component "Controllers" as Controllers
+  component "Auth / Security" as Security
+  component "Models" as Models
+  component "Services" as Services
+  component "View / templates PHP" as Views
+}
+database "MariaDB" as DB
+component "FacturePdf / TCPDF\n(facultatif)" as PDF
+
+Browser --> Apache : HTTP(S) / fetch
+Apache --> Entry
+Entry --> Router
+Router --> Controllers
+Controllers --> Security
+Controllers --> Models
+Controllers --> Services
+Controllers --> Views : pages
+Models --> DB : PDO
+Services --> PDF : génération si disponible
+
+legend bottom
+Certaines routes admin conservent des requêtes SQL directes : la séparation MVC reste perfectible.
+Le statut applicatif du provisioning ne prouve pas une opération système réellement exécutée.
+endlegend
+@enduml

@@ -14,7 +14,7 @@ try:
 except ImportError as error:  # pragma: no cover
     raise SystemExit("Install browser tests: python -m pip install -e '.[browser-test]' && python -m playwright install chromium") from error
 
-BASE = os.getenv("SAE_BASE_URL", "http://datamining.sae.fr").rstrip("/")
+BASE = os.getenv("SAE_BASE_URL", "http://dataminer.sae.fr").rstrip("/")
 EMAIL = os.getenv("SAE_TEST_EMAIL", "client@webclient.fr")
 PASSWORD = os.getenv("SAE_TEST_PASSWORD", "")
 
@@ -92,8 +92,7 @@ def main(case: str) -> int:
                 response = page.goto(urljoin(BASE + "/", "inscription"), wait_until="domcontentloaded", timeout=35_000)
                 status = response.status if response else "aucune réponse"
                 try:
-                    page.wait_for_function("window.SAERouter && !document.documentElement.hasAttribute('data-route-loading')", timeout=15_000)
-                    page.locator("#register-form").wait_for(timeout=5_000)
+                    page.locator("#register-form").wait_for(timeout=15_000)
                 except Exception as error:
                     excerpt = re.sub(r"\s+", " ", page.locator("body").inner_text())[:300]
                     print(f"ÉCHEC AUTH-19 interface — URL={page.url}, HTTP={status}, titre={page.title()!r}, contenu={excerpt!r}; {error}", file=sys.stderr)
@@ -234,8 +233,24 @@ def main(case: str) -> int:
                 except Exception as error:
                     alert_text = page.locator('[role="alert"]').inner_text() if page.locator('[role="alert"]').count() else "aucun message d’erreur affiché"
                     raise RuntimeError(f"Connexion sans redirection; URL={page.url}, message={alert_text!r}") from error
-                page.locator("#client-email").wait_for(timeout=12_000)
-                ok("connexion valide ouvre le dashboard", page.locator("#client-email").inner_text().strip().lower() == EMAIL.lower())
+                # The dashboard shell contains a placeholder in #client-email before
+                # its asynchronous API request completes. Wait for the authenticated
+                # identity itself, not merely for that always-present node.
+                try:
+                    page.wait_for_function(
+                        "expected => (document.querySelector('#client-email')?.textContent || '').trim().toLowerCase() === expected",
+                        timeout=15_000,
+                        arg=EMAIL.lower(),
+                    )
+                except Exception as error:
+                    actual = page.locator("#client-email").inner_text().strip() if page.locator("#client-email").count() else "<absent>"
+                    alert = page.locator("#dashboard-alert").inner_text().strip() if page.locator("#dashboard-alert").count() else ""
+                    raise RuntimeError(
+                        f"Dashboard non alimenté par l’identité attendue; URL={page.url}, "
+                        f"#client-email={actual!r}, alerte={alert!r}"
+                    ) from error
+                actual_email = page.locator("#client-email").inner_text().strip().lower()
+                ok("connexion valide ouvre le dashboard", actual_email == EMAIL.lower(), f"attendu={EMAIL.lower()!r}, reçu={actual_email!r}")
                 if case == "AUTH-16":
                     after_cookies = context.cookies()
                     session_after = next((cookie["value"] for cookie in after_cookies if cookie["name"] == "PHPSESSID"), "")
