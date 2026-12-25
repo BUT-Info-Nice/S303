@@ -1,0 +1,5 @@
+"""Unique browser test entry point for CLI-09."""
+from browser_support import run_case
+
+if __name__ == "__main__":
+    raise SystemExit(run_case("CLI-09"))

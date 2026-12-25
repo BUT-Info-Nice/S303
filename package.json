@@ -1,0 +1,12 @@
+{
+  "name": "sae-s303-frontend",
+  "private": true,
+  "scripts": {
+    "format": "prettier --write \"projet/front/**/*.{html,css,js}\" \"index.html\" \"cahier-des-charges/DA.html\"",
+    "format:check": "prettier --check \"projet/front/**/*.{html,css,js}\" \"index.html\" \"cahier-des-charges/DA.html\""
+  },
+  "devDependencies": {
+    "@prettier/plugin-php": "^0.22.4",
+    "prettier": "^3.5.3"
+  }
+}

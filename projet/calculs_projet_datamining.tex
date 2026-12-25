@@ -1,0 +1,157 @@
+% Section autonome à intégrer au rapport DataMining.
+% Compilation : pdflatex calculs_projet_datamining.tex (deux passes pour le sommaire).
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\geometry{margin=2.3cm}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+\title{Fiche de référence — calculs métier de DataMining}
+\author{Rapport SAE S3.03}
+\date{Décembre 2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Objet et périmètre}
+Cette fiche présente les calculs financiers et quantitatifs visibles dans le code du projet DataMining : prix du catalogue, lignes de panier, TVA, total TTC, facture/avoir, quotas et dates de renouvellement. Les formules sont écrites de manière lisible afin de pouvoir expliquer une valeur à l’oral. Elles décrivent le code observé et ses limites; elles ne constituent ni une politique comptable certifiée, ni une preuve qu’un paiement bancaire ou un service externe a réellement été exécuté.
+
+Les références principales sont \texttt{projet/back/app/Controllers/OrderController.php}, \texttt{Models/Commande.php}, \texttt{Models/Facture.php}, \texttt{Controllers/AdminInvoiceController.php}, \texttt{Services/Provisionner.php}, \texttt{Services/FacturePdf.php} et la constante \texttt{TVA\_RATE = 20.0} dans \texttt{config/config.php}. Le DDL pertinent est \texttt{projet/back/config/database.sql}.
+
+\section{Notations et unités}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Symbole & Signification \\
+\midrule
+$P_i$ & prix unitaire hors taxe (HT) de l’offre $i$, en euros \\
+$q_i$ & quantité entière de l’offre $i$ \\
+$L_i$ & montant HT de la ligne $i$ \\
+$H$ & total HT de la commande \\
+$r$ & taux de TVA en pourcentage; le projet fixe actuellement $r=20$ \\
+$V$ & montant de TVA \\
+$T$ & total toutes taxes comprises (TTC) \\
+$\operatorname{arr}_2(x)$ & arrondi à deux chiffres après la virgule \\
+\bottomrule
+\end{tabularx}
+
+Les prix et montants sont exprimés en euros. Les colonnes SQL correspondantes utilisent \texttt{DECIMAL(10,2)}. Les quotas catalogue sont des nombres entiers; \texttt{espace\_mo} est le champ nommé dans le schéma (malgré son suffixe \texttt{mo}, l’interface et les ressources doivent être vérifiées avant d’interpréter les conversions d’unité). Les champs serveur sont notamment \texttt{cpus}, \texttt{ram\_go} et \texttt{stockage\_go}.
+
+\section{Calcul du prix d’une commande}
+\subsection{Montant d’une ligne}
+Pour une offre de prix unitaire HT $P_i$ commandée en quantité $q_i$ :
+\[
+ L_i = \operatorname{arr}_2(P_i\times q_i).
+\]
+Le contrôleur de commande borne la quantité minimale à 1 lorsqu’il calcule le devis. Le modèle de commande utilise également une quantité minimale de 1 dans le total enregistré. La validation métier des limites de quantité doit cependant être considérée séparément du calcul.
+
+\subsection{Total HT}
+Pour $n$ lignes :
+\[
+ H = \operatorname{arr}_2\left(\sum_{i=1}^{n}L_i\right).
+\]
+\subsection{TVA et total TTC}
+Avec le taux configuré $r=20\%$ :
+\[
+ V = \operatorname{arr}_2\left(H\times\frac{r}{100}\right),
+ \qquad T=\operatorname{arr}_2(H+V).
+\]
+Forme équivalente avant arrondis : $T=H(1+r/100)=1.20H$. Les montants affichés sur les documents sont formatés sur deux décimales.
+
+\subsection{Exemple vérifiable}
+Le catalogue contient l’offre \texttt{hw-s} à 5,00~€ HT. Pour deux unités :
+\begin{align*}
+ L_1 &= \operatorname{arr}_2(5{,}00\times2)=10{,}00\text{ € HT},\\
+ H &= 10{,}00\text{ €},\\
+ V &= \operatorname{arr}_2(10{,}00\times0{,}20)=2{,}00\text{ €},\\
+ T &= 10{,}00+2{,}00=12{,}00\text{ € TTC}.
+\end{align*}
+Un cas multi-lignes illustratif : 2 unités à 5,00~€ HT et 1 unité à 20,00~€ HT donnent $H=30,00$~€, $V=6,00$~€ et $T=36,00$~€.
+
+\subsection{Point de vigilance : arrondis actuellement appliqués}
+Le devis dans \texttt{OrderController::quote} arrondit chaque ligne puis calcule la TVA arrondie sur le total. En revanche, \texttt{Commande::createWithLignes} calcule le total à partir des valeurs flottantes, puis enregistre le TTC sans appeler explicitement \texttt{round}. Les colonnes SQL décimales peuvent ensuite convertir la valeur, mais le comportement exact dépend de la base et du chemin d’écriture. Il faut donc tester les cas à fractions de centime et aligner devis, commande, facture et PDF sur une même règle d’arrondi avant de qualifier les montants de comptablement fiables. Une implémentation robuste effectue les calculs en centimes entiers ou avec une bibliothèque décimale, et centralise la règle.
+
+\section{Factures, avoirs et échéances}
+\subsection{Création de facture}
+Le modèle facture reçoit un montant HT $H$ et calcule, dans le code observé :
+\[
+ \text{montant\_ht}=H,\qquad
+ \text{montant\_ttc}=H\left(1+\frac{r}{100}\right).
+\]
+La date d’émission est la date du jour du serveur. L’échéance est calculée à \texttt{date d’émission + 30 jours}. Le numéro est construit selon le motif \texttt{F-AAAA-NNNN}, à partir du maximum numérique observé pour l’année, avec remplissage sur quatre chiffres. La concurrence de créations simultanées doit être couverte par la contrainte unique et une stratégie de reprise : calculer le prochain numéro par lecture du maximum, seul, n’est pas une garantie de séquence sans collision en présence d’écritures concurrentes.
+
+Le type de facture peut être ponctuel, mensuel ou annuel; ce champ catégorise la facture, mais le code ne montre pas un calcul automatique de prorata ou de périodicité de facturation à partir de ce libellé.
+
+\subsection{Avoir}
+Lors de l’émission d’un avoir, le montant TTC saisi $T_a$ doit être strictement positif et ne pas dépasser le TTC de la facture d’origine. Le HT de l’avoir est calculé par :
+\[
+ H_a=\operatorname{arr}_2\left(\frac{T_a}{1+r/100}\right).
+\]
+Avec $T_a=12,00$~€ et $r=20\%$, $H_a=10,00$~€. Le motif est obligatoire et limité à 500 caractères dans le contrôleur inspecté. Le contrôle applicatif observé compare au montant total de la facture; il ne suffit pas, à lui seul, à garantir que plusieurs avoirs cumulés ne dépassent jamais la facture. Ce cumul doit être contrôlé en transaction si la règle métier l’exige.
+
+\section{Provisionnement, quantité et quotas}
+Le provisionneur crée une occurrence de service par unité commandée. Dans ce chemin, la quantité est bornée entre 1 et 100 :
+\[
+ q_{\mathrm{prov}}=\min(100,\max(1,\operatorname{entier}(q))).
+\]
+Ainsi une quantité supérieure à 100 ne produit pas plus de 100 services pour cette ligne par cet algorithme; il s’agit d’une limite technique du provisionnement, non d’une règle tarifaire de remise.
+
+Les propriétés de l’offre (par exemple espace, courriels, bases, CPU, RAM et stockage) sont copiées dans les données de ressource du service selon le type. Elles représentent des quotas/configurations déclaratifs. En mode simulation, la création d’une ligne en base ne prouve pas qu’un compte Linux, un serveur, un domaine public, une boîte mail ou une base distante a réellement été créé.
+
+\section{Dates de renouvellement}
+Pour les services provisionnés, la date initiale est calculée à partir de la date courante du serveur :
+\[
+ R=\begin{cases}
+ \text{date courante}+1\text{ an},&\text{si type d’offre = domaine},\\
+ \text{date courante}+1\text{ mois},&\text{sinon}.
+ \end{cases}
+\]
+La règle observée ne tient pas compte du champ \texttt{offres.periode} pour distinguer une offre mensuelle d’une offre annuelle. Il faut donc éviter d’affirmer que toutes les offres annuelles sont renouvelées annuellement; c’est une limite à traiter dans le code ou à présenter explicitement comme règle actuelle.
+
+\section{Indicateurs d’administration}
+Le contrôleur de synthèse administrative calcule notamment :
+\begin{itemize}
+ \item recettes mensuelles : somme de \texttt{montant\_ttc} des factures au statut payé dont la date d’émission est dans le mois courant;
+ \item recettes annuelles : somme TTC des factures payées dont l’année d’émission est l’année courante;
+ \item créances échues : regroupement des factures impayées par différence entre la date courante et l’échéance, en tranches affichées \texttt{0--30}, \texttt{31--60} et \texttt{60+} jours.
+\end{itemize}
+Ces indicateurs sont des sommes/agrégations de factures selon leur statut et leurs dates, pas une mesure de trésorerie bancaire. La requête d’ancienneté utilise des bornes SQL qui méritent un test sur les valeurs exactement à 30 et 60 jours; la définition des intervalles peut nécessiter un ajustement pour supprimer toute ambiguïté aux frontières.
+
+\section{Ce qui n’est pas calculé par l’application}
+Le dépôt observé ne permet pas d’affirmer le calcul d’un paiement réel, de commissions bancaires, de remise commerciale automatique, de prorata, de pénalités légales, de coûts d’exploitation, de conversion de devise, de réservation auprès d’un registrar, ou de facturation récurrente réellement déclenchée à chaque période. Le paiement de démonstration est simulé. Le taux de TVA de 20\% est une constante de l’application et ne doit pas être présenté comme une analyse de conformité fiscale.
+
+\section{Questions fréquentes à l’oral}
+\begin{description}
+ \item[Comment passe-t-on du HT au TTC ?] Le projet applique un taux configuré de 20\% : TVA = HT multiplié par 0,20; TTC = HT + TVA, sous réserve de la règle d’arrondi.
+ \item[Pourquoi enregistrer le HT et le TTC ?] Pour conserver les deux montants utilisés par le panier, la facture et les agrégats administratifs; leur cohérence doit être couverte par des tests.
+ \item[Que signifie un quota d’offre ?] C’est une limite/configuration associée au service; en simulation, sa présence en base ne prouve pas l’application effective d’une limite sur une infrastructure externe.
+ \item[Une offre annuelle se renouvelle-t-elle automatiquement après un an ?] Le schéma a un champ de période, mais la logique de renouvellement consultée distingue les domaines et tous les autres services; il ne faut pas prétendre à une prise en charge annuelle complète.
+ \item[Le paiement est-il réellement encaissé ?] Non : le parcours de démonstration marque la commande/facture payée sans intégration bancaire réelle.
+ \item[Comment prouver un résultat ?] Donner la version/commit, l’environnement, les données de test, la commande ou le scénario, la sortie observée et la preuve expurgée; une formule dans le rapport n’est pas une preuve d’exécution.
+\end{description}
+
+\section{Tests de calcul recommandés}
+Pour chaque calcul, vérifier au minimum : zéro, valeur nominale, limite de quantité, quantité supérieure à 100 pour le provisionneur, montants à deux décimales, produit donnant une fraction de centime, ligne multiple, taux de TVA configuré, arrondi de facture/avoir, échéances au changement de mois et d’année, dates bissextiles, période annuelle, collision de numéros de facture et bornes exactes des tranches de retard. Les tests financiers doivent comparer devis, lignes enregistrées, commande, facture et représentation PDF; ils ne doivent pas uniquement vérifier un composant isolé.
+
+\section{Sources internes}
+\begin{itemize}
+ \item \texttt{projet/back/config/config.php} : constante du taux de TVA.
+ \item \texttt{projet/back/app/Controllers/OrderController.php} : calcul du devis et orchestration de commande.
+ \item \texttt{projet/back/app/Models/Commande.php} : enregistrement des lignes et totaux.
+ \item \texttt{projet/back/app/Models/Facture.php} : numéro, date d’échéance et montant TTC.
+ \item \texttt{projet/back/app/Controllers/AdminInvoiceController.php} : contrôle et calcul du HT d’un avoir.
+ \item \texttt{projet/back/app/Services/Provisionner.php} : quantité provisionnée, ressources et renouvellement.
+ \item \texttt{projet/back/app/Services/FacturePdf.php} : affichage des lignes et de la TVA.
+ \item \texttt{projet/back/app/Controllers/AdminManagementController.php} : indicateurs financiers de l’administration.
+ \item \texttt{projet/back/config/database.sql} : précision des colonnes monétaires et structure du catalogue.
+\end{itemize}
+
+\end{document}

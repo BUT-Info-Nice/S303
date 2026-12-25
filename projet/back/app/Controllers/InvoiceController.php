@@ -21,6 +21,35 @@ class InvoiceController extends Controller
         $this->json(['invoice' => $facture]);
     }
 
+    public function send(Request $request, array $params): void
+    {
+        $client = $this->requireAuth();
+        $id = (int) ($params['id'] ?? 0);
+        $invoice = (new Facture())->find($id);
+        if (!$invoice || (int) $invoice['client_id'] !== (int) $client['id']) {
+            $this->error('Facture introuvable.', 404);
+        }
+        $email = (string) ($client['email'] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->error('Adresse courriel de facturation invalide.', 422);
+        }
+        $pdfPath = (string) ($invoice['pdf_path'] ?? '');
+        if ($pdfPath === '' || !is_file($pdfPath)) {
+            $pdfPath = (new FacturePdf())->generer($invoice, $client, [
+                ['description' => 'Facture ' . $invoice['numero'], 'qte' => 1,
+                 'prix_ht' => (float) $invoice['montant_ht'], 'total_ht' => (float) $invoice['montant_ht']],
+            ]);
+            (new Facture())->update($id, ['pdf_path' => $pdfPath]);
+        }
+        $event = (new FactureNotification())->record([
+            'type' => 'invoice_delivery_requested', 'invoice_id' => $id,
+            'recipient' => $email, 'pdf_path' => $pdfPath,
+            'delivery' => 'notification_recorded',
+        ]);
+        $this->json(['notification' => ['status' => 'recorded', 'recipient' => $email,
+            'event_id' => $event['event_id'], 'pdf_path' => $pdfPath]], 201);
+    }
+
     public function pdf(Request $request, array $params): void
     {
         $client = $this->requireAuth();

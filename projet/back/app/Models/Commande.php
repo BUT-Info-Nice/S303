@@ -8,10 +8,16 @@ class Commande extends Model
 
     public function createWithLignes(int $clientId, array $lignes): array
     {
-        $totalHt = array_sum(array_column($lignes, 'prix_ht'));
+        $totalHt = array_sum(array_map(
+            static fn(array $ligne): float => (float) $ligne['prix_ht'] * max(1, (int) ($ligne['qte'] ?? 1)),
+            $lignes
+        ));
         $reference = 'DM-' . strtoupper(bin2hex(random_bytes(4)));
 
-        $this->db->beginTransaction();
+        $ownsTransaction = !$this->db->inTransaction();
+        if ($ownsTransaction) {
+            $this->db->beginTransaction();
+        }
         try {
             $id = $this->create([
                 'client_id' => $clientId,
@@ -25,10 +31,14 @@ class Commande extends Model
                     [$id, $ligne['offre_id'], $ligne['qte'], $ligne['prix_ht'], isset($ligne['options']) ? json_encode($ligne['options']) : null]
                 );
             }
-            $this->db->commit();
+            if ($ownsTransaction) {
+                $this->db->commit();
+            }
             return $this->find($id);
         } catch (Throwable $e) {
-            $this->db->rollBack();
+            if ($ownsTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }

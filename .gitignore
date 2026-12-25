@@ -1,5 +1,17 @@
 # Données runtime du back-end (compteurs de limitation, factures, etc.)
 /projet/back/storage/
+/artifacts/
+
+# Captures Playwright destinées au rapport (peuvent contenir des données d'écran)
+/projet/tests-manuels/captures-rapport/*
+!/projet/tests-manuels/captures-rapport/README.md
+
+# Environnement Python du CLI
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+/vendor/
 
 # Artefacts générés par l'installation des VM VirtualBox et QEMU
 /cahier-des-charges/scripts/build/

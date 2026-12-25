@@ -2,8 +2,8 @@
 
 Projet SAE S3.01 (IUT de Nice, 2026-2027). **Deux projets distincts**, construits de A à Z, sans Git (faits directement dans l'espace de travail) :
 
-- **`front/`** — front-end (HTML5 + CSS3 + JS/jQuery), **suivant la Direction Artistique complète** (`docs/DA.md` / `DA.html`).
-- **`back/`** — back-end PHP **MVC maison** (**pas de framework**, comme l'impose le sujet).
+- **`front/`** — ressources statiques CSS/JavaScript et sources historiques de contenu; les routes HTML de pages redirigent vers les templates PHP côté serveur.
+- **`back/`** — back-end PHP **MVC maison** (**pas de framework**), incluant le routeur, `PageController` et les templates serveur sous `app/Views/pages/`.
 
 ## Structure
 
@@ -25,7 +25,7 @@ projet/
 │       │   └── pages.css           # Styles de pages
 │       └── js/
 │           ├── api.js               # Client API (fetch)
-│           ├── app.js               # Interactions globales (thème, recherche, onglets, pagination, modale, toast)
+│   ├── app.js               # Interactions globales (thème, recherche, onglets, pagination, modale, toast)
 │           └── pages/home.js        # Chargement offres
 └── back/                  # Back-end PHP MVC (pas de framework)
     ├── public/
@@ -34,16 +34,17 @@ projet/
     ├── app/
     │   ├── Core/          # Router, Controller, Model, Database, Request, Response, View, Auth, Security
     │   ├── Controllers/   # Auth, Offer, Service, Cart, Order, Dashboard, Invoice
-    │   ├── Models/        # Client, Offre, Commande, Service, Domaine, Facture
-    │   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF facultatif)
+│   ├── Models/        # Client, Offre, Commande, Service, Domaine, Facture
+│   ├── Views/pages/   # Templates PHP rendus côté serveur
+│   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF + fallback PDF minimal)
     └── config/
         ├── config.php     # Configuration
         └── database.sql   # Schéma base de données + données de démo
 ```
 
-## Relations front ↔ back
+## Routes MVC et relations front ↔ back
 
-Le front communique avec le back via **fetch** sur `/api/*` (défini dans `assets/js/api.js` via `DATAMINING_CONFIG.apiBase`). Le back expose un REST JSON :
+Les routes de pages (`/`, `/offres`, `/espace-client`, etc.) sont réécrites par Apache vers `/api/pages/{page}`. `PageController` choisit une vue dans sa liste blanche et `Core/View.php` rend les templates PHP de `back/app/Views/pages/`. Les fichiers CSS/JavaScript restent des assets statiques; JavaScript gère l’interactivité et communique par **fetch** avec `/api/*`, qui expose le REST JSON :
 
 | Méthode | Route | Action |
 |---|---|---|
@@ -57,6 +58,9 @@ Le front communique avec le back via **fetch** sur `/api/*` (défini dans `asset
 | POST | `/api/orders` | Commande (paiement simulé), services enregistrés en base, facture |
 | GET | `/api/dashboard` | Synthèse espace client |
 | GET | `/api/invoices` · `/api/invoices/{id}/pdf` | Factures + PDF |
+| POST | `/api/invoices/{id}/send` | Enregistrer une notification de remise de facture |
+| GET/POST/DELETE | `/api/admin/*` | Console admin bearer-token : indicateurs, clients/services, catalogue, paiements, notifications, blocage de campagne, supervision du schéma et audit |
+| GET/POST | `/api/admin/invoices*` | Relances, statuts et avoirs protégés |
 | GET | `/api/search?q=` | Recherche globale |
 
 ## Cas d’utilisation, scénarios et parcours réellement livrés
@@ -83,10 +87,11 @@ La vue de l’architecture d’information dans [`DA.md`](../cahier-des-charges/
 
 ## Comportements réels et limites observées
 
-- **MVC sans framework** : le backend livré est une API PHP maison.
+- **MVC sans framework** : les pages HTML sont rendues par des templates PHP du backend (`PageController` → `View::render`); l’API JSON reste disponible sous `/api/*`.
 - **Commande et paiement** : le parcours marque le paiement comme simulé ; il n'intègre aucun prestataire ni donnée de carte.
 - **Provisionnement** : `Provisionner.php` enregistre des lignes de services en base, mais les commandes système sont commentées. Il ne crée pas réellement de comptes, boîtes mail, bases d'hébergement, zones DNS ou vhosts.
-- **Factures** : données de facture en base ; génération PDF seulement si TCPDF est installé. Les statuts applicatifs ne prouvent pas un encaissement réel.
+- **Factures** : données de facture en base ; PDF complet avec TCPDF, génération PDF minimal intégrée si TCPDF est absent. Les statuts applicatifs ne prouvent pas un encaissement réel; le fallback minimal n'est pas le modèle graphique complet. L'envoi client consigne une notification dans `back/storage/notifications/factures.jsonl` (ce n'est pas un transport SMTP).
+- **Console d’administration** : configurer `FACTURE_ADMIN_TOKEN` côté serveur avec un secret aléatoire (`openssl rand -hex 32`) et, facultativement, `FACTURE_ADMIN_ACTOR` pour nommer l’opérateur dans l’audit. Ouvrir `/admin` et saisir le jeton; le jeton reste en mémoire et est envoyé par Bearer à l’API. Ne jamais l’inclure dans le dépôt. Appliquer `back/migrations/20261222_facturation_avoirs.sql` (avoirs) et `back/migrations/20261220_admin_console.sql` (journal et blocage de campagnes) aux bases existantes. La console précise ses limites : les notifications administratives apparaissent dans le centre de notifications de l’Espace client (sans transport SMTP); le blocage de campagne ne pilote aucune passerelle externe, et la base client reste une ressource logique dans le schéma partagé. Appliquer aussi `back/migrations/20261220_client_notifications.sql` aux bases existantes.
 - **Infrastructure** : le script d’installation prévoit une sauvegarde rsync quotidienne et une rétention d’environ 180 jours, ainsi que des quotas mail. Leur mise en œuvre effective doit être vérifiée sur la VM déployée ; le dépôt ne prouve pas qu’un serveur de production est actif.
 
 ## Déploiement
@@ -96,7 +101,7 @@ La vue de l’architecture d’information dans [`DA.md`](../cahier-des-charges/
 Le serveur Debian 12 peut être installé et configuré automatiquement avec
 [`cahier-des-charges/docs/PRESEED_SERVER.md`](../cahier-des-charges/docs/PRESEED_SERVER.md) :
 Apache/PHP, MariaDB, BIND9, Postfix/Dovecot, sauvegardes, quotas et pare-feu.
-Le code source reste à déployer par SFTP/rsync après le premier démarrage. L’architecture actuelle sert déjà le front statique et l’API sur le même serveur ; l’analyse d’une cible avec API conteneurisée et sans VM de front séparée est décrite dans [`OPTIMISATION_INFRASTRUCTURE.md`](../cahier-des-charges/docs/benchmarks/OPTIMISATION_INFRASTRUCTURE.md).
+Le code source reste à déployer par SFTP/rsync après le premier démarrage. Apache sert les routes de pages via les templates PHP du backend et les fichiers CSS/JS comme ressources statiques; l’API est montée sur `/api`. La règle `.htaccess` du front doit être copiée au déploiement pour conserver ce routage.
 
 Le benchmark décisionnel détaillé PHP sans framework/Symfony/Laravel, qui rappelle l’interdiction du sujet et distingue les critères qualitatifs des mesures non exécutées, est dans [`BENCHMARK_BACKEND_PHP.md`](../cahier-des-charges/docs/benchmarks/BENCHMARK_BACKEND_PHP.md).
 

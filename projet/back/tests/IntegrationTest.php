@@ -138,6 +138,25 @@ class IntegrationTest extends TestCase
         $req = new Request();
         $this->assertSame('/auth/login', $req->uri, 'URI du request parsée sans préfixe /api');
 
+        // Apache conserve parfois l'URI publique originale après la réécriture interne.
+        foreach ([
+            '/' => '/pages/home',
+            '/offres' => '/pages/offres',
+            '/serveurs/' => '/pages/serveurs',
+            '/espace-client/tableau-de-bord' => '/pages/dashboard',
+            '/admin' => '/pages/admin',
+            '/admin/factures' => '/pages/admin-factures',
+        ] as $publicUri => $expectedUri) {
+            $_SERVER['REQUEST_URI'] = $publicUri;
+            $pageRequest = new Request();
+            $this->assertSame($expectedUri, $pageRequest->uri,
+                'route publique normalisée : ' . $publicUri);
+        }
+        $_SERVER['REQUEST_URI'] = '/api/offers';
+        $apiRequest = new Request();
+        $this->assertSame('/offers', $apiRequest->uri,
+            'les routes API conservent leur URI après retrait du préfixe');
+
         // Entrée hostile : le Request ne doit pas exécuter d'injection
         $_POST = ['email' => "x' OR '1'='1"];
         $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';

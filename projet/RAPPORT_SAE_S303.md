@@ -1,0 +1,2314 @@
+# Rapport de projet — Société DataMining
+
+**SAÉ S3.03 · Développement d'une application Web et de son infrastructure de laboratoire**
+**BUT Informatique · Semestre 3**
+**Étudiant :** Johan Polsinelli · **Groupe :** 3
+**Encadrant :** Erol Acundeger
+**Cadre :** travail individuel ou à 2 · **Édition :** décembre 2026
+
+## Remerciements
+
+Je remercie **Erol Acundeger**, notre encadrant, pour son accompagnement et ses retours au cours de ce projet. Je remercie également les enseignants du BUT Informatique pour les connaissances et méthodes mobilisées, ainsi que les personnes qui ont contribué aux échanges, essais et retours utiles à la réalisation de la SAÉ. Ces remerciements expriment ma reconnaissance et ne prétendent pas attribuer à chacun une contribution technique précise qui ne serait pas documentée. Ce document porte sur une SAÉ de projet et non sur un stage en entreprise; il n’y a donc pas de tuteur de stage ni de visite de stage à remercier.
+
+## Sommaire
+
+Le sommaire et sa pagination sont générés automatiquement dans la version PDF.
+
+## Table des figures
+
+La liste et la pagination des figures sont générées automatiquement dans la version PDF.
+
+## Glossaire
+
+Les définitions ci-dessous précisent le sens des termes techniques dans le contexte de ce rapport. Elles ne prétendent pas remplacer les normes, spécifications ou textes juridiques cités.
+
+- **AIPD (analyse d’impact relative à la protection des données)** : étude à réaliser lorsque le traitement est susceptible d’engendrer un risque élevé pour les droits et libertés; la décision de nécessité relève du responsable du traitement.
+- **API (Application Programming Interface)** : interface qui permet à un logiciel d’échanger des données et des opérations avec un autre. Dans ce projet, elle renvoie principalement du JSON.
+- **API REST** : API HTTP organisée autour de ressources et de méthodes HTTP. « REST » décrit un style d’architecture; utiliser HTTP ne suffit pas à démontrer une conformité complète à toutes ses contraintes.
+- **Apache HTTP Server** : serveur Web utilisé dans le laboratoire pour servir les pages, les ressources et transférer les requêtes vers PHP.
+- **Authentification** : vérification de l’identité déclarée d’un utilisateur, par exemple lors de la connexion.
+- **Autorisation** : contrôle de ce qu’un utilisateur authentifié a le droit de consulter ou modifier; elle doit être vérifiée pour chaque ressource, pas seulement à l’écran.
+- **Avoir** : document qui constate une correction/créance liée à une facture; la table `avoirs` conserve son numéro, son montant, son motif et sa facture associée.
+- **Base de données relationnelle** : système organisé en tables et relations, interrogé ici via MariaDB/MySQL et PDO.
+- **Backend / back-end** : partie serveur de l’application qui applique les règles métier, traite les requêtes et échange avec la base.
+- **Backup / sauvegarde** : copie destinée à la récupération après perte ou altération; la présence d’un fichier de sauvegarde n’est pas une preuve de restauration réussie.
+- **BIND9** : serveur DNS utilisé ou prévu dans l’environnement de laboratoire; une zone locale ou un test avec `/etc/hosts` ne prouve pas la résolution DNS publique.
+- **CSRF (Cross-Site Request Forgery)** : attaque qui tente de faire exécuter une action avec la session d’un utilisateur à son insu; le projet utilise des jetons CSRF sur des mutations.
+- **CRUD** : Create, Read, Update, Delete — création, lecture, modification et suppression d’objets. Les routes concrètes du projet ne proposent pas nécessairement chacune de ces opérations pour chaque ressource.
+- **CORS (Cross-Origin Resource Sharing)** : mécanisme navigateur qui encadre les requêtes entre origines différentes; ce n’est pas un contrôle d’authentification.
+- **Donnée personnelle** : information se rapportant à une personne physique identifiée ou identifiable au sens du RGPD; un e-mail ou une facture rattachée à un client peut en être une.
+- **DDL (Data Definition Language)** : instructions SQL de définition de schéma, par exemple `CREATE TABLE` et contraintes dans `database.sql`.
+- **Domaine / DNS** : nom de domaine lisible humainement et système de résolution de noms. L’enregistrement local en base ne réserve pas le nom auprès d’un registre.
+- **E2E (End-to-End, test de bout en bout)** : test d’un parcours complet à travers plusieurs composants, par exemple navigateur, API et base.
+- **Endpoint / route** : chemin HTTP associé à une méthode et à une fonction serveur, par exemple `GET /api/offers`.
+- **Fixture** : donnée préparée pour un test, généralement synthétique, isolée et nettoyée après exécution.
+- **FK (Foreign Key, clé étrangère)** : contrainte SQL qui impose une relation entre une colonne et une clé d’une autre table; une convention de nommage ne remplace pas une FK.
+- **Frontend / front-end** : interface exécutée dans le navigateur, composée ici principalement de HTML, CSS et JavaScript.
+- **Hash de mot de passe** : empreinte produite par une fonction adaptée et stockée à la place du mot de passe en clair; elle doit rester protégée comme donnée de compte.
+- **Headscale** : implémentation auto-hébergée du plan de contrôle Tailscale utilisée dans les essais documentés; ce n’est pas un serveur applicatif DataMining.
+- **Host-only** : réseau VirtualBox privé entre l’hôte et les VM associées; il n’est pas automatiquement routé vers Internet.
+- **HTTP / HTTPS** : protocoles de transfert Web; HTTPS ajoute TLS, mais un serveur qui répond en HTTPS n’a pas nécessairement un certificat approuvé par le client.
+- **IDOR (Insecure Direct Object Reference)** : défaut d’autorisation où un utilisateur peut consulter/modifier un objet d’un autre compte en changeant son identifiant.
+- **InnoDB** : moteur transactionnel de tables MySQL/MariaDB utilisé dans le DDL pour les relations et transactions.
+- **JSON** : format textuel structuré d’échange de données; les routes API du projet l’utilisent pour plusieurs réponses et requêtes.
+- **MariaDB** : système de gestion de base relationnelle choisi/configuré pour l’application; l’usage du pilote PDO MySQL ne démontre pas une compatibilité PostgreSQL.
+- **Migration** : changement versionné du schéma ou de données appliqué à une base existante pour faire évoluer sa structure.
+- **Mock (simulation de dépendance)** : réponse ou composant simulé pour isoler un test; un test mocké ne prouve pas le fonctionnement réel de l’API, de la base ou du service tiers.
+- **MVC (Model–View–Controller)** : organisation séparant l’accès/modèle de données, le rendu visuel et le traitement des requêtes; le projet met en œuvre une variante PHP maison.
+- **NAT (Network Address Translation)** : mode réseau qui permet notamment à la VM d’utiliser la connectivité de l’hôte; il ne crée pas à lui seul un accès entrant public.
+- **PDO (PHP Data Objects)** : interface PHP d’accès à des bases de données, utilisée par les modèles pour communiquer avec MariaDB/MySQL.
+- **PDF** : format de document portable; le service `FacturePdf` génère les factures avec TCPDF ou un fallback minimal.
+- **Playwright** : outil d’automatisation des navigateurs; les tests Python concernés simulent des actions réelles de navigateur, tandis que d’autres tests Python peuvent être unitaires ou système.
+- **Preseed** : mécanisme Debian qui fournit à l’installateur des réponses préconfigurées; dans ce projet, les fichiers distinguent serveur et poste client.
+- **Provisionnement** : création/configuration des ressources qui réalisent un service commandé; ici certaines opérations sont simulées ou enregistrées uniquement en base.
+- **Rate limit (limitation de débit/tentatives)** : restriction du nombre de requêtes ou tentatives par période, par exemple les essais de connexion.
+- **RGPD** : règlement (UE) 2016/679 relatif à la protection des personnes physiques à l’égard du traitement des données personnelles; le rapport décrit des écarts et ne déclare pas le projet conforme.
+- **RPO / RTO** : objectifs de reprise après incident; RPO décrit la perte maximale de données acceptable, RTO le délai cible de remise en service.
+- **SaaS** : logiciel fourni en tant que service hébergé; la démonstration DataMining n’est pas à ce stade un SaaS de production.
+- **Sauvegarde incrémentale** : copie qui réutilise les fichiers inchangés d’un état précédent; le module utilise `rsync` avec `--link-dest` pour les snapshots.
+- **SGBD** : système de gestion de base de données, ici MariaDB/MySQL.
+- **SMTP / IMAP** : protocoles courants d’envoi / de consultation de courrier; le dépôt contient des essais et configurations, mais les notifications enregistrées ne prouvent pas un e-mail envoyé.
+- **SQL** : langage de définition et d’interrogation des bases relationnelles; les contrôles de conformité SQL ajoutés sont des requêtes de validation en lecture seule.
+- **SSH / SFTP** : protocole d’administration distante chiffrée / transfert de fichiers au-dessus de SSH.
+- **TCPDF** : bibliothèque PHP de génération de fichiers PDF utilisée si elle est installée; le code prévoit un fallback minimal si elle manque.
+- **Tailscale** : réseau privé maillé construit autour de WireGuard, utilisé pour les essais d’accès entre machines du laboratoire.
+- **TLS (Transport Layer Security)** : protocole qui protège les échanges et authentifie le serveur si le certificat est validé; le contrôle strict du rapport échoue dans la dernière preuve disponible.
+- **Transaction SQL** : groupe d’écritures validées ou annulées comme un ensemble selon les propriétés transactionnelles; le parcours de commande utilise une transaction pour ses écritures métier.
+- **VirtualBox** : hyperviseur de bureau utilisé pour les VM Debian présentées; le backend QEMU présent dans le dépôt n’a pas été utilisé pour ces VM.
+- **VM (machine virtuelle)** : environnement informatique invité simulé par un hyperviseur, utilisé ici pour le serveur et le poste client.
+- **XSS (Cross-Site Scripting)** : injection de contenu exécutable dans une page Web; les tests doivent distinguer encodage HTML et validation SQL.
+
+## Résumé exécutif
+
+Ce rapport présente la conception, le développement et la validation du projet DataMining : une application de démonstration pour une société fictive d'hébergement, accompagnée d'un environnement de laboratoire constitué de VM Debian. Le périmètre étudié couvre le site public, l'API PHP, le parcours client et administrateur, la persistance MariaDB, ainsi que les essais d'intégration Apache, réseau Tailscale/Headscale, TLS, messagerie et sauvegarde consignés dans le dépôt.
+
+L'application suit une architecture MVC écrite en PHP sans framework applicatif. Les pages publiques sont rendues par des templates PHP; JavaScript natif apporte les interactions et appelle une API JSON. Le parcours panier–devis–commande–facture est livré au niveau applicatif, avec paiement simulé. Le provisionnement système complet décrit comme cible (création effective d'espaces web, domaines DNS publics, boîtes mail et ressources hébergées) n'est pas à confondre avec l'enregistrement d'un service en base : les opérations sont limitées, simulées ou hors du périmètre de l'environnement.
+
+Les preuves disponibles sont de nature différente : résultats de suites unitaires et de tests navigateur rapportés dans une matrice, captures de parcours, résultats fournis par l'utilisateur, et une exécution terminal récente sur `sae-server`. Dans cette dernière, 47 tests de provisioning passent, le ping Tailscale vers `100.64.0.3` réussit, les deux GET HTTP retournent 200, Apache valide sa configuration et écoute sur 80/443. HTTPS répond en diagnostic (`curl -k`, HTTP 200), mais le contrôle strict échoue avec `curl` code 60 et le message `unable to get local issuer certificate`. La connectivité applicative HTTP est donc observée dans cette exécution; la confiance TLS stricte n'est pas acquise dans ce contexte. Les validations TLS historiques rapportées comme réussies sont séparées et ne remplacent pas ce dernier résultat.
+
+Le rapport distingue intention pédagogique, code livré, résultat observé et limite. Les horodatages des VM et captures montrent des dates de décembre 2026 qui ne concordent pas toutes avec la date de cette édition; l'horloge des machines doit être vérifiée avant d'établir une chronologie fine.
+
+**Mots-clés :** MVC, PHP, API REST, MariaDB, Apache, VirtualBox, Tailscale, TLS, tests, preuve d'intégration.
+
+## Repères de lecture et terminologie
+
+- **Cible** : comportement attendu par le sujet ou décrit dans l'architecture prévue.
+- **Livré** : fonction présente dans le code du dépôt analysé; cela ne prouve pas à lui seul son déploiement ou son exécution.
+- **Rapporté** : résultat consigné dans la matrice, un compte-rendu ou un transcript fourni; il n'a pas nécessairement été rejoué pour ce rapport.
+- **Observé dans la dernière exécution serveur** : résultat visible dans les captures terminal fournies pour ce rapport.
+- **Simulation** : réponse mockée, paiement fictif, données de démonstration ou appel isolé qui n'entraîne pas une action réelle auprès d'un prestataire externe.
+- **VM serveur actuelle du transcript** : `sae-server`, adresse Tailscale `100.64.0.4`, `enp0s8=192.168.56.10/24`.
+- **VM cliente rapportée** : `sae-client`, adresse Tailscale `100.64.0.3` dans les essais associés. Son interface physique actuelle n'est pas décrite par la dernière capture serveur.
+
+## 1. Introduction
+
+### 1.1 Contexte du projet
+
+La SAÉ met en scène DataMining, une société fictive qui propose des services d'hébergement Web, de bases de données, de serveurs dédiés, de noms de domaine et de messagerie. Le projet consiste à concevoir une application qui matérialise les échanges entre un visiteur, un client et un administrateur, puis à relier cette application à un environnement technique de démonstration. Le « Data Mining » décrit le nom et l'univers de l'entreprise fictive : l'application réalisée porte principalement sur la gestion d'offres d'hébergement, et non sur l'analyse de données.
+
+Le travail associe deux dimensions complémentaires : le produit logiciel (interface, API, règles métier et base relationnelle) et son environnement de laboratoire (machines virtuelles, serveur Web, réseau privé et services de test). Le projet est réalisé dans le cadre de S3.03 en individuel ou en binôme. Le document de sujet conservé dans le dépôt porte l'identifiant S3.01; cette différence est signalée pour la traçabilité et ne signifie pas que le document source a été officiellement remplacé.
+
+### 1.2 Objectifs pédagogiques
+
+La question directrice est : **comment concevoir et valider une application Web de gestion de services en PHP/MVC, sans framework applicatif, tout en démontrant clairement les limites entre l'application, l'infrastructure de laboratoire et les services réellement opérationnels ?**
+
+Les objectifs pédagogiques sont de :
+
+1. analyser un besoin et le traduire en exigences fonctionnelles, règles métier et critères d'acceptation;
+2. concevoir une application Web structurée en MVC maison, avec des pages rendues côté serveur, une API JSON et une base relationnelle;
+3. implémenter et relier les parcours de consultation du catalogue, d'authentification, de panier, de commande et de facturation;
+4. préparer un environnement client/serveur sous Linux et comprendre les rôles d'Apache, de MariaDB, des réseaux VirtualBox et de l'accès privé Tailscale/Headscale;
+5. pratiquer une démarche de validation : tests, captures, commandes de diagnostic, gestion des incidents et traçabilité des résultats;
+6. appliquer des principes de sécurité et distinguer ce qui est livré, simulé, rapporté ou encore à vérifier;
+7. communiquer une réalisation technique dans un rapport structuré, avec des choix argumentés, des preuves et des perspectives réalistes.
+
+Ces objectifs portent à la fois sur les compétences techniques (développement, données, système, réseau et sécurité) et sur la démarche professionnelle (documentation, tests reproductibles, gestion des risques et présentation fidèle des résultats). Leur niveau d'atteinte est évalué dans les chapitres 4 et 5; la présence d'un objectif dans cette liste ne constitue pas à elle seule une preuve qu'il est entièrement atteint.
+
+### 1.3 Périmètre fonctionnel
+
+**Fonctions incluses dans le projet :**
+
+- site public et présentation des offres et services;
+- comptes, authentification et espace client;
+- consultation du catalogue, panier, devis/commande et facturation PDF;
+- fonctions d'administration, suivi et notifications internes;
+- API PHP, modèle de données MariaDB/MySQL, migrations et tests;
+- environnement de démonstration à deux VM, serveur Apache/PHP, accès privé, contrôles TLS, essais de messagerie et documentation de sauvegarde;
+- recette d'accès bureau distant Guacamole comme outil de laboratoire distinct de l'application DataMining.
+
+**Limites et exclusions explicites :** le paiement bancaire est simulé; l'enregistrement applicatif d'un service ne prouve pas la création effective d'un compte Linux, d'un hébergement public, d'une zone DNS ou d'une boîte mail; les notifications internes ne sont pas des courriels envoyés; la résolution par `/etc/hosts` n'est pas du DNS public; la confiance TLS doit être jugée selon le contrôle strict et le magasin client considéré. La démonstration n'est donc pas présentée comme une plateforme commerciale de production.
+
+Le périmètre de preuve est lui aussi borné : les tests historiques sont rapportés avec leur environnement et leur date, et ne sont pas assimilés à une exécution générale de la suite sur le commit de remise. Le commit réellement déployé n'est pas déduit du HEAD Git lorsqu'il n'est pas consigné.
+
+### 1.4 Démarche
+
+Le rapport synthétise l'inspection du dépôt, les documents d'architecture et de conformité, les matrices d'exécution et de traçabilité, les captures d'interface, les rapports VM/TLS et le transcript de terminal le plus récent. Pour chaque conclusion, le niveau de preuve est indiqué. Les commandes sensibles sont décrites comme procédures et les captures sont référencées sans produire de sorties simulées.
+
+## 2. Cahier des charges
+
+Le cahier des charges traduit le besoin pédagogique en contraintes, fonctions attendues, critères d’acceptation et limites. Le document source du dépôt porte l’identifiant **S3.01** et est daté du 3 décembre 2026; le présent rapport suit la consigne S3.03, sans prétendre que le document disponible a été officiellement révisé. Le sujet décrit une société fictive de Data Mining dont le produit porte principalement sur les services d’hébergement; les traitements de data mining ne constituent pas le cœur de l’application.
+
+### 2.1 Contraintes techniques
+
+1. **PHP et MVC** : le sujet impose PHP et interdit les frameworks applicatifs. Les vues doivent être considérées selon l'interprétation pédagogique retenue dans les audits; le dépôt courant rend les pages au moyen de templates PHP côté serveur, tandis que JavaScript natif traite les interactions/API.
+2. **SGBD** : le sujet cite MySQL ou PostgreSQL; l'implémentation examinée utilise PDO MySQL/MariaDB et un DDL compatible MySQL/MariaDB. PostgreSQL ne doit pas être déclaré supporté sans driver, schéma et tests spécifiques.
+3. **Infrastructure** : environnement prévu autour de Debian, Apache, base SQL et deux VM; les captures actuelles et anciennes montrent des plans réseau différents. La recette doit enregistrer les IP observées et le rôle de chaque VM.
+4. **Sécurité** : protéger comptes, sessions, opérations admin et secrets. Un `curl -k` est un contournement de diagnostic, jamais un test strict de confiance.
+5. **Facturation** : séparer prix HT, TVA et TTC, éviter les montants flottants et vérifier le PDF généré.
+6. **Réseau** : Tailscale relie les machines de laboratoire dans les essais rapportés; une adresse privée/Tailnet ne constitue pas du DNS ou un service public.
+7. **Exploitabilité** : toute modification privilégiée doit avoir préconditions, validation, retour arrière et preuve; le générateur courant fait des contrôles en lecture seule.
+
+Ces contraintes proviennent du sujet, des audits et des choix techniques effectivement examinés. Une technologie citée comme alternative par le sujet n’est pas automatiquement supportée par le code : le moteur applicatif livré est MariaDB/MySQL via PDO, et non PostgreSQL interchangeable.
+
+### 2.2 Fonctionnalités requises
+
+Le cahier des charges définit les fonctions que la plateforme doit rendre à ses acteurs. Le tableau distingue l’attendu fonctionnel de son état dans le projet; la colonne de vérification renvoie aux preuves détaillées dans les chapitres 4 et 5. L’état « présent » décrit le code ou une recette circonscrite, non une disponibilité commerciale.
+
+| Réf. | Fonction requise | Comportement attendu / critère d’acceptation | État ou preuve dans le projet |
+|---|---|---|---|
+| F01 | Vitrine et catalogue | Parcourir les pages de présentation et consulter les offres, caractéristiques, périodes et tarifs | Pages et catalogue présents; HTTP et tests de routes rapportés sur les chemins testés |
+| F02 | Compte client | S’inscrire, se connecter, terminer une session et accéder à un espace personnel protégé | Contrôleurs/session présents; cas AUTH consignés; à associer au commit et à la base testés |
+| F03 | Panier et devis | Ajouter/retirer une offre et obtenir un récapitulatif calculé côté serveur | Fonctionnalité présente; correctif du contrat d’ajout panier et cas REG-01 sont rapportés |
+| F04 | Commande et paiement | Transformer un devis en commande et afficher un résultat cohérent; la cible du dépôt simule le règlement | Parcours applicatif présent; paiement bancaire réel absent, simulation annoncée |
+| F05 | Facturation | Émettre une facture PDF, afficher HT, TVA et TTC, retrouver l’historique et appliquer les règles de relance prévues | Génération PDF et données présentes; avertissements TCPDF et relances automatiques non démontrées |
+| F06 | Services du client | Consulter les services associés au compte et leur état | Données et vues présentes; un service enregistré ne prouve pas sa création système |
+| F07 | Administration | Consulter et administrer clients, offres, factures et opérations permises; tracer les actions sensibles | Interface/API et audit présents; plusieurs validations d’interface utilisent des mocks, à distinguer des mutations DB réelles |
+| F08 | Provisionnement | Après une commande admissible, préparer les ressources prévues et rendre l’état observable | Enregistrement applicatif présent; création complète des comptes Linux, vhosts, DNS, boîtes et sauvegardes non démontrée |
+| F09 | Services d’infrastructure | Fournir dans le laboratoire HTTP(S), accès aux données et services DNS/mail correspondant au scénario | Debian/Apache/MariaDB et accès privé documentés; Bind, TLS strict, mail externe et DNS public restent à qualifier séparément |
+| F10 | Sauvegarde et reprise | Sauvegarder les données et fichiers selon la fréquence et la rétention cible, puis permettre une restauration contrôlée | Scripts/procédures décrits; six mois de rétention et restauration opérationnelle ne sont pas établis par un test court |
+
+Les caractéristiques tarifaires et règles détaillées figurent à la section 2.7. Les tests de réception doivent associer chaque fonction à un compte, des données, une version et une preuve; un écran ne suffit pas à établir un traitement serveur ou une opération externe.
+
+### 2.3 Acteurs et principaux cas d'utilisation
+
+| Acteur | Cas d'utilisation | Résultat fonctionnel attendu |
+|---|---|---|
+| Visiteur | Parcourir la vitrine, rechercher une page, consulter les offres | Contenu accessible, navigation cohérente, prix/description visibles |
+| Client | S'inscrire/se connecter, préparer panier et devis, commander | Session contrôlée et état de commande consultable |
+| Client | Voir ses services, factures, PDF et notifications | Données rattachées au compte et protégées par autorisation |
+| Administrateur | Suivre clients/services/factures, gérer catalogue et opérations prévues | Actions autorisées, journalisées et validées côté serveur |
+| Administrateur système | Installer et vérifier les VM, Apache, accès réseau et sauvegardes | Déploiement de laboratoire documenté et tests reproductibles |
+
+### 2.4 Périmètre et exclusions
+
+**Inclus dans le périmètre pédagogique :**
+
+- vitrine, catalogue, pages de services, documentation et contact;
+- authentification et espace client;
+- panier, devis, commande, facture et vues de services;
+- console d'administration et fonctions de suivi;
+- modèle de données, API JSON et tests;
+- configuration d'un environnement Debian/VirtualBox, serveur Apache/PHP, base et accès entre VM;
+- sécurisation et documentation d'accès de laboratoire, certificat TLS interne, scripts de sauvegarde et scénarios d'acceptation.
+
+**Hors périmètre ou non démontré comme service réel :**
+
+- passerelle de paiement bancaire réelle;
+- enregistrement d'un domaine auprès d'un registrar public;
+- publication/modification du DNS d'un domaine tiers;
+- fourniture commerciale d'hébergement à des clients externes;
+- livraison de mail vers Internet garantie;
+- démonstration d'un historique de rétention de six mois écoulés;
+- création, par le seul clic de commande, de toutes les ressources Linux/DNS/mail décrites dans la cible.
+
+### 2.5 Exigences non fonctionnelles et acceptation
+
+Les exigences transversales sont lisibilité et accessibilité du parcours, sécurité d'accès, validation des données, stabilité des routes, maintien des services, tests reproductibles, conservation d'une trace de version/environnement, et clarté entre simulation et intégration. Les preuves d'acceptation doivent préciser commande/scénario, version ou commit déployé, OS/VM, date et horloge, données utilisées, résultat attendu, résultat constaté et code retour. Une capture d'écran seule démontre ce qui est visible, pas les traitements invisibles ni un service distant.
+
+### 2.6 Livrables et traçabilité
+
+Le rapport, le code, le schéma SQL/migrations, les scripts VM, les diagrammes, les cas de tests et les preuves constituent les livrables de projet. Le cahier des charges source donne une échéance du 25 janvier 2027; elle est rapportée comme une donnée du document du dépôt, pas comme une date confirmée par une consigne distincte. Les liens exigences→code→tests→preuve sont détaillés dans `MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`; le statut « Réussi » de la matrice d'exécution est un résultat consigné, pas une garantie de rejeu sur le commit actuel.
+
+### 2.7 Catalogue cible et règles métier principales
+
+Les références et montants ci-dessous reprennent le catalogue décrit par le cahier des charges présent dans le dépôt. Ils sont des **exigences de cadrage**, pas une vérification que les données du catalogue livré sont identiques.
+
+| Référence | Service cible | Caractéristiques du sujet | Tarif cible |
+|---|---|---|---:|
+| HW-S | Espace Web | 10 Mo, 3 boîtes, 1 domaine | 5 €/mois |
+| HW-L | Espace Web | 50 Mo, 10 boîtes, 1 domaine | 10 €/mois |
+| HW-X | Espace Web | 100 Mo, 30 boîtes, 1 domaine | 20 €/mois |
+| HW-XL | Espace Web | 500 Mo, 100 boîtes, 1 domaine | 50 €/mois |
+| HW-XXL | Espace Web | 1 000 Mo, 200 boîtes, 1 domaine | 100 €/mois |
+| SGBD-MSQL / SGBD-PGSQL | Base MySQL / PostgreSQL | Instance correspondant au moteur choisi | 10 €/mois |
+| SD-S | Serveur dédié | 2 cœurs / 8 Go RAM | 200 €/mois |
+| SD-L | Serveur dédié | 4 cœurs / 32 Go RAM | 300 €/mois |
+| SD-X | Serveur dédié | 8 cœurs / 64 Go RAM | 400 €/mois |
+| DD | Domaine | .fr, .com ou .eu | 10 €/an |
+| Mailing | Campagne | Facturation par paquet de 1 000 messages | Tarif à définir selon le sujet/catalogue |
+
+Les règles associées au sujet précisent : tarifs affichés hors taxe; TVA de 20 % à présenter sur la facture globale; première commande avec facturation de la période initiale d'hébergement et de boîtes et réservation annuelle du domaine; facture périodique mensuelle ou annuelle selon le service; relance d'un impayé au-delà d'un mois de l'émission, puis suspension au troisième rappel selon le scénario spécifié. Les quotas indiqués sont un maximum de 5 Mo par mail et 1 Go par boîte. Ces règles doivent être testées à partir d'un cas attendu et d'un résultat réel; leur présence dans le cahier des charges ne prouve pas leur application dans la base ou sur le serveur.
+
+### 2.8 Acceptation du projet et réserves
+
+| Domaine | Preuve minimale attendue | Réserve à documenter |
+|---|---|---|
+| Pages et navigation | Ouvrir les routes publiques et les routes profondes; vérifier liens, états de chargement/erreur et affichage responsive | Capture seule ne prouve pas le contrat API |
+| API et données | Résultat HTTP/JSON, code retour, jeu de données et version de base | Tests mockés séparés des appels réels |
+| Commande et facture | Même identifiant de commande entre panier, confirmation, base et PDF; calculs HT/TVA/TTC | Paiement simulé; avertissements TCPDF consignés |
+| Authentification | Sessions/roles et accès refusé pour utilisateur non autorisé | Ne jamais publier identifiants ou cookies |
+| Infrastructure | Interfaces/routes, ping, service actif, ports écoute, HTTP(S), VHosts | État réseau varie selon VM et date |
+| Provisionnement, mail, backup | Effet externe vérifié sur environnement jetable, logs expurgés et restauration | Un état base ou un conteneur seul ne prouve pas production |
+| TLS | Certificat/SAN/chaîne, `curl` strict sans `-k`, magasin de confiance explicitement identifié | Le dernier essai serveur échoue encore avec curl code 60 |
+
+Le document de cahier des charges source comporte ses propres ressources, échéances, hypothèses et exigences de validation. La matrice de traçabilité et le rapport de conformité du dépôt donnent le lien vers l'état de code. Le rapport ci-présent expose aussi les écarts afin que les résultats de laboratoire ne soient pas présentés comme une plateforme commerciale complète.
+
+### 2.9 Stack technique retenue pour le projet
+
+Cette section décrit la stack **effectivement observée dans le dépôt et les preuves de laboratoire**, et non une architecture idéale supposée. Les outils sont présentés par couche, avec leur rôle, leur état et leurs limites. « Livré » signifie présent dans le code ou la configuration versionnée; « validé » signifie qu'une preuve d'exécution est rapportée; ces deux statuts ne garantissent pas une disponibilité de production.
+
+#### 2.9.1 Application Web
+
+| Couche | Stack du projet | Utilisation concrète | État et limites |
+|---|---|---|---|
+| Interface | HTML, CSS et JavaScript natif | Pages de vitrine, catalogue, espace client et console d'administration; appels aux routes API | Interface et code présents. Le comportement dépend aussi des réponses du backend; distinguer les essais mockés des appels réels. |
+| Serveur applicatif | PHP, structure MVC maison | Point d'entrée et routage, contrôleurs, modèles, services et templates PHP | Conforme à la contrainte pédagogique sans framework applicatif. Les responsabilités maison demandent discipline de séparation et tests. |
+| API | Routes JSON servies par PHP | Échanges entre interface et contrôleurs pour les opérations et données | Routes et tests présents; un test avec simulation/mock ne valide pas à lui seul la base ni une intégration externe. |
+| Accès aux données | PDO avec pilote MySQL, MariaDB comme SGBD ciblé | Requêtes préparées et accès aux tables métier | Le DSN observé est `mysql:`. PostgreSQL est une option évoquée par le sujet, pas un moteur démontré interchangeable dans ce projet. |
+| Modèle de données | Schéma SQL et migrations/scripts du dépôt | Comptes, catalogue, panier/commandes, factures et services applicatifs | Versionner et appliquer les changements de schéma de façon cohérente; ne pas confondre enregistrement d'un service en base et création effective de ressources système. |
+| Documents | TCPDF | Production de factures PDF | Utilisé dans le parcours applicatif; avertissements rapportés à corriger/vérifier. Une facture générée ne prouve pas l'envoi ou le paiement. |
+| Paiement | Simulation dans l'application | Permettre de parcourir le scénario de commande | Aucun prestataire bancaire réel ni transaction financière n'est livré. |
+
+#### 2.9.2 Infrastructure et services de laboratoire
+
+| Domaine | Outil/technologie | Rôle dans la stack | Statut/limite à communiquer |
+|---|---|---|---|
+| Système invité | Debian GNU/Linux en VM | Environnement serveur et client de démonstration | Configuration de laboratoire. La version exacte doit être relevée avec la preuve d'exécution considérée. |
+| Virtualisation | Oracle VirtualBox | Hébergement des VM et réseaux NAT/host-only | Environnement de démonstration, non équivalent à une plateforme haute disponibilité. |
+| Serveur Web | Apache 2.4 | VirtualHosts, HTTP/HTTPS, ressources statiques et exécution PHP | Configurations et contrôles sont documentés; le résultat dépend du profil et de l'état des VM au moment du test. |
+| Réseau privé | Tailscale; contrôleur Headscale dans les essais/documentation | Connectivité privée entre machines de laboratoire | Connectivité inter-VM rapportée; cela ne publie ni DNS public, ni site accessible au grand public. |
+| Base de données | MariaDB/MySQL | Stockage relationnel de l'application | Pilote MySQL/PDO observé. Les identifiants et secrets ne doivent pas être intégrés au rapport. |
+| TLS | Certificat de laboratoire et outils OpenSSL/curl | Chiffrement et diagnostic du certificat/nom/chaîne | La confiance dépend du magasin utilisé; le dernier essai strict curl cité échoue avec le code 60. `curl -k` est uniquement un contournement de diagnostic. |
+| Messagerie | Postfix et Dovecot dans les scénarios de service | Transport et accès mail étudiés dans l'infrastructure | Ne pas revendiquer une livraison Internet garantie sans test externe et preuve de réception. |
+| Sauvegarde | Scripts et rsync selon les documents du dépôt | Copie de données et procédure de reprise | L'existence d'un script n'atteste pas une restauration vérifiée ni six mois de rétention effectivement écoulés. |
+
+Les adresses IP ne sont pas une propriété fixe de la stack : les traces du dépôt décrivent plusieurs plans réseau à des dates différentes. La dernière observation citée pour le serveur indique `10.0.2.15/24` sur l'interface NAT, `192.168.56.10/24` sur le réseau host-only et `100.64.0.4/32` sur Tailscale. Les valeurs historiques en `192.168.100.0/24` sont conservées comme anciennes observations, pas fusionnées avec la configuration récente.
+
+#### 2.9.3 Développement, vérification et exploitation
+
+Le code applicatif s'appuie sur Git pour le versionnement, des scripts de configuration/provisionnement documentés et une suite de tests mêlant contrôles applicatifs, tests d'interface et recettes manuelles d'infrastructure. Les outils d'automatisation étudiés incluent Playwright, Selenium et Cypress; leur présence dans l'étude ne signifie pas que chacun est adopté comme dépendance d'exécution. De même, les commandes `curl`, `openssl`, `ip`, `ping` et les utilitaires Apache servent à vérifier des comportements précis, sans constituer à eux seuls une supervision continue.
+
+Le chemin de démonstration visé est : navigateur → Apache/VirtualHost → PHP (pages et API) → PDO/MySQL → réponse à l'interface; les opérations de laboratoire (VM, Tailscale, TLS, messagerie et sauvegarde) sont des couches complémentaires, avec une preuve indépendante pour chaque service. Le provisionnement métier doit être qualifié avec soin : un enregistrement de commande ou de service dans la base peut être livré, tandis que la création automatique d'un compte Unix, d'un site public, d'un DNS réel ou d'une boîte mail peut rester simulée, partielle ou hors périmètre.
+
+**Synthèse de choix.** Cette stack privilégie les technologies présentes et vérifiables dans le dépôt, satisfait l'exigence PHP/MVC sans framework applicatif et reste adaptée à une démonstration en VM. Ses limites principales sont l'absence de paiement réel, la portée laboratoire de l'infrastructure, le pilote MySQL spécifique, les résultats dépendant de la configuration réseau et les intégrations de provisionnement qui ne doivent pas être extrapolées au-delà des preuves disponibles.
+
+#### 2.9.4 Logiciels du cahier des charges et correspondance avec la stack
+
+Le cahier des charges fourni dans le dépôt est identifié **S3.01**; le présent rapport suit le cadrage S3.03 demandé, sans présenter ce fichier comme une version officiellement remplacée. Le tableau fait correspondre les logiciels et services explicitement cités par ce document aux choix/configurations du projet. Les préseeds et scripts décrivent une installation reproductible prévue; ils ne constituent pas, à eux seuls, un inventaire `dpkg` de la VM actuellement utilisée. Le statut « installé prévu » signifie donc déclaré dans la configuration d'installation, tandis que « vérifié » renvoie uniquement aux contrôles ou traces effectivement mentionnés.
+
+| Besoin/logiciel du cahier des charges | Stack retenue / paquet ou outil déclaré | Poste/rôle | Statut dans le projet |
+|---|---|---|---|
+| Système serveur Linux et deux VM | Debian 12; VirtualBox; VM cliente + VM serveur | Hôte et invités | Topologie de laboratoire documentée et utilisée; VirtualBox est l'hyperviseur de la recette, pas un service d'application. |
+| Site Web et serveur HTTP | Apache 2.4 + modules PHP; HTML/CSS/JavaScript natif | Serveur | Apache/PHP configurés et contrôlés par `configtest`; le dernier transcript valide la configuration et HTTP sur les chemins testés. |
+| Langage serveur, MVC sans framework | PHP + MVC maison (routeur, contrôleurs, modèles, services, templates) | Serveur / dépôt | Stack implémentée; aucun framework applicatif n'est retenu. |
+| SGBD MySQL ou PostgreSQL | MariaDB, accès PDO via pilote `mysql:` | Serveur; client MariaDB pour diagnostic | MariaDB est le moteur utilisé/configuré. PostgreSQL et `php-pgsql` apparaissent dans le preseed serveur, mais le backend du projet ne démontre pas la compatibilité PostgreSQL. |
+| Administration Web du SGBD | phpMyAdmin | Hébergé serveur, utilisé via navigateur client | Prévu/configuré par les scripts serveur; disponibilité effective à vérifier sur la VM et à protéger par ACL/réseau. Ce n'est pas un logiciel client local. |
+| DNS (Bind) | Bind9 (`bind9`); outils `bind9-utils`/`dnsutils` | Service serveur et diagnostics client | Cité dans le cahier des charges et le preseed; ne pas conclure à une zone publique active. Le nom `datamining.sae.fr` testé via `/etc/hosts` est local, pas DNS public. |
+| Mail et client mail | Postfix + Dovecot; Thunderbird; `mailutils` | Serveur / VM cliente | Paquets présents dans la définition d'installation; essais de recette de messagerie documentés. Livraison externe non garantie; notifications applicatives internes n'envoient pas de courriel. |
+| Accès distant et transfert | OpenSSH (`openssh-server`/`openssh-client`), SFTP, FileZilla | Serveur / client | Inclus dans les configurations d'installation; usage SSH et tests réseau documentés. L'accès doit rester limité aux comptes autorisés. |
+| Sauvegarde et rétention | rsync, dumps MariaDB et scripts de sauvegarde | Serveur / comptes de sauvegarde | Scripts/procédures documentés; la rétention cible de six mois ne représente pas six mois observés et une restauration réelle doit être prouvée séparément. |
+| Navigateur Web | Firefox ESR et Brave Browser | VM cliente | Firefox ESR est prévu au preseed; Brave est ajouté dans le `late_command`. Brave est utilisé dans certaines validations. État exact des paquets à confirmer sur chaque VM. |
+| Éditeur et outils de développement | VSCodium (`codium`), extension Codeium, Neovim/NVChad, Git, Kitty | VM cliente / développeur | Déclarés dans le preseed client; Codeium exige une connexion utilisateur. Outils de confort, non requis par l'architecture de production. |
+| Environnement de développement / tests | Node.js/npm, PHP CLI, MariaDB/PostgreSQL clients, DNS/mail utils, `curl`, `git` | Principalement VM cliente | Paquets/outils d'atelier déclarés pour développer et tester; leur présence n'implique pas que Node.js serve l'application en production. |
+| Factures PDF | TCPDF | Serveur applicatif | Bibliothèque utilisée par le code de génération; avertissements de recette consignés et à traiter. |
+| Accès réseau privé inter-VM | Tailscale dans les VM; Headscale comme serveur de contrôle dans les essais | Client + serveur, contrôleur sur environnement associé | Connexion inter-VM et requêtes HTTP rapportées; ajout complémentaire au cahier des charges, non substitut à Bind/DNS ou à une publication publique. |
+| HTTPS | Apache TLS et certificat de laboratoire; OpenSSL/curl pour diagnostic | Serveur / clients | HTTPS répond, mais le dernier contrôle curl strict échoue avec code 60. Ne pas le qualifier de TLS validé tant que la chaîne n'est pas approuvée. |
+| Quotas et provisioning de services | `quota`, scripts de provisioning et passerelles contrôlées | Serveur | Quotas documentés/configurés selon les scripts; des tests unitaires ne prouvent pas chaque effet système réel. Paiement simulé et provisioning externe partiel/hors périmètre restent à expliciter. |
+
+**À ne pas confondre avec la stack installée :** Apache Guacamole, Playwright, Selenium et Cypress figurent dans les études, recettes ou plans de test; leur mention ne prouve pas qu'ils sont installés comme services permanents sur les VM. De même, un logiciel déclaré dans un script peut avoir échoué à l'installation (certaines étapes optionnelles du preseed sont tolérantes aux erreurs). Pour un état exact à la date de livraison, joindre une sortie datée de `dpkg-query -W` sur chaque VM et préciser le nom d'hôte, la date et le rôle; aucune liste de paquets inventée n'est substituée à cette preuve.
+
+**Sources internes :** `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` (services, logiciels et environnement attendus), `cahier-des-charges/scripts/preseed-server.cfg`, `cahier-des-charges/scripts/preseed.cfg` et `cahier-des-charges/docs/PRESEED_SERVER.md` (logiciels déclarés pour les VM), ainsi que `cahier-des-charges/docs/BASE_DE_DONNEES.md` (moteur réellement ciblé par le backend).
+
+## 3. Étude de l'existant et benchmark des solutions
+
+### 3.0 Méthode comparative et limites
+
+L'étude compare les produits selon leur rôle, adéquation au besoin, compatibilité avec le dépôt, administration, sécurité, portabilité, coût/licence et intégration. Elle sépare trois types de résultats :
+
+- **mesure externe publiée** : résultat repris d'un des benchmarks du dépôt, obtenu dans des conditions différentes; il est contextualisé et n'est pas attribué au serveur SAE;
+- **test d'intégration local fourni** : mesure/observation vérifiée dans les sorties d'exécution ci-jointes;
+- **benchmark non exécuté** : comparaison fonctionnelle de critères ou protocole futur, sans chiffres inventés.
+
+Les scores `++ / + / 0 / –` utilisés dans les matrices ci-dessous sont des appréciations qualitatives pour le contexte du projet, non des notes de performance. `++` signifie très adapté, `+` adapté, `0` neutre ou à confirmer, `–` moins adapté dans ce contexte. Les contraintes éliminatoires du sujet priment sur le score. Les mesures publiées dans `cahier-des-charges/docs/benchmarks/BENCHMARKS.md` proviennent de sources et protocoles différents; la qualité et reproductibilité de chaque référence doivent être relues avant de réutiliser un chiffre dans une soutenance.
+
+| Critère décisionnel | Poids pratique dans ce projet | Raison |
+|---|---:|---|
+| Conformité au sujet et compatibilité avec le code | Très fort | Les contraintes PHP/MVC/0 framework et l'environnement de déploiement sont prioritaires |
+| Sécurité et cycle de maintenance | Très fort | Comptes, VM, certificat, réseau privé et dépendances doivent rester maintenables |
+| Reproductibilité et facilité d'installation | Fort | Le projet s'appuie sur scripts, VM et preuves reproductibles |
+| Coût et simplicité d'exploitation | Moyen/fort | Contexte pédagogique, petit nombre de VM et ressources limitées |
+| Performance brute | Conditionnelle | À mesurer seulement si la charge et le seuil d'acceptation sont définis |
+
+### 3.1 Système d'exploitation
+
+**Solutions comparées :** Debian (12 dans les VM de laboratoire, 13 sur les hôtes physiques rapportés), Ubuntu Server LTS, Rocky Linux/AlmaLinux et Alpine Linux. La comparaison porte sur installation automatisée, disponibilité des paquets, documentation, compatibilité avec les scripts et maintenance; aucun benchmark de débit/CPU de ces distributions n'a été exécuté sur la même machine.
+
+| Critère | Debian | Ubuntu Server | Rocky/AlmaLinux | Alpine |
+|---|---:|---:|---:|---:|
+| Parité avec VM/scripts présents | ++ | + | – | – |
+| Familiarité et documentation des services | ++ | ++ | + | 0 |
+| Installation préseed/autoinstall | ++ | ++ | + | 0 |
+| Simplicité de maintenance pour SAE | ++ | + | + | 0 |
+| Adéquation conteneur minimal | + | + | + | ++ |
+| Décision pour environnement existant | **Retenue** | Alternative acceptable | Non retenue pour ce dépôt | Non retenue pour serveur VM complet |
+
+**Analyse.** Debian est retenue pour la parité aux images/scripts des VM et la disponibilité des services. Les hôtes physiques rapportés sont Debian 13, tandis que le profil VM du dépôt vise Debian 12; les scripts ne sont pas supposés interchangeables sans test. Ubuntu LTS offre une expérience proche et un cycle d'installation automatisée équivalent, mais n'apporte pas ici d'avantage démontré. Rocky/Alma sont plausibles dans un environnement RHEL, mais demanderaient de réécrire les scripts apt/systemd/politiques. Alpine est léger, mais musl et les paquets rendent l'usage direct moins identique à l'environnement testé. Ces appréciations ne remplacent pas un test de provisionnement et de mise à jour par distribution.
+
+**Benchmark pertinent.** Pour isoler l'OS, même matériel/VM et mêmes services sont nécessaires : temps de boot, temps d'installation, taille disque après mise à jour, RAM idle, consommation sous le même workload, durée des patchs et taux de réussite après reboot. Aucun de ces chiffres n'est consigné pour un comparatif Debian/Ubuntu/Rocky/Alpine. La distribution n'est pas un « vainqueur » basé sur une mesure de ce projet.
+
+### 3.2 Virtualisation
+
+**Solutions comparées :** VirtualBox 7 pour le laboratoire local, KVM/QEMU (libvirt/virt-manager), VMware Workstation et Hyper-V. Le besoin SAE est d'installer deux VM, snapshots/clones, réseau NAT/host-only et de reproduire des systèmes invités. Le serveur HP EliteDesk de production envisagé est une machine physique distincte; la présence de VirtualBox dans le laboratoire ne veut pas dire que l'API de production s'exécute nécessairement dans VirtualBox.
+
+| Critère | VirtualBox | KVM/QEMU | VMware Workstation | Hyper-V |
+|---|---:|---:|---:|---:|
+| Portabilité entre postes OS différents | ++ | – | + | – |
+| Facilité GUI pour étudiant | ++ | + | ++ | + |
+| Automatisation/import d'images | + | ++ | + | + |
+| Réseau/snapshots de labo | ++ | ++ | ++ | + |
+| Parité avec scripts actuels | **++** | 0 | 0 | 0 |
+| Coût/licence pour ce dépôt | + | ++ | 0 | + |
+
+Le benchmark documentaire Phoronix repris dans `BENCHMARKS.md` mentionne un essai CPU où la compilation noyau prend 143 s sous VirtualBox, 137 s sous VMware et 132 s sous KVM; les résultats associés indiquent aussi Redis à 121k, 132k et 141k opérations, et ApacheBench à 4 970, 5 220 et 5 510 req/s. Le document indique un avantage moyen d'environ 10 % pour KVM sur ces essais. **Ces chiffres externes ne sont pas une mesure des VM SAE**, l'hôte/versions/configurations et le protocole détaillé sont différents; ils ne doivent pas être utilisés pour prédire le débit de notre API. Avant toute citation quantitative, valider les sources et options exactes dans les références du benchmark.
+
+**Décision.** VirtualBox demeure le choix de laboratoire pour le déploiement reproductible multi-OS et les snapshots. KVM serait naturellement intéressant sur un hôte Linux dédié, surtout pour automatisation et performance, mais sa migration n'est pas justifiée par un test local comparatif ni nécessaire à la recette existante.
+
+Le dépôt décrit aussi un HP EliteDesk 805 G6 utilisé ou envisagé comme hôte API, avec un Ryzen 3 PRO 4350GE, huit processeurs logiques et environ 15 Gio de mémoire d'après un inventaire `fastfetch` rapporté. Ce relevé n'est pas un benchmark; le document matériel propose des essais à exécuter pour Apache/PHP, base, réseau Tailscale et sauvegarde. Aucun débit ou score matériel propre à cet hôte n'est rapporté. Les caractéristiques complètes et le protocole sont dans `HARDWARE_BENCHMARK_SERVEUR_API.md`.
+
+### 3.3 Serveurs Web
+
+**Solutions comparées :** Apache HTTP Server 2.4, Nginx et Caddy. Cette sous-section concerne **Apache HTTP Server**, et non le passerelle Bureau à distance Apache Guacamole traitée plus loin.
+
+| Critère | Apache | Nginx | Caddy |
+|---|---:|---:|---:|
+| Compatibilité avec setup/VirtualHosts actuel | **++** | – | – |
+| Réécriture et règles `.htaccess` du dépôt | **++** | – (traduction à faire) | – (traduction à faire) |
+| Service de fichiers statiques sous forte concurrence | + | ++ | + |
+| Configuration TLS intégrée/simple | + | + | ++ |
+| Maintien et familiarité équipe/VM | **++** | + | 0 |
+| Risque de migration pour la SAÉ | Faible | Moyen/fort | Moyen/fort |
+
+Les mesures externes rapportées dans `BENCHMARKS.md` comparent Nginx 1.30 et Apache 2.4.66 (event MPM) sur AWS c7i.2xlarge avec statique 10 KB et 1 000 connexions : 118 400 vs 29 750 req/s en statique, puis 9 640 vs 8 910 req/s en dynamique PHP-FPM. Cela montre uniquement que dans **ce protocole rapporté**, l'écart statique est important et l'écart PHP-FPM beaucoup plus faible. Cela ne prouve pas un résultat équivalent sous mod_php, sur la VM 2 vCPU/2 Go ou avec les routes SQL de DataMining. Les sources sont dans `BENCHMARKS.md` et doivent être vérifiées avant de présenter ces chiffres comme référence robuste.
+
+**Résultat réel SAE.** Sur `sae-server`, `apache2ctl configtest` renvoie `Syntax OK`, `apachectl -S` identifie les VHosts, Apache écoute sur 80/443 dans le diagnostic fourni et les GET HTTP `/` et `/api/offers` forcés à `100.64.0.4` donnent 200. Ces constats établissent la validité et la réponse de l'instance Apache observée; ils ne comparent pas sa performance à Nginx/Caddy. HTTPS répond également, mais la vérification stricte échoue pour la confiance de chaîne, voir le chapitre de tests.
+
+**Décision.** Conserver Apache pour compatibilité avec les VirtualHosts et règles du dépôt, sans migration de serveur Web tant qu'un benchmark même machine/même PHP/mêmes règles n'indique pas un besoin. Un protocole valide comparerait chaque serveur avec le même TLS, le même `DocumentRoot`, règles de réécriture équivalentes, PHP-FPM de même version, jeu de requêtes et connexions, avec `wrk`/`ab` contrôlé et métriques p50/p95/p99, req/s, erreurs, CPU/RAM. Ce test comparatif n'a pas été exécuté.
+
+### 3.4 Services DNS
+
+**Solutions comparées :** BIND9 (autoritatif et résolveur configurable), Knot DNS et NSD (serveurs autoritatifs), Unbound (résolveur récursif/caching). Ces produits n'occupent pas exactement la même fonction : comparer une autorité DNS à un résolveur récursif sans préciser le rôle donne un benchmark trompeur.
+
+| Besoin | Choix typique | Positionnement dans le projet |
+|---|---|---|
+| Zones autoritatives et administration générale | BIND9 | Service retenu par les scripts de laboratoire et documenté dans le dépôt |
+| DNS autoritatif à haut débit | Knot DNS ou NSD | Alternatives crédibles si la volumétrie/charge justifie une étude dédiée |
+| Résolution récursive/cache | Unbound | Rôle différent; ne remplace pas automatiquement l'autorité BIND |
+
+Le benchmark `BENCHMARKS.md`, citant les travaux DNS/RFC 8219, rapporte des chiffres de qps largement supérieurs pour NSD/Knot sur certaines charges et configurations, et rappelle une montée en charge de BIND dépendante du réglage. Les valeurs exactes et la provenance (jeu DNS, matériel, threads, version, cache, autoritatif/récursif) doivent être vérifiées dans la référence avant toute comparaison quantitative. Aucune charge DNS SAE n'a été mesurée.
+
+**Décision.** BIND est gardé pour continuité du profil infrastructure, lisibilité des zones et faible volumétrie de laboratoire. Si l'application n'héberge aucune zone active, il faut le considérer comme service de démonstration, pas une dépendance de l'API. Benchmark propre : utiliser le même jeu de requêtes, autorité/cache définis, `dnsperf` ou outil conforme, taux d'erreur et qps par nombre de workers; isoler cache chaud/froid. Ce test reste à exécuter.
+
+### 3.5 Systèmes de gestion de bases de données
+
+**Solutions comparées :** MariaDB, MySQL, PostgreSQL et SQLite pour un scénario local mono-processus. Le moteur livré est MariaDB/MySQL via PDO; PostgreSQL est cité par le cahier des charges mais ne correspond pas au DSN/DDL courant. SQLite n'est qu'une alternative de test légère et n'est pas une substitution de production multi-utilisateur sans adaptation.
+
+| Critère | MariaDB / MySQL | PostgreSQL | SQLite |
+|---|---:|---:|---:|
+| Compatibilité avec PDO/DDL actuel | **++** | – (port requis) | – (port requis) |
+| Parité avec schéma déployé rapporté | **++** | – | – |
+| Transactions et usage serveur | + | ++ | 0 à + selon charge |
+| Coût/licence du serveur communautaire | + | + | ++ |
+| Facilité migration dans cette SAÉ | **++** | – | – |
+
+Le tableau sysbench repris dans `BENCHMARKS.md` (Rocky Linux 10, quatre cœurs selon la source) donne les débits rapportés suivants, MariaDB 10.11 / PostgreSQL 17.9 / MySQL 8.4 : R/W 2 758/2 886/436 TPS; read-only 6 949/5 628/5 400 TPS; insert 8 093/7 255/2 206 TPS; point-select 62 944/72 664/49 889 QPS. L'en-tête narratif du même document parle aussi de PostgreSQL 16; cette incohérence de version doit être résolue avant citation. Conditions et versions externes ne correspondent pas au serveur de la SAÉ. Ils ne permettent pas de conclure que MariaDB est « le plus rapide » pour nos requêtes.
+
+**Décision.** Garder MariaDB pour compatibilité immédiate; toute étude PostgreSQL doit porter schéma, requêtes, migrations, contraintes, jeux de données et résultats identiques. Mesurer les requêtes réelles de dashboard/catalogue/commande, latence p95, verrouillage, plan d'exécution, mémoire et restauration. Aucun benchmark comparatif DB n'a été exécuté sur le matériel SAE.
+
+### 3.6 Langages de développement Web côté serveur
+
+**Solutions comparées :** PHP (imposé), Node.js, Python et Java. Frameworks (Symfony/Laravel/Django/Express/Spring) sont des couches séparées; le sujet interdit les frameworks applicatifs, donc les scores framework ne sont pas des candidats conformes pour ce rendu.
+
+| Critère | PHP | Node.js | Python | Java |
+|---|---:|---:|---:|---:|
+| Conformité directe au sujet | **++** | – | – | – |
+| Compatibilité Apache/linserv visée | **++** | 0 | 0 | 0 |
+| Parité du code et des compétences du dépôt | **++** | – | – | – |
+| Mesure de performance de l'application SAE | Non faite | Non faite | Non faite | Non faite |
+
+Les mesures PHP 8.x issues de benchmarks externes reprises dans `BENCHMARKS.md` comparent certaines versions PHP (p. ex. test Symfony/PHP et calcul synthétique) et rapportent une amélioration de PHP 8.3 par rapport à PHP 7.4. Ce n'est pas un benchmark PHP vs Node/Python/Java, ni un débit de l'API DataMining. L'interprétation quantitative doit rester attachée aux versions et charges source.
+
+**Décision.** PHP est un critère imposé, pas le résultat d'un concours de performances. Le choix à améliorer est la version runtime précise, OPcache, configuration Apache/PHP et validation des dépendances. Le dépôt comporte une architecture PHP maison et MariaDB PDO; le port vers un autre langage serait une réécriture non conforme à la contrainte pédagogique.
+
+**Benchmark décisionnel backend existant.** `BENCHMARK_BACKEND_PHP.md` note PHP maison **75,9/100**, contre **48,0/100** pour Symfony et Laravel dans une grille qualitative, avec performances marquées non mesurées. Les deux frameworks sont en plus interdits par le sujet; les chiffres évaluent la conformité et les compromis de conception de la grille, pas une supériorité de vitesse ou de coût. `BENCHMARK_MVC.md` donne un score historique de **67,4/100**, mais sa description technique précède les templates PHP côté serveur présents dans l'état courant. Ce score est donc un instantané antérieur, pas une note actuelle; il ne doit pas être fusionné avec le score 75,9 ni présenté comme mesure indépendante. Les grilles et leurs critères sont liés en références.
+
+### 3.7 Services de messagerie
+
+**Solutions comparées :** Postfix, Exim et Sendmail pour le MTA SMTP; Dovecot et Cyrus IMAP pour la remise/accès aux boîtes. Un relais SMTP hébergé est une alternative opérationnelle, mais pas équivalent à administrer les boîtes localement.
+
+| Critère | Postfix + Dovecot | Exim + Dovecot | Sendmail + Cyrus |
+|---|---:|---:|---:|
+| Compatibilité avec scripts Debian du projet | **++** | + | – |
+| Séparation MTA / serveur IMAP | **++** | ++ | + |
+| Documentation/connaissance Linux actuelle | **++** | + | 0 |
+| Complexité initiale | + | 0 | – |
+| Besoin SAE (faible volume de test) | **++** | + | 0 |
+
+Les mesures Postfix/Sendmail consignées dans `BENCHMARKS.md` rapportent des écarts de message/s et de consommation DNS pour des essais de relais. Leur protocole, charge, CPU, configuration anti-spam et versions ne sont pas les mêmes que l'environnement de SAE; aucun chiffre propre au mail SAE n'est déduit. L'efficacité de livraison dépend aussi de SPF/DKIM/DMARC, réputation IP, DNS public et règles des fournisseurs; les req/s du MTA ne prouvent pas la réception d'un mail.
+
+**Décision et limite.** Postfix/Dovecot restent la pile de laboratoire documentée. Il faut démontrer l'envoi et la réception sur les services concernés sans exposer de comptes. Le parcours commande actuel ne crée pas automatiquement de boîtes externes; l'existence d'un service mail installé ou de tests Docker n'est pas une preuve de livraison vers Internet.
+
+### 3.8 Synthèse des choix technologiques
+
+| Famille du plan | Choix de référence | Alternatives évaluées | Nature de la preuve | Décision actuelle |
+|---|---|---|---|---|
+| OS | Debian 12 VM / Debian 13 hôtes rapportés | Ubuntu Server, Rocky/Alma, Alpine | Comparaison qualitative; pas de test OS A/B local | Conserver scripts Debian, clarifier version par cible |
+| Virtualisation | VirtualBox | KVM/QEMU, VMware, Hyper-V | Benchmark externe Phoronix rapporté, non reproductible ici | Conserver pour VM pédagogique |
+| Serveur Web | Apache 2.4 | Nginx, Caddy | Tests de config et HTTP locaux; chiffres HTTP externes non mesurés sur SAE | Conserver Apache |
+| DNS | BIND9 | Knot, NSD, Unbound selon rôle | Benchmarks externes DNS; pas de charge SAE | Garder pour labo si besoin DNS confirmé |
+| SGBD | MariaDB/MySQL | PostgreSQL, SQLite | Sysbench externe et validation d'intégration partielle | Garder le moteur compatible avec le code |
+| Langage | PHP sans framework | Node.js, Python, Java (contrefactuels) | PHP imposé; pas de comparaison de runtime locale | Garder PHP, version précise à maintenir |
+| Messagerie | Postfix/Dovecot | Exim/Cyrus/Sendmail/relais hébergé | Résultats MTA documentaires; tests d'acceptation spécifiques | Garder pour laboratoire seulement |
+
+**Conclusion de l'étude :** l'essentiel des choix est guidé par les contraintes du sujet et par la compatibilité du dépôt, et non par un benchmark réalisé de bout en bout. Les mesures comparatives générales fournies par les documents du dépôt sont un contexte, non une preuve de la performance de notre application. Les protocoles Tailscale, Guacamole, navigateur et autres outils complémentaires sont détaillés ci-dessous.
+
+### 3.9 Réseau privé et accès distant : Tailscale, Headscale et alternatives
+
+Tailscale et Headscale ne sont pas deux produits concurrents au même niveau : Tailscale fournit le client/overlay et, selon le mode, un plan de contrôle hébergé; Headscale est un plan de contrôle auto-hébergé compatible avec des clients Tailscale. Il faut donc comparer les **architectures de contrôle** et les solutions overlay : Tailscale SaaS; client Tailscale avec Headscale auto-hébergé; WireGuard configuré manuellement; NetBird ou ZeroTier. OpenSSH reste le service SSH au-dessus de ce réseau, pas un VPN concurrent.
+
+| Critère | Tailscale (contrôle hébergé) | Tailscale + Headscale | WireGuard manuel | NetBird / ZeroTier |
+|---|---:|---:|---:|---:|
+| Mise en service et NAT traversal | ++ | + (serveur de contrôle à exploiter) | – (configuration/routage manuels) | + à ++ selon modèle |
+| Contrôle de plan auto-hébergé | – | **++** | ++ (pas de service control-plane intégré) | + / options selon édition |
+| Gestion ACL/identités centralisée | ++ | + (fonctionnalités/versions Headscale à contrôler) | – à 0 (outils à assembler) | + |
+| Dépendance fournisseur/service externe | + (présente) | ++ (contrôle chez l'opérateur; coordination reste à configurer) | ++ | dépend du mode |
+| Simplicité SAE deux VM | **++** | + | 0 | + |
+| Performance mesurée sur SAE | Non | Pas de débit mesuré; ping uniquement | Non testée | Non testée |
+
+Dans l'environnement rapporté, les VM ont rejoint Headscale et utilisent Tailscale : serveur `.4`, client `.3`. Les captures fournissent des pings réussis, l'un via DERP dans le rapport historique et un ping de 3/3 réponses dans le dernier transcript. Les temps ICMP ne sont pas un benchmark de débit; on ne connaît pas dans la nouvelle capture le chemin direct vs relayé. Les flux HTTP sont testés séparément. Le `100.64.0.4` est un réseau Tailnet utilisé dans ce laboratoire, pas une adresse Internet publique.
+
+**Protocole de benchmark à exécuter (pas réalisé comparativement).** Versionner la topologie et ACL, utiliser les mêmes machines et même trajet; relever `tailscale ping` (établissement, médiane/min/max), `iperf3` TCP/UDP pendant une durée fixée entre deux pairs autorisés, débit, pertes, RTT, CPU; comparer route directe, DERP et WireGuard/NetBird sur un réseau où chaque option est configurée avec sécurité équivalente. Répéter plusieurs runs, consigner les régions/relays, MTU, CPU et pare-feu. Le test existant rapporte uniquement ping; aucune conclusion de throughput n'est possible.
+
+**Décision.** Garder Tailscale/Headscale pour les VM déjà inscrites et autorisées; conserver OpenSSH et SCP au-dessus du Tailnet. Éviter SSH public; maintenir des clés/identités et ACL distinctes. Headscale auto-hébergé demande mises à jour et sauvegarde de son état; un outil managé est plus simple mais ajoute une dépendance au fournisseur.
+
+### 3.10 Bureau distant Web : Apache Guacamole et alternatives
+
+Apache Guacamole est une passerelle clientless de bureau distant accessible dans le navigateur, dont le serveur `guacd` traduit RDP, VNC ou SSH vers l'interface Web. Il est distinct d'Apache HTTP Server qui sert les pages SAE. Le document local `projet/GUACAMOLE_BUREAU_DISTANT.md` décrit un déploiement personnel de laboratoire (Guacamole/guacd, PostgreSQL, Authentik et accès RDP des VM). Il ne faut pas le confondre avec un composant intégré au backend DataMining ni déclarer tous les postes testés si une connexion de bureau n'a pas été validée séparément.
+
+| Solution | Accès navigateur | Protocoles principaux | Contrôle/auto-hébergement | Atouts | Limites dans ce contexte |
+|---|---:|---|---|---|---|
+| Apache Guacamole | ++ | RDP, VNC, SSH via gateway | ++ | Centralise accès et connexions; pas de client lourd sur le poste; s'intègre à un fournisseur d'identité | Déploiement multi-service; sécuriser proxy, Authentik/OIDC, guacd, DB et stockage des secrets |
+| RDP direct (xfreerdp/Remmina) | – | RDP | ++ | Chemin direct simple pour une VM cliente; moins de composants | Installe un client; exposition réseau doit rester privée; pas de portail HTML partagé |
+| RustDesk | + | Remote desktop propre à RustDesk | +/0 selon infra relayée | Expérience bureau intégrée et client disponible | Modèle/protocole et relais différents; à évaluer pour contrôle/auto-hébergement |
+| MeshCentral | ++ | RDP/VNC/SSH et agents d'administration selon cas | ++ | Console de gestion multi-machines et accès distant | Fonctionnalités plus larges que le besoin; agents/permissions et durcissement supplémentaires |
+| NoMachine | +/– | NX et accès distant propriétaire | + | Bonne expérience interactive de bureau dans certains contextes | Client/stack spécifique et compatibilité/licence à vérifier |
+| SSH seul | terminal Web ou client | SSH | ++ | Très faible consommation et bon pour administration CLI | Ne donne pas un bureau graphique RDP |
+
+Cette grille est une **comparaison fonctionnelle qualitative**, pas un score de qualité produit ni un benchmark de latence. Dans les notes locales, Guacamole est déployé avec Authentik/Traefik et PostgreSQL; le chemin RDP vers `100.64.0.3:3389` est rapporté joignable, et XFCE a demandé une configuration de session `.xsession`. Ces preuves doivent être associées au document de recette Guacamole, non à l'exécution de l'application SAE.
+
+**Benchmark à exécuter.** Sur les deux mêmes VM/hôtes et même réseau privé, créer une session identique (même résolution, profondeur couleur, codec, chiffrement, mouvement écran et durée); comparer temps d'ouverture, latence entrée-affichage, FPS/qualité perceptuelle, débit, pertes, CPU/RAM client et serveur, reconnexion après perte, partage presse-papiers/fichiers, authentification/autorisation, audit et fermeture de session. Refaire sur LAN, Tailnet direct et relais si disponible. Ne jamais comparer des sessions différentes ou exposer le port RDP public. Aucun score de performance comparatif Guacamole/RustDesk/MeshCentral n'est disponible dans le dépôt.
+
+**Décision.** Guacamole est pertinent si le besoin est un portail Web multi-protocoles centralisé; pour une simple administration SSH ou un seul RDP de VM, SSH/Remmina peuvent réduire les composants. La pile Guacamole n'est pas une dépendance requise du site SAE.
+
+### 3.11 Navigateur client : Brave Browser et alternatives
+
+Brave et Firefox ne sont pas seulement deux noms d'interface : Brave/Chromium utilisent le moteur Blink/V8, tandis que Firefox utilise Gecko/SpiderMonkey. Chromium non-Brave et Google Chrome servent de témoins du même écosystème de moteur; Edge est également un navigateur Chromium. Pour la compatibilité, un test Firefox apporte davantage de diversité moteur qu'un second navigateur Chromium.
+
+| Critère | Brave | Firefox | Chromium | Google Chrome / Edge |
+|---|---:|---:|---:|---:|
+| Vérification d'un moteur distinct (Gecko) | – | **++** | – | – |
+| Compatibilité avec pages Chromium | ++ | + (à vérifier) | **++** | **++** |
+| Protections/paramètres de confidentialité intégrés | ++ (à configurer) | + (à configurer) | 0/+ selon distribution | dépend édition/paramètres |
+| Reproductibilité du test sans bloqueurs | 0 (Shields/extension à contrôler) | + (protections/extensions à contrôler) | ++ en profil propre | + |
+| Pertinence comme poste de validation multi-browser | + | **++** (complémentaire) | + | + |
+| Performance du site DataMining mesurée | Non | Non | Non | Non |
+
+**Interprétation.** Brave est un navigateur de travail candidat et utile pour tester Chromium avec les protections activées. Pour une validation fonctionnelle, il faut un profil propre connu, régler ou désactiver les protections qui bloquent les requêtes locales quand elles constituent un facteur, puis répéter dans Firefox. Une capture du site dans Brave ne remplace pas la recette multi-navigateur. Les rapports TLS historiques montrent aussi que la confiance CA dépend du magasin utilisé par `curl`, NSS/Brave ou le navigateur : importer une CA dans un magasin ne valide pas automatiquement les autres.
+
+**Protocole de benchmark.** Mesurer dans le même poste, versions exactes et pages identiques : BrowserBench Speedometer/JetStream seulement si versions et script identiques; durée du parcours client, LCP/INP/CLS via outils navigateur, CPU/RAM et erreurs console/réseau. Faire au moins cinq répétitions après cache propre puis cache chaud, même nombre d'onglets, même profil/extensions. Séparer la mesure synthétique navigateur de la compatibilité et de la validation TLS. Aucune comparaison locale de Brave/Firefox/Chromium n'est exécutée ou attestée ici.
+
+**Décision.** Utiliser le navigateur demandé/connu pour le travail mais inclure au minimum une validation de parcours dans un moteur différent. Pour le test strict TLS, préférer les commandes `curl` sans `-k` et vérifier séparément le magasin du navigateur ciblé.
+
+### 3.12 Sauvegardes et reprise
+
+`rsync` est l'outil présent dans la cible et les scripts; alternatives considérées dans le benchmark existant : Borg, Restic, rclone et mécanisme de snapshots du fournisseur. Ces produits couvrent des besoins différents : synchronisation/mirror, sauvegarde dédupliquée/chiffrée versionnée, stockage objet, ou snapshot d'infrastructure.
+
+| Critère | rsync | Borg/Restic | rclone | Snapshot fournisseur |
+|---|---:|---:|---:|---:|
+| Synchronisation des fichiers / compatibilité script | **++** | + | + | 0 |
+| Versioning/chiffrement/déduplication natifs | – à 0 | **++** | 0 à + selon backend | + |
+| Stockage objet/cloud | 0 (via transport/outil externe) | + | **++** | + |
+| Restauration granulaire contrôlée | + | ++ | + | 0/+ |
+| Couverture par recette locale | Scripts et tests d'acceptation rapportés | Non comparée sur mêmes données | Bench externe rapporté | Non comparé |
+
+Les chiffres rsync/rclone/Borg cités dans `BENCHMARKS.md` sont des mesures externes sur des datasets et réseaux propres aux sources. L'unique protocole pertinent ici doit inclure copie initiale, delta, nombreuses petites modifications, dump SQL et restauration réelle dans une VM jetable. Mesurer octets transférés, espace consommé, durée et intégrité checksums, puis tester une sauvegarde hors hôte. La rétention configurée à 180 jours ne prouve pas qu'une rétention de six mois s'est écoulée ni que la restauration est testée en production.
+
+### 3.13 Administration du SGBD : phpMyAdmin, Adminer et CLI
+
+| Option | Intégration PHP/MySQL | Surface exposée | Atout | Risque/limite |
+|---|---:|---|---|---|
+| phpMyAdmin | ++ | Web | Exigé/attendu dans le sujet et connu dans l'environnement | Ne doit pas être exposé publiquement sans restriction, auth forte et mises à jour |
+| Adminer | + | Web, paquet/fichier léger | Installation compacte | Petit fichier PHP exposé demeure une surface d'attaque; gestion de versions à maîtriser |
+| CLI `mariadb` + SSH | ++ | Aucun portail DB public | Faible surface et scripts contrôlables | Moins visuel; demande accès shell et compétences SQL |
+
+Un benchmark de débit n'a pas de sens pour un outil d'administration interactive. Le comparatif utile porte sur contrôle d'accès, journalisation, facilité de mise à jour, exposition réseau et audit. Décision : favoriser CLI via SSH pour opérations d'exploitation; phpMyAdmin uniquement si le sujet/usage le requiert et derrière un accès limité. Les tests SQL de rapport doivent rester en lecture seule ou sur une base jetable.
+
+### 3.14 Génération de factures PDF
+
+Le dépôt utilise TCPDF si la dépendance est disponible; les comparatifs de choix incluent FPDF et une bibliothèque HTML→PDF comme Dompdf. Ces moteurs ont des capacités et contraintes différentes; ils ne sont pas des frameworks applicatifs.
+
+| Critère | TCPDF | FPDF | Dompdf |
+|---|---:|---:|---:|
+| Maîtrise de placement PDF/texte | ++ | + | 0/+ |
+| Mise en page à partir de HTML/CSS | + | – | ++ |
+| Facilité de factures tabulaires | ++ | + | ++ |
+| Dépendances / intégration courante | Déjà appelé dans projet | Nécessite adaptation éventuelle | Dépendances et rendu HTML à valider |
+| Benchmark même contenu dans projet | Non mesuré | Non mesuré | Non mesuré |
+
+La suite de comparaison doit générer la même facture et tester les caractères accentués, pagination, entête, numéros, montants HT/TVA/TTC, taille, temps et mémoire. Vérifier également accès propriétaire, signature `%PDF` et warnings PHP. Les avertissements TCPDF déjà rapportés doivent être résolus indépendamment du choix de bibliothèque. Aucun résultat comparatif TCPDF/FPDF/Dompdf n'est inventé dans ce rapport.
+
+### 3.15 Frontend et bibliothèques JavaScript
+
+Le sujet demande HTML/CSS/JavaScript et ne demande aucun framework. Le code actuel utilise JavaScript natif pour l'interactivité et les appels API; jQuery est une bibliothèque optionnelle dans les documents de stack, tandis que React/Vue/Angular seraient des frameworks et changeraient l'architecture.
+
+| Option | Respect contrainte projet | Taille/dépendances | Adaptation au dépôt |
+|---|---:|---:|---:|
+| JavaScript natif | **++** | faible si code ciblé | **++** |
+| jQuery | + (bibliothèque optionnelle; confirmer lecture de la consigne) | dépendance supplémentaire | À conserver seulement si déjà nécessaire |
+| React/Vue/Angular | – selon l'interdiction de framework | runtime/bundle/build à gérer | Non retenus pour le rendu sans framework |
+
+Mesures pertinentes : poids initial transféré, coût JS, temps d'interaction, accessibilité clavier, compatibilité, complexité de build et temps de maintenance. Aucun benchmark de bundle ou comparatif framework n'est nécessaire pour justifier l'absence de framework imposée par le sujet.
+
+### 3.16 Éditeurs et outils de développement
+
+Le benchmark du dépôt compare Brave, Neovim, VS Code/Codeium et Tailscale; Neovim et VS Code sont complémentaires plutôt que des logiciels serveur concurrents. Une grille d'outils doit inclure version, extensions/plugins, ressources consommées, temps sur des tâches identiques et risque de confidentialité pour les assistants connectés. Aucun essai comparatif n'a été exécuté; ne pas annoncer de gain de productivité.
+
+Git sert au versionnage et aux PR. Le choix de Git est standard et déjà intégré; le benchmark de performance du système VCS n'est pas pertinent à cette échelle. Les critères sont branches, review, historique, reproduction d'un commit, tests et prévention des secrets. Les secrets ne doivent jamais être mis dans un commit ou une capture.
+
+### 3.17 Conteneurisation et orchestration légère
+
+Docker Compose, Podman/Quadlet et installation native sont les options décrites par les benchmarks d'optimisation. Le dépôt contient des profils/scripts d'installation native; certains tests d'acceptation mail utilisent des conteneurs isolés. Un test Docker d'un composant n'établit pas que le site de production est conteneurisé.
+
+| Option | Atout | Coût/risque | Mesure requise |
+|---|---|---|---|
+| Installation native Debian | Parité avec scripts actuels, simple à inspecter | Conflits dépendances, changements système | Durée install/upgrade, rollback et restore |
+| Docker Compose | Environnements versionnés et services isolés | Images/secrets/volumes/réseaux, runtime à maintenir | RAM/CPU idle/charge, démarrage, restore et patch |
+| Podman/Quadlet | Options rootless/systemd selon configuration | Compatibilité Compose/ports et stockage à vérifier | Même workload/config; droits et reprise après reboot |
+
+Aucun benchmark natif vs Docker/Podman du projet n'a été exécuté sur les VM SAE. L'architecture ne doit pas être changée sur la base d'une « légèreté » supposée; comparer mêmes images, limites, services, volumes et traces.
+
+### 3.18 Automatisation de tests : Playwright, Selenium et Cypress
+
+Le dépôt utilise des tests Playwright navigateur et des suites PHP/Python; ils couvrent des couches différentes. Selenium/WebDriver et Cypress sont des alternatives de test UI/E2E, tandis que `unittest`/PHPUnit couvrent des tests unitaires ou d'intégration côté code. Il ne serait pas pertinent de prétendre que l'outil E2E remplace les tests métier PHP.
+
+| Critère | Playwright (présent dans le dépôt) | Selenium/WebDriver | Cypress |
+|---|---:|---:|---:|
+| Tests des parcours navigateur | ++ | ++ | ++ |
+| Tests multi-navigateur | ++ (configuration/version à relever) | ++ (drivers/grille à maintenir) | + (support précis selon versions à vérifier) |
+| Mise en place dans ce dépôt | **++** | – (nouveau framework de tests à intégrer) | – (nouvel outillage/runtime à intégrer) |
+| Tests unitaires backend | – (compléter avec PHPUnit/unittest) | – | – |
+| Comparaison locale de durée/flakiness | Non mesurée | Non exécutée | Non exécutée |
+
+Les résultats Playwright consignés dans la matrice (routes, tests navigateur et responsive) sont des résultats historiques rapportés, pas un benchmark Playwright/Selenium/Cypress sur les mêmes scénarios. Pour une comparaison, fixer un commit, des navigateurs et versions, une base de test identique, le même parcours, répétitions à froid/chaud, durée, taux de flakiness, erreurs console/réseau et coûts de maintenance du runner. Les expériences doivent employer un backend de test ou des fixtures explicites; les mocks doivent être étiquetés. Décision : conserver les tests Playwright existants, compléter par tests PHP/Python et ne migrer que si un besoin mesuré le justifie.
+
+### 3.19 Diagnostic TLS et certificats : OpenSSL, magasin système et NSS
+
+OpenSSL est l'outil en ligne de commande utilisé pour générer ou inspecter un certificat et effectuer un handshake; `curl` vérifie le chemin TLS qu'utilise son magasin configuré; `certutil` administre la base NSS employée par certains navigateurs. Ces outils ne sont pas interchangeables : ils testent des magasins et fonctions différents.
+
+| Outil / niveau | Fonction dans le diagnostic | Ce qu'un succès signifie | Limite |
+|---|---|---|---|
+| `openssl s_client` + `openssl x509` | Observer handshake, SNI, sujet, émetteur, dates, SAN | Certificat reçu et champs lisibles | Inspection seule ne valide pas la chaîne ni le nom |
+| `openssl verify -purpose sslserver -verify_hostname` | Vérification explicite selon CA fournie, usage serveur et nom | Chaîne et identité acceptées avec les options/CA du test | Dépend de la CA fournie et du fichier analysé |
+| `curl` strict | Vérifier l'endpoint HTTP(S) et trust store de curl | TLS accepté par ce curl; statut HTTP ensuite lisible | Peut différer du navigateur et de NSS |
+| `curl -k` | Diagnostic de réponse malgré erreur de confiance | L'endpoint répond en HTTPS en ignorant la vérification | Ne prouve aucune confiance, identité ou sécurité de chaîne |
+| `certutil` / NSS | Lister/importer/valider une CA ou feuille dans une base NSS | La base NSS ciblée reconnaît le certificat selon les drapeaux | Ne configure pas automatiquement curl ou le magasin système |
+
+La preuve serveur actuelle montre OpenSSL capable d'inspecter le certificat mais curl strict échoue avec le code 60 et la chaîne locale introuvable; `-k` renvoie HTTP 200. Cela confirme le besoin de valider la confiance de bout en bout. Un benchmark de vitesse OpenSSL n'est pas pertinent : le critère est une vérification fonctionnelle/sécurité. La recette doit contrôler heure UTC, SAN, chaîne, usages, empreinte obtenue par un canal sûr, version de TLS, absence de `-k`, et répéter depuis le client concerné après installation correcte de la CA. Ne jamais copier une clé privée dans les clients ou le dépôt.
+
+### 3.20 Matrice de synthèse de l'ensemble logiciel étudié
+
+| Composant / logiciel | Choix du projet ou contexte | Alternatives couvertes | Mesure propre au projet disponible ? | Décision |
+|---|---|---|---|---|
+| Debian OS | Debian 12 VM / Debian 13 hôtes rapportés | Ubuntu, Rocky/Alma, Alpine | Non en A/B | Conserver parité des scripts |
+| VirtualBox | VM de laboratoire | KVM/QEMU, VMware, Hyper-V | Non; seulement benchmark externe cité | Garder pour le labo |
+| Apache HTTP | Serveur Web actuel | Nginx, Caddy | Configtest, VHosts et HTTP réussis; pas req/s comparatif | Garder, benchmark A/B si besoin |
+| BIND9 | DNS de laboratoire | Knot, NSD, Unbound | Pas de qps SAE | Garder uniquement si DNS requis |
+| MariaDB | SGBD réel de code | MySQL, PostgreSQL, SQLite | Tests/recettes séparés; pas A/B de DB contrôlé | Garder selon PDO/DDL présents |
+| PHP | Langage backend imposé | Node/Python/Java | Tests PHP rapportés mais pas A/B langages | Garder PHP |
+| Postfix/Dovecot | Stack mail documentée | Exim, Sendmail, Cyrus, relais | Suites mail isolées/recettes rapportées; aucune garantie email public | Maintenir en labo si besoin |
+| rsync | Scripts/sauvegardes | Borg, Restic, rclone, snapshot | Acceptation rapportée; pas mesure A/B sur hôte | Garder script, tester restore/hors-site |
+| Tailscale/Headscale | Réseau privé observé | WireGuard manuel, NetBird, ZeroTier | Ping réussis; pas débit comparatif | Conserver accès Tailnet |
+| Apache Guacamole | Portail distant documenté à part | RDP client direct, RustDesk, MeshCentral, NoMachine, SSH | Des tests d'accès Guac sont rapportés; aucun benchmark comparatif | Utiliser si portail Web requis; hors cœur SAE |
+| Brave Browser | Navigateur Chromium candidat | Firefox, Chromium, Chrome/Edge | Pas de browser benchmark local; recette TLS séparée | Brave + Firefox de contrôle |
+| phpMyAdmin | Outil de gestion BDD attendu | Adminer, CLI | Pas de benchmark de performance | Limiter accès, préférer CLI pour admin |
+| TCPDF | Génération PDF appelée | FPDF, Dompdf | Génération PDF rapportée, pas A/B | Corriger warnings, maintenir dépendance |
+| JS natif | Front du dépôt | jQuery, React/Vue/Angular | Tests UI rapportés, pas de poids comparatif | Garder natif selon contrainte |
+| Playwright | Tests navigateur dans dépôt | Selenium, Cypress | Plusieurs suites rapportées, pas comparaison d'outils | Garder suites actuelles |
+| Git | VCS et branche PR | SVN/solutions VCS | Pas de benchmark pertinent | Garder et versionner les preuves |
+| Playwright | Tests navigateur du dépôt | Selenium/WebDriver, Cypress | Résultats de tests consignés; aucun A/B de runner | Garder le runner actuel et compléter tests backend |
+| OpenSSL / curl / certutil | Inspection/validation de chaîne TLS selon magasin | GnuTLS et outils de magasin navigateur | Tests fonctionnels récents; pas benchmark de vitesse | Employer chaque outil pour le magasin/rôle approprié; valider sans `-k` |
+| Docker/Podman | Conteneurs pour certains tests | Installation native | Pas de mesure de déploiement SAE A/B | Conserver isolation de tests, ne pas sur-étendre |
+| Budget/hardware | HP EliteDesk relevé; coûts cloud Scaleway hypothétiques | Déploiement local, une VM vs deux VM | Inventaire matériel rapporté; aucune mesure de performance ni facture réelle | Mesurer sur l'hôte visé et ne pas confondre hypothèse de coût avec économie réalisée |
+
+Cette matrice est un inventaire décisionnel de logiciels repérés dans le dépôt ou ses notes. Elle ne signifie pas que chacun est installé dans la même VM ni qu'ils font partie du cœur applicatif. Les sections spécialisées indiquent leurs limites et protocoles.
+
+### 3.21 Plan d'essais comparatifs à réaliser
+
+1. **Inventorier** versions exactes, OS, CPU/RAM, confs, extensions, volumes/données et état de l'horloge; préserver les secrets hors rapport.
+2. **Épingler une base d'essai** et une même version du commit pour toutes comparaisons; repartir d'une image/snapshot propre.
+3. **Définir les workloads** avant exécution : API GET/POST synthétiques non destructifs, jeu de requêtes DB, sessions réseau, remote desktop, navigation, copie/restauration; fixer le seuil utile.
+4. **Répéter** chaque test avec au moins un run de chauffe et plusieurs mesures; rapporter médiane et dispersion, versions, commande, date, code retour et logs expurgés.
+5. **Mesurer la bonne couche** : API (p95/erreurs), DNS (qps/latence/rôle), réseau (iperf/RTT), bureau distant (latence d'affichage), navigateur (Core Web Vitals/CPU/mémoire), sauvegarde (octets/durée/restore), sans mélanger leurs résultats.
+6. **Sécurité et qualité** : même politique TLS, auth et ACL pour chaque candidat; vérifier mises à jour, journaux, secrets, restauration et accessibilité.
+7. **Publier les négatifs** : échec, timeout, manque de donnée ou essai non exécuté reste visible; aucune table de score ne doit convertir un absent en victoire.
+
+### 3.22 Conclusion de l'étude de l'existant
+
+Les choix qui restent les plus défendables aujourd'hui sont ceux imposés ou déjà intégrés : PHP sans framework, Apache, MariaDB, Debian, VirtualBox pour les VM de formation, Tailscale/Headscale pour la liaison privée du laboratoire, et outils de test versionnés. Apache Guacamole peut compléter l'accès distant graphique lorsqu'un portail Web est utile; Brave sert un contexte navigateur Chromium mais Firefox reste nécessaire pour la diversité des moteurs. Les benchmarks chiffrés du dépôt sont des références externes à vérifier, tandis que les mesures SAE réellement disponibles sont principalement des tests fonctionnels : 47 tests provisioning dans la dernière capture, ping, HTTP 200, validation de configuration Apache, réponse HTTPS avec `-k` et échec TLS strict.
+
+Aucun benchmark de performance propre à la SAE ne compare actuellement Tailscale à WireGuard/NetBird, Guacamole à RustDesk/MeshCentral, Brave à Firefox, ou les logiciels serveurs sur une charge commune. Le résultat professionnel est donc de documenter les critères, les alternatives, les performances publiées avec leurs limites, et les protocoles reproductibles; il serait incorrect de fabriquer un « gagnant » chiffré sans les exécuter.
+
+### 3.23 Benchmark matériel et financier déjà documenté
+
+Le benchmark d'optimisation d'infrastructure propose un modèle de coût public Scaleway Paris, pas une facture réelle de la SAÉ ni un test de performance. Son scénario hypothétique estime une VM API+base à **11,53–12,26 € HT/mois** (tarif avant le changement annoncé), puis **12,28–13,01 €**; l'ajout d'une VM de front statique donne un surcoût de **4,31–5,04 €/mois**, puis **4,36–5,09 €/mois**. Ces calculs supposent 730 h/mois, une taille de volumes et une IPv4 facturable; ils excluent la main-d'œuvre, TVA, disponibilité garantie et autres frais. L'application actuelle sert déjà son front depuis Apache sur le serveur, donc cette VM front est une hypothèse contrefactuelle et non une dépense supprimée ou une économie réellement observée.
+
+Le même document calcule des scénarios de stockage 180 jours en fonction des données modifiées et dumps SQL; ces valeurs sont illustratives et ne constituent pas une mesure du volume DataMining réel. Le document matériel propose de mesurer charge API, latences p50/p95/p99, erreurs, CPU/RAM, I/O, Tailscale/SSH et restauration sur le HP EliteDesk. Toutes ces mesures restent à exécuter. Les hypothèses et formules sont conservées dans `OPTIMISATION_INFRASTRUCTURE.md` et `HARDWARE_BENCHMARK_SERVEUR_API.md`.
+
+## 4. Travail réalisé
+
+Ce chapitre présente les réalisations par grands domaines, comme dans un dossier de réalisation professionnel : besoin couvert, conception et mise en œuvre, éléments de vérification, puis périmètre restant. Il décrit l’état soutenu par le dépôt et les preuves disponibles; les éléments prévus ou simulés ne sont pas présentés comme des services effectivement livrés. Le cahier des charges présent dans le dépôt porte S3.01, tandis que le rapport suit le cadrage S3.03 retenu.
+
+### 4.1 Machines virtuelles et environnement de travail
+
+**Objectif.** Disposer d’un environnement isolé où le poste client peut accéder aux services de démonstration hébergés sur une VM serveur, sans exposer le laboratoire comme une plateforme publique.
+
+**Réalisation.** Les documents de déploiement et les recettes décrivent deux invités Debian sous VirtualBox, `sae-client` et `sae-server`. La VM serveur héberge la pile web et les services de test; la VM cliente fournit navigateur, clients réseau et outils de validation. Les cartes NAT, host-only et Tailscale ont des rôles différents : NAT pour l’accès sortant, host-only pour un réseau local aux VM d’un même hôte, et Tailscale pour relier les invités répartis sur des hôtes distincts. La recette serveur récente a relevé `10.0.2.15/24` en NAT, `192.168.56.10/24` en host-only et `100.64.0.4/32` sur Tailscale; l’adresse Tailscale cliente était `100.64.0.3` dans le test de ping. D’autres captures montrent `192.168.100.0/24`; elles sont d’un autre instantané et ne sont pas fusionnées.
+
+**Vérification et résultat.** Le ping client→serveur Tailscale est rapporté avec 3 réponses sur 3 dans la dernière preuve serveur; les essais de connexion HTTP sont détaillés aux sections suivantes et dans `RAPPORT_CONNEXION_VM_HEADSCALE.md`. Un incident graphique sur la VM cliente a été résolu par le passage du contrôleur vidéo VirtualBox à `vmsvga` avec accélération 3D désactivée; l’utilisateur a confirmé le rétablissement de l’affichage.
+
+**Limites.** Les IP dépendent de la configuration réellement démarrée. Les VM sont un environnement de TP; elles ne prouvent ni haute disponibilité ni capacité de production. Les preuves d’adressage proviennent de dates et de configurations diverses, à relier au commit et à l’exécution considérés.
+
+### 4.2 Service Web Apache2 et HTTPS
+
+**Objectif.** Servir le site, les pages PHP et les API par des noms de VirtualHost, avec HTTP pour la recette fonctionnelle et HTTPS pour le canal chiffré.
+
+**Réalisation.** Apache 2.4 est le serveur HTTP documenté. Les configurations déclarent des VirtualHosts nommés et des alias pour les noms de démonstration; Apache remet les requêtes applicatives à PHP, sert aussi des ressources statiques et applique les règles de routage du projet. La configuration effective capturée sur `sae-server` comporte notamment les sites `datamining.fr`, `webclient.fr` et l’alias local `datamining.sae.fr`. L’adresse et le nom envoyés par le client déterminent le choix du VirtualHost; pour HTTPS, SNI sélectionne le contexte TLS.
+
+**Vérification et résultat.** Lors de la dernière exécution serveur, `apache2ctl configtest` a retourné `Syntax OK`, `apachectl -S` a affiché les hôtes déclarés, et deux requêtes HTTP (`/` et `/api/offers`) ont retourné 200 depuis le contexte de test. Ces preuves sont des requêtes précises, pas une vérification de toutes les routes ni du DNS public.
+
+**HTTPS et statut.** Le service répond en HTTPS et le certificat présenté a un SAN observé dans les captures. Toutefois, la dernière validation stricte de curl échoue avec le code 60 (`unable to get local issuer certificate`); `curl -k` obtient une réponse HTTP mais contourne la confiance et ne constitue pas une acceptation TLS. Le statut honnête est donc **HTTPS servi, validation stricte non acquise dans cette exécution**. La correction est à valider avec le bon nom, la chaîne/CA approuvée, l’horloge correcte et `curl` sans `-k`.
+
+### 4.3 Service DNS (BIND9) et résolution des noms
+
+**Objectif.** Permettre de résoudre les noms des services du laboratoire et préparer une architecture où les noms peuvent correspondre aux VirtualHosts et certificats.
+
+**Réalisation prévue/documentée.** BIND9 (`bind9`, avec outils de diagnostic DNS) est présent dans les scripts et les documents de pile serveur comme choix de service DNS autoritatif. Une zone DNS de laboratoire, ses enregistrements et l’interface d’administration sont des opérations distinctes du service web. Le code de commande applicatif n’effectue pas automatiquement l’enregistrement d’un domaine auprès d’un registrar ni la publication/modification d’une zone publique.
+
+**État et preuve.** Dans la recette réseau attestée, le nom de démonstration `datamining.sae.fr` est résolu par une entrée `/etc/hosts` sur la VM cliente vers `100.64.0.4`; Apache répond ensuite au nom attendu. Cette preuve démontre une résolution locale sur ce poste, pas que BIND9 a servi la requête ni que le domaine public appartient au projet. Les rapports signalent que l’entrée hosts n’est pas partagée entre machines.
+
+**Limites / suite.** Il faut interroger explicitement le serveur DNS configuré (`dig @<serveur> <nom> A`), vérifier la zone et le journal, et documenter la portée privée avant de conclure à une recette BIND. La publication publique est hors du périmètre démontré et ne doit pas être faite sans autorisation du titulaire du domaine.
+
+### 4.4 SGBD MariaDB et outil d’administration (écart PostgreSQL/phpPgAdmin)
+
+**Besoin de cadrage.** Le cahier des charges historique cite MySQL ou PostgreSQL et phpMyAdmin. L’intitulé PostgreSQL/phpPgAdmin parfois utilisé comme modèle de rapport ne correspond pas à la stack applicative réellement livrée; le présent rapport ne prétend pas avoir livré cette paire.
+
+**Réalisation.** L’application utilise MariaDB avec PDO et un DSN `mysql:`. Le schéma SQL est orienté MariaDB/MySQL (notamment types, auto-incrément et moteur InnoDB). phpMyAdmin est l’outil d’administration Web déclaré dans les scripts de serveur; les clients MariaDB/PostgreSQL présents dans un preseed client sont des outils de connexion/diagnostic et ne rendent pas le backend compatible PostgreSQL.
+
+**Vérification.** La présence du code PDO, du schéma versionné, des migrations et des scripts d’installation est vérifiable dans le dépôt. Certaines recettes applicatives rapportent les tests de base, mais le rapport ne transforme pas ces éléments en mesure de disponibilité actuelle de l’interface phpMyAdmin sur toutes les VM. Le nombre de tables peut varier entre schéma courant et base préexistante avant migration.
+
+**Sécurité et limites.** phpMyAdmin ne doit être accessible qu’aux opérateurs autorisés, idéalement via le réseau privé ou SSH, avec secrets hors dépôt et mises à jour. PostgreSQL/phpPgAdmin ne sont pas des composants actifs démontrés; leur adoption exigerait un pilote PDO_PGSQL, un schéma/migrations compatibles, une configuration et une suite de tests distinctes. Références : `BASE_DE_DONNEES.md` et `PRESEED_SERVER.md`.
+
+### 4.5 Base de données métier DataMining (et non « Carte Grise »)
+
+Aucune application « Carte Grise » ni base métier de véhicules n’est identifiée dans le dépôt consulté. Le modèle de données livré correspond au scénario de la société fictive d’hébergement; le titre « Base de données Carte Grise » d’un plan-type ne peut donc pas être repris comme une réalisation du projet.
+
+**Modèle métier.** Le schéma de l’application couvre les clients, offres, commandes et lignes de commande, services, domaines, factures, avoirs, notifications et données d’administration. Les migrations ajoutent certaines fonctions au fil du projet. La base `datamining` utilise MariaDB/MySQL; les entités représentent le suivi applicatif de services et non une preuve qu’une ressource Linux, un domaine public ou une boîte distante a été créée.
+
+**Règles et intégrité.** Les parcours relient l’utilisateur authentifié à ses ressources; les prix, périodes, états de commande et montants de facture sont des données métier. Les montants doivent rester décimaux et les modifications de schéma/code suivre les migrations. Des limites figurent dans les audits : toutes les références applicatives ne sont pas des clés étrangères SQL, certaines actions d’administration conservent du SQL direct, et l’état de la base déployée peut être antérieur au schéma courant.
+
+**Vérification et limites.** Les tests rapportés couvrent des cas de commandes, comptes et factures, avec des bases de test et parfois des mocks. Une recette de livraison doit consigner base, schéma/migrations, commit, données utilisées et code retour. Le dossier de base de données du dépôt est la référence détaillée; aucun jeu « carte grise » n’a été créé ni testé.
+
+### 4.6 Application PHP — interface avec MariaDB
+
+**Objectif.** Relier les pages du client et de l’administration aux règles métier et aux données, tout en respectant l’architecture MVC maison imposée sans framework applicatif.
+
+**Architecture réalisée.** Apache transmet les requêtes au point d’entrée PHP. Le routeur associe chemins et méthodes aux contrôleurs; les contrôleurs valident l’accès et orchestrent les opérations, les modèles/services portent les traitements réutilisables et PDO communique avec MariaDB. Les pages publiques et vues sont rendues par templates PHP; les routes API répondent en JSON aux interactions JavaScript. Les migrations et le DDL versionnent la structure.
+
+**Fonctions couvertes.** Le code comprend catalogue, authentification/session, espace client, panier, commandes, facturation PDF, vues d’administration, audit et centre de notifications. Les factures sont produites via TCPDF ou un chemin de repli limité selon la configuration. Le paiement est simulé. Les notifications peuvent être enregistrées en base et consultées dans l’application; elles ne déclenchent pas de courriel SMTP actuellement.
+
+**Contrôles et tests.** Le dépôt fournit des tests d’API, d’intégration/contrat, de provisioning et des recettes navigateur. La matrice compile plusieurs générations et environnements; une partie des essais d’administration est mockée. Les résultats rapportés doivent donc être associés à leur date, commit et nature de test, pas considérés comme une validation globale du HEAD courant.
+
+**Limites et qualité.** L’audit identifie une séparation MVC perfectible, du SQL encore directement présent dans certains contrôleurs et des effets système qui restent simulés ou limités. `Provisionner` peut inscrire un service applicatif en base sans constituer à lui seul la création effective d’un compte Linux, d’un VirtualHost, d’un DNS, d’une boîte mail ou d’une sauvegarde. Les interfaces et parcours sont détaillés en section 4.13; l’architecture et le modèle sont exposés en section 4.12.
+
+### 4.7 Service mail — Postfix / Dovecot
+
+**Objectif.** Déployer un service de laboratoire permettant d’étudier la soumission SMTP et l’accès aux boîtes par IMAP/POP, et de tester les clients de messagerie.
+
+**Pile déclarée.** Les scripts de configuration serveur citent Postfix comme MTA et Dovecot comme service d’accès aux boîtes; Thunderbird est présent dans le scénario client. Les paramètres TLS, noms utilisés, certificats et ports doivent être considérés par service : une exception IMAP sur 143 ne vaut pas automatiquement pour SMTP submission sur 587.
+
+**Recettes documentées.** Les rapports décrivent un test Thunderbird vers une boîte locale, des empreintes TLS comparées côté Postfix/Dovecot et des échanges SMTP/IMAP. L’utilisateur a confirmé le retour du dossier Sent après changement de destination depuis `Local Folders` vers le dossier du compte. Les tests n’attestent pas une livraison Internet, une réputation de domaine ou une disponibilité continue.
+
+**Statut applicatif et limites.** Le parcours de commande ne crée pas automatiquement de boîtes mail et le centre de notification client n’envoie pas d’email. L’activation effective de Postfix/Dovecot dépend de la VM et de la configuration; une installation déclarée ne prouve pas le service actif. La validation TLS stricte et la recette finale Thunderbird ont encore des réserves documentées. Voir `RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md` et `NOTE_CERTIFICAT_TLS_THUNDERBIRD.md`.
+
+### 4.8 Envoi automatique de mails et tâches planifiées
+
+**Exigence cible.** Des relances d’impayés ou notifications périodiques pourraient être déclenchées par un ordonnanceur (cron ou worker), qui sélectionne les échéances, évite les doublons, enregistre les tentatives et transmet les messages par SMTP.
+
+**État réellement livré.** Les audits du dépôt indiquent qu’aucune tâche cron/worker applicative n’automatise actuellement les relances au-delà d’un mois. Les opérations d’administration peuvent enregistrer une relance ou une notification; le backend signale un mode journal seul lorsqu’aucun transport n’est configuré. Le centre de notifications client est interne à l’application et ne constitue pas l’envoi de courriels. Des scripts système de sauvegarde planifiée ne sont pas à confondre avec un ordonnanceur de mails.
+
+**Résultat et statut.** La fonction est **non livrée/non démontrée en automatique**. Il n’existe pas de preuve d’un cron fonctionnel qui envoie des messages réels ni d’un journal d’envoi avec reprise/idempotence. La formulation correcte dans l’application et le rapport est « notification enregistrée » ou « relance préparée », pas « courriel envoyé ».
+
+**Plan de réalisation professionnel.** Pour compléter cette fonction, il faudrait : (1) définir les règles d’échéance et de nombre de relances, (2) créer une tâche CLI idempotente avec verrouillage, (3) intégrer un transport SMTP configuré par secrets, (4) tracer chaque tentative et statut sans stocker de secrets, (5) gérer échecs, reprises et doublons, puis (6) tester en bac à sable mail et prouver la réception d’un message unique. Ce plan est une proposition et non une réalisation de ce projet.
+
+### 4.9 Outils client — SFTP, TLS et Thunderbird
+
+**SFTP/SSH.** OpenSSH fournit le canal d’administration et de transfert de fichiers prévu entre le poste client et le serveur; FileZilla est cité dans l’environnement client comme outil graphique complémentaire. Les clés, comptes et droits doivent être limités. La présence de paquets dans le preseed ou d’une procédure ne garantit pas qu’un accès soit ouvert dans chaque état de VM; les preuves doivent indiquer le pair et le nom d’hôte testés.
+
+**TLS.** OpenSSL et curl servent à inspecter le certificat et à vérifier nom, période, usage et chaîne de confiance. Les tests stricts sont la référence. `curl -k` ne sert qu’au diagnostic du service chiffré et désactive une partie essentielle de la validation. Le certificat interne/auto-signé et l’installation d’une CA de laboratoire ne valent pas certificat public de confiance.
+
+**Thunderbird.** Le client a été utilisé pour éprouver IMAP et SMTP. Les incidents documentés ont montré l’importance du nom SAN plutôt que de l’IP, de l’empreinte vérifiée, d’une exception liée au couple hôte/port et du dossier Sent configuré sur le compte. Le succès final complet (une seule copie reçue et envoyée, fenêtre fermée, aucun nouvel avertissement) reste une recette à terminer selon le rapport d’incident.
+
+**Synthèse.** Ces outils permettent d’exploiter et d’observer le laboratoire; ils ne remplacent ni une preuve de sécurité à jour ni une validation de disponibilité. Le suivi doit archiver commande, machine, date, code retour et version logicielle sans inclure de secrets.
+
+### 4.10 Bureau distant Web des VM — Apache Guacamole
+
+**Besoin et périmètre.** Le bureau distant permet à un opérateur de travailler dans l’environnement graphique des VM depuis un navigateur, sans publier directement le protocole RDP sur Internet. Cette brique est distincte du site DataMining : Guacamole est hébergé sur l’hôte personnel `hpEliteServer` dans Coolify, et non comme une fonction du backend PHP/DataMining. Elle donne une session graphique Linux via RDP; elle ne contrôle pas l’interface VirtualBox ni l’hyperviseur.
+
+**Architecture observée.** Le chemin documenté est : navigateur HTTPS → Traefik/Coolify → Forward Auth Authentik → interface Guacamole → `guacd` → serveur RDP `xrdp` de la VM. Guacamole persiste comptes, connexions et permissions dans PostgreSQL 16; le service `guacd` relaie les protocoles. Les conteneurs Guacamole, guacd et PostgreSQL partagent le réseau Docker privé `coolify`; les ports RDP, Guacamole, guacd et PostgreSQL ne sont pas publiés directement sur l’hôte. Authentik est configuré à deux niveaux : contrôle d’accès proxy (Forward Auth) et SSO OpenID Connect dans Guacamole. Les secrets OAuth et mots de passe restent hors du rapport.
+
+| Cible RDP documentée | Adresse depuis le service Guacamole | Prérequis |
+|---|---|---|
+| VM serveur SAE | `192.168.56.10:3389` | Réseau host-only atteignable depuis l’hôte/containeur selon la route configurée; xrdp actif |
+| VM cliente du laptop | `100.64.0.3:3389` | Laptop, VM cliente et Tailscale actifs; route overlay disponible |
+
+Les deux VM utilisent XFCE, xrdp/xorgxrdp et D-Bus pour les sessions graphiques. Pour la VM cliente, le fichier de session `~/.xsession` lance `startxfce4` dans `dbus-run-session`; la configuration a corrigé une session qui se fermait rapidement. Le compte de service `xrdp` doit pouvoir lire sa clé TLS via le groupe `ssl-cert`; il ne faut pas rendre la clé lisible par tous.
+
+**Sécurité d’exploitation.** Ne pas publier TCP/3389 sur Internet ni créer un port-forward public VirtualBox. Restreindre l’accès web avec Authentik et les autorisations Guacamole, conserver RDP sur le réseau privé, limiter les comptes Linux et protéger les secrets dans Coolify. L’option d’ignorer le certificat RDP auto-signé ne doit être considérée que dans ce réseau de recette et ne prouve pas une chaîne TLS de confiance.
+
+**Vérifications et statut.** Le rapport Guacamole indique que l’URL HTTPS est protégée par Authentik, que le module OpenID et PostgreSQL ont été chargés, et que `guacd` a pu joindre `100.64.0.3:3389`. L’utilisateur a confirmé l’accès graphique XFCE à la VM cliente après configuration de `.xsession`. Le démarrage graphique de la VM serveur et sa connexion RDP doivent être vérifiés séparément avant de déclarer les deux bureaux validés de bout en bout. La disponibilité de la VM cliente dépend du laptop éveillé et connecté à Tailscale.
+
+**Diagnostic opérationnel.** Si l’authentification échoue, contrôler Outpost, route Forward Auth, callback et issuer OpenID sans partager cookies ou secrets. Si RDP échoue, tester d’abord le TCP 3389 depuis `guacd`, puis `xrdp` et ses journaux dans l’invité; si l’authentification Linux réussit mais que la session se ferme, examiner XFCE/D-Bus plutôt que le mot de passe. La procédure complète et les preuves sont dans [`GUACAMOLE_BUREAU_DISTANT.md`](GUACAMOLE_BUREAU_DISTANT.md).
+
+### 4.11 Communication entre postes physiques (Tailscale)
+
+Cette réalisation relie les VM client et serveur alors qu’elles sont hébergées par deux ordinateurs physiques différents. Tailscale fournit le réseau overlay chiffré; Headscale est le serveur de contrôle auto-hébergé utilisé pour inscrire les nœuds. Les hôtes physiques et les VM sont des nœuds distincts : le fait que les deux hôtes soient présents dans le tailnet ne connecte pas automatiquement leurs invités.
+
+#### 4.11.1 Étude des modes réseau VirtualBox
+
+| Mode | Portée utile | Limite pour les deux postes physiques |
+|---|---|---|
+| NAT | Sortie réseau de l’invité via l’hôte; accès entrant possible avec redirection de ports | Les adresses NAT usuelles (`10.0.2.15`) se répètent entre VM; ne fournissent pas une adresse pair-à-pair stable entre deux hôtes |
+| Host-only | Échanges hôte↔VM et entre VM rattachées au même réseau host-only | `vboxnet0` est local à un hôte VirtualBox; deux réseaux portant la même plage sur deux PC ne sont pas un même segment Ethernet |
+| Accès par pont (bridged) | L’invité rejoint le LAN physique comme un appareil séparé | Dépend du Wi-Fi/LAN, des règles de l’établissement et du pare-feu; ne garantit pas la connectivité entre deux réseaux différents |
+| Réseau interne VirtualBox | Échanges isolés entre VM configurées sur le même hôte | Ne traverse pas les hôtes physiques et n’est pas destiné à l’accès externe |
+| Overlay Tailscale | Réseau privé logique entre nœuds inscrits, y compris invités sur hôtes différents | Requiert Tailscale dans chaque invité, inscription au même control server, ACL et connectivité du service |
+
+Le choix d’un overlay évite de supposer que les deux PC sont sur le même LAN. NAT et host-only restent utiles pour l’accès local, l’installation et les diagnostics; ils ne sont pas remplacés pour tous les usages par Tailscale.
+
+#### 4.11.2 Configuration réseau effective des VM
+
+Les observations ne représentent pas toutes le même instantané. Dans le rapport de connexion Headscale, l’état historique du serveur indique `enp0s3=10.0.2.15/24` (NAT), `enp0s8=192.168.56.10/24` (host-only) et `tailscale0=100.64.0.4`; l’invité client a reçu `100.64.0.3`. Les captures supplémentaires du 24 décembre décrivent un autre host-only, `192.168.100.1/.2`, sans interface Tailscale visible dans ces images. La preuve serveur plus récente du rapport principal retrouve `100.64.0.4` et `192.168.56.10/24`. Ces vues ne sont pas fusionnées en une configuration unique sans preuve.
+
+| Nœud | Rôle observé | IP Tailnet consignée | État/attention |
+|---|---|---:|---|
+| `hpelite` | Hôte HP; Headscale/Coolify | `100.64.0.1` | Adresse de l’hôte, non celle de la VM serveur SAE |
+| `pc-distant-2` | Hôte ThinkPad | `100.64.0.2` | Adresse de l’hôte qui héberge la VM cliente |
+| `sae-client` (nom Linux invité parfois `vbox`) | VM cliente | `100.64.0.3` | Inscrite; une ancienne étiquette `sae-server-vm` était incohérente, l’IP distinguait le nœud |
+| `sae-server` | VM serveur Web | `100.64.0.4` | Adresse utilisée par les tests HTTP et ping |
+
+Les adresses NAT identiques relevées sur des invités ne permettent pas d’identifier un pair distant. Il faut relever séparément hostname, `ip -br addr`, `ip route` et `tailscale ip -4` dans chacun des invités et sur chaque hôte, en notant date et contexte.
+
+#### 4.11.3 Solution retenue : maillage Tailscale/Headscale
+
+Tailscale est installé et activé dans les VM, puis chaque VM est inscrite auprès de `https://headscale.dress-shot.app`. Headscale fournit le plan de contrôle auto-hébergé; les nœuds reçoivent leurs propres adresses Tailnet. Les hôtes physiques `.1` et `.2` sont déjà membres, mais la connexion des VM exige leur inscription individuelle.
+
+La procédure consignée crée une clé d’inscription temporaire distincte par appareil (dans l’essai : expiration d’une heure), lance `tailscale up` depuis l’invité concerné avec l’URL du serveur Headscale, puis vérifie `tailscale status` et `tailscale ip -4`. Les clés préauthentifiées sont à usage unique par défaut : elles ne doivent jamais être recopiées dans le rapport ou le dépôt, et toute clé qui a été exposée doit être expirée/révoquée. Les choix DNS sont séparés (`--accept-dns=false` dans la procédure documentée); l’overlay réseau ne signifie pas que MagicDNS ou une zone BIND est configurée.
+
+Le chemin peut passer par DERP lorsqu’un chemin direct n’est pas disponible; le rapport décrit un ping via `DERP(maison)`, puis des essais Guacamole/Tailscale où un chemin direct a été observé. Le relais fonctionnel peut augmenter la latence; aucune mesure comparative de latence n’est revendiquée dans ce chapitre.
+
+#### 4.11.4 Vérification de bout en bout
+
+Les validations doivent partir de la VM cliente vers la VM serveur, et non d’un terminal serveur qui ping sa propre IP. Les commandes principales documentées sont :
+
+```bash
+# Dans la VM cliente
+ tailscale status
+ tailscale ping 100.64.0.4
+ curl -i --connect-timeout 5 http://100.64.0.4/
+ curl -i --connect-timeout 5 http://100.64.0.4/api/offers
+```
+
+Les essais rapportés reçoivent des réponses `pong` de `sae-server-vm`, puis HTTP 200 pour la page et `/api/offers`; le catalogue JSON retournait neuf offres dans la recette Headscale. Cela établit le trajet réseau et l’accès HTTP/API à cet instant, pas l’accessibilité publique, l’authentification de tous les parcours ni la conformité TLS.
+
+La résolution par nom a été testée séparément en ajoutant `100.64.0.4 datamining.sae.fr` au `/etc/hosts` de la VM cliente. HTTP et l’API ont alors répondu 200 avec le nom. Cette méthode est locale à ce poste : le serveur, un autre client et le DNS public n’héritent pas de l’entrée. Le rapport de connexion indique explicitement HTTPS par ce nom comme non validé dans cette recette historique.
+
+#### 4.11.5 Adaptation de la configuration applicative
+
+La connectivité overlay seule ne suffit pas : le client doit également envoyer le bon nom HTTP `Host`, et en HTTPS le bon SNI, afin qu’Apache sélectionne le VirtualHost correspondant. Pour la recette HTTP, `datamining.sae.fr` a été ajouté à l’alias du VirtualHost `*:80`, puis `apachectl configtest` a retourné `Syntax OK` et le service a été rechargé. Le navigateur du client résolvait le nom via son `/etc/hosts` vers `100.64.0.4`.
+
+L’alias `*:443`, le nom contenu dans le SAN du certificat et la chaîne de confiance doivent être alignés séparément. L’alias HTTP ou un succès obtenu avec `curl -k` ne valide pas HTTPS. Dans une autre recette récente, Apache répondait sur les ports 80/443 et les requêtes HTTP rendaient 200, mais `curl` strict échouait avec le code 60; cette preuve plus récente prévaut pour le statut TLS actuel. Aucun changement à un DNS public n’a été effectué ou autorisé par cette procédure.
+
+#### 4.11.6 Problèmes rencontrés et corrections
+
+| Symptôme / erreur | Diagnostic | Action / résultat rapporté |
+|---|---|---|
+| Paquet `tailscale` absent et `tailscaled.service` introuvable | Dépôt APT de la VM serveur incomplet pour ce paquet | Installation via la procédure officielle, activation de `tailscaled`; la VM a ensuite été inscrite |
+| `authkey already used` | Clé préauthentifiée déjà consommée | Générer une clé neuve et distincte pour l’invité restant; ne pas réutiliser la précédente |
+| `tailscale up` lancé sur `root@hpEliteServer` | Mauvais niveau : commande exécutée sur l’hôte physique au lieu de la VM | Se connecter au bon invité et y exécuter l’inscription |
+| `100.64.0.4 is local Tailscale IP` | Ping lancé depuis le serveur lui-même | Lancer le test depuis `sae-client` vers `.4` |
+| Timeout vers `100.127.64.111` | Adresse absente du `tailscale status` partagé; adresse serveur observée `.4` | Remplacer la cible par l’IP réellement inscrite; ping vers `.4` et HTTP réussis |
+| Nom introuvable sur le serveur | `/etc/hosts` modifié sur le seul client | Résoudre séparément côté machine concernée; pour le navigateur client, entrée client suffisante |
+| `datamining.sae.fr` répond en HTTP mais pas en TLS vérifié | Alias HTTP testé, TLS/SAN/trust non démontrés dans cette recette | Ne pas annoncer HTTPS validé; vérifier alias TLS, certificat/CA et curl strict |
+| Étiquettes Headscale de client/serveur confondues | Renommage non reflété comme prévu dans l’interface | Identifier les appareils avec `tailscale ip -4` et hostname local; corriger le nom et vérifier le statut depuis chaque VM |
+
+Le statut des rapports reste différencié : la connexion VM→VM et HTTP/API sont validées dans la recette Headscale; HTTPS pour le nom interne ne l’est pas dans cette recette, et le dernier test TLS strict du rapport principal échoue. Toute clé divulguée doit être révoquée et les sorties contenant cookies ou secrets expurgées.
+
+#### 4.11.7 Workflow de développement par SSH (de VM à VM)
+
+Les transferts SSH ont également des rôles qui ne doivent pas être confondus avec le ping Tailnet : dans la procédure rapportée, l’hôte HP accède à `sae-server` par redirection NAT locale `ssh -p 2222 sae@127.0.0.1`; l’hôte ThinkPad accède à la VM cliente par `ssh -p 2232 sae@127.0.0.1`. Une fois les invités inscrits, le réseau Tailnet offre aussi un chemin privé entre VM pour les services explicitement autorisés. Les ports 2222 et 2232 sont des redirections locales observées dans l’environnement documenté, pas des ports universels du projet.
+
+Workflow reproductible recommandé :
+
+1. Vérifier quel terminal est utilisé (hôte HP, hôte ThinkPad, VM cliente ou VM serveur) et noter `hostnamectl --static`.
+2. Confirmer l’IP Tailnet du pair et sa connectivité (`tailscale status`, `tailscale ping`).
+3. Ouvrir SSH avec un compte non privilégié et une clé autorisée; vérifier l’empreinte de l’hôte via un canal sûr.
+4. Transférer uniquement les fichiers requis par SSH/SFTP ou `rsync`; ne pas transférer secrets, clés privées Headscale ou cookies dans le rapport.
+5. Tester les changements côté serveur (`apachectl configtest`, contrôles HTTP/API) puis archiver date, commit déployé, commande et code retour.
+
+Le document de connexion décrit des accès SSH NATisés entre hôte et invité et des tests de réseau invité; il ne fournit pas de preuve d’une session SSH complète client-VM→serveur-VM avec un commit de déploiement identifié. Le rapport décrit donc ce workflow comme une méthode d’exploitation recommandée, pas comme un déploiement de code réalisé de bout en bout.
+
+#### 4.11.8 Bilan de la solution
+
+La solution Tailscale/Headscale répond au problème de connectivité entre VM placées sur deux hôtes physiques : chaque invité devient un nœud distinct et la VM cliente peut joindre la VM serveur sans dépendre d’un LAN commun ni exposer directement le service au public. Les preuves les plus fortes sont le ping Tailnet, le HTTP 200 du site et de l’API, puis les requêtes par nom local résolu sur le client.
+
+Elle ne transforme pas le nom `datamining.sae.fr` en domaine public, ne remplace pas le DNS, et ne garantit ni HTTPS approuvé ni accès si les appareils sont arrêtés. La solution doit être évaluée comme un réseau privé de laboratoire. La recette Guacamole constitue un usage complémentaire de l’overlay pour atteindre le port RDP de la VM cliente; elle ne rend pas RDP public et son succès concerne les cibles précises testées. Les rapports détaillés restent [`RAPPORT_CONNEXION_VM_HEADSCALE.md`](../cahier-des-charges/docs/RAPPORT_CONNEXION_VM_HEADSCALE.md), [`RAPPORT_VALIDATION_TLS_TAILSCALE.md`](../cahier-des-charges/docs/RAPPORT_VALIDATION_TLS_TAILSCALE.md) et [`GUACAMOLE_BUREAU_DISTANT.md`](GUACAMOLE_BUREAU_DISTANT.md).
+
+### 4.12 Architecture et conception
+
+#### 4.12.1 Architecture logique
+
+Le système s'organise autour d'un navigateur qui reçoit des pages rendues par PHP et appelle les routes JSON. Apache dirige les URI vers le point d'entrée PHP et sert les ressources statiques. Le routeur distribue les requêtes aux contrôleurs; les modèles et services encapsulent les accès métier et base; PDO communique avec MariaDB. Les dépendances et les frontières sont simples et écrites dans le projet, sans framework MVC externe.
+
+![Architecture logique MVC du projet](tests-manuels/uml/png/03-composants-mvc.png)
+
+*Figure 1 — Vue MVC as-built issue du diagramme versionné du projet; les tâches système non démontrées sont décrites séparément.*
+
+#### 4.12.2 Architecture de déploiement et réseau
+
+Le modèle pédagogique distingue la VM client de la VM serveur. Le serveur de l'exécution récente utilise `enp0s3=10.0.2.15/24`, `enp0s8=192.168.56.10/24` et `tailscale0=100.64.0.4/32`. Sa route par défaut est via `10.0.2.2`; le réseau local host-only `192.168.56.0/24` est attaché à `enp0s8`. Le client répond au serveur par Tailscale sur `100.64.0.3` lors du ping fourni.
+
+Des captures réseau antérieures séparées montraient `192.168.100.1` et `.2`, tandis que la dernière exécution serveur montre `192.168.56.10`. Ces observations ne sont pas fusionnées : elles correspondent à des configurations différentes ou à des captures distinctes. L'adresse NAT `10.0.2.15` apparaissait dans les deux captures antérieures; la dernière sortie serveur montre aussi cette adresse. Elle n'est pas utilisée comme identifiant de pair. Le transport Tailscale fournit le chemin inter-VM utilisé lors du test réussi.
+
+![Architecture de déploiement](tests-manuels/uml/png/02-deploiement.png)
+
+*Figure 2 — Diagramme de déploiement versionné; il représente la topologie de laboratoire, tandis que les adresses concrètes sont rapportées séparément.*
+
+#### 4.12.3 Composants et technologies
+
+| Couche | Technologie observée dans le dépôt | Rôle et réserve |
+|---|---|---|
+| Frontend | HTML, CSS, JavaScript natif | Pages, composants et interactions; pas de framework JS applicatif requis par le code examiné |
+| Backend | PHP, routeur et composants MVC maison | Pages rendues par templates PHP et routes API JSON |
+| Web | Apache 2.4 | VirtualHosts HTTP/HTTPS, réécriture et exécution PHP selon profil de VM |
+| Données | MariaDB/MySQL via PDO | Le code courant utilise un DSN `mysql:`; PostgreSQL n'est pas démontré comme moteur interchangeable |
+| PDF | TCPDF | Génération de factures; des avertissements ont été relevés dans une recette |
+| Réseau privé | Tailscale raccordé à Headscale dans les essais rapportés | Liaison entre les deux VM, distincte du NAT/host-only |
+| Messagerie et sauvegarde | Postfix/Dovecot et rsync décrits par les tests/documents d'infrastructure | Niveau de déploiement/réalité à attribuer au test isolé correspondant; pas une preuve de livraison à un tiers |
+
+#### 4.12.4 Architecture physique observée
+
+La sortie Apache récente indique deux VirtualHosts sur chaque port. `datamining.fr` est le VirtualHost par défaut sur `*:80` et `*:443`; `webclient.fr` est un VirtualHost nommé. `datamining.sae.fr` apparaît comme alias de `webclient.fr` sur les deux ports. Les fichiers sont `/etc/apache2/sites-enabled/sae-domain-datamining-fr.conf` et `/etc/apache2/sites-enabled/sae.conf`. Les commandes `apache2ctl configtest` et `apachectl -S` ont réussi dans cette exécution.
+
+La capture antérieure qui montrait `www.example.com`, `www.exemple1.fr` et `www.exemple2.eu` appartient à un autre contexte; elle n'est pas retenue comme configuration actuelle de `sae-server`.
+
+![VirtualHosts du serveur](tests-manuels/preuves-terminal/2026-12-24_server/apache-vhosts-01.png)
+
+*Figure 3 — Sortie réelle de `apachectl -S` sur `sae-server`.*
+
+#### 4.12.5 Modèle de données
+
+Le schéma SQL du dépôt et ses migrations matérialisent les comptes, offres, commandes, lignes, services, domaines, factures et extensions d'administration. Les extensions de notifications, avoirs, audit et campagnes apparaissent notamment dans les migrations. La base observée lors de certaines recettes peut être plus ancienne ou distincte du schéma actuel. Il convient de préciser le script SQL/migration et l'environnement utilisé pour chaque test.
+
+![Modèle de données](tests-manuels/uml/png/06-modele-donnees.png)
+
+*Figure 4 — Modèle de données projet; le schéma réel et les migrations priment sur la cible théorique.*
+
+Le modèle comporte des identifiants, des relations déclarées et des états métier. Les notes de conception signalent des limites : certaines références applicatives ne sont pas des clés étrangères SQL; des opérations d'administration contiennent encore des accès SQL directs; le modèle générique doit garder des clés de colonnes contrôlées. Les montants monétaires sont à traiter avec précision décimale et les changements de valeurs d'ENUM exigent une évolution coordonnée du code et du schéma.
+
+#### 4.12.6 Direction artistique et système visuel
+
+Cette section expose la démarche et les décisions de direction artistique dans un format adapté à un rapport de projet : contexte et public, objectifs, méthode de conception, choix visuels argumentés, traduction dans l'interface puis vérification et limites. Une direction artistique ne se réduit pas à une palette : elle organise les éléments graphiques pour soutenir la marque et l'usage. Les guides consultés recommandent de relier objectifs, cible et contraintes aux choix de couleurs, typographies, iconographie et composants, puis de formaliser et tester ces choix sur les supports concernés [16–18]. Le document interne `cahier-des-charges/docs/DA.md` constitue la spécification de conception détaillée; la présente section en synthétise les décisions en les distinguant de leur réalisation effective.
+
+##### 4.12.6.1 Contexte, cible et objectifs
+
+Le produit est une plateforme de démonstration pour une société fictive qui propose des services d'hébergement, des bases de données, des serveurs dédiés, des domaines et des services associés. L'interface s'adresse d'abord à des visiteurs qui comparent des offres, puis à des clients qui consultent leurs commandes, factures et services, et à des administrateurs qui gèrent les données. La tâche visuelle centrale est donc de rendre les caractéristiques et tarifs faciles à comparer, puis de présenter clairement les états et limites d'un compte.
+
+La marque cherche à communiquer trois attributs :
+
+- **Sérieux** : interface maîtrisée et prévisible, plutôt que décorative;
+- **Clarté** : prix, unités, quotas, TVA et états exprimés sans ambiguïté;
+- **Maîtrise technique** : hiérarchie de l'information, repères de données et composants cohérents.
+
+Ces attributs guident la conception; ils ne constituent pas des résultats d'étude utilisateur. Aucun test formel de préférence de marque ni enquête de personas n'est consigné dans les preuves consultées.
+
+##### 4.12.6.2 Démarche de conception
+
+La démarche retenue peut se lire en cinq étapes :
+
+1. **Analyser le besoin** : repérer les profils et tâches (découvrir une offre, comparer un tarif, commander, consulter un service ou une facture) à partir du cahier des charges et des parcours documentés.
+2. **Définir une intention visuelle** : traduire sérieux, clarté et maîtrise en sobriété, contraste, alignements et éléments techniques discrets.
+3. **Formaliser les règles** : palette avec fonctions distinctes, typographie, échelle d'espacement, composants, densité et comportements responsive, documentés dans `docs/DA.md` et `design-system.css`.
+4. **Décliner sur les écrans** : appliquer les règles aux pages publiques, au catalogue, aux formulaires, au tableau de bord et aux états de confirmation/erreur; le PDF de facture relève aussi de cette cohérence, sous réserve de validation du rendu réel.
+5. **Vérifier et corriger** : comparer les pages aux règles, contrôler les états et résolutions, puis corriger les écarts observés. Les rapports de correction visuelle servent de preuves ponctuelles, pas de validation exhaustive de toutes les pages.
+
+Cette présentation suit une logique de rapport : chaque décision est reliée à une intention et à un artefact vérifiable, et les intentions non évaluées sont signalées comme telles.
+
+##### 4.12.6.3 Positionnement visuel et palette
+
+Le parti pris est une interface de service numérique sobre, avec une base neutre et une accentuation bleue. Le bleu profond sert l'identification et les actions principales; le bleu plus vif indique liens et actions; les teintes neutres structurent surfaces, textes et séparateurs. Les couleurs vert, ambre et rouge sont réservées aux états de succès, d'attention et d'erreur. Un motif inspiré de la donnée peut être utilisé avec discrétion, sans concurrencer le contenu.
+
+La palette de conception est explicitée par les variables présentes dans `projet/front/assets/css/design-system.css` :
+
+| Rôle | Valeur prévue | Fonction d'interface |
+|---|---|---|
+| Fond global | `#F7F8FA` | Contraste doux pour les zones de page |
+| Surface | `#FFFFFF` | Cartes et zones de contenu |
+| Texte principal | `#1F2430` | Lecture courante et titres |
+| Texte secondaire | `#5B6470` | Libellés et informations d'accompagnement |
+| Primaire | `#1E3A8A` | Repères de marque et éléments principaux |
+| Accent | `#2563EB` | Liens, actions et états actifs |
+| Succès | `#16A34A` / fond `#DCFCE7` | Confirmation, toujours accompagnée d'un libellé |
+| Avertissement | `#D97706` / fond `#FEF3C7` | Attention, quota ou action à contrôler |
+| Erreur | `#DC2626` / fond `#FEE2E2` | Échec et danger, accompagné d'un texte explicite |
+| Bordure | `#E5E7EB` | Séparation des cartes et tableaux |
+
+La palette est un système sémantique : une couleur seule ne doit pas porter une information indispensable. Les ratios de contraste indiqués dans le document DA sont des valeurs de conception; ils ne sont pas présentés ici comme un audit exhaustif. Pour conclure à une conformité WCAG, chaque combinaison réellement rendue, état interactif, focus clavier et thème doit être mesuré et contrôlé.
+
+##### 4.12.6.4 Typographie, composition et imagerie
+
+La spécification privilégie **Inter** avec des polices système de repli (`system-ui`, `Segoe UI`, `Roboto`, Helvetica/Arial). Les chiffres tarifaires sont prévus en chiffres tabulaires afin d'aligner les montants dans les comparatifs. Une police monospace est réservée aux identifiants ou contenus techniques. L'échelle typographique et l'usage concret doivent être vérifiés sur les templates et sur le PDF : la déclaration CSS ou l'intention « Inter » ne prouve pas que tous les environnements chargent effectivement cette police.
+
+La composition suit une largeur de contenu maximale et une échelle d'espacement par multiples de quatre, avec des cartes, tableaux et formulaires réutilisables. Le catalogue doit aligner noms, quotas, périodes et prix; les interfaces d'administration peuvent être plus denses que la vitrine, tout en gardant une hiérarchie stable. Les breakpoints et règles responsive documentés sont des contraintes de conception : les captures/tests disponibles ne couvrent pas nécessairement toutes les largeurs et tous les composants.
+
+L'imagerie privilégie captures d'écran, diagrammes et illustrations fonctionnelles plutôt que des photos génériques de « technologie ». Cette approche rend visibles des éléments du service et limite les ornements sans fonction. Les captures incorporées dans le rapport ont valeur de preuve d'affichage à une date donnée, pas de validation d'accessibilité ou de fonctionnement métier.
+
+##### 4.12.6.5 Identité et composants d'interface
+
+Le document DA propose un monogramme « DM », des variantes monochromes et une iconographie linéaire cohérente. Ces propositions sont des règles de marque; leur présence, lisibilité en petit format, version PDF et zone de protection doivent être confirmées sur les fichiers finaux. Les icônes doivent compléter des libellés plutôt que remplacer seules les intitulés d'action.
+
+Le système d'interface couvre les composants suivants :
+
+| Composant | Règle visuelle et fonctionnelle | Usage du projet |
+|---|---|---|
+| Bouton principal / secondaire / danger | Hiérarchie d'action claire; état focus et désactivé visibles | Choix d'offre, formulaires, opérations sensibles |
+| Carte | Surface claire, bordure et espacement récurrents | Offre, service, facture et notification |
+| Tableau tarifaire | Colonnes et chiffres alignés; unités et période explicites | Comparaison des formules et caractéristiques |
+| Badge d'état | Texte d'état explicite et contraste suffisant | Service, commande, facture, lecture de notification |
+| Alerte | Icône et texte associés à la couleur | Quota, erreur de validation, confirmation ou avertissement |
+| Formulaire | Libellés persistants, erreurs proches du champ, aide contextualisée | Inscription, connexion, commande et administration |
+| Navigation | Repère de page active, libellés compréhensibles et navigation clavier | Vitrine, documentation et espace client |
+
+Les propriétés exactes (tailles, rayons, espacements et styles) sont précisées dans le fichier DA et les variables CSS. Les composants décrits ne signifient pas que tous les écrans les partagent déjà sans écart; l'audit doit se faire sur les vues livrées.
+
+##### 4.12.6.6 Déclinaison sur les parcours du projet
+
+| Parcours/écran | Priorité de direction artistique | Critère de vérification |
+|---|---|---|
+| Accueil et vitrine | Comprendre rapidement l'activité et trouver le catalogue | Titre, contenu, navigation et action principale visibles |
+| Catalogue et offres | Comparer sans erreur les quotas, périodes, montants HT et options | Colonnes alignées, unité/période claire, prix lisible et cohérent avec les données |
+| Inscription et connexion | Réduire l'incertitude et faciliter la saisie | Libellés, focus, erreurs utiles et retours d'état compréhensibles |
+| Panier, commande et facture | Montrer la progression et distinguer simulation de résultat réel | Récapitulatif cohérent; paiement simulé clairement présenté; document PDF vérifié |
+| Espace client | Donner priorité aux services, factures et notifications | Navigation et état vide/non lu lisibles; données rattachées au bon compte |
+| Console d'administration | Favoriser lecture, repérage et prudence des actions | Tableaux lisibles, actions sensibles différenciées et confirmations explicites |
+| Documentation et contact | Faciliter recherche et compréhension | Hiérarchie des titres, alignement, liens identifiables et responsive |
+
+Le parcours de commande décrit une cible de conception; les limites fonctionnelles exposées dans les chapitres 5 et 8 demeurent prioritaires pour qualifier ce qui est réellement intégré.
+
+##### 4.12.6.7 Accessibilité, responsive et performance
+
+Les principes à contrôler sont : contraste texte/fond suffisant, focus visible, parcours clavier, labels associés aux champs, messages d'erreur textuels, information non transmise par la couleur seule, structure de titres cohérente et adaptation aux petits écrans. La performance visuelle est soutenue par une palette limitée, des composants réutilisables et une imagerie fonctionnelle; les gains réels de poids ou de temps de chargement nécessiteraient des mesures qui ne sont pas revendiquées ici.
+
+L'accessibilité est une exigence de vérification, pas une qualité automatiquement acquise parce qu'elle figure dans la DA. Une validation complète demanderait des outils de contraste, navigation clavier, lecteur d'écran et essais sur plusieurs tailles d'écran; les éléments disponibles ne justifient pas une déclaration de conformité complète.
+
+##### 4.12.6.8 Évaluation, cohérence réelle et limites
+
+Le design system versionné expose des variables CSS pour palette, typographie, espacements, rayons, ombres et largeur maximale. Une correction documentée de la page Documentation a supprimé le centrage du titre et ajouté un paramètre de version pour éviter le cache CSS; après redéploiement, l'utilisateur a confirmé visuellement l'alignement. C'est une preuve d'itération et de correction ciblée, pas un audit de toutes les pages.
+
+L'écart entre spécification et produit doit rester visible : la DA décrit une identité unifiée, mais l'application a connu des différences de composants, comportements responsives, routes, données simulées et génération PDF. Les critères de clôture proposés sont donc : (1) contrôler chaque page livrée avec une capture/version datée, (2) comparer les composants à la palette et à l'échelle définies, (3) vérifier les états normal/erreur/focus et les principales largeurs, (4) comparer les montants affichés à la source de données, et (5) vérifier séparément l'identité du PDF. En l'absence de ces preuves exhaustives, le rapport conclut à une **direction artistique définie et partiellement implémentée**, non à une conformité visuelle totale.
+
+**Documents de conception utilisés :** `cahier-des-charges/docs/DA.md` (intentions, charte et composants), `projet/front/assets/css/design-system.css` (variables et styles réalisés), `projet/front/assets/css/pages.css` (règles de pages) et `cahier-des-charges/docs/RAPPORT_AJUSTEMENT_ALIGNEMENT_DOCUMENTATION.md` (correction visuelle attestée).
+
+### 4.13 Réalisation de l'application
+
+#### 4.13.1 Site public et navigation
+
+Le site expose les pages d'accueil, catalogue, serveurs, domaines, documentation, contact et espace client. Les routes propres sont gérées par le backend; les templates sont sélectionnés via une liste blanche et rendus côté serveur. JavaScript natif gère les interactions et appels asynchrones. La recherche globale renvoie des résultats conduisant aux pages concernées.
+
+Les captures pleine page illustrent le rendu d'interface. Elles démontrent la présentation visible à l'instant de capture; elles ne suffisent pas seules à prouver l'état de l'API, la validité des données ou le succès d'un processus externe.
+
+#### 4.13.2 Authentification et espace client
+
+Le backend comporte des contrôleurs d'authentification, des mécanismes de session et des contrôles de rôles. Le tableau de bord réunit les informations du client, ses services, factures et notifications. Les matrices font état de validations AUTH, CLI et FACT; leurs détails et environnement doivent être consultés pour réexécution. Aucune donnée de connexion ni mot de passe n'est repris dans ce rapport.
+
+![Vue de l'espace client après commande](tests-manuels/captures-rapport/recu-2026-12-24/02-espace-client/apres-commande-tableau-de-bord.png)
+
+*Figure 5 — Espace client après le scénario de commande; la capture est une preuve d'interface.*
+
+#### 4.13.3 Panier, devis, commande et facturation
+
+Le parcours applicatif inclut un panier, des lignes de commande, un devis et une confirmation. Le paiement montré est simulé; le parcours ne se connecte pas à une passerelle bancaire réelle. La commande de démonstration rapportée porte la référence `DM-F08260DB`; le service « Espace web HW-S » apparaît actif et la facture `F-2026-0002` est rapportée payée pour 6,00 € TTC. Ces éléments sont le scénario de démonstration consigné, pas une transaction commerciale.
+
+La génération de PDF est présente et un essai de facture par TCPDF est rapporté. Des avertissements PHP TCPDF relatifs à une conversion tableau-chaîne et à une clé d'index absente ont été consignés dans une recette; une génération valide ne supprime pas ces avertissements. La cohérence HT/TVA/TTC doit être vérifiée sur le document et les données du scénario retenu.
+
+![Confirmation de commande](tests-manuels/captures-rapport/recu-2026-12-24/03-commande/commande-confirmee.png)
+
+*Figure 5 — Confirmation de commande de démonstration; elle ne représente pas un paiement bancaire réel.*
+
+#### 4.13.4 Console d'administration
+
+Les captures reçues couvrent synthèse, clients, services, catalogue, paiements, avoirs, notifications, campagnes, base, audit et impayés. Elles documentent l'interface des sections. La matrice de couverture indique que plusieurs essais admin utilisaient des réponses d'API simulées et n'ont pas modifié une base réelle. Par conséquent, les captures sont décrites comme preuve d'affichage et de flux de test; elles ne prouvent pas seules que chaque opération admin persiste dans l'environnement serveur.
+
+![Console d'administration — vue synthèse](tests-manuels/captures-rapport/recu-2026-12-24/04-administration/administration-overview.png)
+
+*Figure 5 — Vue de synthèse de l'administration.*
+
+#### 4.13.5 Provisionnement : livré, simulé et cible
+
+Le code applicatif sait enregistrer un service et relier celui-ci à une commande. Des composants de provisionnement et une passerelle système existent, avec contrôles d'opt-in et garde-fous. Les tests du dépôt vérifient notamment qu'un mode dry-run n'appelle pas l'hôte et que des opérations dangereuses demandent une confirmation.
+
+La cible pédagogique plus ambitieuse comprend création d'espace d'hébergement, base client, enregistrement DNS, VirtualHost, boîte mail et espace de sauvegarde. La documentation d'architecture précise que le flux de commande ne crée pas automatiquement toutes ces ressources externes; certains types sont refusés ou limités faute de fournisseur opérationnel. Le rapport ne qualifie donc pas le provisionnement système complet de livré.
+
+| Niveau | État présenté dans ce rapport |
+|---|---|
+| Modélisation et enregistrement applicatif d'un service | Présent dans le backend; tests unitaires/dry-run rapportés |
+| Paiement externe | Non livré comme paiement réel; simulé dans le parcours |
+| Création par la commande d'un hébergement public, zone DNS publique et comptes externes | Non démontrée; cible/limite d'intégration |
+| Outils et scripts d'administration locale | Présents, protégés par conditions et tests; déploiement à vérifier dans le contexte exact |
+
+### 4.14 Infrastructure et exploitation de laboratoire
+
+#### 4.14.1 Installation des VM Debian par preseed
+
+**Choix réellement utilisé : Oracle VirtualBox, et non QEMU.** J’ai installé et utilisé les VM du projet dans VirtualBox. Les preuves d’adressage, d’affichage et de tests décrites dans ce rapport concernent les VM VirtualBox. Le dépôt contient aussi un chemin QEMU optionnel, mais je ne l’ai pas utilisé pour cette installation ni comme environnement de validation présenté ici.
+
+Pour préparer le laboratoire, le dépôt automatise la création de deux machines virtuelles Debian 12 : `sae-server` (serveur) et `sae-client` (poste graphique de test). Le mécanisme choisi est le **preseed Debian** : les réponses debconf sont réunies dans un fichier versionné afin que l’installateur puisse configurer l’OS sans répondre manuellement à chaque écran. La procédure ci-dessous décrit ce que les scripts du dépôt réalisent et fournit les commandes de reproduction; les scripts sont une recette d’installation, tandis qu’une capture d’installation complète ou un journal d’exécution précis reste nécessaire pour affirmer que chaque étape a été exécutée exactement ainsi sur une VM donnée.
+
+**1. Préparer l’hôte et vérifier les prérequis.** Le backend par défaut est VirtualBox. L’hôte doit disposer de VirtualBox 7+, `xorriso`, `wget`, d’un accès aux miroirs Debian et d’espace temporaire suffisant pour l’ISO source et sa copie préseedée. Le script `doctor` contrôle les exécutables sans rien installer ni modifier :
+
+```bash
+python3 -m sae_vm.cli doctor --backend virtualbox
+```
+
+Le dépôt fournit aussi `./cahier-des-charges/scripts/install-vm.sh server|client` comme façade de compatibilité. En interne, elle appelle le package Python `sae_vm`; la commande équivalente et recommandée pour comprendre les options est :
+
+```bash
+python3 -m sae_vm.cli install --backend virtualbox --role server --role client
+```
+
+Il est possible d’installer un seul rôle en ajoutant seulement `--role server` ou `--role client`. `--dry-run` affiche le plan sans créer/démarrer de VM; `--wait-ssh` permet d’attendre l’ouverture SSH après le démarrage. L’installateur ne recrée pas une VM déjà enregistrée; vérifier d’abord son état et les disques existants afin de ne pas confondre reprise et installation neuve.
+
+**2. Télécharger et préparer l’ISO automatisée.** Si l’image Debian 12.15.0 netinst n’existe pas, le programme la télécharge depuis l’URL source configurée. Il extrait l’ISO avec `xorriso`, sélectionne le fichier correspondant au rôle (`preseed-server.cfg` pour le serveur, `preseed.cfg` pour le client), le copie sous `preseed.cfg`, puis modifie les entrées de démarrage BIOS/UEFI : mode automatique, priorité critique, chemin du preseed et nom d’hôte associé au rôle. Le timeout d’installation est ramené à zéro pour ne pas nécessiter de sélection interactive. L’image hybride amorçable est reconstruite puis vérifiée avant d’être montée dans la VM. Les artefacts temporaires et ISO sont placés sous `cahier-des-charges/scripts/build/`.
+
+Pour le rôle serveur, la préparation ajoute également à l’ISO `setup-server.sh`, `database.sql` et les modules `sae_provision/setup_server`. Cela permet au `late_command` du preseed d’exécuter la configuration de la pile pendant l’installation. Pour le client, le preseed installe XFCE et les outils de poste; les étapes de personnalisation additionnelles peuvent être facultatives et échouer sans annuler toute l’installation.
+
+**3. Réponses préconfigurées dans les preseeds.** Les deux rôles fixent la locale et le clavier français, le fuseau `Europe/Paris`, l’horloge UTC avec synchronisation NTP, l’installation depuis les miroirs Debian et un compte de démonstration `sae` avec privilèges `sudo`. Le partitionnement préconfiguré utilise le disque de la VM (`/dev/sda`) avec une disposition atomique; il faut donc lancer cela uniquement sur le disque virtuel jetable, jamais sur le disque de l’hôte. Le serveur reçoit un nom d’hôte `sae-server` et le client `sae-client`.
+
+Le preseed serveur inclut notamment OpenSSH, Apache/PHP, le pilote PHP MySQL, MariaDB, Bind9/outils DNS, Postfix/Dovecot, phpMyAdmin, outils de sauvegarde et de sécurité. Le preseed client inclut SSH, XFCE, Firefox ESR, Thunderbird, Git, outils de développement et clients MariaDB/PostgreSQL. La présence d’un paquet dans la liste prescrite ne garantit pas son état final : les étapes facultatives et dépôts tiers peuvent échouer; confirmer l’installation par `dpkg-query` sur la VM concernée.
+
+> **Sécurité des identifiants :** les preseeds de démonstration contiennent des valeurs de laboratoire versionnées. Elles ne doivent jamais être réutilisées en production. Le rapport ne reproduit pas le secret; pour une remise réelle, changer le compte/mot de passe et supprimer les secrets du dépôt et des journaux.
+
+**4. Configuration serveur au premier démarrage.** Dans le preseed serveur, `late_command` copie temporairement le script d’installation et le schéma SQL sur le système cible, installe les modules Python de configuration, exécute `setup-server.sh` via `SAE_DB_SCHEMA`, puis supprime les fichiers temporaires. Les modules `sae_provision.setup_server` effectuent par étapes la configuration réseau/SSH, Apache et VirtualHost, MariaDB et initialisation du schéma, Bind, Postfix/Dovecot, quotas, sauvegardes et UFW/sécurité. Le traitement suit un marqueur d’état pour reprendre/éviter de répéter des étapes déjà configurées. Le schéma importé est `projet/back/config/database.sql`; les données de démonstration qu’il contient restent des fixtures, pas des données de production.
+
+L’installation OS et la configuration applicative sont donc deux phases distinctes : le preseed répond à l’installateur Debian; le script post-installation met les services en place. Le code applicatif complet est ensuite copié/déployé séparément (SFTP/rsync selon la procédure de projet); une ISO préseedée n’embarque pas nécessairement la dernière version du site.
+
+**5. Création de la VM et des interfaces VirtualBox.** Les paramètres déclarés dans `sae_vm/virtualbox.py` sont :
+
+| Rôle | Mémoire | vCPU | Disque virtuel | Réseaux VirtualBox |
+|---|---:|---:|---:|---|
+| `sae-server` | 2 048 Mio | 2 | 20 480 Mio | Carte 1 NAT; carte 2 host-only |
+| `sae-client` | 3 072 Mio | 2 | 30 720 Mio | Carte 1 NAT; carte 2 host-only |
+
+Le script crée le réseau host-only `vboxnet0` si absent, adresse l’interface hôte en `192.168.56.1/24`, crée le disque VDI, attache le contrôleur SATA et le lecteur ISO, puis démarre la VM en mode headless sur l’ISO préseedée. La carte NAT donne l’accès sortant et les redirections SSH depuis l’hôte (ports locaux par défaut 2222 serveur et 2232 client); la carte host-only permet le trafic privé hôte/VM. Ces ports et cette topologie sont ceux du profil déclaré dans le code, et ne doivent pas être confondus avec les adresses observées dans une autre exécution ou avec Tailscale.
+
+**6. Finalisation et configuration du poste client.** Après l’installation, la commande suivante configure le client depuis l’hôte par le transport défini dans le module `sae_provision.vm_config` :
+
+```bash
+./cahier-des-charges/scripts/config-vm.sh client
+```
+
+Pour le serveur, le même script vérifie le marqueur de configuration serveur; il ne remplace pas l’installation preseed :
+
+```bash
+./cahier-des-charges/scripts/config-vm.sh server
+```
+
+Tailscale et l’inscription au contrôleur Headscale sont des opérations séparées, décrites dans la section connectivité. Elles ne sont pas garanties par la simple réussite de l’installateur Debian. Même si le dépôt contient un backend QEMU alternatif, celui-ci n’a pas été utilisé pour mes VM ni pour les preuves présentées dans ce rapport : toutes les configurations et adresses observées ici sont celles de VirtualBox.
+
+Sur le checkout de rédaction, la commande `python3 -m sae_vm.cli install --backend virtualbox --role server --role client --dry-run` a été lancée et a affiché le plan des deux VM ainsi que les ports SSH 2222/2232. Le mode `--dry-run` ne crée ni ISO ni machine virtuelle : il valide uniquement la construction du plan par le code présent.
+
+**7. Vérifications après installation.** Pour chaque machine, noter nom d’hôte, backend, commit, date/heure UTC, adresses de chaque interface, état du disque, version Debian et services réellement installés. Contrôler notamment `systemctl --failed`, `ip -brief address`, `ip route`, `dpkg-query -W`, `sudo apache2ctl configtest`, `systemctl status apache2 mariadb`, puis tester depuis le client une page et un endpoint API sur le réseau visé. Documenter séparément le statut d’Apache, l’accès MariaDB, le ping inter-VM, HTTP, TLS strict et les services mail/DNS; un test par `curl -k` ne valide pas la confiance TLS. Les preuves terminal de la dernière VM serveur sont rassemblées à l’annexe F; elles montrent un état observé, mais ne constituent pas un transcript intégral de l’installation par preseed.
+
+**Fichiers de référence :** `cahier-des-charges/scripts/preseed-server.cfg`, `preseed.cfg`, `install-vm.sh`; `sae_vm/cli.py`, `installer.py`, `iso_build.py`, `virtualbox.py`; `cahier-des-charges/scripts/setup-server.sh`; `sae_provision/setup_server/`; `cahier-des-charges/docs/PRESEED_SERVER.md`.
+
+#### 4.14.2 Virtualisation et adressage
+
+La documentation décrit deux VM sous VirtualBox, une cliente et une serveur. Il faut distinguer les adresses NAT (`10.0.2.15` souvent attribuée par chaque VM), le réseau host-only et l'interface Tailscale. Dans la dernière sortie `ip a`, le serveur a `192.168.56.10/24` sur `enp0s8`; le réseau host-only vu dans la route est `192.168.56.0/24`. L'interface Tailscale porte `100.64.0.4/32`.
+
+![Configuration IP de sae-server](tests-manuels/preuves-terminal/2026-12-24_server/ip-a-01.png)
+
+*Figure 5 — `ip a` observé sur le serveur; les adresses sont celles de cette exécution.*
+
+![Table de routage du serveur](tests-manuels/preuves-terminal/2026-12-24_server/routes-01.png)
+
+*Figure 5 — `ip route` observé sur le serveur.*
+
+#### 4.14.3 Connectivité Tailscale
+
+Le ping de `sae-server` vers `100.64.0.3` a répondu trois fois, sans perte de paquets, avec des latences rapportées d'environ 18,9 à 25,3 ms. Le ping prouve la réponse ICMP du pair dans ce test, mais pas toutes les politiques de routage ni l'accessibilité de tous les ports.
+
+![Ping Tailscale vers le client](tests-manuels/preuves-terminal/2026-12-24_server/ping-peer-01.png)
+
+*Figure 5 — Ping réel de `100.64.0.3` depuis `sae-server`.*
+
+#### 4.14.4 HTTP et VirtualHosts
+
+Les deux requêtes HTTP à `webclient.fr` forcées vers `100.64.0.4` par `curl --resolve` renvoient `HTTP 200` : accueil et `/api/offers`. `--resolve` permet de conserver le nom HTTP tout en fixant l'adresse IP de connexion. Ce résultat établit une réponse HTTP 200 sur ce serveur pour ces chemins depuis l'environnement d'exécution; il ne démontre pas une résolution DNS publique.
+
+![GET HTTP API](tests-manuels/preuves-terminal/2026-12-24_server/http-api-01.png)
+
+*Figure 5 — GET `/api/offers`, résultat HTTP 200.*
+
+![GET HTTP accueil](tests-manuels/preuves-terminal/2026-12-24_server/http-home-01.png)
+
+*Figure 5 — GET `/`, résultat HTTP 200.*
+
+#### 4.14.5 Validation Apache
+
+`sudo -n apache2ctl configtest` renvoie `Syntax OK`, code retour 0. `sudo -n apachectl -S` renvoie également le code retour 0 et décrit les VHosts, alias, fichiers et ports. Cette commande d'inspection n'applique pas de modification. Les contrôles `systemctl status` et `ss` fournis lors du diagnostic précédent indiquaient Apache actif et des sockets en écoute sur 80/443.
+
+![Syntaxe Apache](tests-manuels/preuves-terminal/2026-12-24_server/apache-configtest-01.png)
+
+*Figure 5 — Validation de la syntaxe Apache.*
+
+#### 4.14.6 HTTPS et certificat
+
+Le GET HTTPS diagnostique avec `-k` retourne `HTTPS 200` et code retour 0. L'option `-k` contourne la vérification de la chaîne; ce succès confirme que le serveur répond au protocole HTTPS et sert une réponse, mais ne valide pas l'identité ni la confiance du certificat.
+
+Le GET strict renvoie le code curl 60 : `SSL certificate problem: unable to get local issuer certificate`, avec `HTTPS 000`. Cela signifie que la vérification de chaîne ne peut pas construire un émetteur localement approuvé dans cet environnement. Ce code ne prouve pas à lui seul que le nom SAN est erroné. L'inspection OpenSSL rapporte `subject=CN=datamining.sae.fr`, `issuer=CN=datamining.sae.fr`, SAN `DNS:datamining.sae.fr`, validité affichée du 22 décembre 2026 au 26 mars 2029. L'identité sujet/émetteur est compatible avec un certificat auto-signé; la chaîne de confiance n'est pas résolue par curl strict dans ce poste.
+
+Les dates de certificat et de service visibles dans les VM sont postérieures au 20 décembre, date de référence de cet environnement de rédaction. L'horloge système de la VM doit être vérifiée; une date future peut invalider un certificat comme « pas encore valide » sur une machine ayant une heure différente. Toutefois, le message exact fourni par curl est « unable to get local issuer certificate », non « not yet valid ». Vérifier l'heure UTC sur client et serveur, l'empreinte, le SAN et le magasin de CA avant toute correction. La feuille ne doit jamais être acceptée avec `-k` comme solution permanente.
+
+![HTTPS strict — échec de validation de chaîne](tests-manuels/preuves-terminal/2026-12-24_server/https-strict-01.png)
+
+*Figure 5 — HTTPS strict, code curl 60 et absence de code HTTP (`HTTPS 000`).*
+
+![HTTPS diagnostique avec -k](tests-manuels/preuves-terminal/2026-12-24_server/https-diagnostic-01.png)
+
+*Figure 5 — HTTPS répond HTTP 200 en mode diagnostic, sans validation de confiance.*
+
+![Certificat servi par Apache](tests-manuels/preuves-terminal/2026-12-24_server/tls-certificate-01.png)
+
+*Figure 5 — Sujet, émetteur, période et SAN lus sur le certificat présenté avec le SNI `datamining.sae.fr`.*
+
+#### 4.14.7 Messagerie et sauvegarde
+
+Les scripts et les documents du dépôt comprennent des tests d'acceptation mail (SMTP, IMAP/POP, clients) et sauvegarde/restauration. Ces résultats sont rapportés dans leurs environnements d'essai respectifs; les tests isolés en conteneur ne démontrent pas automatiquement une livraison de courriel externe ni un service public permanent. La rétention de six mois est une politique/configuration à tester par accélération ou simulation contrôlée; un essai court ne prouve pas six mois d'exploitation réelle. Les incidents Thunderbird/TLS sont décrits dans les documents annexés.
+
+### 4.15 Tests et résultats
+
+#### 4.15.1 Suite de provisioning
+
+Dans les captures fournies, la commande `python3 -m unittest discover -s tests/provisioning -p 'test_*.py' -v` se termine par `Ran 47 tests` puis `OK`, code retour 0. Le transcript répartit la sortie sur deux images. Ce résultat concerne les tests unitaires/provisionnement du dépôt à l'état exécuté sur la VM; il n'est pas équivalent à la création réelle des ressources système externes.
+
+![Première partie des tests provisioning](tests-manuels/preuves-terminal/2026-12-24_server/tests-01.png)
+
+*Figure 5 — Première partie des tests unitaires; le bas de page indique qu'il s'agit de la suite de sortie.*
+
+![Fin des tests provisioning](tests-manuels/preuves-terminal/2026-12-24_server/tests-02.png)
+
+*Figure 5 — Fin de la suite : 47 tests, résultat `OK`, code retour 0.*
+
+#### 4.15.2 Synthèse de la dernière exécution serveur
+
+| Contrôle capturé | Résultat observé | Ce que cela démontre / ne démontre pas |
+|---|---|---|
+| Tests provisioning | 47 tests, `OK`, code 0 | Succès des tests unitaires de cette suite; pas preuve de provisioning externe |
+| Interfaces et routes | Commandes réussies, détails sur captures | État réseau de la VM serveur pendant l'exécution |
+| Ping `100.64.0.3` | 3/3 réponses, 0 % perte, code 0 | Connectivité ICMP inter-VM à cet instant |
+| HTTP `webclient.fr/` | HTTP 200, code 0 | Réponse HTTP sur IP forcée via `--resolve` |
+| HTTP `/api/offers` | HTTP 200, code 0 | Réponse API HTTP sur le chemin testé |
+| HTTPS strict | curl 60, `HTTPS 000` | Échec de chaîne TLS dans l'environnement du test |
+| HTTPS `-k` | HTTP 200, code 0 | Endpoint HTTPS répond si vérification désactivée; pas une validation de confiance |
+| Apache `configtest` / `-S` | Code 0, `Syntax OK` | Syntaxe et déclaration des VHosts vérifiées |
+| Certificat via OpenSSL | Code 0; SAN attendu affiché | Certificat présenté inspecté; seule l'inspection ne rend pas la chaîne fiable |
+
+#### 4.15.3 Résultats de tests rapportés dans la matrice
+
+La matrice d'exécution contient 211 entrées marquées `Réussi`, issues de plusieurs dates, outils et contextes. Elle recense notamment des cas de site et navigation, API, authentification, panier/commande, facture, console admin, responsive, mail et sauvegarde. Certaines exécutions ont été faites avec Playwright, d'autres avec tests PHP/Python, des jeux simulés, des environnements Docker ou des vérifications manuelles. Cette diversité est utile, mais le statut uniformisé « Réussi » masque la nature de la preuve si on ne lit pas les colonnes `Resultat_reel` et `Anomalie`.
+
+Exemples de réserves consignées : la console admin comporte des scénarios simulés; des en-têtes de sécurité apparaissent en double dans une réponse; des avertissements TCPDF persistent; le HTTPS strict varie suivant le magasin de confiance du client; les rapports sont rattachés à des états de déploiement distincts. Les validations d'interface et celles de backend ne sont pas interchangeables.
+
+#### 4.15.4 Procédure de reproduction documentée
+
+Depuis la racine du dépôt, sur `sae-server`, les commandes utilisées dans l'exécution récente étaient :
+
+```bash
+SAE_SERVER_IP=100.64.0.4 SAE_CLIENT_IP=100.64.0.3 \
+  python3 projet/tests-manuels/generer_preuves_terminal.py --role server
+```
+
+Les tests de l'API et les requêtes réseau sont lancés depuis le script. Pour contrôler le TLS sans désactiver sa validation, le GET strict est la référence; `curl -k` est uniquement un diagnostic. Pour diagnostiquer la chaîne et le nom, examiner également la sortie d'OpenSSL avec `-servername datamining.sae.fr` et comparer le certificat à une CA de laboratoire obtenue par un canal sûr.
+
+Le générateur produit un sous-dossier horodaté de rôle et un Markdown de preuves. Les captures de la présente édition ont été fournies comme douze PNG séparés; elles sont conservées dans `tests-manuels/preuves-terminal/2026-12-24_server/`. Les sorties ne doivent pas être modifiées pour cacher un échec; seules la lisibilité et la présentation ont été uniformisées.
+
+### 4.16 Cybersécurité — analyse, corrections et risques résiduels
+
+Ce chapitre rassemble les risques de sécurité relevés dans le code, les audits et les rapports d’exploitation. Chaque cas suit **STAR** : **S**ituation (faille ou risque observé), **T**âche (propriété de sécurité visée), **A**ction (protection/correction et fichiers concernés), **R**ésultat (preuve disponible et statut). « Corrigé dans le code » ne signifie pas « absence de vulnérabilité »; un test écrit, une exécution rapportée et une vérification de production sont des niveaux de preuve distincts. Aucun test d’intrusion exhaustif ni certification OWASP n’est revendiqué.
+
+#### 4.16.1 Principes appliqués
+
+- Ne pas versionner mot de passe, clé privée, jeton Headscale, secret SMTP, cookie ou jeton OAuth; les sorties de terminal doivent être expurgées.
+- Utiliser requêtes paramétrées, validation d’entrées, sessions sécurisées, contrôles de rôle et CSRF sur les mutations.
+- Protéger données de chaque client au backend; masquer un bouton côté navigateur ne constitue pas une autorisation.
+- Limiter opérations privilégiées à des actions explicites et testables; commandes et noms provenant d’un utilisateur ne doivent jamais être concaténés dans un shell.
+- Utiliser TLS avec validation stricte du nom et de la chaîne; `curl -k` est un diagnostic, pas une recette de confiance.
+- Restreindre les interfaces d’administration (phpMyAdmin, Authentik/Guacamole, SSH/RDP) au réseau et aux personnes habilitées.
+- Distinguer simulation, base locale, test de laboratoire et production; ne pas exécuter les suites mutatrices sur une base réelle.
+
+#### 4.16.2 Vulnérabilités et mesures de traitement — synthèse STAR
+
+Les liens ci-dessous pointent vers les contrôles, tests ou rapports correspondants. Les statuts reflètent les éléments consultés : **traité dans le code** (contrôle présent), **exécution rapportée** (test réussi annoncé dans un compte-rendu), **à corriger/confirmer** (risque encore ouvert). Les suites `ApiContractTest.php` et les rapports de recette ne valent que pour les cas qu’ils exécutent.
+
+##### 4.16.2.1 Injection SQL et validation des données
+
+- **S — Situation :** des champs de connexion, recherche, panier et commandes pourraient être utilisés pour injecter du SQL ou contourner la logique applicative.
+- **T — Tâche :** séparer les valeurs utilisateur des instructions SQL et rejeter les entrées invalides.
+- **A — Action :** l’accès DB utilise des requêtes préparées dans les chemins examinés; les entrées sont validées avant le traitement. Références : [`Database.php`](back/app/Core/Database.php), [`AuthController.php`](back/app/Controllers/AuthController.php), [`ApiContractTest.php` — API-06](back/tests/ApiContractTest.php), [`IntegrationTest.php`](back/tests/IntegrationTest.php).
+- **R — Résultat :** contrôles d’injection écrits; le dernier compte-rendu de sécurité rapporte 128/128 tests API réussis, mais les tests PHP d’intégration `run.php` n’y figurent pas comme exécutés. **Traitement présent, couverture complète non prouvée.**
+
+##### 4.16.2.2 XSS réfléchi, stocké et DOM
+
+- **S :** une valeur contrôlée par l’utilisateur rendue dans HTML/DOM pourrait exécuter du JavaScript.
+- **T :** encoder les sorties selon le contexte et éviter l’interprétation HTML non nécessaire.
+- **A :** échappement HTML via `Security::escape()` et rendu de notifications en texte (`textContent` selon leur rapport); test API de charge XSS. Références : [`Security.php`](back/app/Core/Security.php), [`ClientNotificationController.php`](back/app/Controllers/ClientNotificationController.php), [`ApiContractTest.php` — API-07](back/tests/ApiContractTest.php), [`RAPPORT_GESTION_NOTIFICATIONS.md`](RAPPORT_GESTION_NOTIFICATIONS.md).
+- **R :** le compte-rendu API rapporte un résultat réussi pour le cas testé; tous les contextes DOM, templates et contenus administratifs ne sont pas couverts par ce seul cas. **Contrôle partiel; revue contextuelle à poursuivre.**
+
+##### 4.16.2.3 CSRF et mutations avec session
+
+- **S :** un site tiers pourrait tenter de déclencher une action authentifiée si les requêtes mutatrices reposent seulement sur le cookie de session.
+- **T :** exiger un jeton aléatoire associé à la session pour chaque mutation concernée.
+- **A :** `Security::csrfToken()`/`csrfOk()` et `Controller::requireCsrf()` sont appliqués aux routes de connexion, panier, commande et lecture de notification; tests de requêtes sans jeton. Références : [`Security.php`](back/app/Core/Security.php), [`Controller.php`](back/app/Core/Controller.php), [`AuthController.php`](back/app/Controllers/AuthController.php), [`OrderController.php`](back/app/Controllers/OrderController.php), [`ApiContractTest.php` — API-08](back/tests/ApiContractTest.php).
+- **R :** les suites AUTH/CART/ORD et le compte-rendu API indiquent des cas CSRF réussis. La couverture doit être rejouée pour toute nouvelle mutation et après modification de route. **Contrôle présent; vérification continue requise.**
+
+##### 4.16.2.4 IDOR et accès inter-comptes
+
+- **S :** un client qui change un identifiant de facture ou notification pourrait accéder aux données d’un autre compte.
+- **T :** lier chaque lecture/mutation à l’identité authentifiée côté serveur, et retourner un refus sans divulguer l’objet.
+- **A :** les factures sont vérifiées avec le propriétaire `client_id`; les notifications incluent simultanément l’identifiant de l’objet et celui du client de session. Références : [`InvoiceController.php`](back/app/Controllers/InvoiceController.php), [`ClientNotificationController.php`](back/app/Controllers/ClientNotificationController.php), [`ApiContractTest.php` — API-09](back/tests/ApiContractTest.php), [`IntegrationTest.php`](back/tests/IntegrationTest.php).
+- **R :** des scénarios IDOR existent et des contrôles propriétaires sont visibles dans le code; certains tests nécessitent deux comptes/une base de test et peuvent être sautés si les fixtures manquent. **Protection mise en œuvre; couverture réelle à rattacher au résultat d’exécution.**
+
+##### 4.16.2.5 Authentification, fixation de session et brute force
+
+- **S :** mots de passe faibles ou stockés en clair, fixation d’identifiant de session, cookies réutilisables ou tentatives répétées peuvent compromettre les comptes.
+- **T :** protéger les secrets d’authentification, renouveler l’identifiant après login et limiter les essais.
+- **A :** `password_hash`/`password_verify`, `session_regenerate_id(true)`, `session.use_strict_mode`, cookie `HttpOnly`, `SameSite=Lax` et `Secure` sous HTTPS; limiteur d’essais avec stockage partagé/lock. Références : [`Auth.php`](back/app/Core/Auth.php), [`AuthController.php`](back/app/Controllers/AuthController.php), [`Security.php`](back/app/Core/Security.php), [`ApiContractTest.php` — API-13 et rate limit](back/tests/ApiContractTest.php).
+- **R :** les tests AUTH/API rapportés couvrent des attributs de cookie et le rate limit. Les valeurs de repli de configuration et l’état exact du HTTPS serveur demeurent des facteurs externes; vérifier le cookie sur le déploiement réel. **Contrôles présents; configuration de production à confirmer.**
+
+##### 4.16.2.6 Prix modifiés, mass assignment et double soumission
+
+- **S :** un client pourrait falsifier le prix, l’identifiant d’offre ou des champs de commande soumis par le navigateur, ou répéter une requête.
+- **T :** recalculer le montant à partir des offres côté serveur, accepter seulement les champs prévus et préserver cohérence/atomicité.
+- **A :** validations serveur du panier/commande, requêtes transactionnelles et contrôles de contrat; un défaut historique de nom de champ offre/API a été corrigé. Références : [`CartController.php`](back/app/Controllers/CartController.php), [`OrderController.php`](back/app/Controllers/OrderController.php), [`ApiContractTest.php`](back/tests/ApiContractTest.php), [`HISTORIQUE_PROBLEMES_GIT.md`](tests-manuels/HISTORIQUE_PROBLEMES_GIT.md).
+- **R :** le compte-rendu signale les scénarios CART/ORD, et REG-01 est rapporté réussi sur API et schéma jetable après correction de contrat. Ce résultat ne prouve pas une idempotence complète contre toute répétition réseau. **Traitement fonctionnel présent; tests de non-régression à rejouer.**
+
+##### 4.16.2.7 Traversée de chemins lors du téléchargement PDF
+
+- **S :** un chemin PDF malveillant pourrait sortir du répertoire de factures et exposer un fichier arbitraire.
+- **T :** restreindre le fichier réel au répertoire autorisé et vérifier les droits sur la facture.
+- **A :** `InvoiceController` vérifie le propriétaire puis compare `realpath()` du fichier et du répertoire `INVOICE_DIR`; l’administration applique également une validation de chemin. Références : [`InvoiceController.php`](back/app/Controllers/InvoiceController.php), [`AdminInvoiceController.php`](back/app/Controllers/AdminInvoiceController.php), [`ApiContractTest.php`](back/tests/ApiContractTest.php).
+- **R :** le contrôle est visible dans le code et un résultat FACT-12 antérieur est référencé par la note sécurité; le cas n’était pas sélectionné dans le dernier run REG cité. **Protection présente, test négatif à rejouer après modification de PDF/chemins.**
+
+##### 4.16.2.8 CORS, en-têtes HTTP et politique navigateur
+
+- **S :** origine trop permissive ou en-têtes en double/incorrects peuvent élargir l’accès navigateur ou rendre la politique ambiguë.
+- **T :** limiter l’API à la même origine, définir les en-têtes une seule fois et vérifier les réponses HTML, API, erreur et PDF.
+- **A :** commentaires/configuration imposent l’usage same-origin sans CORS permissif; le front utilise des URLs relatives. En revanche, DEP-06 a signalé des en-têtes de sécurité dupliqués entre PHP et `.htaccess`. Références : [`config.php`](back/config/config.php), [`index.php`](back/public/index.php), [`.htaccess`](front/.htaccess), [`SECURITE_CYBERSECURITE.md`](SECURITE_CYBERSECURITE.md).
+- **R :** CORS restrictif a des contrôles rapportés réussis; les doublons `X-Content-Type-Options`, `X-Frame-Options` et `Referrer-Policy` restent à nettoyer et vérifier. **CORS traité dans les cas testés; headers non clos.**
+
+##### 4.16.2.9 Secrets de démonstration et configuration
+
+- **S :** `config.php` fournit des valeurs par défaut de démonstration pour DB et `APP_KEY`; si l’environnement oublie ses variables, le serveur peut retomber sur ces valeurs connues.
+- **T :** empêcher l’usage silencieux de secrets par défaut et séparer configuration locale, test et déploiement.
+- **A :** la note de sécurité demande la fourniture de variables d’environnement et l’absence de secrets réels dans Git. Références : [`config.php`](back/config/config.php), [`SECURITE_CYBERSECURITE.md`](SECURITE_CYBERSECURITE.md), [`PRESEED_SERVER.md`](../cahier-des-charges/docs/PRESEED_SERVER.md).
+- **R :** les valeurs de repli sont encore visibles dans le code analysé; aucune preuve n’établit ici qu’elles soient bloquées en production. **Risque ouvert :** supprimer les replis dangereux ou faire échouer le démarrage de production si les secrets ne sont pas fournis, puis effectuer une rotation si des valeurs réelles ont été exposées.
+
+##### 4.16.2.10 TLS et confiance des certificats
+
+- **S :** un certificat non reconnu, un SAN inadéquat ou une confiance différente entre curl et navigateur expose à l’usurpation ou à la divulgation d’identifiants.
+- **T :** valider chaîne, date, usage et nom sur chaque client sans désactiver la vérification.
+- **A :** les diagnostics distinguent HTTP, TLS servi et TLS strict; procédures OpenSSL/curl et gestion de CA sont documentées. Références : [`RAPPORT_VALIDATION_TLS_TAILSCALE.md`](../cahier-des-charges/docs/RAPPORT_VALIDATION_TLS_TAILSCALE.md), [`PREUVES_TERMINAL.md`](tests-manuels/PREUVES_TERMINAL.md), [`NOTE_CERTIFICAT_TLS_THUNDERBIRD.md`](tests-manuels/NOTE_CERTIFICAT_TLS_THUNDERBIRD.md).
+- **R :** des essais historiques ont réussi après installation de confiance sur un poste, mais la dernière preuve curl stricte échoue avec code 60. `curl -k` n’est pas une correction. **Risque ouvert, pas de revendication TLS entièrement validé.**
+
+##### 4.16.2.11 Exposition réseau, accès admin et RDP
+
+- **S :** interfaces d’administration ou port RDP exposés publiquement accroîtraient la surface d’attaque; Tailscale ne rend pas automatiquement les services privés.
+- **T :** placer SSH, DB et RDP derrière des réseaux privés et protéger les consoles par authentification et ACL.
+- **A :** la recette Guacamole documente Traefik/Authentik, réseau Docker privé et absence de ports RDP publiés; Tailscale relie les VM. Références : [`GUACAMOLE_BUREAU_DISTANT.md`](GUACAMOLE_BUREAU_DISTANT.md), [`RAPPORT_CONNEXION_VM_HEADSCALE.md`](../cahier-des-charges/docs/RAPPORT_CONNEXION_VM_HEADSCALE.md), [`PRESEED_SERVER.md`](../cahier-des-charges/docs/PRESEED_SERVER.md).
+- **R :** la joignabilité RDP de la VM cliente via `100.64.0.3:3389` et le ping Tailnet sont rapportés; cela ne constitue pas un scan de ports externe ni une preuve que les règles firewall restent correctes. **Mesures documentées; audit réseau de déploiement à refaire.**
+
+##### 4.16.2.12 Notifications, email et preuve de livraison
+
+- **S :** présenter une notification enregistrée comme un email envoyé induirait le client en erreur et pourrait masquer une absence de transport sécurisé.
+- **T :** annoncer exactement le canal et conserver une trace sans prétendre à une livraison non vérifiée.
+- **A :** le backend enregistre des événements/notifications et documente `journal_only`; le centre client est stocké en base et ne dépend pas de SMTP. Références : [`FactureNotification.php`](back/app/Services/FactureNotification.php), [`RAPPORT_GESTION_NOTIFICATIONS.md`](RAPPORT_GESTION_NOTIFICATIONS.md), [`AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md`](AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md).
+- **R :** le comportement est explicitement limité et l’UI doit dire « notification enregistrée ». Aucun email réel n’est attesté; il ne s’agit pas d’une vulnérabilité corrigée, mais d’un contrôle de transparence et d’un manque d’intégration. **Non livré en SMTP.**
+
+##### 4.16.2.13 Synthèse des preuves de sécurité
+
+La note `SECURITE_CYBERSECURITE.md` rapporte 128/128 tests API, 20 cas AUTH, 14 CART, 25 ORD, plusieurs scénarios FACT, ainsi que cinq vérifications CORS lors de recettes antérieures. Ces résultats proviennent de comptes-rendus et n’ont pas été rejoués ici; des tests utilisent schémas temporaires, et certains tests UI utilisent des réponses simulées. Le lanceur PHP `projet/back/tests/run.php` n’est pas noté comme exécuté dans le dernier compte-rendu de sécurité. Les contrôles liés aux valeurs secrètes par défaut, headers dupliqués, TLS strict et path traversal doivent rester explicitement ouverts jusqu’à preuve fraîche.
+
+#### 4.16.3 Problèmes historiques — synthèse STAR
+
+Pour éviter un récit long et répéter les rapports détaillés, chaque cas est résumé selon **STAR** : **S**ituation (symptôme/contexte), **T**âche (objectif), **A**ction (diagnostic/correction), **R**ésultat (preuve et statut). Les documents sources restent la référence pour les commandes, captures et limites. Les correctifs déduits de l'historique Git sont signalés comme tels : un commit de correction ne prouve pas à lui seul le test ni le déploiement.
+
+| Problème | S — Situation | T — Tâche | A — Action | R — Résultat |
+|---|---|---|---|---|
+| VM Debian écran noir | La VM répondait en SSH, mais l'écran restait noir; LightDM/Xorg ne lançait pas de bureau visible. | Rétablir l'affichage sans confondre Additions invité et pilote graphique. | Journaux Xorg ont révélé le pilote `vboxvideo` absent avec contrôleur `vboxvga`; arrêt propre, passage à `vmsvga`, 3D désactivée. | L'utilisateur a confirmé le retour de l'affichage. Détail : `RAPPORT_INCIDENT_VIRTUALBOX_AFFICHAGE.md`. |
+| VM non joignables via le réseau des hôtes | Le tailnet des hôtes ne raccordait pas automatiquement leurs invités; host-only est local à un seul hôte. | Relier les deux VM et vérifier le trajet depuis le bon terminal. | Tailscale installé/inscrit dans chaque VM auprès de Headscale; commandes distinguées hôte/invité; test client → serveur. | Ping Tailscale et HTTP/API 200 rapportés. Des erreurs de clé consommée, commande sur l'hôte, ping vers sa propre IP et mauvaise IP (`100.127.64.111`) ont été corrigées/interprétées. Le nom `/etc/hosts` reste local, non DNS public. Détail : `RAPPORT_CONNEXION_VM_HEADSCALE.md`. |
+| HTTPS et confiance TLS variables | L'IP, le nom/SNI, le SAN et les magasins de confiance donnaient des résultats différents; Brave a affiché `NET::ERR_CERT_AUTHORITY_INVALID`. | Valider identité du serveur et chaîne, sans prendre `-k` pour une validation. | Vérification du nom SAN, certificat feuille (CA:FALSE/serverAuth) et empreinte; essais séparés avec curl et navigateur, magasins explicités. | Un essai historique de curl strict pour `datamining.sae.fr` est rapporté réussi, mais Brave n'était pas confirmé. La preuve serveur la plus récente échoue strictement (curl 60, émetteur inconnu); HTTPS répond avec `-k` seulement. **Incident non clos** tant que curl strict n'aboutit pas. Détail : `RAPPORT_VALIDATION_TLS_TAILSCALE.md` et `PREUVES_TERMINAL.md`. |
+| Envoi Thunderbird / certificat SMTP | IMAP/143 fonctionnait, tandis que SMTP/587 refusait l'exception; une progression restait affichée après réception du message. | Éviter les envois en double, établir une exception vérifiée et ranger la copie envoyée dans le compte. | Empreintes comparées; nom correspondant au SAN utilisé; exceptions distinctes par port; dossier Sent redirigé de Local Folders vers le compte IMAP. | L'utilisateur a rapporté la correction du dossier Sent; la réception du message prouvait déjà l'envoi. La vérification finale complète (composeur fermé, une seule copie, pas de nouvel avertissement) reste recommandée. Détail : `RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md`. |
+| En-tête Documentation décalé | Le titre était centré à 90,2 px du bord alors que le fil d'Ariane commençait à 24 px; le cache gardait l'ancien CSS. | Aligner titre et fil d'Ariane et obtenir la feuille mise à jour. | Suppression du centrage/max-width, alignement à gauche, ajout d'un paramètre de version CSS. | Après déploiement, l'utilisateur a confirmé visuellement l'alignement; aucune mesure numérique après correction n'est consignée. Détail : `RAPPORT_AJUSTEMENT_ALIGNEMENT_DOCUMENTATION.md`. |
+| Contrats application, parcours et affichage | L'historique Git signale notamment ajout panier refusé (clé d'offre incohérente), type de facture absent, URL d'assets/routes MVC incorrectes, données du dashboard manquantes et défauts responsive/alignement. | Rendre les contrats front/API, les routes et les états d'interface cohérents. | Correctifs ciblés des clés et données, génération d'URL, routage canonique, fixtures et CSS; tests correspondants référencés dans l'historique/matrices. | Le blocage REG-01 est rapporté levé; les autres corrections ont des tests/matrices associés, mais leurs dates d'exécution et déploiement varient. Les commits indiquent des défauts corrigés, pas toujours un incident utilisateur confirmé. Détail : `HISTORIQUE_PROBLEMES_GIT.md`. |
+| Facturation et suite de tests | L'historique Git relève période de domaine non annuelle, risque de collision de numéros de facture, motif d'avoir inaccessible, pagination/arrêt de tests défectueux. | Respecter les règles métier et rendre les tests déterministes et accessibles. | Corrections ciblées de période, unicité, champ, pagination et arrêt gracieux. | FACT-02 est indiqué réussi après correction de numérotation; pour les autres, consulter les preuves et versions de `MATRICE_EXECUTION.csv`. Les commits ne sont pas une preuve autonome de non-régression. Détail : `HISTORIQUE_PROBLEMES_GIT.md`. |
+| Notifications client et migration | La fonctionnalité est présente, mais une base préexistante ne possède pas nécessairement sa table; les notifications ne sont pas des courriels. | Permettre le stockage sécurisé et la lecture par le client propriétaire. | Migration dédiée, contrôle de session/CSRF/propriété et journal d'audit; procédure de migration documentée. | Tests de syntaxe et scénarios navigateur simulés sont rapportés; application à une base réelle non exécutée dans le rapport de fonctionnalité. Aucun email n'est envoyé. Détail : `RAPPORT_GESTION_NOTIFICATIONS.md`. |
+
+Ces STAR reprennent les rapports d'incident, le rapport de connectivité, les notes de notifications et l'historique des correctifs Git; les problèmes de TLS, les vérifications finales Thunderbird et l'application de migration à une base réelle restent explicitement ouverts ou non démontrés. Pour les écarts qui ne sont pas incidents (par exemple différences de plan IP entre captures), voir les sections d'architecture et les rapports sources plutôt que de les présenter comme pannes.
+
+#### 4.16.4 Risques et limites restantes
+
+1. L'état exécuté sur le serveur et l'état analysé dans Git peuvent différer; relever le commit déployé avant une recette finale.
+2. Plusieurs composants décrits par l'architecture cible ne sont pas intégrés au paiement/commande réelle.
+3. La validation TLS stricte est actuellement échouée dans la preuve serveur récente.
+4. Les horloges et les dates de certaines captures VM doivent être rapprochées avant de dater les tests.
+5. Les résultats admin mockés et résultats isolés de mail/sauvegarde ne prouvent pas leurs effets sur une production réelle.
+6. Des requêtes SQL directement dans certains contrôleurs et une séparation perfectible constituent une dette de conception, non une non-conformité totale au MVC.
+7. La matrice de tests doit conserver date, commit, environnement, type (manuel, automatisé, mocké, intégration) et code retour pour éviter les généralisations.
+
+### 4.17 Partie technique — données, opérations et stratégie de tests
+
+Cette partie adapte les rubriques techniques d’un dossier de réalisation au produit réellement développé. Elle décrit le schéma métier DataMining, les relations, les étapes d’implémentation, les commandes de génération/contrôle et les opérations de gestion du catalogue. Les exemples de « cartes grises » d’un plan générique ne sont pas repris : le dépôt ne contient pas d’application automobile; les opérations équivalentes portent ici sur les **offres d’hébergement et les services clients**.
+
+#### 4.17.1 Composition des tables
+
+Le schéma courant `projet/back/config/database.sql` crée la base MariaDB/MySQL `datamining` et ses tables métier. Les migrations complètent les tables d’administration et les notifications pour les bases déjà déployées.
+
+| Table | Rôle fonctionnel | Clés/champs structurants | Remarque de conception |
+|---|---|---|---|
+| `clients` | Comptes client et état d’activation | `id`, `email` unique, hash `mot_de_passe`, `est_actif` | L’adresse e-mail est unique; le mot de passe doit rester haché |
+| `offres` | Catalogue des services proposés | `id`, `type`, `prix_ht`, `periode`, quotas, `actif` | Identifiant texte; prix décimal, catégories et périodes contraintes par ENUM |
+| `commandes` | Entête de commande et totaux | `id`, `client_id`, `reference` unique, HT/TTC, `statut` | Référence client en FK; paiement dans la démo ne signifie pas transaction bancaire |
+| `commande_lignes` | Offres et quantités commandées | `commande_id`, `offre_id`, `qte`, `prix_ht`, options | FK sur commande; `offre_id` n’a pas de FK au schéma courant |
+| `services` | Ressources applicatives associées à un client | `client_id`, `offre_id`, `ressource`, `statut`, renouvellement | L’enregistrement ne crée pas automatiquement la ressource système externe |
+| `domaines` | Noms associés à un compte | nom + extension uniques, état et renouvellement | Le registre public et le DNS externe ne sont pas intégrés |
+| `factures` | Montants, numéros, états et PDF | `client_id`, `commande_id`, `numero` unique, HT/TTC, échéance | FK client; `commande_id` n’est pas déclaré FK dans ce schéma |
+| `avoirs` | Avoir rattaché à une facture | `facture_id`, numéro, montants, motif | FK facture avec suppression en cascade |
+| `client_notifications` | Messages internes visibles par le client | `client_id`, titre, texte, `read_at` | Cette table ne représente pas une livraison SMTP |
+| `admin_audit_log` | Trace d’actions opérateur | acteur, action, entité, id et détails JSON | Journal d’audit; pas de FK sur les objets afin de conserver des traces indépendantes |
+| `admin_campaign_controls` | État de blocage de campagne | `campaign_id` unique, raison, état | Contrôle logique; ne pilote pas une passerelle d’envoi externe |
+| `pages_recherche` | Index de recherche des pages de l’interface | libellé unique, mots-clés, URL, actif | Données de navigation; pas le catalogue commercial |
+
+Cette structure décrit le DDL présent, non nécessairement la version d’une base de VM plus ancienne. Pour une recette, relever le nom de la base, le commit, le schéma importé et les migrations appliquées. Ne jamais recopier dans un rapport les mots de passe ou les données personnelles des fixtures.
+
+#### 4.17.2 Schéma relationnel et intégrité
+
+Le schéma exprime notamment les cardinalités suivantes :
+
+- `clients 1 — N commandes`, `clients 1 — N services`, `clients 1 — N domaines`, `clients 1 — N factures` et `clients 1 — N client_notifications`;
+- `commandes 1 — N commande_lignes`;
+- `factures 1 — N avoirs` dans le modèle logique, même si les règles métier de production peuvent limiter le nombre d’avoirs;
+- `offres` est référencé par son identifiant fonctionnel dans les lignes de commande et services, sans contrainte FK actuellement définie dans le DDL observé;
+- `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont des données auxiliaires dont les liens vers l’application ne sont pas matérialisés comme des FK métier.
+
+![Modèle de données DataMining](tests-manuels/uml/png/06-modele-donnees.png)
+
+*Figure — Modèle relationnel du projet; vérifier le DDL et les migrations courant avant d’interpréter une relation dessinée comme une contrainte SQL réellement appliquée.*
+
+Les FK présentes protègent certaines suppressions, mais les références non contraintes (`commande_lignes.offre_id`, `services.offre_id`, `factures.commande_id`) demandent une validation applicative et des tests de cohérence. Avant d’ajouter une FK, il faut inventorier les valeurs orphelines, choisir une politique de suppression/archivage et tester la migration sur une copie de base. Les montants monétaires utilisent `DECIMAL`; les calculs et arrondis doivent être vérifiés à chaque frontière de devis, commande et facture. `ENUM` et les colonnes propres à MariaDB/MySQL empêchent de présenter PostgreSQL comme backend interchangeable.
+
+#### 4.17.3 Travail technique par étape
+
+Le déroulement peut être lu comme une chaîne de livraison contrôlée :
+
+1. **Exigences et critères.** Lier chaque exigence F01–F10 du chapitre 2 à une route, une vue, une table, un scénario et une preuve attendue.
+2. **Modèle et migration.** Faire évoluer le DDL ou une migration versionnée; tester sur une base jetable vide et sur une copie legacy représentative; préserver données préexistantes.
+3. **Backend.** Ajouter route contrôlée, validation d’entrée, autorisation côté serveur, requêtes préparées et transaction si plusieurs écritures doivent être atomiques.
+4. **Interface.** Ajouter le parcours dans les templates et scripts natifs, avec états chargement/succès/erreur, messages compréhensibles et comportement clavier/responsive.
+5. **Sécurité et audit.** Contrôler rôle, propriétaire, CSRF et limites; enregistrer les actions administratives sans consigner secret, cookie ou contenu sensible inutile.
+6. **Tests ciblés.** Ajouter d’abord des tests de logique, puis DB/API, contrat front/API, parcours navigateur et enfin recette VM pour les effets d’infrastructure.
+7. **Revue et livraison.** Exécuter les commandes sur le commit candidat, publier les journaux expurgés, corriger les anomalies P0/P1 et établir le commit/version déployé.
+
+Cette chaîne est une méthode de réalisation recommandée adaptée au dépôt. Elle n’affirme pas que chaque étape a été suivie dans un pipeline CI/CD automatisé.
+
+#### 4.17.4 Exemples d’exécution des programmes de génération et de contrôle
+
+Le dépôt contient des programmes de tests et de génération de données de démonstration, pas un générateur de fiches « cartes grises ». Les commandes ci-dessous sont des **exemples de recette**; elles ne sont pas exécutées par l’insertion dans ce rapport. Toute commande qui écrit en base doit être lancée sur une base isolée et sauvegardable.
+
+```bash
+# Contrôle syntaxique d’un fichier PHP
+php -l projet/back/public/index.php
+
+# Afficher le résumé du jeu de données synthétique (aucune écriture par défaut)
+php projet/back/tests/generate_admin_demo_data.php
+
+# Produire du SQL lisible pour inspection (ne pas l'appliquer à une base partagée)
+php projet/back/tests/generate_admin_demo_data.php --sql
+
+# Lancer les tests d’API; configurer DB_* vers une base de test dédiée
+php projet/back/tests/run-api.php
+
+# Lancer les tests unitaires et d’intégration PHP; base de test seulement
+php projet/back/tests/run.php
+
+# Suite agrégée du dépôt (lint + tests PHP + API); lire les options avant exécution
+./test_all.sh
+
+# Tests Python de provisioning (résultat de 47 tests rapporté dans une preuve antérieure)
+python3 -m unittest discover -s tests/provisioning -p 'test_*.py' -v
+```
+
+Le générateur de fixtures `generate_admin_demo_data.php` est en mode sans écriture par défaut; l’option `--sql` produit une sortie SQL. Son option d’application (`--apply`) peut modifier la base `datamining` et exige des variables d’environnement explicites. **Ne jamais l’exécuter sur une base de production ou une base partagée**; la valeur de nom `datamining` ne rend pas, à elle seule, une base sûre. La commande `./test_all.sh --init-db` importe le schéma dans la base configurée et peut écraser/initialiser un état de test : elle est réservée à une base jetable après vérification du host et du nom. Ne pas placer de mot de passe dans l’historique shell ou les arguments d’un processus.
+
+Une exécution professionnelle conserve au minimum la commande, version PHP/Python, version du commit, nom logique de l’environnement, schéma/fixture, date UTC, code de retour, résumé des tests et emplacement des journaux expurgés. Un exemple de commande n’est pas une preuve qu’elle a été exécutée; les résultats antérieurs sont cités comme rapportés avec leur contexte.
+
+#### 4.17.5 Ajout d’une offre au catalogue
+
+La fonction métier équivalente à « ajouter une fiche » consiste à créer une offre d’hébergement. L’API administrative expose `POST /api/admin/offers`; la route exige la protection d’administration, valide le type, le nom, la période, le prix et les quotas, puis insère l’offre active et inscrit une trace d’audit. Les identifiants dupliqués renvoient un conflit plutôt que de créer deux offres identiques. Références : [`AdminManagementController.php`](back/app/Controllers/AdminManagementController.php), routes dans [`index.php`](back/public/index.php), [`MATRICE_EXECUTION.csv`](tests-manuels/MATRICE_EXECUTION.csv).
+
+**Critères de test à couvrir :** administrateur autorisé; requête sans privilège refusée; CSRF si applicable au mécanisme de session; type et période autorisés; prix/quotas invalides refusés; identifiant déjà existant retourne 409; offre valide renvoie 201; audit `offer_created` présent; offre visible dans catalogue si active. Les écrans admin mockés ne suffisent pas à prouver l’écriture réelle.
+
+#### 4.17.6 Modification d’une offre
+
+La modification s’effectue par `POST /api/admin/offers/{id}` dans l’état observé. Le serveur revalide les champs fournis et utilise une requête préparée pour mettre à jour les attributs autorisés; l’identifiant cible vient de la route et l’action est journalisée sous `offer_updated`.
+
+**Critères de test à couvrir :** modification d’une offre existante; rejet d’un identifiant inconnu; rejet d’un prix négatif, d’une période invalide ou d’un type non permis; vérification que champs non autorisés ne peuvent pas être affectés (mass assignment); contrôle des effets sur les lignes historiques de commande/facture; lecture ultérieure confirme la modification. Une commande de modification doit être testée sur fixtures et base isolée.
+
+#### 4.17.7 Désactivation et suppression des données
+
+Le dépôt fournit `POST /api/admin/offers/{id}/status` pour activer/désactiver une offre. **Il n’expose pas de route de suppression d’offre** dans les routes observées. La désactivation est donc le mécanisme retenu pour retirer une offre du choix commercial sans effacer les références historiques. Le terme « suppression de carte » d’un canevas générique ne décrit pas cette opération.
+
+Pour un service client, l’administration expose des états `actif`/`suspendu`; ce changement doit être autorisé, auditée et cohérent avec les règles métier. La suppression d’un client existe, mais le schéma utilise des suppressions en cascade pour plusieurs données liées : cette opération est destructive et ne doit être testée que sur un client synthétique dans une base isolée, après vérification du comportement des factures, services et traces. Aucun scénario de suppression ne doit être exécuté sur des données réelles.
+
+**Critères de test à couvrir :** offre désactivée absente du catalogue public mais conservée dans la base; offre réactivée à nouveau visible; action auditée; utilisateur non admin refusé; service suspendu ne doit pas être présenté comme actif; suppression d’un client de test suit la politique annoncée et ne touche aucune sentinelle hors périmètre.
+
+#### 4.17.8 Stratégie de test adaptée aux pratiques d’ingénierie
+
+Les entreprises matures ne s’appuient pas sur une unique « grosse suite » : elles organisent des tests de portée et de coût différents, rendent les exécutions isolées/reproductibles, automatisent les contrats critiques et complètent les contrôles sécurité par une vérification sur sources et configuration. Le livre public *Software Engineering at Google* décrit les dimensions taille/portée, recommande des tests déterministes et hermétiques et distingue petits tests, tests moyens d’intégration et grands tests système; il présente des répartitions indicatives, non un ratio universel [21]. OWASP ASVS fournit une liste versionnée de contrôles de sécurité vérifiables; elle peut servir de catalogue d’exigences, sans autoriser à revendiquer une certification [22]. Les pratiques SRE de tests de fiabilité/rollout concernent surtout la mise en production progressive et ne sont pas revendiquées comme déployées ici [23].
+
+**Pyramide et couches de confiance.** Pour cette application, l’ordre recommandé est : (1) tests unitaires rapides et sans réseau, (2) tests de composants/services et d’accès DB sur base jetable, (3) tests de contrat HTTP/API, (4) peu de parcours de navigateur de bout en bout sur les chemins critiques, puis (5) smoke tests d’infrastructure sur les VM. La répartition exacte est à déterminer par le coût, le risque et la suite existante; on ne copie pas un pourcentage Google comme critère de réussite. Un test UI mock vérifie le rendu et l’état de l’interface; il ne remplace ni l’API réelle ni la base.
+
+| Niveau | Question de test | Exemples DataMining | Preuve minimale |
+|---|---|---|---|
+| Statique / qualité | Le code est-il syntaxiquement valide et cohérent? | `php -l`, checks JS/Python, `git diff --check` | Commande, version/outils, code retour |
+| Unitaire | La règle isolée répond-elle aux entrées limites? | échappement, validation offre, calcul de montants, sanitisation | résultat/assertions, fixtures déterministes |
+| Intégration DB | Modèles et migrations fonctionnent-ils sur le vrai moteur? | create/update offre, FK, transaction de commande, migration legacy | base temporaire nommée, état avant/après, nettoyage |
+| Contrat API | Routes, statuts, JSON, auth et erreurs respectent-ils le contrat? | API-01…API-20 dans `ApiContractTest.php` | méthode, chemin, réponse attendue/observée, code |
+| UI navigateur | Le client peut-il réaliser l’action visible et comprendre les retours? | parcours AUTH, CART, ORD, FACT et pages | navigateur/version, viewport, compte, données; préciser mocks |
+| Sécurité | Un contrôle peut-il être contourné ou un autre compte atteint? | SQLi, XSS, CSRF, IDOR, rôles, mass assignment, rate limit, path traversal | test positif/négatif, preuve expurgée, mapping au contrôle |
+| Système / exploitation | La configuration VM et services assemblés répond-elle? | Apache, HTTP, Tailscale, TLS strict, RDP, mail, sauvegarde | VM/commit/date, commande, sortie et limites; aucun secret |
+| Acceptation / release | Le produit assemblé répond-il aux exigences prioritaires? | smoke + 1 parcours catalogue→commande→facture; scénarios d’administration | critères d’entrée/sortie et décision d’acceptation |
+
+**Python direct et Playwright — distinction des modes.** Le dépôt contient des tests Python qui s’exécutent directement comme scripts (`tests/browser/test_*.py`), des runners qui orchestrent des cas identifiés (`run_auth_suite.py`, `run_cart_suite.py`, `run_ord_suite.py`, `run_fact_suite.py`, `run_admin_suite.py`, `run_dom_suite.py`, `run_cli_suite.py`, `run_reg_suite.py`, `run_nf_suite.py`) et des tests navigateur utilisant Playwright. « Direct en Python » signifie lancer le fichier ou le runner avec l’interpréteur Python; cela ne signifie pas forcément interaction humaine, ni test unitaire. Selon le scénario, le script automatise des actions dans un navigateur Playwright, appelle l’API, prépare des schémas DB isolés ou teste les commandes/infrastructure. Les tests `*_isolated_ui` visent l’interface avec réponses simulées et valident le comportement visuel/interactionnel seulement; les tests `*_isolated_db` utilisent des bases jetables et couvrent le chemin réel DB/API davantage. Préciser le mode pour chaque preuve.
+
+Exemples (à lancer depuis la racine du dépôt, après lecture des options du runner et configuration d’un environnement de recette) :
+
+```bash
+# Installation des dépendances navigateur Python (dépôt)
+python3 -m venv .venv-playwright
+source .venv-playwright/bin/activate
+python -m pip install -e '.[browser-test]'
+python -m playwright install chromium
+
+# Un test Python précis, direct; vérifie d'abord ses prérequis/configuration
+python tests/browser/test_auth01.py
+
+# Suites explicites avec scénarios et options de fixture propres à chaque runner
+python tests/browser/run_auth_suite.py --help
+python tests/browser/run_cart_suite.py --help
+python tests/browser/run_nf_suite.py --tests NF-01 NF-04
+
+# Les cas non fonctionnels Playwright par défaut ciblent l'adresse définie par SAE_BASE_URL
+SAE_BASE_URL=http://127.0.0.1:8080/ python tests/browser/run_nf_suite.py --tests NF-01 NF-02
+```
+
+Ces commandes documentent comment démarrer; elles ne prouvent pas une exécution actuelle. Les suites de commande/panier peuvent créer des données et utilisent des bases isolées; ne les lancer qu’avec les paramètres de recette requis. `NF-09` est un cas de charge browser limité, protégé par opt-in/allowlist et distinct d’un test de capacité. Le détail et les options faisant autorité sont dans `tests/browser/NF_SUITE_README.md` et les `--help` des runners. Le dépôt contient des scripts Python de test et de navigateur; Playwright est donc nommé comme dépendance de ces scénarios concernés, non comme outil de tous les tests de Python.
+
+**Inventaire exhaustif des URLs applicatives testées/documentées.** Pour lever l’ambiguïté, les tableaux ci-dessous recensent toutes les routes HTTP déclarées dans `projet/back/public/index.php` (47 motifs, y compris les routes d’administration) ainsi que toutes les URL publiques de pages mappées dans `Request.php` (12 chemins). `{id}` et `{page}` sont des paramètres de chemin, pas des URL littérales; les requêtes nécessitent un hôte de recette et les droits indiqués. Ce recensement concerne les routes applicatives du dépôt, pas chaque fichier statique CSS/JS/image, les adresses e-mail, ni les liens externes.
+
+**Pages publiques et interface (HTTP GET)**
+
+| URL publique exacte | Vue rendue | Ce que vérifie la recette navigateur |
+|---|---|---|
+| `/` | `home` | chargement accueil, navigation principale, responsive et liens catalogue |
+| `/offres` | `offres` | catalogue visible et cohérence avec `GET /api/offers` |
+| `/serveurs` | `serveurs` | contenu serveur, liens et états de la page |
+| `/domaines` | `domaines` | champ de recherche, validation et retours de disponibilité |
+| `/docs` | `docs` | rendu documentaire, navigation et absence d’erreur JS |
+| `/contact` | `contact` | contenu, formulaire/validation et lien de contact (sans prétendre qu’un mail est envoyé) |
+| `/espace-client` | `login` | formulaires d’authentification, messages et navigation inscription |
+| `/espace-client/tableau-de-bord` | `dashboard` | accès selon session et rendu des données du compte connecté seulement |
+| `/espace-client/commande` | `checkout` | affichage panier/devis et retour d’erreur réseau simulé ou réel selon le scénario |
+| `/inscription` | `register` | saisie/validation et gestion des erreurs d’inscription |
+| `/admin` | `admin` | accès protégé, rôles, parcours offre/client/service et erreurs |
+| `/admin/factures` | `admin-factures` | accès admin, filtres/états, facture, avoir et rappels |
+
+L’endpoint de rendu générique `GET /pages/{page}` fournit les vues listées (le préfixe `/api` est également retiré par le normaliseur de requêtes); la recette doit vérifier qu’un nom inconnu n’expose ni fichier arbitraire ni détail interne. Les ressources statiques sous `/assets/...` sont chargées par les pages mais ne sont pas des routes API MVC et sont contrôlées par les vérifications de chargement/rendu navigateur plutôt que par une ligne d’API ci-dessous.
+
+**API — session, catalogue, service et panier**
+
+| Méthode et URL exacte (`/api` inclus) | Rôle | Contrôle de test associé |
+|---|---|---|
+| `GET /api/csrf` | obtenir le jeton CSRF | réponse JSON, cookie/session; pas de mutation |
+| `POST /api/auth/register` | créer un compte | validation, doublon, hash, CSRF, limitation d’essais |
+| `POST /api/auth/login` | ouvrir une session | valide/invalide, limitation, cookie, absence de fuite |
+| `GET /api/auth/me` | identité de la session courante | anonyme/authentifié; ne pas exposer un autre compte |
+| `POST /api/auth/logout` | fermer la session | CSRF, cookie/session invalidé |
+| `GET /api/offers` | catalogue actif | contrat JSON, prix/période, offres inactives exclues |
+| `GET /api/offers/{id}` | détail d’une offre | id présent/inconnu/inactif et contrat de réponse |
+| `GET /api/services` | services du compte | authentification et cloisonnement par client |
+| `GET /api/services/domains` | tarifs/services de domaine | contrat et données cohérentes; pas de promesse de réservation externe |
+| `GET /api/services/domains/check` | contrôle local du nom de domaine | nom valide/vide/invalide/déjà enregistré; ne teste pas un registrar public |
+| `GET /api/cart` | consulter le panier | session, structure JSON et isolation |
+| `POST /api/cart` | ajouter une offre au panier | auth/CSRF, validation quantité et offre active |
+| `DELETE /api/cart/{id}` | retirer une ligne | CSRF, id existant/inconnu, seul panier du propriétaire modifié |
+| `DELETE /api/cart` | vider le panier | CSRF et session du propriétaire |
+| `GET /api/search` | recherche globale | UTF-8, entrée hostile, résultats plafonnés, services du seul client connecté |
+
+**API — commande, espace client et facturation**
+
+| Méthode et URL exacte (`/api` inclus) | Rôle | Contrôle de test associé |
+|---|---|---|
+| `POST /api/orders/quote` | devis sans finaliser la commande | panier vide, HT/TVA/TTC, quantité, CSRF; aucun ordre créé |
+| `POST /api/orders` | créer commande, services et facture | transaction, panier, auth/CSRF, paiement simulé et garde-fou de provisionnement |
+| `GET /api/orders` | lister les commandes du client | session et cloisonnement client |
+| `GET /api/orders/{id}` | consulter une commande | existence, autorisation objet/IDOR, réponse 404/403 conforme |
+| `GET /api/dashboard` | synthèse espace client | session, compte et ressources du seul propriétaire |
+| `GET /api/notifications` | lister notifications internes | session et isolation client; ne prouve aucun envoi d’e-mail |
+| `POST /api/notifications/{id}/read` | marquer une notification lue | CSRF, propriété de l’objet, date de lecture |
+| `GET /api/invoices` | lister les factures du client | session et isolation client |
+| `GET /api/invoices/{id}` | détail facture | propriétaire, id inconnu, montants et statut |
+| `GET /api/invoices/{id}/pdf` | télécharger facture PDF | propriétaire, type/contenu PDF, aucune fuite de fichier |
+| `POST /api/invoices/{id}/send` | demander l’envoi facture | authentification/CSRF, réponse et limites d’intégration mail constatées |
+
+**API — administration** (toutes ces routes doivent être testées avec un rôle administrateur et un compte non-administrateur; mutations avec CSRF quand applicable)
+
+| Méthode et URL exacte (`/api` inclus) | Rôle | Contrôle de test associé |
+|---|---|---|
+| `GET /api/admin/overview` | indicateurs administratifs | agrégats, périodes, absence de fuite hors périmètre |
+| `GET /api/admin/clients` | liste clients | accès rôle, pagination/volume si applicable, champs exposés |
+| `POST /api/admin/clients/{id}/status` | activer/désactiver client | transitions permises, audit, refus non-admin |
+| `DELETE /api/admin/clients/{id}` | supprimer client | uniquement fixture jetable, cascades, audit/politique, sentinelle intacte |
+| `GET /api/admin/services` | liste des services | jointures et accès admin |
+| `POST /api/admin/services/{id}/status` | état de service | transition valide, audit, id absent et non-admin |
+| `GET /api/admin/offers` | liste admin du catalogue | inclut éventuellement inactives, accès rôle |
+| `POST /api/admin/offers` | ajouter offre | validation, identifiant unique, audit, statuts HTTP |
+| `POST /api/admin/offers/{id}` | modifier offre | champs modifiables uniquement, limites et audit |
+| `POST /api/admin/offers/{id}/status` | activer/désactiver offre | visibilité catalogue, id inconnu, audit |
+| `GET /api/admin/payments` | synthèse/paiements simulés | contrôle d’accès et distinction entre simulation et encaissement |
+| `POST /api/admin/notifications` | action de notification admin | auth/CSRF, destinataire/validation; ne pas affirmer transport mail réel |
+| `POST /api/admin/campaigns/block` | bloquer une campagne | raisons/états, audit; ne présume pas un service de mailing |
+| `GET /api/admin/databases` | informations de bases affichées à l’admin | rôle, absence de secrets/identifiants sensibles |
+| `GET /api/admin/audit` | consulter journal audit | rôle, pagination/filtrage, aucune donnée secrète |
+| `GET /api/admin/invoices` | liste factures admin | rôle, filtres et montants |
+| `GET /api/admin/invoices/{id}/pdf` | PDF facture côté admin | rôle, existence et réponse PDF |
+| `POST /api/admin/invoices/{id}/reminders` | enregistrer/déclencher rappel | rôle, compteur, pas d’envoi externe présumé |
+| `POST /api/admin/invoices/{id}/status` | changer état facture | transition permise, audit, id inconnu |
+| `POST /api/admin/invoices/{id}/credits` | émettre un avoir | limites, motif, montant, cumul et audit |
+
+Pour chaque route, le cas de contrat compare méthode, URL, code HTTP, type/structure JSON ou PDF et résultat d’autorisation. Les scénarios de sécurité ajoutent au minimum appels anonymes, rôle incorrect, objet d’un autre client, id inexistant, charge malformée et répétition/limitation pour les routes concernées. Une route marquée dans le tableau n’est pas réputée testée simplement parce qu’elle est documentée : la matrice d’exécution doit indiquer l’identifiant du cas et son statut effectif.
+
+**Conception des cas.** Chaque test reçoit un identifiant stable, une exigence liée, priorité/risque, préconditions, jeu de données, étapes, résultat attendu, résultat observé, statut, version testée, responsable et pièce de preuve. Pour les valeurs, couvrir classes valides, limites, vides, invalides, autorisation et concurrence si pertinent. Une suite doit isoler ses fixtures et nettoyer ce qu’elle crée; elle ne doit pas dépendre de l’ordre d’exécution ni d’un compte partagé. Un test aléatoire doit fixer/consigner sa seed. Les attentes et les tolérances sont écrites avant le lancement.
+
+**Sécurité et vérification.** Les scénarios sont associés à une version explicite de la matrice OWASP ASVS et aux contrôles adaptés : validation/encodage, authentification, session, autorisation objet, protection fichier, gestion des erreurs, secrets et TLS. Certains contrôles s’automatisent, mais les permissions métier, l’exposition réseau, le contenu des journaux et la configuration des VM exigent aussi une revue manuelle. Le projet n’a pas été évalué contre l’ensemble d’ASVS v5 et ne revendique aucun niveau ASVS.
+
+**Gates de qualité recommandés.** Avant fusion d’une modification : syntaxe/lint; tests unitaires; tests ciblés de la règle modifiée; tests de contrat pertinents; revue des migrations; vérification de secrets. Avant une version de démonstration : suite API + tests DB isolés + quelques parcours E2E critiques + smoke tests de déploiement; aucun P0 ouvert; les échecs et tests non exécutés restent visibles. Avant une mise en production réelle (hors état actuel) : revue indépendante adaptée au risque, restauration testée, durcissement TLS, secrets gérés hors code, contrôles d’accès réseau, surveillance et rollback préparé. Ces gates sont une proposition, pas la description d’un pipeline CI existant.
+
+**Flakiness, échecs et triage.** Un test instable ne doit pas être relancé en boucle jusqu’au vert. Enregistrer l’échec original, isoler cause produit/environnement/test, désactiver temporairement uniquement avec ticket, propriétaire et échéance, puis corriger ou supprimer le scénario. Ne pas marquer un test « Réussi » parce qu’il a passé après un retry sans conserver la première erreur. Les échecs de sécurité P0/P1 bloquent l’acceptation; les autres écarts ont sévérité, responsable, mitigation et échéance.
+
+**Portée actuelle des tests.** Le dépôt possède tests PHP (`SecurityTest`, `IntegrationTest`, `ProvisioningGatewayTest`, `ServerRenderedPagesTest`, `ApiContractTest`), suites navigateur Python par domaines fonctionnels, scripts CLI/provisioning, matrices et un plan de recette manuelle. Les rapports consignent différents nombres et résultats selon date/contexte : 47 tests provisioning dans une preuve terminal antérieure; un résultat utilisateur de 128 assertions API et sous-suites AUTH/CART/ORD/FACT; 20 scénarios dans le lanceur API actuel selon README. Ces chiffres ne sont pas interchangeables et ne sont pas revalidés par la seule écriture de ce chapitre. Le plan manuel précise également que ses cas de campagne démarrent « Non exécuté » tant qu’une preuve n’est pas ajoutée.
+
+**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 30 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining (aucun contrôle sur marques, cartes grises, permis ou Crit’Air). Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30).
+
+Chaque requête retourne un identifiant, un nom de contrôle, `PASS` ou `FAIL` et un détail exploitable; le lanceur renvoie un code non nul en cas de requête SQL en erreur, de résultat `FAIL` ou si le nombre attendu de lignes de test change. Le lancement est : `DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='…' projet/back/tests/sql/run.sh`. Le script vise par défaut la base `datamining` et refuse une autre valeur de `DB_NAME`, sauf autorisation explicite pour un schéma jetable. Il ne doit être exécuté que sur la base de recette/dev que l’on a vérifiée. Il ne modifie aucune donnée, mais la connexion doit disposer de droits de lecture sur les tables et métadonnées. La commande ne doit jamais exposer le secret dans un historique ou un rapport.
+
+Ces tests de cohérence sont une couche de diagnostic, pas une preuve de couverture exhaustive ni de conformité à toutes les exigences. Les contrôles de rapprochement financier tolèrent un écart de 0,02 € pour signaler sans imposer une politique d’arrondi absente du schéma. Une anomalie sur données historiques doit être investiguée, non masquée en supprimant la ligne. Les contrôles FK reflètent les sept relations déclarées dans le schéma; les références `offre_id` et `factures.commande_id` qui ne sont pas toutes protégées par FK sont vérifiées par des anti-jointures SQL. Certains seuils (présence d’au moins une offre active, validité métier des états et cohérence de dates) sont des règles de recette proposées à confronter au jeu de données légitime.
+
+Avant d’intégrer ce contrôle dans une CI, il faut l’exécuter sur une base temporaire MariaDB/MySQL initialisée avec le DDL et migrations du commit candidat, documenter versions moteur et script, publier le résumé et traiter les résultats. **La suite n’a pas été exécutée dans l’environnement de rédaction, faute de client MySQL/MariaDB disponible**; aucun résultat PASS n’est donc revendiqué ici.
+
+**Critères de sortie de campagne.** Pour une livraison scolaire contrôlée : tous les cas P0/P1 du périmètre doivent être exécutés ou explicitement bloqués/non livrés; zéro anomalie critique/haute ouverte sans décision documentée; migrations appliquées à une base jetable; tests de propriétaire/CSRF réussis; captures ou journaux expurgés; commit, environnement et date UTC identifiés. Cette décision de recette ne vaut pas certification de sécurité ni garantie de service en production.
+
+**Références du projet :** [`Plan de tests manuels`](tests-manuels/PLAN_TESTS_MANUELS.md), [`Matrice d’exécution`](tests-manuels/MATRICE_EXECUTION.csv), [`Suite API`](back/tests/ApiContractTest.php), [`runner agrégé`](../test_all.sh), [`guide des tests`](README.md).
+
+#### 4.17.9 Structure du PDF d’une facture et explication du code de génération
+
+Cette section suit le chemin réel entre la finalisation d’une commande et le fichier PDF. Le fichier principal est [`FacturePdf.php`](back/app/Services/FacturePdf.php); il est appelé par `OrderController`, puis le chemin du fichier est conservé dans `factures.pdf_path` et peut être servi par `InvoiceController`. La présence d’un PDF prouve la génération d’un document, pas un encaissement bancaire ni la conformité fiscale complète.
+
+##### 4.17.9.1 Données qui alimentent le document
+
+Dans `OrderController::create`, le backend, après authentification et vérification CSRF, ouvre une transaction. Il crée la commande et ses lignes, applique le statut de démo, crée les services applicatifs, puis appelle `Facture::createFromCommande`. Le modèle [`Facture.php`](back/app/Models/Facture.php) construit numéro `F-AAAA-NNNN`, date d’émission, échéance à 30 jours et montant TTC à partir du montant HT et de la constante `TVA_RATE` (20 %). La facture est ensuite marquée `payee` dans le flux de démonstration; ce statut n’est pas un reçu bancaire.
+
+Le contrôleur appelle ensuite le générateur en lui passant les données de facture, le client et un tableau de lignes. Dans le chemin actuel de création de commande, le tableau fourni contient une ligne de synthèse « Commande {référence} » avec quantité 1 et tout le montant HT. **Le PDF n’affiche donc pas nécessairement le détail original de chaque offre commandée**, malgré sa structure de tableau multi-lignes. Les routes de régénération ont aussi des libellés de synthèse (« Service facturé » ou « Facture numéro »). C’est une limite fonctionnelle à corriger si le document doit détailler chaque article : charger `commande_lignes` avec l’offre, conserver le prix unitaire/quantité historiques et transmettre une ligne PDF par élément réel.
+
+##### 4.17.9.2 Étapes de `FacturePdf::generer`
+
+1. **Préparer le dossier de sortie.** Le générateur vérifie `INVOICE_DIR` et le crée si nécessaire. Le code demande actuellement un mode `0777`; sur une installation réelle, il faut préférer un propriétaire/groupe dédiés et des permissions minimales, puis vérifier les permissions effectives du système.
+2. **Permettre un test d’échec contrôlé.** Si `FACTURE_PDF_FORCE_FAILURE=1`, une exception est levée. Ce commutateur sert à tester la dégradation de la commande sans installer un bug ou modifier le code; il ne doit pas rester activé dans l’environnement normal.
+3. **Choisir le moteur PDF.** `chargerTcpdf()` cherche l’autoloader Composer dans `back/vendor/autoload.php`, puis le fichier TCPDF `back/vendor/tcpdf/tcpdf/tcpdf.php`. Si aucun moteur TCPDF disponible ne peut être chargé, le service tente une version minimale embarquée au lieu de laisser la facture entièrement dépourvue de fichier.
+4. **Initialiser la page.** La branche TCPDF configure un document A4 portrait en millimètres, la société comme auteur/créateur, le titre avec le numéro de facture, des marges de 15 mm et une coupure de page automatique avec marge basse de 20 mm, puis ajoute la première page.
+5. **Dessiner les blocs métier et visuels.** Le code écrit l’identité DataMining, le titre « FACTURE N° », le statut, le client (nom/e-mail), les dates d’émission et d’échéance. Il construit ensuite les en-têtes du tableau de lignes, parcourt `$lignes` et affiche description, quantité, prix unitaire HT et total HT.
+6. **Afficher les totaux.** Le sous-total vient de `montant_ht`; la TVA affichée est calculée par différence `montant_ttc - montant_ht` et étiquetée « TVA 20 % »; le TTC vient de `montant_ttc`. Le service n’effectue pas ici un nouveau calcul fiscal détaillé ligne par ligne : il présente les valeurs déjà stockées. Si elles sont incohérentes, le PDF peut les reproduire; il faut tester cette cohérence en amont.
+7. **Ajouter le pied de page informatif et enregistrer.** Une mention sur l’échéance et le rappel est ajoutée, puis `Output($path, 'F')` écrit le fichier sous `INVOICE_DIR/{numero}.pdf`; par défaut `INVOICE_DIR` pointe vers `projet/back/storage/invoices`, mais une variable d’environnement peut le remplacer. La méthode retourne ce chemin. Le contrôleur le stocke dans `factures.pdf_path`.
+
+Le style TCPDF emploie la police Helvetica, bleu profond pour marque/totaux, gris pour les métadonnées et un tableau bordé. Les hauteurs/largeurs de cellules (100 + 20 + 30 + 30 mm) font 180 mm, cohérents avec la zone utile d’une page A4 après marges de 15 mm de chaque côté.
+
+##### 4.17.9.3 Fallback sans TCPDF
+
+`genererPdfMinimal()` construit un PDF 1.4 d’une page à partir de cinq objets PDF : catalogue, arbre de pages, page, flux de commandes graphiques et police Helvetica Type 1. Les informations sont converties vers Windows-1252 si `iconv` est disponible; les parenthèses et antislashs sont échappés pour ne pas casser les chaînes PDF. Le flux place chaque ligne de texte à une coordonnée verticale différente, puis construit la table xref et le trailer nécessaires à la lecture du fichier.
+
+Ce fallback garantit une sortie PDF très simple, mais ne reproduit pas toute la mise en page TCPDF : pas de vrais tableaux graphiques, colonnes alignées, couleur/branding équivalents ni mise en page multi-pages sophistiquée. Il faut tester les deux branches dans les environnements qui les utilisent et ne pas confondre « fichier PDF valide » avec « rendu éditorial identique ».
+
+##### 4.17.9.4 Livraison, autorisation et erreur
+
+La route client `GET /api/invoices/{id}/pdf` dans [`InvoiceController.php`](back/app/Controllers/InvoiceController.php) exige une session, retrouve la facture et vérifie que `factures.client_id` correspond à l’utilisateur connecté. Si le fichier manque, elle le régénère, met à jour `pdf_path`, puis vérifie les chemins résolus : le fichier doit se trouver à l’intérieur de `INVOICE_DIR`. Elle renvoie `Content-Type: application/pdf`, `Content-Disposition: inline` et lit le fichier. Le contrôle de propriété et celui contre la traversée de chemin sont donc des éléments importants des tests de sécurité.
+
+La génération du PDF est encapsulée dans un `try/catch` dans la transaction de commande. Si elle échoue, la commande et la facture peuvent quand même être conservées; la réponse signale `pdf_error` et le détail technique va au journal serveur. Cette dégradation évite de perdre une commande pour un problème de rendu, mais demande une reprise/régénération explicite et un contrôle de l’état de `pdf_path`.
+
+`POST /api/invoices/{id}/send` vérifie aussi que la facture appartient au client et qu’une adresse e-mail est valide; si le PDF est manquant il le génère, puis enregistre un événement de demande de livraison via `FactureNotification`. Dans le code observé, le résultat est `delivery: notification_recorded`; **cela n’envoie pas effectivement un message SMTP**. Il ne faut donc pas décrire cette route comme une preuve d’envoi ou de réception d’e-mail.
+
+##### 4.17.9.5 Lecture guidée des morceaux de code
+
+| Fichier / bloc | Ce que fait le code | Pourquoi c’est utile / contrôle associé |
+|---|---|---|
+| `OrderController::create` — création commande | Ouvre la transaction, crée commande/lignes, services et facture; appelle le générateur | Garantit que les données métier suivent un flux contrôlé; l’échec du PDF est traité séparément |
+| `Facture::createFromCommande` | Reçoit client, commande, montant HT et type; attribue numéro/date/échéance/TTC | Centralise les métadonnées et montants persistés; tester l’unicité du numéro sous concurrence |
+| `FacturePdf::generer` — dossier et garde d’échec | Crée `INVOICE_DIR`, lit le flag de test et choisit TCPDF/fallback | Contrôler permissions, erreurs d’écriture et résultat du fallback |
+| `FacturePdf::chargerTcpdf` | Charge Composer ou le fichier TCPDF direct; lève une exception sinon | Dépendance facultative avec chemin de secours; ne pas masquer les erreurs de rendu |
+| `FacturePdf::generer` — métadonnées et blocs | Définit A4, auteur, marges, marque, destinataire, dates et lignes | Donne au PDF une structure lisible et des métadonnées consultables |
+| `FacturePdf::generer` — totaux et `Output` | Formate les montants et écrit le fichier dans le répertoire facture | Vérifier l’égalité des montants, le fichier réel, le type MIME et le chemin stocké |
+| `FacturePdf::genererPdfMinimal` | Écrit directement un PDF minimal avec objets/xref | Secours d’installation sans TCPDF; comparer visuellement et parser les textes |
+| `InvoiceController::pdf` | Contrôle la propriété client, régénère au besoin, limite le chemin, transmet le contenu | Prévient l’IDOR et le path traversal; vérifier réponse anonyme, autre client et identifiant absent |
+| `InvoiceController::send` | Enregistre une demande de livraison avec destinataire et chemin | Tester la validation et l’audit; cela ne constitue pas un envoi SMTP |
+
+##### 4.17.9.6 Vérifications recommandées sur le PDF
+
+Sur une facture synthétique appartenant à un client de test, contrôler : signature d’en-tête `%PDF-`; ouverture par un lecteur ou parseur indépendant; numéro, nom/e-mail, dates, statut, lignes, quantité, PU HT, total ligne, sous-total, TVA et TTC; caractères accentués; page supplémentaire si beaucoup de lignes; cohérence entre DB, devis, facture et PDF; permissions du fichier; absence de secrets; chemin dans `INVOICE_DIR`; route autorisée pour le propriétaire et refusée pour un autre client; régénération après suppression du fichier de fixture; comportement de `FACTURE_PDF_FORCE_FAILURE=1`; et différence de rendu TCPDF/fallback. Nettoyer les fichiers uniquement dans un espace de test isolé.
+
+Les éléments de source à commenter lors d’une soutenance sont [`FacturePdf.php`](back/app/Services/FacturePdf.php), [`OrderController.php`](back/app/Controllers/OrderController.php), [`Facture.php`](back/app/Models/Facture.php), [`InvoiceController.php`](back/app/Controllers/InvoiceController.php), ainsi que la constante `TVA_RATE` dans `back/config/config.php` et la colonne `pdf_path` du schéma SQL.
+
+### 4.18 Protection des données personnelles et RGPD
+
+Cette section décrit les données personnelles que le code peut traiter, les mesures observées, les limites et les pratiques à prévoir avant tout usage réel. Le RGPD ne se réduit pas à une bannière ou à un fichier de politique de confidentialité : il encadre les finalités, la base légale, l’information, les droits, la conservation, la sécurité, les sous-traitants et la responsabilité. Les liens ci-dessous renvoient aux textes et organismes publics. Cette analyse de projet **n’est ni un avis juridique ni une certification de conformité**. Le responsable de traitement réel, les contrats, les personnes concernées et l’environnement de production ne sont pas identifiés par le seul dépôt.
+
+#### 4.18.1 Quelles données sont concernées ?
+
+Une donnée personnelle est toute information relative à une personne physique identifiée ou identifiable. Dans ce projet, une adresse e-mail, un nom client, un identifiant, une adresse IP ou une facture liée à un compte doivent donc être traités comme potentiellement personnels. Les données fictives d’exemple ne rendent pas automatiquement sûr un déploiement qui recevrait ensuite de vraies données.
+
+| Catégorie | Éléments repérés dans le projet | Où les trouver / risques |
+|---|---|---|
+| Compte | `clients.id`, nom, e-mail, hash du mot de passe, téléphone/adresse facultatifs, état, date de création | Base MariaDB, session et écran client; risque d’usurpation et d’exposition de coordonnées |
+| Authentification/session | E-mail et mot de passe transmis au login, cookie PHP, identifiant de session, jeton CSRF; limitation de tentatives fondée sur l’e-mail | Requêtes, stockage de session et fichiers de rate-limit; les fichiers de limitation et logs doivent également être contrôlés |
+| Panier/commande | Offres, quantité, options, prix, référence, totaux HT/TTC, état, client, date | Session puis tables `commandes`/`commande_lignes`; aucune donnée de carte bancaire n’est traitée par le paiement simulé |
+| Services/domaines | Service, état, ressource JSON, échéance; nom et extension de domaine associés au client | Tables `services` et `domaines`; un domaine enregistré peut révéler une identité ou une activité |
+| Facturation | Numéro, client, montants, statut, dates, compteur de rappels, chemin du PDF | `factures`, PDF et journaux de livraison; pièces pouvant relever d’obligations comptables distinctes du compte courant |
+| Traces administratives | Acteur, action, entité, identifiant et détails JSON | `admin_audit_log`; ne pas y écrire mots de passe, tokens, session IDs ou contenu superflu |
+| Notifications | Titre, message, dates de lecture, client destinataire | `client_notifications`; notification stockée dans l’app, pas nécessairement un e-mail |
+| Navigation/préférence | Requêtes de recherche et thème conservé par `localStorage` | La recherche applicative n’enregistre pas un historique repéré; les journaux Apache peuvent néanmoins garder IP, URL/query string et user-agent selon la configuration réelle |
+| Sauvegardes | Copie de `/var/www/sae` et dump de la base `datamining` selon le code de sauvegarde | Snapshots locaux pouvant contenir comptes, factures, PDF, configuration et autres données sous le répertoire source |
+
+Les finalités et bases légales doivent être déterminées par le responsable de traitement **traitement par traitement** : gestion du compte/commande peut relever de mesures précontractuelles ou de l’exécution du contrat; conservation comptable peut répondre à une obligation légale; sécurité peut demander une analyse d’intérêt légitime. Ces exemples sont à confirmer en fonction de l’entité, du service et des lois applicables; le code ne choisit pas les bases légales.
+
+#### 4.18.2 Principes et obligations à appliquer
+
+Le [Règlement (UE) 2016/679 — RGPD, texte français officiel EUR-Lex](https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=fr) fixe notamment les obligations suivantes :
+
+| Principe / obligation | Repère RGPD | Mise en pratique attendue pour DataMining |
+|---|---|---|
+| Licéité, loyauté, transparence, finalité, minimisation, exactitude, limitation de conservation, intégrité/confidentialité et responsabilité | Art. 5 | Une finalité précise par champ, données minimales, procédure de correction/purge et preuves conservées |
+| Base légale de chaque traitement | Art. 6 | Documenter l’exécution du contrat, l’obligation légale, le consentement ou l’intérêt légitime, selon le cas réel; ne pas appliquer une base unique à toutes les données |
+| Information des personnes | Art. 12–14 | Notice claire au moment de la collecte: responsable, finalités, base, destinataires, durée, droits et contact |
+| Droits des personnes | Art. 15–22 | Parcours vérifié d’accès, rectification, effacement, limitation, opposition et portabilité lorsque le droit s’applique; exceptions légales documentées |
+| Protection dès la conception et par défaut | Art. 25 | Champs facultatifs réellement facultatifs, accès minimal, aucune donnée d’un autre client, paramètres sûrs par défaut |
+| Sous-traitants | Art. 28 | Contrat/instructions, confidentialité, sécurité, assistance pour les demandes/violations et sort des données en fin de prestation |
+| Registre des traitements | Art. 30 | Tenir le registre lorsqu’il est requis; ne pas présumer l’exemption d’une petite organisation sans examen |
+| Sécurité | Art. 32 | Mesures adaptées au risque : contrôle d’accès, chiffrement lorsque pertinent, disponibilité, restauration et évaluations régulières |
+| Violation de données | Art. 33–34 | Documenter tous les incidents; notification de l’autorité si le seuil de risque est atteint et, si risque élevé, information des personnes; le délai de 72 h de l’art. 33 est encadré et commence à la prise de connaissance par le responsable |
+| Analyse d’impact | Art. 35 | Évaluer si le traitement envisagé est susceptible d’engendrer un risque élevé et consigner la décision d’AIPD |
+| Transferts internationaux | Art. 44 et suivants | Identifier hébergeurs et destinataires réels, leurs pays et garanties; aucune localisation n’est déduite d’un nom de fournisseur |
+
+L’organisme peut consulter les ressources pratiques de la [CNIL](https://www.cnil.fr/fr), les pages [droits des personnes](https://www.cnil.fr/fr/passer-laction/les-droits-des-personnes-sur-leurs-donnees), [durées de conservation](https://www.cnil.fr/sites/cnil/files/atoms/files/guide_durees_de_conservation.pdf), [sécurité des données personnelles — guide 2024](https://www.cnil.fr/sites/cnil/files/2024-03/cnil_guide_securite_personnelle_2024.pdf), [sauvegardes](https://www.cnil.fr/fr/securite-sauvegarder), [violations de données](https://www.cnil.fr/fr/notifier-une-violation-de-donnees-personnelles) et les lignes directrices du [Comité européen de la protection des données (CEPD/EDPB)](https://www.edpb.europa.eu/our-work-tools/our-documents_en). Pour la durée légale des pièces comptables en France, consulter le [Code de commerce sur Légifrance](https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000005634379/), notamment l’article L.123-22, puis valider le périmètre avec l’organisme compétent. Les durées légales d’archivage ne justifient pas une conservation indéfinie de l’ensemble du compte actif.
+
+#### 4.18.3 Mesures déjà visibles et limites du code
+
+Des protections techniques existent dans le dépôt : les mots de passe sont vérifiés avec `password_verify()` et les inscriptions utilisent `password_hash()`; les mutations contrôlées utilisent un jeton CSRF; plusieurs accès SQL utilisent des requêtes préparées; la session est régénérée après connexion; certaines routes vérifient le propriétaire de la commande/facture; le cookie de session est `HttpOnly`, `SameSite=Lax` et `Secure` si PHP détecte HTTPS. Ces mécanismes réduisent certains risques, mais ne suffisent pas à établir la conformité RGPD.
+
+Les limites opérationnelles qui ressortent du dépôt et doivent être traitées avant une collecte réelle sont :
+
+- aucun responsable juridique, DPO, registre, notice complète ou contrat de sous-traitance n’est établi dans l’application;
+- aucun délai complet de conservation par catégorie n’est configuré; il n’y a pas de mécanisme client d’export, rectification de profil, effacement ou limitation;
+- la suppression administrative d’un client existe et certaines clés étrangères suppriment factures/services/domaines/commandes en cascade; il faut traiter séparément les obligations d’archivage comptable avant d’utiliser cette action;
+- pendant le login, `AuthController` passe le tableau client complet à `Auth::login`; le code de session retire le hash lors de la vérification ultérieure, mais il faut vérifier et corriger le stockage initial afin que `mot_de_passe` ne soit jamais gardé dans la session;
+- les valeurs de démo et les identifiants codés dans certains fichiers sont réservés au laboratoire et ne doivent pas servir à une instance qui collecte de vraies données;
+- la validité du cookie derrière un reverse proxy doit être confirmée par observation des réponses réelles; ne pas faire confiance à un en-tête proxy arbitraire;
+- les journaux Apache/PHP, stockage de PDFs, fichiers rate-limit et accès administrateur doivent avoir une durée, des permissions et une purge définies;
+- une préférence `localStorage` ou un log technique peuvent relever des règles applicables aux traceurs/terminaux ou contenir des données personnelles; inventorier les pratiques réellement déployées.
+
+#### 4.18.4 Sauvegardes : comportement observé et protection à ajouter
+
+Le module [`sae_provision/setup_server/backups.py`](../sae_provision/setup_server/backups.py) définit une sauvegarde quotidienne via cron à **03 h 00**, une racine `/var/backups/sae`, une source `/var/www/sae`, la base `datamining` et une rétention nominale de **180 jours**. `run_backup()` crée un répertoire daté, synchronise les fichiers avec `rsync -a --delete` et peut utiliser `--link-dest` vers le snapshot précédent; le dump MariaDB est généré avec `mariadb-dump --single-transaction --routines --triggers --databases datamining`, compressé par `gzip` sous `datamining.sql.gz`. Un lien `latest` est remplacé de façon atomique après la copie. Les répertoires anciens sont supprimés selon leur date de modification et le seuil `RETENTION_DAYS`.
+
+La configuration crée le répertoire avec le mode demandé `0700`, le script wrapper en `0750`, une tâche cron root et une rotation hebdomadaire de huit journaux `/var/log/sae-backup.log`. **Ce sont des paramètres du code de provisionnement, pas une preuve que le cron s’exécute actuellement sur la VM ni que chaque archive est restaurable.** La sauvegarde examinée est locale au serveur; le code ne montre pas de chiffrement des archives, de copie hors site ou de copie déconnectée. `--delete` peut répercuter une suppression dans le nouveau snapshot; le rôle du chemin de destination et les droits doivent être strictement contrôlés.
+
+Les données présentes dans un backup restent des données personnelles. Pour rendre le dispositif plus robuste : limiter l’accès aux comptes d’exploitation nécessaires; chiffrer les copies et le transport si elles sortent du serveur; conserver au moins une copie isolée et géographiquement distincte selon l’analyse de risque; surveiller les échecs; vérifier périodiquement les checksums et effectuer des restaurations de test dans un environnement isolé. Les recommandations CNIL de sauvegarde et de reprise soutiennent la vérification de l’intégrité/restauration, la protection des copies et leur isolement; elles ne signifient pas que ces mesures sont déjà réalisées dans ce projet.
+
+**Lien entre sauvegarde et droit à l’effacement :** une suppression du compte dans la base active ne retire pas immédiatement la donnée des snapshots existants. Il faut définir une procédure documentée : effacement/anonymisation des systèmes actifs; registre de la demande; expiration normale des copies selon la politique annoncée; blocage d’un usage opérationnel des backups; et, si une copie est restaurée, réapplication des demandes d’effacement/restriction toujours en vigueur avant remise en service. Ne pas promettre une purge instantanée de toutes les sauvegardes sans mécanisme qui la garantit.
+
+#### 4.18.5 Cycle de vie recommandé pour une donnée personnelle
+
+1. **Avant la collecte :** identifier le responsable, la finalité, la base légale, les champs vraiment nécessaires, les destinataires et le délai; décider si le registre/AIPD est requis.
+2. **À la collecte :** fournir la notice pertinente; distinguer les champs obligatoires et facultatifs; éviter les données sensibles et les secrets dans les formulaires ou les URL.
+3. **Pendant l’usage :** séparer les rôles, vérifier le propriétaire sur chaque requête, réduire les données de session, protéger les transferts, journaliser les actions nécessaires sans données superflues et corriger les données inexactes.
+4. **À la fin de la finalité :** supprimer ou anonymiser les données non nécessaires; déplacer dans un archivage restreint les pièces qui doivent être conservées en vertu d’une obligation; définir les exceptions au droit à l’effacement avec le responsable.
+5. **Dans les backups :** appliquer une rétention fixée, protéger les archives au niveau des données actives, contrôler les accès, documenter les demandes différées et réconcilier les effacements après restauration.
+6. **Lors d’une demande de droits :** authentifier la demande de manière proportionnée, rechercher les données dans les systèmes actifs et supports concernés, répondre dans les délais du règlement (en règle générale un mois, sous réserve des modalités et prolongations de l’art. 12), respecter les droits des tiers et garder une trace minimale de traitement de la demande.
+7. **Lors d’un incident :** contenir sans détruire les preuves, informer le responsable, évaluer confidentialité/intégrité/disponibilité et personnes touchées, documenter décision/mesures et appliquer les obligations d’articles 33–34 si leurs seuils sont réunis.
+
+#### 4.18.6 Conclusion de conformité
+
+L’application met en œuvre plusieurs contrôles de sécurité pertinents, et le dépôt contient un module de backup avec une politique de rétention programmée. Néanmoins, la notice, le responsable de traitement, les bases légales, l’exercice outillé des droits, les durées par catégorie, la protection hors site/chiffrée des sauvegardes et les tests de restauration ne sont pas tous établis par les preuves examinées. **Le rapport ne déclare donc pas le projet conforme au RGPD.** Avant toute utilisation de données réelles, les décisions de gouvernance et les contrôles de l’environnement effectivement déployé doivent être validés par l’organisation responsable et, selon le cas, son DPO/conseil juridique.
+
+Le document d’inventaire local [`RGPD_DONNEES_PERSONNELLES.md`](RGPD_DONNEES_PERSONNELLES.md) complète cette synthèse avec un registre préliminaire, une liste de lacunes et un plan d’action. Il a lui-même le statut d’analyse technique à faire valider, pas de politique juridique publiée.
+
+### 4.19 Préparation à la production — écarts et critères go/no-go
+
+La section 4.18 couvre la protection des données; elle ne constitue pas à elle seule un feu vert de mise en production. Cette liste rassemble les écarts **visibles ou non démontrés par le dépôt et les preuves consultées**. « Non vérifié » ne signifie pas qu’une fonction est forcément absente du serveur; cela signifie qu’aucune preuve suffisante ne permet de la déclarer prête. La décision finale dépend aussi de l’organisation, du responsable de traitement, du contrat de service, de la juridiction, du niveau de risque et du périmètre réellement offert. Cette liste est une revue de préparation du projet, non une certification ou garantie qu’elle couvre tous les risques d’un contexte futur.
+
+| Domaine | État constaté dans le projet | Travail exigé avant exposition réelle |
+|---|---|---|
+| **Périmètre et responsabilité** | Application de démonstration DataMining; l’organisme exploitant, l’offre, le support, le niveau de service et la personne responsable des données ne sont pas établis par le code. | Définir opérateur, finalités, utilisateurs, pays, service et responsabilités; valider les contrats, le registre et la notice RGPD (section 4.18). |
+| **TLS / domaine** | Dernière preuve : HTTPS répond avec `-k`, mais validation stricte curl échoue avec le code 60. Le nom public, chaîne de confiance et renouvellement ne sont pas prouvés ensemble. | Installer une chaîne valide pour le domaine réel; vérifier TLS sans contournement depuis un client propre; renouveler automatiquement ou documenter l’échéance; configurer redirection HTTPS, HSTS après validation, certificats de renouvellement et monitoring. |
+| **Secrets et configuration** | Des secrets/identifiants de démo sont déclarés dans certains fichiers de laboratoire; le rapport les signale. | Retirer les valeurs de démo du service exposé, faire une rotation, fournir config/secrets hors Git via mécanisme adapté, réduire les droits fichiers et vérifier l’absence de secret dans historique, logs, images et sauvegardes. |
+| **Comptes et autorisations** | Session, CSRF et contrôles d’accès existent dans le code; toutes les routes mutatrices et toutes les configurations de déploiement ne sont pas certifiées par des preuves récentes consolidées. | Revue rôle par rôle et objet par objet; tester IDOR, CSRF, mass assignment et escalade; compte administrateur nominatif à moindre privilège; protéger console DB et SSH; définir procédure de révocation et de récupération de compte. Ajouter MFA admin si le risque et l’architecture le permettent. |
+| **Gestion de session** | Cookie configuré HttpOnly/SameSite et Secure selon détection PHP; configuration de proxy TLS et durée serveur doivent être contrôlées. Le tableau client complet peut être stocké dans la session lors du login avant filtrage ultérieur. | Ne stocker qu’un identifiant/attributs minimaux, jamais le hash de mot de passe; vérifier régénération, invalidation côté serveur, expiration, `Secure` derrière reverse proxy de confiance et comportement navigateur réel. |
+| **Base de données** | MariaDB/MySQL est le moteur de l’application; plusieurs relations logiques (`offre_id`, `commande_id`) ne sont pas des FK déclarées. Les 30 tests SQL ajoutés n’ont pas encore été exécutés dans cette rédaction. | DB et compte applicatif distincts, privilèges minimaux, migrations versionnées/revue, cohérence et absence d’orphelins contrôlées, test de restauration, chiffrement disque selon risque, accès admin non public; exécuter la suite SQL sur un clone/DB jetable et corriger les écarts. |
+| **Paiement et facturation** | Le statut payé est simulé; il n’existe pas de paiement bancaire réel démontré. Le PDF utilise une ligne de synthèse dans le chemin commande plutôt que le détail des lignes. | Si paiement réel prévu : intégrer un prestataire avec webhooks vérifiés, idempotence, rapprochement, gestion remboursements/échecs et aucun stockage de données carte; évaluer PCI DSS si applicable. Faire valider mentions, taxes, numérotation, avoirs et pièces par responsable/comptable. Sinon, exclure explicitement le paiement réel de l’offre. |
+| **Provisionnement des services** | Les services DB sont créés, mais toutes les ressources externes (hébergement, DNS public, domaines, boîtes mail) ne sont pas démontrées; un paiement simulé bloque l’usage système sauf opt-in explicite. | Décider ce qui est commercialisé; mettre en place fournisseur réel, secrets isolés, validation, idempotence, droits minimaux, quotas, surveillance, rollback/nettoyage et tests de bout en bout. Ne jamais activer l’opt-in de provisioning du labo comme substitut au paiement réel. |
+| **E-mail et notifications** | Notifications en base et événements de demande existent; l’envoi SMTP/relances automatiques ne peut pas être déduit d’un événement enregistré. | Si nécessaire : transport authentifié et TLS valide, SPF/DKIM/DMARC selon domaine, délivrabilité, désabonnement lorsqu’applicable, contenu minimisé, suivi d’erreurs et tests sur destinataires contrôlés; sinon annoncer uniquement notification interne. |
+| **Sauvegardes / reprise** | Code de snapshot quotidien local et rétention nominale 180 jours; chiffrement, copie distante/isolée et restauration en service ne sont pas prouvés. | Sauvegarde chiffrée et séparée selon analyse de risque, accès distinct, surveillance d’échec, politique de rétention approuvée, restauration testée des fichiers et DB, objectifs RPO/RTO validés, procédure de réapplication des effacements RGPD après restauration. |
+| **Logs et données personnelles** | Journaux et rate-limit peuvent conserver des éléments techniques; politique exhaustive de rotation/purge n’est pas attestée pour tous les logs. | Inventorier contenus, IP, query strings, logs applicatifs, e-mails et fichiers; supprimer secrets/PII inutiles, définir accès/rétention, protéger les exports, documenter sous-traitants et répondre aux droits. |
+| **Dépendances et chaîne d’approvisionnement** | Dépendances PHP/JS/Python et paquets OS sont définis dans différents manifests/scripts; aucun rapport de vulnérabilités complet et actuel n’est cité ici. | Verrouiller versions, vérifier licences, scanner dépendances et images, appliquer correctifs OS/PHP/Apache/DB, supprimer outils inutiles, signer/protéger les artefacts et documenter la procédure d’urgence CVE. |
+| **Tests / revue sécurité** | Suites backend, API, Python/Playwright, VM et SQL sont présentes mais proviennent de portées/dates différentes; les tests SQL ne sont pas exécutés ici et aucun pentest indépendant complet n’est attesté. | Sur le commit release : lint, tests unitaires/intégration/API, tests navigateur critiques, migrations sur DB clonée, scans sécurité et revue humaine; traiter P0/P1, conserver résultats et distinguer mocks, réels et bloqués; test de charge autorisé uniquement sur environnement dédié. |
+| **Infrastructure / réseau** | Les VM décrites utilisent Oracle VirtualBox pour le labo; VirtualBox et le réseau de TP ne sont pas une preuve de haute disponibilité ou d’architecture de production. | Choisir une plateforme d’exploitation adaptée, isoler environnements dev/recette/prod, firewall sortant/entrant, ports minimum, accès admin via réseau privé/VPN, supervision DNS/TLS/ports et procédure de mise à jour/retour arrière. Ne pas exposer phpMyAdmin, SSH ou RDP publiquement. |
+| **Disponibilité et exploitation** | Aucune preuve d’un SLA, alerting de production, astreinte, capacité testée ou procédure d’incident complète n’est établie. | Définir SLO/RPO/RTO, monitoring et alertes sans données sensibles, inventaire, runbooks, astreinte/support, exercices de panne/restauration, capacité et politique de changement. Déployer progressivement avec possibilité de rollback si l’architecture le permet. |
+| **Conformité, droits et contrats** | Le dépôt contient un inventaire RGPD préliminaire; le responsable, bases légales, sous-traitants, notice finale, durées par catégorie et parcours complet des droits restent à confirmer. | Faire valider notice, registre/AIPD selon besoin, contrats art. 28, transferts, procédures de droits/violations, conservation/archive comptable, suppression/anonymisation et protection des sauvegardes par l’organisme responsable/DPO/conseil compétent. |
+
+**Conditions minimales de go/no-go pour une mise en ligne réelle :** (1) TLS strictement valide; (2) secrets de production hors code et comptes de démonstration supprimés; (3) décision documentée sur les fonctions réellement vendues et sur le paiement; (4) contrôle d’accès/rôles et protections réseau vérifiés; (5) migration et tests sur environnement de préproduction représentatif; (6) sauvegarde restaurée avec succès et objectifs de reprise décidés; (7) supervision, incident, rollback et support définis; (8) gouvernance et obligations de protection des données validées; (9) aucun défaut bloquant/critique sans acceptation formelle du risque. Les tests et la configuration doivent correspondre au commit effectivement déployé.
+
+**Conclusion de l’état actuel :** les documents et fonctionnalités rendent possible une démonstration/recette en laboratoire, mais plusieurs bloqueurs de production sont encore ouverts ou non vérifiés, notamment TLS strict, paiement, provisioning réel, restauration/offsite, secrets, revue complète et gouvernance RGPD. Le projet ne doit donc pas être qualifié de prêt pour une mise en production publique à partir des seules preuves présentes dans ce rapport.
+
+## 5. Conclusion
+
+### 5.1 Synthèse du projet
+
+DataMining est un prototype pédagogique de plateforme Web pour une société fictive de services d’hébergement, accompagné d’un environnement laboratoire. L’application réunit un catalogue, des comptes et sessions, un panier et un devis, des commandes, des services enregistrés, des factures PDF et des interfaces d’administration. Le backend PHP/MVC expose une API JSON et s’appuie sur MariaDB/MySQL; les interfaces utilisent des vues PHP, HTML, CSS et JavaScript.
+
+Le projet comprend également deux VM Debian installées et utilisées sous **Oracle VirtualBox**, préparées par preseed, ainsi que des essais d’Apache, de MariaDB, des réseaux NAT/host-only et de connectivité privée Tailscale/Headscale. Les tests sont répartis entre PHP, API, Python/Playwright, SQL, scripts système et recettes manuelles. Des résultats historiques sont consignés, avec leur environnement et leurs limites.
+
+Le résultat est un prototype démontrable, non une plateforme commerciale prête à accueillir des clients. Le paiement est simulé; l’enregistrement d’un service ne crée pas nécessairement une ressource externe; la preuve TLS stricte la plus récente échoue (curl 60); et les tests SQL ajoutés n’ont pas encore été exécutés contre une base de recette. Le chapitre 4.19 dresse les bloqueurs de production; le bilan n’assimile donc pas « fonction présente » à « service opérationnel ».
+
+Les points les plus solides sont le parcours applicatif de bout en bout au niveau de démonstration, la séparation des composants, le modèle relationnel documenté, la variété des tests, l’installation VirtualBox par preseed et la traçabilité des limites. La qualité finale dépendra du rejeu des scénarios sur une version stabilisée et de la clôture des points de sécurité et d’exploitation.
+
+### 5.2 Apports pédagogiques
+
+La SAÉ a permis de mobiliser les apprentissages suivants dans une même réalisation :
+
+- **Analyse/conception :** passer d’un besoin à des rôles, scénarios, règles métier, tables, routes et critères de validation; relier exigences, implémentation et preuve.
+- **Programmation Web :** organiser une application PHP sans framework applicatif autour d’un routeur, contrôleurs, modèles, services et vues; créer des parcours HTML/JavaScript et une API JSON.
+- **Données :** modéliser des relations, contraintes et migrations, manipuler une base relationnelle, raisonner sur l’intégrité et repérer les références qui ne sont pas protégées par une clé étrangère.
+- **Qualité :** choisir une couche de test adaptée, préparer des fixtures, séparer mocks et appels réels, observer les réponses HTTP et garder les échecs visibles.
+- **Systèmes/réseaux :** comprendre Debian preseed, créer et configurer des VM VirtualBox, distinguer NAT/host-only/Tailscale, puis diagnostiquer Apache, DNS et TLS.
+- **Sécurité/vie privée :** appliquer l’authentification, CSRF et les contrôles de propriété, puis reconnaître que ces mécanismes ne remplacent ni une gouvernance RGPD ni une revue de sécurité.
+- **Communication :** documenter les décisions, les procédures, les limites, les tests, l’installation et les perspectives de façon réutilisable par une autre personne.
+
+Pour l’oral, ces apports seront mieux démontrés par des exemples précis — expliquer un endpoint, une relation SQL, une recette preseed, un test négatif et l’analyse de curl 60 — que par l’énumération d’outils.
+
+### 5.3 Perspectives
+
+La suite peut être menée par étapes :
+
+1. **Stabiliser la démonstration :** corriger TLS et secrets, fixer le commit candidat, inventorier les paquets sur les deux VM VirtualBox, exécuter les contrôles SQL sur une base jetable et rejouer les parcours critiques PHP/API/Python/Playwright.
+2. **Compléter les fonctions retenues :** décider si le service doit prendre en charge paiement, délivrabilité e-mail, DNS public et provisioning réel. Pour chaque fonction retenue, développer les intégrations et les tests idempotents/erreurs/rollback; sinon conserver une exclusion claire du périmètre.
+3. **Préparer l’exploitation :** protéger et isoler les sauvegardes, tester une restauration, vérifier rétention et réapplication des effacements, ajouter monitoring/alerting, durcir le déploiement, élaborer des procédures d’incident et de retour arrière.
+4. **Finaliser la conformité et la qualité :** faire valider les bases légales, informations, droits, sous-traitants et conservation par l’organisme responsable; faire une revue de sécurité adaptée au risque et compléter les tests d’accessibilité et de compatibilité.
+
+Une ouverture en production ne devrait être envisagée qu’après satisfaction des conditions go/no-go de la section 4.19, sur un environnement et un commit identifiés. L’objectif immédiat réaliste reste une démonstration de laboratoire sûre et reproductible.
+
+## 6. Auto-évaluation
+
+Cette auto-évaluation porte sur les éléments observables du dépôt et les preuves disponibles, non sur un barème universitaire ou un pourcentage de contribution. Elle distingue réalisation, qualité démontrée et reste à faire.
+
+### 6.1 Regard général sur le travail
+
+Le projet est ambitieux par l’étendue des couches abordées : application, données, tests, VM et services d’exploitation. Le travail a permis de construire une base cohérente et de documenter des parcours concrets. En revanche, l’étendue a rendu nécessaire un cadrage strict : plusieurs fonctionnalités décrites dans l’environnement (paiement réel, services externes, mails automatiques) ne sont pas entièrement opérationnelles ou prouvées. Avec le recul, mieux isoler un périmètre MVP et une recette reproductible plus tôt aurait réduit le risque d’écart entre la cible documentaire et le niveau effectivement validé.
+
+Le rapport est porté par **Johan Polsinelli, Groupe 3** et présente le travail comme individuel ou en binôme selon la composition finale réelle. Le dépôt ne fournit pas de feuille de temps ou d’attribution nominative exhaustive. Si la réalisation finale est en binôme, le nom du second membre et les lots réellement partagés doivent être confirmés avant la remise; aucun pourcentage n’est inventé à partir des commits ou des lignes de code.
+
+### 6.2 Détail du travail par composant
+
+| Composant | Travail réalisé / résultat | Auto-évaluation et réserve |
+|---|---|---|
+| Analyse et architecture | Cadrage, acteurs, parcours, architecture et traçabilité des exigences | Structuration utile pour expliquer le système; le cahier des charges source du dépôt porte S3.01 et n’est pas présenté comme officiellement remplacé |
+| Interface Web | Pages publiques, catalogue, connexion/inscription, dashboard, commande et administration | Parcours et composants présents; contrôle complet accessibilité/compatibilité et mutations UI vers DB réelle à finaliser |
+| Backend PHP/API | Authentification, contrôleurs, modèles, services, routes et réponses JSON | Architecture identifiable et règles centrales implémentées; revue de production et centralisation de certaines règles restent nécessaires |
+| Base de données | Schéma MariaDB/MySQL, clés, index, migrations, données de démo et contrôles SQL | Modèle suffisamment documenté; références sans FK et cohérence historique à surveiller; suite SQL nouvellement ajoutée non exécutée ici |
+| Facturation | Création facture, génération PDF TCPDF/fallback, routes de consultation et événements de demande de livraison | Génération du document décrite; détail par offre est actuellement une ligne de synthèse dans le flux commande; événement de livraison ne signifie pas email SMTP envoyé |
+| Tests | PHP, contrat/sécurité API, suites Python/Playwright, scripts provisioning, SQL et plans manuels | Couverture variée; exécutions d’âges/environnements différents, mocks et cas non exécutés doivent rester clairement séparés |
+| Infrastructure | Deux VM Debian par preseed, **Oracle VirtualBox**, Apache, MariaDB, réseau privé et preuves de diagnostic | Procédure et résultats de labo expliqués; aucune utilisation de QEMU revendiquée; TLS strict, résilience et exploitation de production restent à améliorer |
+| Données personnelles | Inventaire RGPD, analyse de rétention, droits et sauvegardes | Bonne identification des lacunes; ni responsable réel, ni base légale finale, ni conformité juridique ne sont déterminés par le code seul |
+| Documentation et livrables | Rapport, annexes, matrices, instructions et licences MIT/CC BY (périmètres et titulaires à vérifier) | Reprise facilitée; les attributions tierces et accords de co-auteurs doivent être confirmés avant redistribution |
+
+### 6.3 Évaluation de la qualité
+
+| Critère | Appréciation | Éléments observés / justification |
+|---|---|---|
+| Cohérence fonctionnelle | **Bonne pour une démonstration, partielle pour un service complet** | Un parcours catalogue → panier → commande → facture existe; paiement et provisioning externe ne sont pas réels ou pas entièrement prouvés |
+| Organisation et lisibilité | **Satisfaisante, perfectible** | Séparation MVC et documents détaillés; quelques responsabilités et règles peuvent encore être centralisées et l’historique du dépôt contient plusieurs états |
+| Modèle de données | **Compréhensible, intégrité à renforcer** | Tables et relations expliquées; certaines relations d’offres/commandes restent sans FK et les tests SQL ne sont pas encore rejoués |
+| Sécurité applicative | **Contrôles présents, validation globale inachevée** | Auth, sessions, CSRF, requêtes préparées et contrôles de propriétaire existent; il reste revue et tests ciblés, ainsi que TLS strict et gestion des secrets |
+| Tests et reproductibilité | **Variés, reproductibilité finale insuffisamment établie** | Plusieurs couches et plans; résultats non homogènes par version, base et environnement; aucun taux global de couverture ne peut être avancé |
+| Documentation | **Point fort** | Inventaire de routes, installation preseed, tables, tests, factures, RGPD, annexes et limites rendent la reprise plus claire |
+| Exploitation | **Laboratoire seulement** | Deux VMs VirtualBox et certains services testés; sauvegarde hors site, restauration complète, monitoring, SLA et haute disponibilité non démontrés |
+| Conformité/vie privée | **À valider** | L’analyse identifie les traitements et les écarts; aucune conformité RGPD ne peut être déclarée à partir de cette documentation seule |
+
+Cette appréciation est qualitative et attachée aux preuves citées. Elle n’équivaut ni à une note de jury, ni à un audit indépendant, ni à un résultat de suite sur le commit final.
+
+### 6.4 Points d’amélioration identifiés
+
+Les priorités personnelles et techniques ressortant du travail sont :
+
+1. **Réduire le scope plus tôt :** séparer dès le cadrage MVP, démonstration et ambitions de production; reporter les intégrations externes tant que le flux principal et la preuve ne sont pas stabilisés.
+2. **Rendre les résultats reproductibles :** associer tout test à un commit, un environnement, un schéma isolé, une commande, un code retour et une preuve; rejouer une campagne unique avant livraison.
+3. **Renforcer la sécurité avant les fonctionnalités secondaires :** résoudre TLS strict, retirer les secrets de démo, minimiser les données de session, réviser les permissions, les rôles et les configurations réseau.
+4. **Améliorer le modèle métier :** assurer l’intégrité des références d’offres, clarifier la politique de suppression/archivage client, sécuriser la séquence de numérotation des factures, aligner arrondis et période de renouvellement.
+5. **Produire des documents comptables plus fidèles :** transmettre les vraies lignes de commande au PDF, tester la branche TCPDF et le fallback, contrôler les mentions et faire valider la facture par la personne compétente.
+6. **Finir le cycle qualité DB :** lancer la suite SQL sur une base temporaire MySQL/MariaDB, traiter chaque anomalie plutôt que la masquer, puis connecter les tests aux migrations du commit de livraison.
+7. **Durcir les sauvegardes :** protéger les archives, étudier une copie isolée/hors site, vérifier les erreurs de cron et démontrer une restauration; décider comment appliquer une demande d’effacement après restore.
+8. **Clarifier les responsabilités d’équipe :** confirmer les personnes réellement présentes et les contributions partagées; ne pas produire de chiffres de temps ou de pourcentage non justifiés.
+9. **Faire une revue complète du livrable :** vérifier les liens, dates, licences des composants et images, confidentialité des captures, cohérence du sommaire et correspondance du PDF avec le Markdown.
+
+La principale leçon d’amélioration est de considérer la preuve de fonctionnement et la sécurité comme des livrables au même titre que le code. Un composant ne devrait être déclaré « terminé » qu’après une recette reproductible et une documentation de ses limites.
+
+## Références et documents internes
+
+1. `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` — sujet historique présent dans le dépôt; version en décalage avec la consigne S3.03 retenue.
+2. `cahier-des-charges/docs/ARCHITECTURE.md`, `STACK.md`, `BASE_DE_DONNEES.md` — architecture cible, pile et données.
+3. `projet/AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md` et `projet/AUDIT_ARCHITECTURE_PHP.md` — audits du code et de la conformité.
+4. `projet/tests-manuels/MATRICE_EXECUTION.csv`, `MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`, `MATRICE_COUVERTURE_RAPPORT.md` — résultats et traçabilité, avec réserves de source.
+5. `projet/tests-manuels/PREUVES_TERMINAL.md` — captures et procédures réseau/HTTP/TLS/Apache.
+6. `cahier-des-charges/docs/RAPPORT_CONNEXION_VM_HEADSCALE.md` — historique de connectivité VM et Headscale.
+7. `cahier-des-charges/docs/RAPPORT_VALIDATION_TLS_TAILSCALE.md` — essais TLS historiques et écarts avec le dernier test.
+8. `projet/tests-manuels/HISTORIQUE_PROBLEMES_GIT.md` — rapprochement des correctifs et problèmes historiques.
+9. `projet/tests-manuels/RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md`, `NOTE_CERTIFICAT_TLS_THUNDERBIRD.md` — incidents de messagerie.
+10. `projet/tests-manuels/PLAN_RECETTE_PROVISIONNEMENT_REEL.md`, tests d'acceptation sous `tests/provisioning/` — périmètre provisioning et garde-fous.
+11. `cahier-des-charges/docs/benchmarks/BENCHMARKS.md` — repères comparatifs documentaires PHP, Apache/Nginx, bases, DNS, mail, sauvegarde, VirtualBox et outils.
+12. `cahier-des-charges/docs/benchmarks/BENCHMARK_BACKEND_PHP.md`, `BENCHMARK_MVC.md`, `CHOIX_BACKEND_PHP.md` — comparatifs décisionnels PHP/MVC et leurs limites.
+13. `cahier-des-charges/docs/benchmarks/BENCHMARK_OUTILS_DEVELOPPEMENT.md` — Brave, éditeurs et Tailscale; protocole sans mesures comparatives exécutées.
+14. `cahier-des-charges/docs/benchmarks/HARDWARE_BENCHMARK_SERVEUR_API.md`, `OPTIMISATION_INFRASTRUCTURE.md` — profil hôte, protocoles réseau/serveur et hypothèses d'exploitation.
+15. `projet/GUACAMOLE_BUREAU_DISTANT.md` — recette distincte de bureau distant et périmètre d'accès aux VM.
+16. Yatà Création, « Comment faire une direction artistique en 7 étapes », https://yatacreation.com/1661-comment-faire-direction-artistique-guide-complet — guide professionnel consulté pour structurer le lien entre brief, objectifs, cible, références et déclinaison; source de méthode, pas norme académique.
+17. Dov Design, « Direction Artistique Projet », https://www.dovdesign.com/direction-artistique-projet/ — ressource professionnelle consultée pour les étapes de recherche, formalisation, UI kit et retours; non utilisée comme preuve d'implémentation ni comme source normative.
+18. Lueur Externe, « Direction artistique : piloter la création visuelle d'une campagne », https://blog.lueurexterne.com/fr/blog/direction-artistique-piloter-la-creation-visuelle-d-une-campagne/ — ressource de synthèse consultée pour le brief, les choix visuels et le contrôle d'accessibilité; recommandations à vérifier au regard des normes applicables.
+19. `projet/SECURITE_CYBERSECURITE.md` et `projet/AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md` — contrôles, résultats rapportés, faiblesses relevées et limites de la revue de cybersécurité.
+20. IEDES, Université Paris 1 Panthéon-Sorbonne, « Conseils et consignes pour la rédaction du rapport de stage », https://iedes.pantheonsorbonne.fr/sites/default/files/2021-05/consignes_rapport_de_stage.pdf — consignes consultées pour structurer le bilan autour des attendus, réalisations, écarts, apprentissages et perspectives; adaptées ici à un rapport de projet SAÉ (et non à un stage).
+
+## Annexe A — structure du projet
+
+Cette arborescence résume les dossiers utiles à la compréhension du dépôt au moment de la rédaction. Elle est volontairement sélective : les caches, dépendances installées, artefacts temporaires, fichiers secrets et sorties de build ne sont pas détaillés.
+
+```text
+S303/
+├── cahier-des-charges/
+│   ├── Cahier_des_charges_SAE_S3.01_DataMining.md  # source présente dans le dépôt
+│   ├── docs/                                        # architecture, données, tests, benchmarks
+│   ├── scripts/                                     # preseeds et outillage d’installation VM
+│   └── client/                                      # documents/outils poste client
+├── projet/
+│   ├── RAPPORT_SAE_S303.md / .pdf                  # rapport et génération PDF
+│   ├── back/
+│   │   ├── app/Controllers, Core, Models, Services, Views
+│   │   ├── config/database.sql, migrations/
+│   │   ├── public/index.php                         # front controller et routes
+│   │   └── tests/                                   # tests PHP et SQL
+│   ├── front/                                       # ressources et pages frontend
+│   └── tests-manuels/                               # recettes, matrices, preuves, diagrammes
+├── sae_cli/                                         # interface CLI de l’outillage
+├── sae_vm/                                          # orchestration VirtualBox/QEMU disponible
+├── sae_provision/                                   # modules de préparation et vérification système
+├── tests/
+│   ├── browser/                                     # suites Python/Playwright
+│   ├── provisioning/                                # tests provisioning
+│   ├── cli/                                         # tests CLI
+│   └── vm/                                          # tests/outils VM
+├── test_all.sh                                      # lint/tests PHP et API agrégés
+├── pyproject.toml                                   # outils Python et option Playwright
+├── package.json                                     # formatage frontend
+└── composer.json                                    # outils de style PHP
+```
+
+Le livrable est la **SAÉ S3.03 DataMining**. Le cahier des charges historique présent dans le dépôt porte le libellé **SAE 1.04 / S3.01 DataMining** selon ses documents. Il ne s’agit pas d’un projet de base de données « Carte Grise » : cette appellation et les tables automobile n’appartiennent pas au périmètre décrit dans ce rapport.
+
+## Annexe B — technologies utilisées
+
+| Couche | Technologie | Usage réel dans le projet | Limite / précision |
+|---|---|---|---|
+| Système des VM | Debian 12 (Bookworm) | OS invité des VM serveur et cliente | Versions exactes des paquets à relever avec `dpkg-query` sur chaque machine |
+| Hyperviseur utilisé | **Oracle VirtualBox** | Création et exécution des deux VM présentées | Le backend QEMU existe dans le dépôt mais n’a pas été utilisé pour les VM décrites |
+| Installation OS | Debian preseed, ISO netinst, `xorriso` | Réponses automatisées, création d’ISO préseedée par rôle | Procédure versionnée; le mode dry-run ne réinstalle pas l’OS |
+| Serveur Web | Apache 2.4 | Pages, API et VirtualHosts du laboratoire | Résultats attachés à la VM et à sa configuration |
+| Backend | PHP 8+ sans framework applicatif, MVC maison | Contrôleurs, modèles, services, vues, routes REST/JSON | PHP CLI et extensions nécessaires selon tests et configuration |
+| Accès SQL | PDO avec pilote MySQL | Accès applicatif préparé à MariaDB/MySQL | Le code observé ne démontre pas une compatibilité PostgreSQL |
+| Base de données | MariaDB/MySQL, InnoDB | Comptes, catalogue, commandes, services, factures et données auxiliaires | Schéma source `projet/back/config/database.sql`; migrations à appliquer suivant l’état de la base |
+| Frontend | HTML, CSS, JavaScript natifs | Pages et interactions de l’application | Pas de framework frontend central requis pour le parcours étudié |
+| Outils navigateur | Python et Playwright | Scénarios browser, tests fonctionnels et non fonctionnels | Test UI mocké ≠ test API/DB; version navigateur à consigner |
+| Tests backend | PHP maison, `unittest` Python | Logique, API, provisioning et infrastructure | Toutes les suites ne sont pas rejouées sur le même commit |
+| Outils projet | Git, Composer, npm/Prettier, Ruff optionnel | Versionnement, style PHP/JS et contrôles Python | Outils de développement, pas dépendances de production automatique |
+| Réseau privé | Tailscale avec Headscale dans les essais | Connectivité de laboratoire | Ne constitue pas un DNS public ni une exposition générale Internet |
+| Services complémentaires | Bind9, Postfix, Dovecot, Guacamole dans les recettes associées | Essais DNS/mail/accès distant selon le périmètre | Leur présence dans scripts/documents ne vaut pas preuve de disponibilité permanente |
+
+Les versions minimales ou plages déclarées dans les manifestes (par exemple Python `>=3.10`, Playwright `>=1.50,<2`) sont des contraintes d’outillage. Elles ne remplacent pas un inventaire des versions réellement installées sur les VM le jour de la recette.
+
+## Annexe C — commandes utiles
+
+Les commandes ci-dessous sont des procédures de référence. Vérifier le dossier courant, les options et le nom de la base avant toute commande susceptible d’écrire. Ne pas utiliser de secret de production dans le terminal ou les exemples du rapport.
+
+### VM et preseed — VirtualBox utilisé
+
+```bash
+# Vérifier les prérequis VirtualBox sans installation ni modification
+python3 -m sae_vm.cli doctor --backend virtualbox
+
+# Afficher le plan uniquement : n’installe pas et ne démarre aucune VM
+python3 -m sae_vm.cli install --backend virtualbox --role server --role client --dry-run
+
+# Installation réelle des deux rôles; lancer depuis l’hôte après vérification des prérequis
+python3 -m sae_vm.cli install --backend virtualbox --role server --role client
+
+# Configuration post-installation depuis l’hôte
+./cahier-des-charges/scripts/config-vm.sh client
+./cahier-des-charges/scripts/config-vm.sh server
+```
+
+L’installation réelle télécharge/prépare l’ISO, crée ou démarre les VM, et peut partitionner le disque virtuel neuf. Elle ne doit être lancée qu’en comprenant les effets et en sauvegardant les VM existantes. La commande `config-vm.sh server` vérifie le marqueur du serveur plutôt que de réinstaller son système.
+
+### Application, PHP et API
+
+```bash
+# Vérifier la syntaxe PHP d'un fichier
+php -l projet/back/public/index.php
+
+# Lancer les tests unitaires/intégration PHP
+php projet/back/tests/run.php
+
+# Lancer la suite contrats/sécurité API (prérequis dans README)
+php projet/back/tests/run-api.php
+
+# Lancer les étapes agrégées; option --init-db réservée à une DB jetable
+./test_all.sh
+```
+
+### Contrôle SQL et données de démonstration
+
+```bash
+# 30 contrôles de cohérence SQL en lecture seule; DB de recette vérifiée
+DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='secret-de-test' \
+  projet/back/tests/sql/run.sh
+
+# Afficher un résumé synthétique de fixtures, sans écriture par défaut
+php projet/back/tests/generate_admin_demo_data.php
+
+# Générer du SQL pour inspection; ne pas l'appliquer sur une base partagée
+php projet/back/tests/generate_admin_demo_data.php --sql
+```
+
+Ne pas lancer `--apply`, `--init-db` ou un runner mutateur sur une base de production/partagée. Le jeu de démo est synthétique et n’est pas l’objet de tests automobile.
+
+### Python, Playwright et provisioning
+
+```bash
+# Tests provisioning Python
+python3 -m unittest discover -s tests/provisioning -p 'test_*.py' -v
+
+# Environnement Playwright (Python)
+python3 -m venv .venv-playwright
+source .venv-playwright/bin/activate
+python -m pip install -e '.[browser-test]'
+python -m playwright install chromium
+
+# Exemple d’un test ciblé puis d’une suite browser non fonctionnelle
+python tests/browser/test_auth01.py
+SAE_BASE_URL=http://127.0.0.1:8080/ \
+  python tests/browser/run_nf_suite.py --tests NF-01 NF-02
+
+# Voir les options et préconditions des runners avant d’exécuter
+python tests/browser/run_cart_suite.py --help
+python tests/browser/run_auth_suite.py --help
+```
+
+Les runners de panier/commande peuvent créer des données; respecter leurs options d’isolation de base et prérequis admin. `NF-09` génère une charge contrôlée et exige son opt-in explicite; ne pas l’envoyer sur un serveur sans autorisation.
+
+### Documentation et génération
+
+```bash
+# Générer le PDF du rapport (ReportLab requis dans Python)
+python3 projet/generer_rapport_pdf.py
+
+# Comptage cloc depuis la racine (cloc installé)
+cloc .
+# Distribution npm de cloc utilisée si cloc système est absent
+npx --yes cloc@2.12.0-cloc .
+```
+
+## Annexe D — liens et références de reprise
+
+Liens internes (chemins relatifs à la racine du dépôt) :
+
+- [Rapport principal — Markdown](RAPPORT_SAE_S303.md) et [version PDF](RAPPORT_SAE_S303.pdf).
+- Licences de réutilisation : [`LICENSE` — MIT pour le code original autorisé](../LICENSE) et [`LICENSE-DOCUMENTATION` — CC BY 4.0 pour le rapport/documentation originaux autorisés](../LICENSE-DOCUMENTATION).
+- [Schéma SQL principal](back/config/database.sql), [contrôles SQL](back/tests/sql/test_conformite.sql) et [lanceur SQL](back/tests/sql/run.sh).
+- [Routes et front controller](back/public/index.php), [tests PHP](back/tests/) et [tests navigateur](../tests/browser/).
+- [Guide du preseed serveur](../cahier-des-charges/docs/PRESEED_SERVER.md), [preseed serveur](../cahier-des-charges/scripts/preseed-server.cfg), [preseed client](../cahier-des-charges/scripts/preseed.cfg), [automatisation VM](../sae_vm/).
+- [Plan de tests manuels](tests-manuels/PLAN_TESTS_MANUELS.md), [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv), [matrice de traçabilité](tests-manuels/MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv).
+- Compléments documentaires : annexe F (preuves terminal), annexe G (index des documents), annexe H (volume par langage).
+
+La bibliographie complète et les sources Web consultées sont listées dans la section « Références et documents internes » qui précède les annexes. Les recommandations externes y sont séparées des résultats réellement observés dans DataMining. Les mentions « SAE 1.04 », « S3.01 » dans certains fichiers source sont un héritage documentaire du dépôt; elles ne transforment pas ce rapport S3.03 en projet Carte Grise.
+
+## Annexe E — dictionnaire complet de la base de données
+
+Cette annexe explique les **12 tables** du schéma principal `projet/back/config/database.sql`, leurs champs et leurs liens. Le schéma utilise le moteur InnoDB et l’encodage `utf8mb4`; les migrations complémentaires sont indiquées en fin. Les valeurs d’ENUM, les contraintes et les cascades présentées sont celles du DDL observé, pas une garantie que toutes les bases de VM ont déjà appliqué le même état.
+
+### E.1 `clients` — comptes clients
+
+**Rôle :** identité de connexion et informations de contact. `id` est la clé primaire entière auto-incrémentée; `nom` (120), `email` (160, `UNIQUE`) et `mot_de_passe` (255) sont requis. Le mot de passe stocke un hash généré côté PHP, jamais le mot clair. `telephone` (30) et `adresse` sont facultatifs; `est_actif` est un booléen `TINYINT(1)` par défaut à 1; `created_at` est renseigné automatiquement. Relations FK : référencée par commandes, services, domaines, factures et notifications client; la suppression du client cascade dans ces tables selon le DDL. Cette cascade peut effacer des données métier et exige une politique d’archivage en production.
+
+### E.2 `offres` — catalogue
+
+**Rôle :** définir les produits hébergement proposés. `id` texte de 30 caractères est la PK; `type` est l’un de `espace`, `serveur`, `base`, `domaine`, `mail`; `nom` (60), `prix_ht` décimal(10,2) et `periode` (`mensuel`/`annuel`) décrivent l’offre. `description` est facultative. Quotas : `espace_mo`, `courriels`, `bases` (entiers, défaut 0); spécifications serveur facultatives : `cpus`, `ram_go`, `stockage_go`. `featured` et `actif` sont booléens défaut 0/1. Le schéma n’a pas de FK depuis les lignes de commande ni les services vers `offres`; les tests vérifient donc les orphelins par jointure.
+
+### E.3 `commandes` — en-tête de commande
+
+**Rôle :** conserver le client, la référence, les totaux et le cycle de commande. `id` PK auto-incrémentée; `client_id` FK vers `clients.id` avec `ON DELETE CASCADE`; `total_ht` et `total_ttc` DECIMAL(10,2); `statut` ENUM `en_attente`, `payee`, `provisionnee`, `annulee`; `reference` (40) unique; `created_at` auto. Le code démo peut placer la commande dans un état payé sans passerelle bancaire : le statut de base ne prouve donc pas un encaissement.
+
+### E.4 `commande_lignes` — détails et prix figés
+
+**Rôle :** une ligne par offre/quantité commandée. `id` PK; `commande_id` FK vers `commandes.id`, suppression en cascade; `offre_id` identifie logiquement `offres.id` mais n’a pas de FK SQL; `qte` entière défaut 1; `prix_ht` DECIMAL(10,2) correspond au prix stocké au moment de la commande; `options` contient du texte JSON facultatif. Le total de ligne est calculé applicativement à partir de quantité et prix unitaire. Garder un prix historique évite de réinterpréter une ancienne commande avec le nouveau prix catalogue.
+
+### E.5 `services` — services du client
+
+**Rôle :** représenter une ressource issue d’une commande ou créée administrativement. `id` PK; `client_id` FK vers client avec cascade; `offre_id` référence logiquement une offre sans FK; `nom` (120); `ressource` JSON nullable décrit quotas/options ou éléments de provisioning; `statut` ENUM `actif`, `suspendu`, `en_attente`; `renouvellement` date nullable; `created_at` auto. Une ligne en base ne prouve pas que la ressource système distante existe réellement.
+
+### E.6 `domaines` — noms de domaine liés aux clients
+
+**Rôle :** stocker un nom choisi et son état applicatif. `id` PK; `client_id` FK avec cascade; `nom` (160) et `extension` (10) sont uniques ensemble par `uq_domaine`; `statut` ENUM `disponible`, `enregistre`, `expire`; `renouvellement` et `created_at`. Cette unicité ne vérifie pas la disponibilité auprès d’un registre public et ne constitue pas un enregistrement DNS/registrar.
+
+### E.7 `factures` — pièces de facturation
+
+**Rôle :** numéro, titulaire, montants, état et dates. `id` PK; `commande_id` entier nullable sans FK déclarée; `client_id` FK vers clients avec cascade; `numero` (40) unique; `montant_ht`, `montant_ttc` DECIMAL(10,2); `type` ENUM `mensuelle`, `ponctuelle`, `annuelle`; `statut` ENUM `payee`, `impayee`, `en_attente`; `date_emission`, `echeance`; `rappel_count` entier défaut 0; `pdf_path` facultatif; `created_at` automatique. Une facture au statut payé dans la démo n’est pas une preuve d’opération bancaire.
+
+### E.8 `avoirs` — notes de crédit
+
+**Rôle :** enregistrer un avoir associé à une facture. `id` PK; `facture_id` FK vers `factures.id` avec cascade; `numero` (40) unique; `montant_ht`, `montant_ttc` DECIMAL(10,2); `motif` obligatoire (500); `created_at` auto. L’existence de cette table ne garantit pas à elle seule le contrôle transactionnel du cumul de plusieurs avoirs; ce contrôle est un test métier requis.
+
+### E.9 `client_notifications` — notifications internes
+
+**Rôle :** messages affichés dans l’espace client. `id` BIGINT PK; `client_id` FK avec cascade; `title` (160), `message` (2 000), `created_at`, `read_at` nullable. Index non uniques accélèrent la recherche par client/date et client/état lu. Ce mécanisme stocke des notifications dans l’application; il n’envoie pas par lui-même un courriel.
+
+### E.10 `admin_audit_log` — journal d’audit administratif
+
+**Rôle :** tracer des actions de gestion. `id` BIGINT PK; `actor` (120), `action` (80), `entity` (80) requis; `entity_id` (120) facultatif; `details` JSON nullable; `created_at` automatique. Index sur date et entité/id. Aucun FK n’est posé vers les tables suivies afin de ne pas faire dépendre la conservation du journal de la durée de vie de l’objet cible. Éviter d’y stocker mots de passe, cookies ou secrets.
+
+### E.11 `admin_campaign_controls` — contrôles de campagne
+
+**Rôle :** enregistrer l’identifiant d’une campagne bloquée et le motif. `id` BIGINT PK; `campaign_id` (120) unique; `reason` (1 000); `status` ENUM limité à `blocked`, défaut `blocked`; `created_at`, `updated_at` avec mise à jour automatique. Cette table représente un contrôle d’état; elle ne fournit ni transport de mailing ni gestion d’une campagne d’e-mailing opérationnelle.
+
+### E.12 `pages_recherche` — index de recherche du site
+
+**Rôle :** alimenter la recherche globale de pages. `id` PK; `label` (120) unique; `keywords` texte nullable; `href` (255); `actif` booléen défaut 1. Ce sont des éléments de navigation indexés, non des offres commerciales ni un moteur de recherche externe.
+
+### E.13 Relations, migrations et limites du DDL
+
+Les relations principales sont `clients → commandes/services/domaines/factures/client_notifications`, `commandes → commande_lignes` et `factures → avoirs`. Elles sont protégées par les FK déclarées, avec les cascades décrites ci-dessus. Les relations `commande_lignes.offre_id → offres.id`, `services.offre_id → offres.id` et `factures.commande_id → commandes.id` sont seulement conventionnelles dans le schéma examiné; les données orphelines doivent être détectées par requêtes de contrôle. Les tables `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont auxiliaires, sans lien FK métier.
+
+Le schéma initial ne contient pas nécessairement les tables ajoutées après coup. Migrations relatives notamment à l’administration/audit, aux notifications client et aux avoirs sont sous `projet/back/migrations/` et `projet/back/config/migrations/`. Avant recette, vérifier l’ordre et le statut de chaque migration au lieu de supposer que `database.sql` seul représente l’état de toute base existante.
+
+## Annexe F — preuves terminal détaillées
+
+Les figures suivantes sont les sorties de commandes fournies pour `sae-server`. Les fichiers d'origine sont déposés individuellement dans `projet/tests-manuels/preuves-terminal/2026-12-24_server/`.
+
+![Interfaces réseau du serveur](tests-manuels/preuves-terminal/2026-12-24_server/ip-a-01.png)
+
+*Figure A1 — Interfaces réseau complètes.*
+
+![Routes du serveur](tests-manuels/preuves-terminal/2026-12-24_server/routes-01.png)
+
+*Figure A2 — Routes.*
+
+![Connectivité client](tests-manuels/preuves-terminal/2026-12-24_server/ping-peer-01.png)
+
+*Figure A3 — Ping vers le pair Tailscale.*
+
+![Tests automatisés, première partie](tests-manuels/preuves-terminal/2026-12-24_server/tests-01.png)
+
+*Figure A4 — Sortie de tests, première page.*
+
+![Tests automatisés, seconde partie](tests-manuels/preuves-terminal/2026-12-24_server/tests-02.png)
+
+*Figure A5 — Conclusion de la suite : 47 tests réussis.*
+
+![Validation Apache](tests-manuels/preuves-terminal/2026-12-24_server/apache-configtest-01.png)
+
+*Figure A6 — `apache2ctl configtest`.*
+
+![VirtualHosts actifs](tests-manuels/preuves-terminal/2026-12-24_server/apache-vhosts-01.png)
+
+*Figure A7 — `apachectl -S`.*
+
+![HTTP accueil](tests-manuels/preuves-terminal/2026-12-24_server/http-home-01.png)
+
+*Figure A8 — Requête HTTP accueil.*
+
+![HTTP API](tests-manuels/preuves-terminal/2026-12-24_server/http-api-01.png)
+
+*Figure A9 — Requête HTTP API.*
+
+![HTTPS strict](tests-manuels/preuves-terminal/2026-12-24_server/https-strict-01.png)
+
+*Figure A10 — Échec strict curl 60.*
+
+![HTTPS diagnostic](tests-manuels/preuves-terminal/2026-12-24_server/https-diagnostic-01.png)
+
+*Figure A11 — HTTPS diagnostic avec contournement de confiance.*
+
+![Inspection certificat](tests-manuels/preuves-terminal/2026-12-24_server/tls-certificate-01.png)
+
+*Figure A12 — Certificat présenté et SAN.*
+
+
+## Annexe G — index des documents du projet
+
+Cette annexe rassemble les documents sources et les livrables documentaires du dépôt (Markdown, PDF et CSV), afin de faciliter leur consultation depuis le rapport et le dépôt Git. Les chemins sont relatifs à `projet/`; les liens fonctionnent dans la copie du dépôt. Les éléments générés ou exclus du suivi documentaire ne sont pas inclus.
+
+### Cahier des charges — source et spécifications
+
+- [Cahier des charges SAE S3.01 DataMining](../cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md) — `../cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md`
+- [Cahier des charges SAE S3.01 DataMining](../cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.pdf) — `../cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.pdf`
+
+### Cahier des charges — poste client
+
+- [README](../cahier-des-charges/client/README.md) — `../cahier-des-charges/client/README.md`
+
+### Cahier des charges — documentation et rapports techniques
+
+- [ARCHITECTURE](../cahier-des-charges/docs/ARCHITECTURE.md) — `../cahier-des-charges/docs/ARCHITECTURE.md`
+- [BASE DE DONNEES](../cahier-des-charges/docs/BASE_DE_DONNEES.md) — `../cahier-des-charges/docs/BASE_DE_DONNEES.md`
+- [DA](../cahier-des-charges/docs/DA.md) — `../cahier-des-charges/docs/DA.md`
+- [DIAGRAMMES UML](../cahier-des-charges/docs/DIAGRAMMES_UML.md) — `../cahier-des-charges/docs/DIAGRAMMES_UML.md`
+- [FICHE FONCTIONNALITE GESTION CERTIFICATS TLS](../cahier-des-charges/docs/FICHE_FONCTIONNALITE_GESTION_CERTIFICATS_TLS.md) — `../cahier-des-charges/docs/FICHE_FONCTIONNALITE_GESTION_CERTIFICATS_TLS.md`
+- [FICHE FONCTIONNALITE ROUTEUR CLIENT](../cahier-des-charges/docs/FICHE_FONCTIONNALITE_ROUTEUR_CLIENT.md) — `../cahier-des-charges/docs/FICHE_FONCTIONNALITE_ROUTEUR_CLIENT.md`
+- [PRESEED SERVER](../cahier-des-charges/docs/PRESEED_SERVER.md) — `../cahier-des-charges/docs/PRESEED_SERVER.md`
+- [RAPPORT AJUSTEMENT ALIGNEMENT DOCUMENTATION](../cahier-des-charges/docs/RAPPORT_AJUSTEMENT_ALIGNEMENT_DOCUMENTATION.md) — `../cahier-des-charges/docs/RAPPORT_AJUSTEMENT_ALIGNEMENT_DOCUMENTATION.md`
+- [RAPPORT CONNEXION VM HEADSCALE](../cahier-des-charges/docs/RAPPORT_CONNEXION_VM_HEADSCALE.md) — `../cahier-des-charges/docs/RAPPORT_CONNEXION_VM_HEADSCALE.md`
+- [RAPPORT INCIDENT VIRTUALBOX AFFICHAGE](../cahier-des-charges/docs/RAPPORT_INCIDENT_VIRTUALBOX_AFFICHAGE.md) — `../cahier-des-charges/docs/RAPPORT_INCIDENT_VIRTUALBOX_AFFICHAGE.md`
+- [RAPPORT VALIDATION TLS TAILSCALE](../cahier-des-charges/docs/RAPPORT_VALIDATION_TLS_TAILSCALE.md) — `../cahier-des-charges/docs/RAPPORT_VALIDATION_TLS_TAILSCALE.md`
+- [STACK](../cahier-des-charges/docs/STACK.md) — `../cahier-des-charges/docs/STACK.md`
+
+### Cahier des charges — benchmarks
+
+- [BENCHMARKS](../cahier-des-charges/docs/benchmarks/BENCHMARKS.md) — `../cahier-des-charges/docs/benchmarks/BENCHMARKS.md`
+- [BENCHMARK BACKEND PHP](../cahier-des-charges/docs/benchmarks/BENCHMARK_BACKEND_PHP.md) — `../cahier-des-charges/docs/benchmarks/BENCHMARK_BACKEND_PHP.md`
+- [BENCHMARK MVC](../cahier-des-charges/docs/benchmarks/BENCHMARK_MVC.md) — `../cahier-des-charges/docs/benchmarks/BENCHMARK_MVC.md`
+- [BENCHMARK OUTILS DEVELOPPEMENT](../cahier-des-charges/docs/benchmarks/BENCHMARK_OUTILS_DEVELOPPEMENT.md) — `../cahier-des-charges/docs/benchmarks/BENCHMARK_OUTILS_DEVELOPPEMENT.md`
+- [CHOIX BACKEND PHP](../cahier-des-charges/docs/benchmarks/CHOIX_BACKEND_PHP.md) — `../cahier-des-charges/docs/benchmarks/CHOIX_BACKEND_PHP.md`
+- [HARDWARE BENCHMARK SERVEUR API](../cahier-des-charges/docs/benchmarks/HARDWARE_BENCHMARK_SERVEUR_API.md) — `../cahier-des-charges/docs/benchmarks/HARDWARE_BENCHMARK_SERVEUR_API.md`
+- [OPTIMISATION INFRASTRUCTURE](../cahier-des-charges/docs/benchmarks/OPTIMISATION_INFRASTRUCTURE.md) — `../cahier-des-charges/docs/benchmarks/OPTIMISATION_INFRASTRUCTURE.md`
+
+### Projet — guides, audits et rapports
+
+- [AUDIT ARCHITECTURE FRONT](AUDIT_ARCHITECTURE_FRONT.md) — `AUDIT_ARCHITECTURE_FRONT.md`
+- [AUDIT ARCHITECTURE PHP](AUDIT_ARCHITECTURE_PHP.md) — `AUDIT_ARCHITECTURE_PHP.md`
+- [AUDIT COMPLET CONFORMITE CAHIER DES CHARGES](AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md) — `AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md`
+- [CAS UTILISATION GARANTIS](CAS_UTILISATION_GARANTIS.md) — `CAS_UTILISATION_GARANTIS.md`
+- [DOC](DOC.md) — `DOC.md`
+- [GUACAMOLE BUREAU DISTANT](GUACAMOLE_BUREAU_DISTANT.md) — `GUACAMOLE_BUREAU_DISTANT.md`
+- [GUIDE COMPLET DES PAGES](GUIDE_COMPLET_DES_PAGES.md) — `GUIDE_COMPLET_DES_PAGES.md`
+- [NOTE NOM DE DOMAINE](NOTE_NOM_DE_DOMAINE.md) — `NOTE_NOM_DE_DOMAINE.md`
+- [PARCOURS UTILISATEURS](PARCOURS_UTILISATEURS.md) — `PARCOURS_UTILISATEURS.md`
+- [RAPPORT GESTION NOTIFICATIONS](RAPPORT_GESTION_NOTIFICATIONS.md) — `RAPPORT_GESTION_NOTIFICATIONS.md`
+- [README](README.md) — `README.md`
+- [RGPD DONNEES PERSONNELLES](RGPD_DONNEES_PERSONNELLES.md) — `RGPD_DONNEES_PERSONNELLES.md`
+- [SCENARIOS UTILISATEURS](SCENARIOS_UTILISATEURS.md) — `SCENARIOS_UTILISATEURS.md`
+- [SECURITE CYBERSECURITE](SECURITE_CYBERSECURITE.md) — `SECURITE_CYBERSECURITE.md`
+- [TAILSCALE](TAILSCALE.md) — `TAILSCALE.md`
+
+### Projet — tests, matrices et preuves documentaires
+
+- [HISTORIQUE PROBLEMES GIT](tests-manuels/HISTORIQUE_PROBLEMES_GIT.md) — `tests-manuels/HISTORIQUE_PROBLEMES_GIT.md`
+- [MATRICE COUVERTURE RAPPORT](tests-manuels/MATRICE_COUVERTURE_RAPPORT.md) — `tests-manuels/MATRICE_COUVERTURE_RAPPORT.md`
+- [MATRICE EXECUTION](tests-manuels/MATRICE_EXECUTION.csv) — `tests-manuels/MATRICE_EXECUTION.csv`
+- [MATRICE TRACABILITE CAHIER DES CHARGES](tests-manuels/MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv) — `tests-manuels/MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`
+- [NOTE CERTIFICAT TLS THUNDERBIRD](tests-manuels/NOTE_CERTIFICAT_TLS_THUNDERBIRD.md) — `tests-manuels/NOTE_CERTIFICAT_TLS_THUNDERBIRD.md`
+- [PLAN RECETTE PROVISIONNEMENT REEL](tests-manuels/PLAN_RECETTE_PROVISIONNEMENT_REEL.md) — `tests-manuels/PLAN_RECETTE_PROVISIONNEMENT_REEL.md`
+- [PLAN TESTS MANUELS](tests-manuels/PLAN_TESTS_MANUELS.md) — `tests-manuels/PLAN_TESTS_MANUELS.md`
+- [PREUVES TERMINAL](tests-manuels/PREUVES_TERMINAL.md) — `tests-manuels/PREUVES_TERMINAL.md`
+- [RAPPEL ARCHITECTURE](tests-manuels/RAPPEL_ARCHITECTURE.md) — `tests-manuels/RAPPEL_ARCHITECTURE.md`
+- [RAPPORT INCIDENTS THUNDERBIRD SMTP](tests-manuels/RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md) — `tests-manuels/RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md`
+- [README provisioning live](tests-manuels/README-provisioning-live.md) — `tests-manuels/README-provisioning-live.md`
+- [RECETTE MVC TEMPLATES SERVEUR](tests-manuels/RECETTE_MVC_TEMPLATES_SERVEUR.md) — `tests-manuels/RECETTE_MVC_TEMPLATES_SERVEUR.md`
+- [SUIVI CAMPAGNE 2026 12 11](tests-manuels/SUIVI_CAMPAGNE_2026-12-11.md) — `tests-manuels/SUIVI_CAMPAGNE_2026-12-11.md`
+- [SUIVI PROVISIONNEMENT REEL](tests-manuels/SUIVI_PROVISIONNEMENT_REEL.csv) — `tests-manuels/SUIVI_PROVISIONNEMENT_REEL.csv`
+- [TODO RAPPORT SAE](tests-manuels/TODO_RAPPORT_SAE.md) — `tests-manuels/TODO_RAPPORT_SAE.md`
+
+Les captures PNG de preuves et diagrammes sont référencés à leur emplacement dans les sections concernées; cette liste couvre les documents textuels, PDF et tableaux CSV, pas chaque image ou fichier de code du dépôt.
+
+
+## Annexe H — volume du code source par langage
+
+Le comptage a été réalisé sur l’ensemble du dépôt depuis sa racine, avec l’outil **cloc 2.12** distribué par le paquet npm officiel du projet cloc (commande équivalente à `cloc .` : `npx --yes cloc@2.12.0-cloc .`). Le relevé correspond à l’état du checkout au **20 décembre 2026**. Il compte les lignes de code, les lignes de commentaires et les lignes blanches séparément; la colonne « code » exclut les deux autres catégories. Les formats de documentation et de configuration apparaissent eux aussi comme langages détectés par cloc et ne sont donc pas tous du code exécutable.
+
+| Langage détecté | Fichiers | Lignes blanches | Commentaires | Lignes de code |
+|---|---:|---:|---:|---:|
+| Python | 264 | 1 786 | 1 342 | 14 065 |
+| Markdown | 59 | 3 891 | 0 | 9 934 |
+| HTML | 2 | 140 | 38 | 7 719 |
+| PHP | 58 | 535 | 426 | 6 610 |
+| CSS | 3 | 231 | 58 | 3 968 |
+| JavaScript | 36 | 163 | 47 | 2 634 |
+| Bourne Shell | 22 | 187 | 74 | 1 270 |
+| SQL | 6 | 50 | 47 | 343 |
+| CSV | 3 | 0 | 0 | 303 |
+| Lua | 6 | 15 | 11 | 135 |
+| TeX | 1 | 20 | 2 | 135 |
+| JSON | 4 | 0 | 0 | 89 |
+| TOML | 1 | 6 | 0 | 28 |
+| Dockerfile | 1 | 4 | 2 | 17 |
+| **Total** | **466** | **7 028** | **2 047** | **47 250** |
+
+Ce décompte mesure un volume textuel, pas une mesure de qualité, d’effort individuel, de couverture de tests ou de fonctionnalités livrées. Il inclut les fichiers présents dans le checkout au moment du relevé, y compris les documents du rapport et les fichiers non suivis qui étaient visibles dans l’arborescence; les résultats peuvent varier selon l’état du dépôt, les exclusions par défaut de cloc et sa version. Pour une comparaison ultérieure, conserver la commande, la version, le commit et les options d’exclusion.
+
+## Droits d’auteur et réutilisation
+
+Le dépôt inclut désormais deux notices : [`LICENSE`](../LICENSE) applique la licence **MIT** au code source original dont les titulaires ont autorisé cette licence; [`LICENSE-DOCUMENTATION`](../LICENSE-DOCUMENTATION) place le texte original du rapport et de la documentation sous **Creative Commons Attribution 4.0 International (CC BY 4.0)**, avec attribution et indication des modifications. Le code source couvert peut être copié, modifié et redistribué selon les conditions MIT; le texte/PDF original couvert peut être partagé et adapté selon CC BY 4.0.
+
+Ces licences ne s’étendent pas automatiquement aux dépendances, citations, images, captures d’écran, polices, logos, marques, données personnelles ni éléments crédités à des tiers : vérifier leurs licences/droits séparés avant toute redistribution. Elles ne peuvent couvrir que les contributions dont les titulaires ont autorisé la publication sous ces conditions; les co-auteurs doivent confirmer leur accord pour leurs propres contributions. Ce résumé n’est pas un avis juridique; les textes de licence complets ou officiels prévalent.
+
+
+## Fin du rapport
+
+**Fin du rapport de SAÉ S3.03 — Société DataMining.**
+Document de synthèse académique; les matrices et preuves sources du dépôt restent les références détaillées pour la reproduction des tests.

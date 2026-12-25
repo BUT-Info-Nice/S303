@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Explicitly gated live canaries for a disposable vbox only.
+
+This script performs real system provisioning when all opt-ins and preflights pass.
+It is never included in the safe test runner and must not be run on production.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import pwd
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HELPER = "/usr/local/sbin/sae-provision-customer"
+POLICY = Path("/etc/sae/customer-provisioning.json")
+HOSTONLY_IP = "192.168.56.50"
+ZONE = "dataminer.sae.fr"
+TEST_DB = "sae_prov_test"
+CONFIRM_TOKEN = "I_CONFIRM_REAL_PROVISIONING_ON_DISPOSABLE_VBOX"
+
+
+class LiveTestError(RuntimeError):
+    pass
+
+
+def command(args: list[str], *, input_text: str | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, input=input_text, text=True, capture_output=True, check=False)
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise LiveTestError(message)
+
+
+def require_command_ok(args: list[str], message: str) -> str:
+    result = command(args)
+    require(result.returncode == 0, message)
+    return result.stdout.strip()
+
+
+def call_helper(request: dict[str, object]) -> dict[str, object]:
+    result = command(
+        ["sudo", "-n", "-u", "www-data", "sudo", "-n", HELPER],
+        input_text=json.dumps(request, separators=(",", ":")) + "\n",
+    )
+    require(result.returncode == 0, f"helper rejected/failed a live canary (exit {result.returncode}); output withheld")
+    try:
+        response = json.loads(result.stdout)
+    except ValueError as error:
+        raise LiveTestError("helper returned invalid JSON; output withheld") from error
+    require(response.get("ok") is True and isinstance(response.get("resource"), dict),
+            "helper did not return a successful resource response")
+    return response["resource"]
+
+
+def assert_dns(fqdn: str) -> None:
+    answer = require_command_ok(["dig", "+short", f"@{HOSTONLY_IP}", fqdn, "A"],
+                                f"DNS lookup failed for {fqdn}")
+    require(answer.splitlines() == [HOSTONLY_IP], f"DNS answer for {fqdn} was not exactly {HOSTONLY_IP}")
+
+
+def require_root_path(path: Path, flag: str, message: str) -> None:
+    require_command_ok(["sudo", "test", flag, str(path)], message)
+
+
+def require_root_secret_mode(path: Path, mode: str, message: str) -> None:
+    observed = require_command_ok(["sudo", "stat", "-c", "%u:%a", str(path)], message)
+    require(observed == f"0:{mode}", message)
+
+
+def root_config() -> dict[str, object]:
+    st = POLICY.stat()
+    require(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600,
+            "root-owned helper policy must have mode 0600")
+    reader = "import json,sys; c=json.load(open(sys.argv[1], encoding='utf-8')); " \
+             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root')}))"
+    output = require_command_ok(["sudo", "python3", "-c", reader, str(POLICY)],
+                                "cannot safely read root-owned helper policy")
+    data = json.loads(output)
+    require(data.get("enabled") is True, "live canaries require an explicit enabled=true policy")
+    require(data.get("server_ip") == HOSTONLY_IP, "server_ip must equal the static host-only IP")
+    require(data.get("local_zone") == ZONE, "local_zone must equal dataminer.sae.fr")
+    require(data.get("test_mode") is True and data.get("test_database_name") == TEST_DB,
+            "database test mode must target exactly sae_prov_test")
+    return data
+
+
+def parse_ids() -> tuple[int, int, str]:
+    try:
+        client_id = int(os.environ["SAE_LIVE_CLIENT_ID"])
+        service_id = int(os.environ["SAE_LIVE_SERVICE_ID"])
+        label = os.environ["SAE_LIVE_LABEL"]
+    except (KeyError, ValueError) as error:
+        raise LiveTestError("set numeric SAE_LIVE_CLIENT_ID/SERVICE_ID and a unique SAE_LIVE_LABEL") from error
+    require(1 <= client_id <= 2_000_000_000 and 1 <= service_id <= 2_000_000_000,
+            "live IDs are outside the helper's accepted range")
+    require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,50}[a-z0-9])?", label) is not None,
+            "SAE_LIVE_LABEL must be a unique lowercase DNS label")
+    return client_id, service_id, label
+
+
+def preflight() -> tuple[dict[str, object], int, int, str]:
+    require(os.environ.get("SAE_RUN_REAL_PROVISIONING") == "YES",
+            "live provisioning is opt-in; set SAE_RUN_REAL_PROVISIONING=YES only after approval")
+    require(os.environ.get("SAE_LIVE_CONFIRM") == CONFIRM_TOKEN,
+            "explicit confirmation token missing; see README before any live run")
+    require(os.environ.get("SAE_SNAPSHOT_CONFIRMED") == "YES",
+            "confirm a disposable-VM snapshot exists with SAE_SNAPSHOT_CONFIRMED=YES")
+
+    require_command_ok(["sudo", "-n", "true"], "run `sudo -v` before the live suite to cache authorization")
+    config = root_config()
+    client_id, service_id, label = parse_ids()
+
+    require_command_ok(["sudo", "test", "-x", HELPER], "installed root helper is missing")
+    source_module = Path(__file__).resolve().parents[2] / "sae_provision" / "customer_resources.py"
+    source_digest = hashlib.sha256(source_module.read_bytes()).hexdigest()
+    installed_digest = require_command_ok(
+        ["sudo", "sha256sum", "/usr/local/lib/sae-python/sae_provision/customer_resources.py"],
+        "installed helper runtime module is missing",
+    ).split()[0]
+    require(installed_digest == source_digest,
+            "installed helper runtime is stale; refresh it with the isolated helper-only installer first")
+    for service in ("mariadb", "named", "apache2", "postfix", "dovecot"):
+        require(command(["systemctl", "is-active", "--quiet", service]).returncode == 0,
+                f"required service is not active: {service}; no live calls made")
+    require_command_ok(["getent", "group", "vmail"], "mailbox preflight requires the vmail group")
+    require_command_ok(["getent", "passwd", "vmail"], "mailbox preflight requires the vmail account")
+
+    addr = require_command_ok(["ip", "-4", "-o", "addr", "show", "dev", "enp0s8"],
+                              "cannot inspect host-only interface")
+    require("inet 192.168.56.50/24" in addr, "enp0s8 must be 192.168.56.50/24")
+    require("default via 10.0.2.2 dev enp0s3" in require_command_ok(["ip", "route"], "cannot inspect routes"),
+            "expected NAT default route on enp0s3")
+    require_command_ok(["sudo", "named-checkconf"], "named-checkconf failed")
+    require_command_ok(["sudo", "named-checkzone", ZONE,
+                        str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr"))],
+                       "BIND zone validation failed")
+    require_command_ok(["sudo", "apache2ctl", "configtest"], "Apache configtest failed")
+    require_command_ok(["sudo", "postfix", "check"], "Postfix configuration check failed")
+    require_command_ok(["sudo", "doveconf", "-n"], "Dovecot configuration check failed")
+    quota_state = require_command_ok(["sudo", "quotaon", "-p", "-u", "/"],
+                                     "cannot safely inspect user-quota state")
+    require(re.search(r"\bis\s+on\b", quota_state, re.IGNORECASE) is not None,
+            "user quotas on / are not confirmed active; no live calls made")
+
+    listeners = require_command_ok(["ss", "-H", "-lntup"], "cannot inspect listening sockets")
+    addresses = [line.split()[4] for line in listeners.splitlines() if len(line.split()) >= 5]
+    for port, allowed in {
+        "53": {"127.0.0.1:53", f"{HOSTONLY_IP}:53"},
+        "80": {f"{HOSTONLY_IP}:80"},
+        "25": {"127.0.0.1:25", f"{HOSTONLY_IP}:25"},
+        "143": {"127.0.0.1:143", f"{HOSTONLY_IP}:143"},
+        "993": {"127.0.0.1:993", f"{HOSTONLY_IP}:993"},
+    }.items():
+        for address in addresses:
+            if address.endswith(f":{port}"):
+                require(address in allowed, f"service port {port} is listening outside loopback/host-only")
+
+    host_user = f"saec{client_id}s{service_id}"
+    mailbox_user = f"{host_user}m1"
+    try:
+        pwd.getpwnam(host_user)
+        raise LiveTestError(f"refusing to reuse existing test account {host_user}")
+    except KeyError:
+        pass
+    try:
+        pwd.getpwnam(mailbox_user)
+        raise LiveTestError(f"refusing to reuse existing mailbox account {mailbox_user}")
+    except KeyError:
+        pass
+
+    web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
+    require_command_ok(
+        ["sudo", "-n", "-u", "www-data", "test", "-x", str(web_root)],
+        "web_root must exist and be traversable by www-data before any live canary",
+    )
+    apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
+    secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
+    for path in (
+        web_root / host_user,
+        apache_sites / f"sae-{host_user}.conf",
+        secret_root / f"{TEST_DB}.json",
+        secret_root / f"{mailbox_user}.mail.json",
+        Path("/var/mail/sae") / mailbox_user,
+    ):
+        require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
+                f"refusing to overwrite existing canary path: {path}")
+
+    for fqdn in (f"{label}-domain.{ZONE}", f"{label}-host.{ZONE}"):
+        result = command(["dig", "+short", f"@{HOSTONLY_IP}", fqdn, "A"])
+        require(result.returncode == 0 and not result.stdout.strip(),
+                f"refusing to reuse DNS name with an existing answer: {fqdn}")
+
+    # Refuse an existing database login rather than resetting its password.
+    db_user = host_user
+    query = f"SELECT COUNT(*) FROM mysql.user WHERE User='{db_user}';"
+    existing = require_command_ok(
+        ["sudo", "mariadb", "--protocol=socket", "-uroot", "--batch", "--skip-column-names", "-e", query],
+        "cannot safely inspect the candidate database user",
+    )
+    require(existing == "0", "refusing to reset an existing MariaDB user")
+    return config, client_id, service_id, label
+
+
+def run_live_suite() -> None:
+    config, client_id, service_id, label = preflight()
+    zone_file = Path(str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr")))
+    web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
+    apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
+    secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
+    account = f"saec{client_id}s{service_id}"
+    mailbox_account = f"{account}m1"
+
+    local_fqdn = f"{label}-domain.{ZONE}"
+    domain = call_helper({
+        "version": 1, "kind": "local-domain", "client_id": client_id,
+        "service_id": service_id, "quota_mb": 0, "local_name": local_fqdn,
+    })
+    require(domain.get("hostname") == local_fqdn, "local-domain result mismatch")
+    assert_dns(local_fqdn)
+    print("PASS: live local-domain canary (DNS record created)")
+
+    host_fqdn = f"{label}-host.{ZONE}"
+    hosting = call_helper({
+        "version": 1, "kind": "hosting", "client_id": client_id,
+        "service_id": service_id, "quota_mb": 50, "local_name": host_fqdn,
+    })
+    document_root = Path(str(hosting.get("document_root", "")))
+    expected_root = web_root / account / "public"
+    require(hosting.get("account") == account and document_root == expected_root
+            and hosting.get("quota_mb") == 50,
+            "hosting result does not match the isolated tenant paths/quota")
+    require_root_path(document_root, "-d", "hosting document root was not created")
+    require_root_path(apache_sites / f"sae-{account}.conf", "-f", "hosting vhost was not created")
+    assert_dns(host_fqdn)
+    marker = f"SAFE LIVE CANARY {label}"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as fixture:
+        fixture.write(marker + "\n")
+        fixture_path = Path(fixture.name)
+    try:
+        require_command_ok(
+            ["sudo", "install", "-o", account, "-g", "www-data", "-m", "0640",
+             str(fixture_path), str(document_root / "index.html")],
+            "cannot install the temporary hosting HTTP fixture",
+        )
+    finally:
+        fixture_path.unlink(missing_ok=True)
+    page = require_command_ok(
+        ["curl", "--fail", "--silent", "--show-error", "--resolve",
+         f"{host_fqdn}:80:{HOSTONLY_IP}", f"http://{host_fqdn}/"],
+        "live hosting vhost did not serve its isolated HTTP fixture",
+    )
+    require(marker in page, "hosting HTTP response did not contain the unique canary marker")
+    print("PASS: live hosting canary (account, quota, vhost, DNS and HTTP verified)")
+
+    database = call_helper({
+        "version": 1, "kind": "database", "client_id": client_id,
+        "service_id": service_id, "quota_mb": 0, "local_name": "",
+    })
+    require(database.get("database") == TEST_DB and database.get("username") == account,
+            "database canary did not target sae_prov_test with the expected test login")
+    require(bool(database.get("password")), "database canary returned no credential")
+    db_secret = secret_root / f"{TEST_DB}.json"
+    require_root_path(db_secret, "-f", "test database secret file missing")
+    require_root_secret_mode(db_secret, "600", "test database secret is not root-owned mode 0600")
+    schema = require_command_ok(
+        ["sudo", "mariadb", "--protocol=socket", "-uroot", "--batch", "--skip-column-names",
+         "-e", "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME='sae_prov_test';"],
+        "cannot verify the isolated test schema",
+    )
+    require(schema == TEST_DB, "the sae_prov_test schema was not created")
+    grant_query = f"SELECT COUNT(*) FROM mysql.db WHERE Db='{TEST_DB}' AND User='{account}';"
+    grant_count = require_command_ok(
+        ["sudo", "mariadb", "--protocol=socket", "-uroot", "--batch", "--skip-column-names", "-e", grant_query],
+        "cannot verify the test database grant",
+    )
+    require(grant_count == "1", "the test database user is not scoped to sae_prov_test")
+    print("PASS: live database canary targets sae_prov_test (credential withheld)")
+
+    mailbox = call_helper({
+        "version": 1, "kind": "mailbox", "client_id": client_id,
+        "service_id": service_id, "quota_mb": 50, "local_name": "", "mailbox_index": 1,
+    })
+    mailbox_home = Path("/var/mail/sae") / mailbox_account
+    require(mailbox.get("username") == mailbox_account, "mailbox username mismatch")
+    require(mailbox.get("address") == f"{mailbox_account}@{ZONE}", "mailbox address mismatch")
+    require_root_path(mailbox_home / "Maildir" / "new", "-d", "mailbox Maildir was not created")
+    mail_secret = secret_root / f"{mailbox_account}.mail.json"
+    require_root_path(mail_secret, "-f", "mailbox secret file missing")
+    require_root_secret_mode(mail_secret, "600", "mailbox secret is not root-owned mode 0600")
+    print("PASS: live mailbox canary (Maildir verified; credential withheld)")
+
+    print("\nLIVE CANARIES COMPLETED. Resources remain on the disposable VM; revert its snapshot to clean up.")
+
+
+def main() -> int:
+    try:
+        run_live_suite()
+    except LiveTestError as error:
+        print(f"REFUSED/FAILED SAFELY: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:
+        # Do not print arbitrary subprocess output or response objects: they may contain credentials.
+        print(f"FAILED: {type(error).__name__}; inspect the VM manually and revert its snapshot.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

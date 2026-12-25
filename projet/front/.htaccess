@@ -1,0 +1,49 @@
+# Public UI routes are internally forwarded to the PHP MVC front controller.
+# Static CSS/JS/images remain served directly from this document root.
+DirectoryIndex disabled
+RewriteEngine On
+
+# The API and server-rendered page controller are handled by the PHP back-end Alias.
+RewriteRule ^api(?:/|$) - [L]
+
+# Server-side templates must never be exposed from the public document root.
+RewriteRule ^templates(?:/|$) - [F,END]
+# Block leftovers from the retired JavaScript-generated page-template system.
+RewriteRule ^assets/js/views(?:/|$) - [F,END]
+RewriteRule ^assets/js/router\.js$ - [F,END]
+
+# Redirect legacy page-file URLs to canonical server-rendered routes.
+RewriteRule ^index\.html$ / [R=301,END]
+RewriteRule ^offres\.html$ /offres [R=301,END]
+RewriteRule ^serveurs\.html$ /serveurs [R=301,END]
+RewriteRule ^domaines\.html$ /domaines [R=301,END]
+RewriteRule ^docs\.html$ /docs [R=301,END]
+RewriteRule ^contact\.html$ /contact [R=301,END]
+RewriteRule ^client/login\.html$ /espace-client [R=301,END]
+RewriteRule ^client/dashboard\.html$ /espace-client/tableau-de-bord [R=301,END]
+RewriteRule ^client/checkout\.html$ /espace-client/commande [R=301,END]
+RewriteRule ^client/register\.html$ /inscription [R=301,END]
+RewriteRule ^admin/index\.html$ /admin [R=301,END]
+RewriteRule ^admin/factures\.html$ /admin/factures [R=301,END]
+
+# Canonical browser routes -> PHP PageController allow-list.
+RewriteRule ^$ /api/pages/home [PT,L]
+RewriteRule ^offres/?$ /api/pages/offres [PT,L]
+RewriteRule ^serveurs/?$ /api/pages/serveurs [PT,L]
+RewriteRule ^domaines/?$ /api/pages/domaines [PT,L]
+RewriteRule ^docs/?$ /api/pages/docs [PT,L]
+RewriteRule ^contact/?$ /api/pages/contact [PT,L]
+RewriteRule ^espace-client/?$ /api/pages/login [PT,L]
+RewriteRule ^espace-client/tableau-de-bord/?$ /api/pages/dashboard [PT,L]
+RewriteRule ^espace-client/commande/?$ /api/pages/checkout [PT,L]
+RewriteRule ^inscription/?$ /api/pages/register [PT,L]
+RewriteRule ^admin/?$ /api/pages/admin [PT,L]
+RewriteRule ^admin/factures/?$ /api/pages/admin-factures [PT,L]
+
+# Keep real assets available as-is. Do not use a static HTML SPA fallback.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [END]
+
+# Remaining non-file requests have no matching MVC page.
+RewriteRule ^ - [R=404,END]

@@ -27,8 +27,9 @@ abstract class Controller
      */
     protected function requireCsrf(): void
     {
+        $headers = array_change_key_case($this->request->headers, CASE_LOWER);
         $token = $this->request->input('_csrf')
-            ?? $this->request->headers['X-CSRF-Token'] ?? null;
+            ?? $headers['x-csrf-token'] ?? null;
         if (!Security::csrfOk($token)) {
             $this->error('Token CSRF invalide ou manquant.', 403);
         }

@@ -1,8 +1,8 @@
 # Plan de tests manuels — DataMining
 
 **Projet :** SAE S3.01 — Société de Data Mining  
-**Version du plan :** 1.2  
-**Date :** 2026-12-07  
+**Version du plan :** 1.3<br>
+**Mis à jour :** 2026-12-20
 **Statut :** prêt à exécuter  
 **Suite associée :** [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
 
@@ -181,7 +181,7 @@ Avant chaque campagne ou scénario destructeur :
 | DEP-01 | P0 | Accès à la page d’accueil | Ouvrir l’URL du site dans un navigateur. | La page répond en HTTP 200, sans page blanche ni erreur PHP. |
 | DEP-02 | P0 | Disponibilité de l’API | Appeler `GET /api/csrf`. | HTTP 200, JSON contenant `csrfToken` non vide. |
 | DEP-03 | P0 | Import de la base | Importer `database.sql`, puis ouvrir phpMyAdmin. | Les tables et les données de démonstration existent sans erreur. |
-| DEP-04 | P0 | Routage des pages statiques | Ouvrir toutes les pages du front, y compris `client/login.html`. | Chaque URL charge la bonne page et les ressources CSS/JS. |
+| DEP-04 | P0 | Routage direct des pages | Ouvrir les routes propres en direct et recharger; vérifier aussi les anciennes URL `.html`. | Chaque route directe charge la bonne vue et ses ressources; le fallback ne détourne ni `/api` ni les ressources statiques. |
 | DEP-05 | P0 | Dépendance TCPDF | Vérifier la présence de TCPDF, puis générer une facture PDF. | Le PDF est généré sans exception et reste stocké dans `INVOICE_DIR`. |
 | DEP-06 | P1 | En-têtes de sécurité | Inspecter les en-têtes d’une réponse API. | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` et `Permissions-Policy` sont présents. |
 | DEP-07 | P1 | Transport HTTPS | Ouvrir le site depuis la VM client en HTTPS. | La connexion est sécurisée ou l’environnement de démonstration documente clairement l’exception. |
@@ -196,7 +196,7 @@ Avant chaque campagne ou scénario destructeur :
 | ID | Prio | Cas à tester | Étapes | Résultat attendu |
 |---|---|---|---|---|
 | WEB-01 | P1 | Contenu de l’accueil | Ouvrir `index.html`. | Le titre, les offres, l’architecture, les statistiques et les appels à l’action sont présents. |
-| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien ouvre la page attendue, sans lien mort. |
+| WEB-02 | P1 | Liens de navigation | Cliquer sur Accueil, Offres, Serveurs, Domaines, Docs, Contact et Espace client. | Chaque lien affiche la bonne vue, conserve une URL propre sans `.html` et ne recharge pas le document. |
 | WEB-03 | P2 | Thème clair/sombre | Basculer le thème, recharger la page, changer de page. | Le thème change, l’icône se synchronise et le choix est conservé. |
 | WEB-04 | P1 | Recherche globale positive | Saisir « domaine », « serveur » ou « facture ». | Des résultats pertinents apparaissent, limités à 9, et un clic ouvre la bonne cible. |
 | WEB-05 | P2 | Recherche sans résultat | Saisir une chaîne inexistante. | Un message « Aucun résultat » clair s’affiche. |
@@ -209,7 +209,52 @@ Avant chaque campagne ou scénario destructeur :
 | WEB-12 | P2 | Débordement horizontal | Parcourir les pages au mobile et au desktop. | Aucun débordement anormal, sauf tableaux explicitement défilables. |
 | WEB-13 | P1 | Console navigateur | Ouvrir la console et parcourir toutes les pages. | Aucune erreur JavaScript non gérée ni ressource 404. |
 | WEB-14 | P1 | Libellés et focus | Parcourir les formulaires et boutons au clavier. | Les champs ont un libellé, le focus est visible et l’ordre est cohérent. |
-| WEB-15 | P2 | Page inexistante | Ouvrir une page front inexistante. | Une erreur 404 est affichée sans fuite de chemin serveur. |
+| WEB-15 | P2 | Page inexistante | Ouvrir `/page-inexistante`, saisir « domaine » dans la recherche de récupération. | Le routeur affiche une page 404 utile, des liens de reprise, un résultat Domaines et `noindex`; aucune page blanche ni fuite de chemin serveur. |
+| WEB-16 | P1 | Historique et route imbriquée | Depuis une route propre, naviguer puis utiliser Précédent/Suivant; recharger `/espace-client/tableau-de-bord` sans session et avec un compte de recette. | Sans session, redirection vers Connexion; avec session, le tableau de bord reste chargé après rechargement. URL, titre et vue restent cohérents. |
+| WEB-17 | P2 | Liens non interceptés | Tester un lien d’ancre, `mailto:`, lien externe, Ctrl/Cmd-clic et ouverture dans un nouvel onglet. | Le comportement natif s’applique; seules les routes locales gérées sont routées côté client. |
+
+### 7.2.1 Couverture obligatoire de chaque page livrée — PAGE
+
+Cette sous-suite impose une recette **page par page**, en complément des tests WEB/CAT/DOM/AUTH/CLI/FACT ci-dessous. Elle couvre les huit documents HTML actuellement livrés, sans en omettre :
+
+| ID | Page à tester | URL relative |
+|---|---|---|
+| PAGE-01 | Accueil | `index.html` |
+| PAGE-02 | Offres / Tarification | `offres.html` |
+| PAGE-03 | Serveurs dédiés | `serveurs.html` |
+| PAGE-04 | Domaines & mail | `domaines.html` |
+| PAGE-05 | Documentation | `docs.html` |
+| PAGE-06 | Contact & support | `contact.html` |
+| PAGE-07 | Connexion client | `client/login.html` |
+| PAGE-08 | Tableau de bord client | `client/dashboard.html` |
+
+**Règle d’exécution :** faire les contrôles communs ci-dessous séparément sur chacune des huit pages, puis les contrôles spécifiques de la ligne PAGE correspondante. Consigner l’URL, le navigateur, la taille d’écran, le compte/données utilisés et le résultat pour chaque page dans la colonne `Resultat_reel` de la matrice. Un seul sous-contrôle en échec rend le cas PAGE concerné `Échoué`; un contrôle impossible est `Bloqué`, jamais « Réussi ». Les états d’API en erreur/vides se testent sur une instance de recette ou avec interception réseau contrôlée, jamais en coupant le service de l’environnement partagé.
+
+#### Contrôles communs à répéter pour chaque PAGE-01 à PAGE-08
+
+1. Ouvrir directement l’URL, recharger la page et utiliser Précédent/Suivant. Vérifier le bon document, le titre principal, l’absence de page blanche et la conservation d’une navigation cohérente.
+2. Contrôler l’en-tête, la marque, le fil d’Ariane, l’élément de navigation actif, les liens du menu et du pied de page. Ouvrir chaque destination interne et revenir. Sur Connexion, l’absence de recherche globale est attendue; le bouton de thème reste présent.
+3. Dans les outils réseau, vérifier les ressources locales CSS/JS/images : aucune réponse 404/5xx, contenu mixte HTTP/HTTPS ni chargement bloqué. Dans la console, relever toute erreur ou exception JavaScript.
+4. Basculer le thème clair/sombre, vérifier le contraste et la lisibilité, changer de page puis recharger. Le thème choisi doit rester cohérent; réinitialiser `localStorage.dm-theme` avant un nouvel essai si nécessaire.
+5. Parcourir tous les contrôles avec Tab/Shift+Tab, activer liens/boutons avec Entrée/Espace, vérifier focus visible, libellés accessibles et absence de piège clavier. Tester Échap lorsqu’une modale est ouverte.
+6. Refaire le rendu aux largeurs 320, 375, 768, 1024 et 1440 px. Vérifier absence de chevauchement, découpe, texte illisible et défilement horizontal non prévu; tester aussi l’orientation paysage sur petit écran.
+7. Pour chaque contenu alimenté par l’API : observer chargement, succès, réponse vide et erreur/timeout. Les états doivent être explicites; pas de `undefined`, données inventées ni fausse confirmation d’action.
+8. Vérifier les liens externes et `mailto:` sans prétendre qu’un e-mail a été envoyé. Vérifier qu’aucune page/commande non livrée n’est annoncée comme fonctionnelle.
+
+#### Scénarios spécifiques de chaque page
+
+| ID | Page et priorité | Étapes manuelles spécifiques | Résultat attendu |
+|---|---|---|---|
+| PAGE-01 | Accueil — P1 | Avec l’API nominale, relever les cartes (identifiants `hw-s`, `xxl`, `sd-x`), prix HT, périodes, caractéristiques et statistiques; suivre les deux CTA du hero et les CTA de chaque carte. Sur recette, répéter API en erreur et liste vide. Vérifier la carte de sauvegarde présentée comme information statique. | Les seules offres retournées sont celles attendues; aucune valeur manquante n’est inventée; CTA destination exacte et aucune commande créée. Erreur/vide remplacent proprement les cartes/statistiques. |
+| PAGE-02 | Offres / Tarification — P1 | Vérifier cartes mises en avant, tableau et catégories; comparer chaque cellule au JSON `GET /api/offers`; vérifier unités HT/mois ou HT/an, mention TVA, liens Choisir/CTA; tester offres manquantes/inactives et API indisponible sur recette. | Le tableau représente les offres admissibles sans doublon/valeur `undefined`; tarifs et périodicités concordent avec l’API; CTA aboutit à la destination prévue sans panier/commande cachés. |
+| PAGE-03 | Serveurs dédiés — P1 | Comparer la grille à `GET /api/offers` filtré `type=serveur`; vérifier ressources nulles affichées « Non renseigné »; ouvrir Configurer pour chaque offre, vérifier le nom dans la modale; essayer Annuler, clic sur le fond, Échap, puis Continuer. Tester liste vide et erreur API sur recette. | Aucune offre non serveur; nom et ressources correspondent à l’API; les trois fermetures ferment sans navigation; Continuer mène à Connexion; aucune configuration n’est enregistrée/transmise. Erreur/vide lisible. |
+| PAGE-04 | Domaines & mail — P1 | Comparer le prix/période de domaine à l’API; soumettre champ vide, espaces, domaine valide libre, domaine déjà présent, extension invalide, caractères spéciaux et charge de test (`<script>`, SQL inerte) sur recette; observer bouton pendant la requête; simuler API en erreur et tarif absent. | Message distinct pour entrée vide, disponible, pris, invalide et erreur; bouton désactivé pendant l’appel puis réactivé; texte d’entrée rendu comme texte, jamais exécuté; le résultat local ne prétend pas vérifier un registre externe ni réserver un domaine. |
+| PAGE-05 | Documentation — P2 | Cliquer chaque entrée du sommaire et chaque lien; vérifier que chaque ancre cible existe, que l’état actif suit le défilement et que l’URL/fragment est cohérent; naviguer au clavier; contrôler les tableaux/blocs de code sur mobile. | Toutes les ancres arrivent à la bonne section, aucune ancre morte; menu lisible au clavier et sur petit écran; exemples et limites ne promettent pas des fonctions non livrées. |
+| PAGE-06 | Contact & support — P1 | Ouvrir chaque FAQ puis la refermer à la souris et au clavier; vérifier chaque lien interne; inspecter les `mailto:` (destinataire, sujet, encodage) sans envoyer de données sensibles; vérifier les coordonnées et l’absence de formulaire fictif. | FAQ utilisable, liens exacts, `mailto:` bien formé; aucune fausse confirmation d’envoi/ticket; horaires et coordonnées lisibles et cohérents. |
+| PAGE-07 | Connexion client — P0 | Tester soumission vide, format e-mail invalide, mauvais couple, compte de démo valide, réponse CSRF en erreur, timeout/500 simulé; observer bouton désactivé puis réactivé, message d’erreur et absence d’écho du mot de passe; tester `?session=expired`, lien Mot de passe oublié, choix d’offre, thème/navigation. | Validation navigateur/API claire; succès ouvre le tableau de bord avec session; échec ne connecte pas et n’expose pas de détail serveur; session expirée annoncée; liens mailto/catalogue corrects. Confirmer que le lien mot de passe oublié ne prétend pas réinitialiser le compte automatiquement. |
+| PAGE-08 | Tableau de bord — P0 | Sans session, accéder directement à l’URL; avec client A, vérifier identité, quotas, impayés, services, factures et paramètres par rapport à l’API; naviguer sidebar/boutons/fragment et flèches clavier; vérifier pagination à 0, 1, 5, 6+ services; contrôler état vide, API offres en erreur, PDF existant/inexistant/non autorisé, session expirée et déconnexion réussie/échouée. Refaire l’isolation avec client B. | Anonyme redirigé vers connexion; seules les données du client authentifié apparaissent; onglets/pagination synchronisés et états vides/erreurs explicites; paramètres restent en lecture seule; PDF protégé par propriétaire; logout invalide la session. Toute mutation non livrée est signalée, pas simulée comme réussie. |
+
+**Fonctionnalités présentes et limites :** le dépôt contient des pages Admin (`front/admin/`), d’inscription (`front/client/register.html`), de panier/commande (`front/client/checkout.html`) et leurs scripts/API de support. Vérifier ces parcours par les tests ciblés ci-dessous; ne pas les qualifier de « Non livré » sur la seule base d’un ancien état du plan. La modification de profil n’est pas livrée. Le paiement bancaire réel et l’enregistrement auprès d’un registre de domaines restent hors périmètre; la commande utilise un paiement explicitement simulé.
 
 ### 7.3 Catalogue, offres et tarifs — CAT
 
@@ -345,7 +390,7 @@ Avant chaque campagne ou scénario destructeur :
 | CLI-09 | P1 | Coordonnées en lecture seule | Ouvrir Paramètres après connexion. | Les coordonnées proviennent de l’API et sont en lecture seule ; un lien vers le support permet de demander leur modification. |
 | CLI-10 | P0 | Déconnexion | Cliquer sur Déconnexion. | La session est fermée et l’utilisateur revient à la connexion. |
 | CLI-11 | P2 | Pagination des services | Utiliser première, précédent, suivant et dernière avec plus de cinq services. | Le nombre de pages correspond aux services API et chaque page affiche le bon sous-ensemble. |
-| CLI-12 | P2 | Recherche globale API | Rechercher un service depuis le champ global du dashboard. | Les résultats proviennent de `GET /api/search` ; aucun filtrage local sur des données de démonstration n’est utilisé. |
+| CLI-12 | P2 | Recherche globale API | Depuis un client connecté, rechercher le nom d’un de ses services dans le champ global; recommencer avec un autre client et une recherche portant sur le premier. | `GET /api/search` renvoie les pages publiques et uniquement les services du client de la session; le résultat ouvre l’onglet Services. Aucun résultat de service d’un autre client ni donnée de démonstration n’est exposé. |
 | CLI-13 | P1 | État vide | Ouvrir le dashboard d’un nouveau client sans service. | Un état vide explicite remplace les données de démonstration. |
 | CLI-14 | P1 | Calcul des allocations | Commander plusieurs espaces et comparer les totaux alloués. | Les totaux correspondent aux ressources des services ; les consommations ne sont affichées que si elles sont mesurées. |
 | CLI-15 | P1 | Alerte factures impayées | Créer une facture impayée puis ouvrir le dashboard. | Le compteur et l’alerte correspondent au nombre réel de factures impayées. |
@@ -400,32 +445,24 @@ Avant chaque campagne ou scénario destructeur :
 | ADMIN-15 | P1 | Supervision des bases | Consulter les bases clients et leur état. | Les informations affichées correspondent aux bases réelles. |
 | ADMIN-16 | P2 | Traçabilité des actions | Effectuer une action administrative sensible. | Un journal horodaté identifie l’action et son auteur. |
 
-### 7.11 Services, quotas, mail, DNS et sauvegardes — INFRA
+### 7.11 Messagerie, quotas et sauvegardes — MAIL/BACKUP
 
-**Préconditions :** VM serveur et VM client disponibles, droits d’administration.
+**Préconditions :** recette Docker isolée pour les tests locaux; `sae-client` et `sae-server` séparées pour le contrôle réseau. Aucun email externe ni compte permanent ne doit être utilisé. Les tests Docker n’attestent pas le fonctionnement du daemon de l’hôte.
 
 | ID | Prio | Cas à tester | Étapes | Résultat attendu |
 |---|---|---|---|---|
-| INFRA-01 | P0 | Création du compte client | Commander un hébergement. | Le compte système et l’espace sont créés automatiquement. |
-| INFRA-02 | P0 | Accès SFTP | Se connecter au compte créé et déposer un fichier. | La connexion réussit et le fichier est visible dans l’espace web. |
-| INFRA-03 | P1 | Quota d’espace | Dépasser le quota de l’offre souscrite. | L’écriture est refusée avec un message explicite. |
-| INFRA-04 | P1 | Accès phpMyAdmin | Se connecter avec les identifiants de la base client. | L’utilisateur accède uniquement à ses bases autorisées. |
-| INFRA-05 | P0 | Privilèges de base | Tenter d’accéder à la base d’un autre client. | L’accès est refusé. |
-| INFRA-06 | P0 | VirtualHost Apache | Commander un domaine puis ouvrir le site associé. | Le vhost est créé et sert le bon répertoire. |
-| INFRA-07 | P0 | Résolution DNS | Interroger le domaine créé depuis la VM client. | Le nom résout vers le serveur attendu. |
-| INFRA-08 | P1 | DNSSEC | Vérifier la configuration DNSSEC de la zone. | Les enregistrements attendus sont présents et valides. |
-| INFRA-09 | P0 | Création de boîte mail | Créer une boîte depuis le parcours prévu. | La boîte est créée et accessible en IMAP/POP3. |
-| INFRA-10 | P1 | Envoi et réception | Envoyer un message depuis et vers la boîte. | Le message arrive avec le bon expéditeur et destinataire. |
-| INFRA-11 | P0 | Limite de 5 Mo | Envoyer un message de 5 Mo + 1 octet. | L’envoi est refusé ou nettement signalé. |
-| INFRA-12 | P0 | Quota boîte de 1 Go | Remplir la boîte au-delà de 1 Go. | Le quota est appliqué sans affecter les autres boîtes. |
-| INFRA-13 | P1 | Envoi par lots | Lancer un lot de 1000 mails simulés. | Le lot est comptabilisé et le contrôle admin est déclenché si nécessaire. |
-| INFRA-14 | P0 | Sauvegarde quotidienne | Attendre le prochain cycle et vérifier les journaux. | Une sauvegarde rsync est créée chaque jour. |
-| INFRA-15 | P0 | Rétention de 6 mois | Vérifier les archives datant de moins et de plus de 6 mois. | Les sauvegardes de moins de 6 mois sont présentes, les plus anciennes purgées. |
-| INFRA-16 | P0 | Restauration | Restaurer une sauvegarde dans un environnement de test. | Les fichiers restaurés sont intacts et exploitables. |
-| INFRA-17 | P1 | Accès client au backup | Ouvrir l’espace de sauvegarde depuis le compte client. | Le client peut consulter/restaurer selon ses droits, sans accès aux autres comptes. |
-| INFRA-18 | P1 | Suspension et réactivation | Suspendre un service impayé puis le réactiver après paiement. | Le service est indisponible pendant la suspension et redevient actif après paiement. |
-| INFRA-19 | P1 | Observabilité | Consulter les journaux Apache, PHP, DNS, mail et backup. | Les événements critiques sont horodatés et exploitables. |
-| INFRA-20 | P0 | Durcissement SSH | Tester la connexion SSH depuis la VM client. | Le SSH fonctionne avec les comptes autorisés, sans root direct ni FTP en clair. |
+| MAIL-01 | P0 | Image mail jetable | Construire `tests/provisioning/mail-docker/Dockerfile` puis lancer le conteneur avec `--network none`, sans ports publiés ni volumes hôte. | Build réussi; la suite locale termine avec succès; conteneur supprimé en fin de run. |
+| MAIL-02 | P0 | Envoi SMTP authentifié local | Dans le conteneur jetable, créer un compte système aléatoire, STARTTLS sur 587, authentifier et envoyer à sa propre adresse locale. | Authentification et remise SMTP acceptées; aucune sortie réseau externe possible. |
+| MAIL-03 | P0 | Réception IMAP de la boîte jetable | Lire via IMAP STARTTLS sur 143 le message contenant le marqueur unique envoyé par MAIL-02. | Le message exact est retrouvé dans l’INBOX de l’utilisateur temporaire. |
+| MAIL-04 | P1 | Quota effectif de boîte | Interroger `doveadm quota get` pour le compte temporaire. | Une limite STORAGE de 1 GiB est retournée. Le test ne remplit pas 1 GiB. |
+| MAIL-05 | P1 | Taille maximale de message | Soumettre localement un message supérieur à 5 MiB à la boîte temporaire. | Postfix rejette le message avec une réponse SMTP 5xx. |
+| MAIL-06 | P0 | Nettoyage de la boîte de test | À la fin de MAIL-01/05, vérifier le nettoyage en `finally`. | Le compte Unix et son home sont supprimés; aucun email ni identifiant permanent n’est laissé. |
+| MAIL-07 | P1 | Traversée réseau depuis la VM cliente | Depuis `sae-vbox`, exécuter `python3 tests/provisioning/test_mail_acceptance.py --remote-host 100.64.0.4`. | TCP 25, 587 et 143 joignables depuis le client; EHLO/STARTTLS réussis. Ne valide pas Internet public, MX externe ni authentification de boîte. |
+| MAIL-08 | P1 | Contrôle complet des services mail de l’hôte | Sur `sae-server` de recette uniquement, lancer `sudo python3 tests/provisioning/test_mail_acceptance.py --local --domain dataminer.sae.fr`; le script crée puis supprime son compte aléatoire, sans toucher à `tbtest`. | Envoi/réception/quotas/limite valides contre les services de l’hôte; compte de recette supprimé. |
+| MAIL-09 | P0 | Envoi SMTP réel et lecture IMAP depuis VM cliente | Depuis `sae-vbox`, authentifier le compte de test sur SMTP STARTTLS 587, envoyer à sa propre adresse, puis retrouver le marqueur par IMAP STARTTLS 143. | Message de test exact visible dans l’INBOX après soumission SMTP authentifiée. En recette uniquement; vérifier le certificat TLS, ne jamais réutiliser la désactivation de validation en production. |
+| BACKUP-01 | P0 | Snapshot manuel réel | Sur le serveur prévu, lancer `sudo /usr/local/sbin/sae-backup.sh`; vérifier retour, contenu, dump compressé et cible `latest`. | Snapshot daté, fichiers/dump présents, `latest` pointe dessus, journal sans erreur. |
+| BACKUP-02 | P1 | Planification quotidienne et rétention | Vérifier cron quotidien 03:00, snapshots plus jeunes que 180 jours et suppression des plus anciens dans une racine temporaire. | Job planifié; politique 180 jours appliquée sans supprimer une sauvegarde récente. Un test unitaire temporaire n’atteste pas que cron s’exécute réellement. |
+| BACKUP-03 | P0 | Restauration | Restaurer fichiers et dump dans un répertoire et schéma jetables distincts; comparer checksum et requêtes sentinelles. | Les données sont restaurables et concordent; la restauration n’écrase pas le service actif. |
 
 ### 7.12 Non fonctionnel, navigateurs et accessibilité — NF
 
@@ -450,17 +487,93 @@ Avant chaque campagne ou scénario destructeur :
 
 ### 7.13 Régression et acceptation finale — REG
 
-**Préconditions :** campagne précédente terminée, anomalies corrigées, environnement réinitialisé.
+**Préconditions :** campagne précédente terminée, anomalies corrigées, code de la branche déployé et environnement de recette réinitialisable. Utiliser uniquement des comptes et des données de test pour tout scénario qui crée une commande, un service ou une facture.
 
-| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+**Code couleur des résultats (aucune priorité P0/P1/P2 dans REG) :** 🔴 **Échec** = fonctionnalité livrée non conforme; 🟠 **Non implémenté / Non livré** = fonctionnalité explicitement absente du produit; 🟢 **Réussi** = preuve d’exécution disponible; ⚪ **Non exécuté** = cas défini mais pas encore lancé. Le dépôt contient déjà une interface de checkout et le paiement simulé; l’E2E complet reste à exécuter, ce qui n’est pas un motif pour classer la fonctionnalité comme non livrée.
+
+| ID | État actuel | Cas unique | Étapes | Résultat attendu |
 |---|---|---|---|---|
-| REG-01 | P0 | Parcours heureux complet | Connexion → offre → panier → commande → service → facture → PDF. | Le parcours réussit de bout en bout sans action manuelle. |
-| REG-02 | P0 | Parcours d’échec | Panier vide, mauvais identifiants, CSRF absent, IDOR. | Chaque erreur est contrôlée et ne corrompt pas l’état. |
-| REG-03 | P0 | Régression sécurité | Exécuter `php back/tests/run-api.php` et rejouer AUTH-06/AUTH-16. | Tous les contrôles critiques restent efficaces. |
-| REG-04 | P0 | Isolation des clients | Rejouer CART-11, ORD-16 et FACT-07. | Aucune donnée d’un client n’est accessible à un autre. |
-| REG-05 | P0 | Installation neuve | Déployer sur une base vide et importer le schéma. | L’application démarre et le compte de démonstration fonctionne. |
-| REG-06 | P1 | Mise à jour de version | Déployer le correctif sur une base contenant des données de test. | Les données sont conservées et les migrations nécessaires sont documentées. |
-| REG-07 | P0 | Critères d’acceptation CDC | Vérifier chaque case de la matrice de traçabilité. | Chaque exigence est `Réussi`, `Non applicable` justifié ou `Non livré` déclaré. |
+| REG-01 | ⚪ Non exécuté | Parcours d’achat complet sur base jetable | `test_reg_lifecycle.py` crée un schéma et un client isolés; Playwright se connecte au vrai front, ajoute HW-S, vérifie le devis, confirme la commande via l’API PHP et contrôle service, facture et PDF dans ce même schéma. | Une commande unique; service, facture et PDF correspondent au client/offre/prix/statut attendus; aucun appel API simulé dans ce scénario. |
+| REG-02 | ⚪ Non exécuté | Rejet d’un panier vide | Vider le panier, tenter de confirmer l’achat par l’interface puis par l’API; comparer le nombre de commandes avant/après. | L’achat est refusé avec message/erreur contrôlée; aucune commande, facture ni provision n’est créée. |
+| REG-03 | ⚪ Non exécuté | Authentification invalide et session expirée | Essayer un mauvais mot de passe, puis simuler/laisser expirer une session et recharger une route protégée. | Connexion refusée sans révéler si le compte existe; route protégée redirige/refuse; aucune donnée client n’est affichée. |
+| REG-04 | ⚪ Non exécuté | Mutation sans jeton CSRF | Depuis une session de recette, rejouer une mutation autorisée sans jeton CSRF et contrôler la base/état après réponse. | Réponse de refus attendue; panier, commande, facture et services restent inchangés. |
+| REG-05 | ⚪ Non exécuté | Accès croisé aux ressources client | Avec deux clients A/B, obtenir les identifiants de ressources A et demander celles-ci avec la session B (commande, service, facture, PDF). | Chaque accès non propriétaire est refusé sans fuite de contenu ou de métadonnées; aucun état n’est modifié. |
+| REG-06 | ⚪ Non exécuté | Suite de régression API et sécurité | Exécuter `php projet/back/tests/run-api.php`, puis les cas AUTH-06 et AUTH-16 avec leurs fixtures isolées. | La suite termine sans échec; refus d’accès et protections restent actifs; fixtures nettoyées. |
+| REG-07 | ⚪ Non exécuté | Correspondance cahier des charges | Parcourir la matrice de traçabilité, vérifier les preuves et rattachements de tests pour les critères d’acceptation. | Chaque exigence est couverte par un résultat récent ou explicitement marquée Non livré / Non applicable avec justification; aucun succès sans preuve. |
+| REG-08 | ⚪ Non exécuté | Panier conservé et recalculé | Ajouter une offre, recharger et naviguer; modifier la quantité/options si disponible, puis supprimer l’offre. Comparer totaux UI/API. | Le panier persiste selon le contrat, total et période sont recalculés exactement; suppression vide l’état sans créer de commande. |
+| REG-09 | ⚪ Non exécuté | Confirmation de commande unique | Confirmer une commande de test puis répéter rapidement la même requête ou double-cliquer; compter commandes, factures et services associés. | L’idempotence empêche tout doublon; une seule commande et ses artefacts sont créés. |
+| REG-10 | ⚪ Non exécuté | Échec de paiement simulé | Intercepter/simuler un refus du paiement de test à la confirmation, puis consulter panier et tableau de bord. | La commande n’est pas marquée payée/provisionnée; l’échec est expliqué, le panier reste cohérent et aucun service actif indu n’apparaît. |
+| REG-11 | ⚪ Non exécuté | Provisionnement et statut du service | Après achat réussi en recette, vérifier la ressource créée, son propriétaire, son offre, sa période et son statut dans l’interface/API. | Le service est rattaché au bon client et à la bonne commande; statut conforme; pas de provisionnement doublé. |
+| REG-12 | ⚪ Non exécuté | Cohérence facture/commande | Comparer lignes, HT, TVA, TTC, échéance, statut et références entre facture, commande et API. | Valeurs et arrondis concordent; aucune facture orpheline ou attribuée au mauvais client. |
+| REG-13 | ⚪ Non exécuté | Téléchargement PDF autorisé | Télécharger le PDF d’une facture du client connecté; vérifier code HTTP, type MIME, signature PDF et champs affichés. | Le PDF valide correspond à la facture consultée, sans erreur serveur ni données d’un autre client. |
+| REG-14 | ⚪ Non exécuté | Non-régression isolation après achat | Après création de données par A, tenter les accès direct/IDOR par B pour les identifiants créés (commande, service, facture et PDF). | Aucun identifiant séquentiel ou URL directe ne contourne l’autorisation; réponse de refus et données privées absentes. |
+| REG-15 | ⚪ Non exécuté | Catalogue indisponible pendant l’achat | Simuler une panne/indisponibilité catalogue entre ajout panier et confirmation; réessayer puis restaurer le service. | L’achat périmé est bloqué ou recalculé selon le contrat; aucun prix client fourni n’est accepté sans validation serveur. |
+| REG-16 | ⚪ Non exécuté | Retour arrière et actualisation | Durant le parcours de commande, actualiser chaque étape et utiliser précédent/suivant du navigateur; inspecter les états finaux. | Pas de double soumission, d’état fantôme ni de fuite de données; l’URL et l’étape affichée restent cohérentes. |
+| REG-17 | ⚪ Non exécuté | Nettoyage contrôlé des données isolées | Après REG-01, supprimer les fichiers PDF du parcours et le client de campagne dans le schéma jetable; vérifier les tables métier et un client sentinelle hors campagne. | Aucune donnée liée à la campagne ne reste; la sentinelle demeure inchangée; le schéma et l’utilisateur SQL jetables sont supprimés en `finally`. |
+| REG-18 | ⚪ Non exécuté | Migration sur schéma legacy non vide | Créer un schéma isolé à partir du DDL livré en retirant les champs/tables ajoutés par les migrations; ajouter un client, une commande et une facture sentinelles; appliquer les migrations dans l’ordre puis comparer les données. | Migrations terminent; les données préexistantes restent identiques; `rappel_count` est initialisé à 0 et les tables nouvelles attendues existent; schéma jetable supprimé ensuite. |
+
+#### Commandes d’exécution REG
+
+Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
+
+```bash
+python -m pip install -e '.[browser-test]'  # une fois par environnement
+python tests/browser/run_reg_suite.py --admin-via-sudo
+```
+
+Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--admin NOM_UTILISATEUR` à la place; le mot de passe est demandé de manière masquée. Les bases temporaires sont créées par les runners isolés. Ne jamais exécuter sur la base de production.
+
+Pour exécuter les composants individuellement ou diagnostiquer un cas, utiliser :
+
+```bash
+# Dépendances Python des tests navigateur (une fois par environnement)
+python -m pip install -e '.[browser-test]'
+
+# Contrats API et contrôles backend (PHP requis)
+php projet/back/tests/run-api.php
+
+# AUTH isolés; --admin-via-sudo utilise sudo mysql et crée des schémas jetables
+python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06
+
+# Scénarios CART isolés (les tests peuvent créer/supprimer leurs propres fixtures)
+python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11
+
+# Scénarios de commande isolés
+python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
+
+# FACT ciblés, dont contrôle PDF/autorisation selon le scénario
+python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
+
+# Test mail local isolé dans Docker (aucun port publié, aucun compte hôte)
+docker build -f tests/provisioning/mail-docker/Dockerfile -t sae-mail-acceptance .
+docker run --rm --name sae-mail-acceptance --network none sae-mail-acceptance
+
+# Contrôle réseau/TLS depuis sae-vbox (remplacer par l’IP Tailscale actuelle si elle change)
+python3 tests/provisioning/test_mail_acceptance.py --remote-host 100.64.0.4
+# Après configuration d’un nom interne et d’un certificat approuvé : ajouter --verify-tls
+
+# Sur sae-server de recette seulement : SMTP/IMAP, quota, limite 5 MiB et nettoyage
+sudo python3 tests/provisioning/test_mail_acceptance.py --local --domain dataminer.sae.fr
+
+# Test manuel de sauvegarde réelle, uniquement sur le serveur autorisé
+sudo /usr/local/sbin/sae-backup.sh
+```
+
+| Cas REG | Commande / mode d’exécution |
+|---|---|
+| REG-01, REG-17 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-01 REG-17`. Lance le vrai front Playwright, proxy /api vers le PHP local, puis vérifie la commande, le service, la facture et le PDF dans la même base jetable; contrôle ensuite le nettoyage et la préservation d’une ligne sentinelle. |
+| REG-02, REG-08, REG-09, REG-10, REG-15, REG-16 | `python tests/browser/test_reg_checkout_ui.py --tests REG-02 REG-08 REG-09 REG-10 REG-15 REG-16` + `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-01`. |
+| REG-03 | `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-01` (suite AUTH complète). |
+| REG-04, REG-06 | `php projet/back/tests/run-api.php` puis `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06`; contrôles commande sans CSRF : `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-17`. |
+| REG-05, REG-14 | `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11`, `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16`, puis `python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09`. Fournir les deux comptes/fixtures A et B selon les prérequis du test. |
+| REG-07 | Inclus dans `python tests/browser/test_reg_traceability.py`; vérifie les IDs uniques et que chaque référence CDC pointe vers un test existant. Ce contrôle documentaire ne valide pas l’exécution/conformité réelle des exigences. |
+| REG-09, REG-10, REG-11 | `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-01`; rejouer le test précis idempotence/échec si présent dans le scénario ORD courant. Paiement effectif externe hors périmètre, succès simulé seulement. |
+| REG-12, REG-13 | `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-02 FACT-07 FACT-09 FACT-11`. |
+| REG-15, REG-16 | `python tests/browser/run_fact_suite.py --tests FACT-01 FACT-03 FACT-16 FACT-18` et vérification manuelle checkout/refresh sur recette. |
+| REG-17 | Inclus avec REG-01 dans `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17`; la base et le compte test sont jetables, un client sentinelle vérifie la préservation des données hors campagne. |
+| REG-18 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`; crée un schéma isolé legacy non vide, applique les migrations du dépôt et vérifie tables, colonnes et données préexistantes. Aucune VM ni base partagée n’est touchée. |
+
+**Lecture des commandes :** les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
 
 ### 7.14 Tests API automatisés — API
 
@@ -507,18 +620,18 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
 | Devis et commande — CDC 4.2 | ORD-01 à ORD-25 |
 | Paiement simulé — CDC 3.2 | ORD-01, ORD-02, ORD-19 |
-| Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10, INFRA-01 à INFRA-09 |
+| Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10 |
 | Factures PDF — CDC 4.4 | FACT-01 à FACT-12 |
-| Relances et suspension — CDC 4.4 | FACT-14, INFRA-18 |
+| Relances et suspension — CDC 4.4 | FACT-14 |
 | Comptabilité et CA — CDC 4.5 | ADMIN-03 à ADMIN-06 |
 | Espace administrateur — CDC 4.6 | ADMIN-01 à ADMIN-16 |
-| Quotas — CDC 4.7 | INFRA-03, INFRA-11, INFRA-12 |
-| Sauvegarde quotidienne et 6 mois — CDC 4.7 | INFRA-14 à INFRA-17 |
 | MVC sans framework — CDC 5 | DEP-01 à DEP-10, REG-05 |
 | HTTPS — CDC 5 | DEP-07 |
 | API REST — DOC.md | Suite automatique `back/tests/ApiContractTest.php` |
 | Sécurité — SECURITE_CYBERSECURITE.md | AUTH-06/AUTH-13/AUTH-14/AUTH-16, `ApiContractTest`, DOM-05, FACT-12 |
 | Espace client — CDC 4.2 | CLI-01 à CLI-16 |
+| Messagerie, quotas de boîtes et taille des messages — CDC 4.2/4.7 | MAIL-01 à MAIL-09 |
+| Sauvegarde, rétention et restauration — CDC 3.1/4.7/5 | BACKUP-01 à BACKUP-03 |
 | Accessibilité et responsive — DA | WEB-10 à WEB-14, NF-04 à NF-06 |
 
 ---
@@ -536,7 +649,7 @@ Ces points sont des **alertes de recette**, pas des résultats de tests manuels.
 | La réponse de création peut contenir des statuts et chemins PDF périmés. | ORD-02, FACT-18 |
 | La numérotation des factures semble calculée par client alors que l’unicité est globale en base. | FACT-02 |
 | Le provisionnement de domaine ne semble pas créer d’enregistrement dans la table `domaines`. | DOM-10, ORD-08 |
-| L’inscription, le devis, l’administration, les relances, le CA et les sauvegardes ne sont pas présents dans le code actuel. | AUTH-19, ORD-23, ADMIN-01 à ADMIN-16, FACT-13/FACT-14, INFRA-14 à INFRA-17 |
+| L’inscription, le devis, l’administration, les relances et le CA ne sont pas présents dans le code actuel. | AUTH-19, ORD-23, ADMIN-01 à ADMIN-16, FACT-13/FACT-14 |
 | La configuration CORS n’autorise pas explicitement `X-CSRF-Token`. | `testApi12CorsPreflight` |
 | Le contrat documente des cookies `HttpOnly`/`SameSite` et des routes authentifiées dont la configuration effective doit être vérifiée. | `testApi13SessionCookieAttributes`, `testApi15DomainsRequireAuthentication`, `testApi16CartRequiresAuthentication` |
 | Le chargement TCPDF via `vendor/autoload.php` doit être vérifié : le générateur peut ne pas retourner la classe TCPDF après chargement. | DEP-05, FACT-08, FACT-10, FACT-11 |
@@ -588,3 +701,9 @@ Ces points sont des **alertes de recette**, pas des résultats de tests manuels.
 ---
 
 **Fin du plan de tests manuels — DataMining, version 1.1.**
+
+## Suite dédiée — provisionnement réel
+
+La campagne détaillée de vérification des ressources système créées après commande est définie dans [`PLAN_RECETTE_PROVISIONNEMENT_REEL.md`](./PLAN_RECETTE_PROVISIONNEMENT_REEL.md), avec sa fiche de suivi [`SUIVI_PROVISIONNEMENT_REEL.csv`](./SUIVI_PROVISIONNEMENT_REEL.csv). Ces cas exigent une VM de recette isolée et des preuves système; une ligne en base ou un test simulé ne suffit pas.
+
+La décision du professeur concernant le rendu des vues en MVC traditionnel et sa recette Apache sont consignées dans [`RECETTE_MVC_TEMPLATES_SERVEUR.md`](./RECETTE_MVC_TEMPLATES_SERVEUR.md).

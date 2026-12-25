@@ -4,6 +4,44 @@
  */
 class OrderController extends Controller
 {
+    /** Prépare un récapitulatif sans écrire en base et sans vider le panier. */
+    public function quote(Request $request, array $params): void
+    {
+        $this->requireAuth();
+        $this->requireCsrf();
+        Auth::start();
+        $cart = $_SESSION['panier'] ?? [];
+        if (!$cart) {
+            $this->error('Le panier est vide.', 400);
+        }
+
+        $items = [];
+        $totalHt = 0.0;
+        foreach ($cart as $line) {
+            $quantity = max(1, (int) ($line['qte'] ?? 1));
+            $unitHt = (float) ($line['prix_ht'] ?? 0);
+            $lineHt = round($unitHt * $quantity, 2);
+            $totalHt += $lineHt;
+            $items[] = [
+                'offre_id' => (string) $line['offre_id'],
+                'qte' => $quantity,
+                'prix_unitaire_ht' => $unitHt,
+                'total_ht' => $lineHt,
+                'options' => $line['options'] ?? [],
+            ];
+        }
+        $tva = round($totalHt * TVA_RATE / 100, 2);
+        $this->json(['quote' => [
+            'items' => $items,
+            'total_ht' => round($totalHt, 2),
+            'tva' => $tva,
+            'total_ttc' => round($totalHt + $tva, 2),
+            'currency' => 'EUR',
+            'issued_at' => date(DATE_ATOM),
+            'message' => 'Devis estimatif généré avant la commande.',
+        ]]);
+    }
+
     public function create(Request $request, array $params): void
     {
         $client = $this->requireAuth();
@@ -15,45 +53,88 @@ class OrderController extends Controller
             $this->error('Le panier est vide.', 400);
         }
 
-        // Crée la commande + lignes
-        $commandeModel = new Commande();
-        $lignes = array_map(function ($k, $ligne) {
+        $invoiceType = (string) $request->input('invoice_type', 'ponctuelle');
+        if (!in_array($invoiceType, ['mensuelle', 'ponctuelle', 'annuelle'], true)) {
+            $this->error('Type de facture invalide.', 422);
+        }
+
+        $lignes = array_map(static function ($ligne) {
             return [
                 'offre_id' => $ligne['offre_id'],
                 'qte' => $ligne['qte'],
                 'prix_ht' => $ligne['prix_ht'],
                 'options' => $ligne['options'] ?? null,
             ];
-        }, array_keys($panier), $panier);
+        }, array_values($panier));
 
-        $commande = $commandeModel->createWithLignes($client['id'], $lignes);
-
-        // Simule le paiement et provisionne automatiquement
-        $commandeModel->update($commande['id'], ['statut' => 'payee']);
+        // Données métier atomiques; les effets système sont appliqués uniquement après commit.
+        $db = Database::instance();
         $provisionner = new Provisionner();
-        $servicesCrees = $provisionner->provisionnerCommande($commande, $lignes);
-
-        // Génère la facture
-        $factureModel = new Facture();
-        $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], 'ponctuelle');
+        if ($provisionner->isSystemMode() && getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING') !== '1') {
+            $this->error('Provisionnement réel bloqué : paiement simulé, opt-in labo absent.', 409);
+        }
+        $db->beginTransaction();
         try {
-            $pdf = (new FacturePdf())->generer($facture, $client, [
-                ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
-            ]);
-            $factureModel->update($facture['id'], ['pdf_path' => $pdf, 'statut' => 'payee']);
+            $commandeModel = new Commande();
+            $commande = $commandeModel->createWithLignes($client['id'], $lignes);
+            $commandeModel->update($commande['id'], ['statut' => 'payee']);
+
+            $servicesCrees = $provisionner->provisionnerCommande($commande, $lignes);
+            if (!$provisionner->isSystemMode()) {
+                $commande = $commandeModel->find($commande['id']);
+            }
+
+            $factureModel = new Facture();
+            $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], $invoiceType);
+            $factureModel->update($facture['id'], ['statut' => 'payee']);
+            $pdfError = null;
+            try {
+                $pdf = (new FacturePdf())->generer($facture, $client, [
+                    ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
+                ]);
+                $factureModel->update($facture['id'], ['pdf_path' => $pdf]);
+            } catch (Throwable $e) {
+                // The order and invoice remain committed, but report PDF failure explicitly.
+                $pdfError = 'La facture est créée, mais son PDF n’a pas pu être généré.';
+                error_log('[orders] génération PDF impossible: ' . $e->getMessage());
+            }
+            $facture = $factureModel->find($facture['id']);
+            $db->commit();
         } catch (Throwable $e) {
-            // TCPDF non disponible : on garde la facture sans PDF
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('[orders] transaction annulée: ' . $e->getMessage());
+            $this->error('Commande annulée; le panier est conservé.', 500);
         }
 
-        // Vide le panier
+        // Ne vider la session qu'après le commit réussi, avant tout appel système.
         $_SESSION['panier'] = [];
 
-        $this->json([
+        $provisioningPending = false;
+        if ($provisionner->isSystemMode()) {
+            try {
+                $servicesCrees = $provisionner->activerCommande($commande, $servicesCrees);
+                $commande = $commandeModel->find($commande['id']);
+            } catch (Throwable $e) {
+                // The paid order and pending service rows stay committed; never pretend
+                // that a privileged host operation succeeded or roll back external effects.
+                $provisioningPending = true;
+                error_log('[orders] provisionnement local en attente pour commande ' . (int) $commande['id'] . ': ' . $e->getMessage());
+            }
+        }
+
+        $response = [
             'order' => $commande,
             'services' => $servicesCrees,
             'invoice' => $facture,
-            'message' => 'Commande payée et services provisionnés automatiquement.',
-        ]);
+            'pdf_error' => $pdfError,
+            'provisioning_pending' => $provisioningPending,
+            'message' => $provisioningPending
+                ? 'Commande enregistrée; le provisionnement système est en attente de correction.'
+                : 'Paiement simulé : commande et services traités selon le mode de provisionnement configuré.',
+        ];
+        $this->json($response, $provisioningPending ? 202 : 200);
     }
 
     public function index(Request $request, array $params): void

@@ -1,0 +1,85 @@
+# Recette des services serveur : mail, quotas et sauvegardes
+
+## Objectif et limites
+
+Le cahier des charges demande : message ≤ 5 Mo, boîte ≤ 1 Go, sauvegarde quotidienne et rétention de six mois. Cette recette sépare :
+
+1. les tests automatisés de configuration/orchestration, exécutés localement avec Python et ressources temporaires;
+2. le contrôle en lecture seule de la configuration réellement installée sur une VM de recette;
+3. les scénarios fonctionnels de boîte mail et de restauration qui nécessitent une vraie VM jetable et des comptes explicitement temporaires.
+
+**Ne jamais lancer les tests mutateurs sur une base, une boîte mail, un compte ou un répertoire de production.** La suite Python fournie n’envoie aucun email réel et n’ouvre/écrit que dans `TemporaryDirectory`; le dump DB y est une fixture gzip, pas une commande MariaDB. Elle n’est donc pas à elle seule une preuve de livraison SMTP/IMAP ni de restauration MariaDB.
+
+## Références techniques consultées
+
+- Postfix `message_size_limit` définit le plafond de taille d’un message en file, en incluant les informations d’enveloppe; la valeur du projet est 5 × 1024 × 1024 octets. Documentation officielle : [Postfix Resource Controls](https://www.postfix.org/resource.html).
+- Dovecot documente `quota_rule` avec une règle `*:storage=...` et suffixes de taille; le projet configure `*:storage=1G`. Documentation : [Dovecot quota plugin](https://doc.dovecot.org/2.3/settings/plugin/quota-plugin/).
+- `rsync -a` et les options de sauvegarde/synchronisation sont détaillés dans la page de manuel du projet rsync. Attention, `--delete` réplique les suppressions de la source : l’usage doit rester limité à la destination du snapshot. Documentation : [rsync(1)](https://rsync.samba.org/ftp/rsync/rsync.html).
+
+## Exécution automatisée sûre
+
+Depuis la racine du dépôt :
+
+```bash
+python3 -m unittest discover -s tests/provisioning -p 'test_server_service_acceptance.py' -v
+```
+
+La suite vérifie les valeurs déclarées Postfix/Dovecot, les commandes de bootstrap des quotas filesystem, l’horaire cron quotidien, les 180 jours de rétention et le flux d’orchestration d’un snapshot. Les copies, snapshots et dump factice restent sous un répertoire temporaire supprimé à la fin. La base `datamining` est seulement vérifiée comme valeur par défaut du code; le test transmet explicitement `sae_acceptance_only` à la fonction.
+
+## Vérification de la VM de recette — lecture seule
+
+Sur une VM de test autorisée, contrôler les valeurs réellement chargées, et pas seulement les fichiers du dépôt :
+
+```bash
+sudo postfix check
+sudo postconf -h message_size_limit
+sudo doveconf -n
+sudo systemctl is-active postfix dovecot
+sudo systemctl list-timers --all | grep -i backup || true
+sudo cat /etc/cron.d/sae-backup
+sudo ls -ld /var/backups/sae
+sudo readlink -f /var/backups/sae/latest
+sudo find /var/backups/sae -mindepth 1 -maxdepth 1 -type d -printf '%f %TY-%Tm-%Td %TH:%TM\n' | sort
+sudo repquota -a
+```
+
+Interprétation attendue : `message_size_limit` = `5242880`; Dovecot doit afficher `quota_rule = *:storage=1G`; Postfix/Dovecot actifs; cron planifié chaque jour; snapshots datés présents et le plus récent accessible via `latest`; `repquota` doit montrer des limites utilisateur effectives si des comptes système par client sont utilisés.
+
+La présence de `usrquota,grpquota` dans `/etc/fstab` ou d’une unité systemd n’est **pas** une preuve qu’une limite est attribuée à chaque client. Vérifier les limites effectives et faire un essai d’écriture qui dépasse le quota uniquement sur un compte temporaire d’une VM jetable.
+
+## Scénarios système complets encore à réaliser sur VM jetable
+
+La configuration serveur installe/configure Postfix et Dovecot, mais le dépôt examiné ne fournit pas encore de cycle de vie démontré « commande client → création d’une boîte individuelle → authentification IMAP/SMTP → quota utilisateur → suppression/nettoyage ». Le test ne doit pas fabriquer une réussite avec des commandes externes ad hoc. Avant d’étiqueter ces cas réussis, une implémentation de provisioning d’une boîte et son mécanisme d’identification doivent être convenus.
+
+| Cas | Données temporaires | Vérification positive | Vérification négative / nettoyage |
+|---|---|---|---|
+| MAIL-01 création de boîte | Alias unique `acceptance-<random>@webclient.fr`; hash de secret temporaire | Provisionnement produit la boîte/maildir, config est valide, login IMAP authentifié et message de test livré/reçu localement. | Mauvais secret refusé; boîte supprimée après recette; aucune donnée réelle. |
+| MAIL-02 taille SMTP | Même boîte jetable; message de taille contrôlée | Petit message local accepté et visible par IMAP. | Message dépassant 5 MiB refusé avec statut SMTP documenté (tenir compte que Postfix compte aussi l’enveloppe et les lignes). |
+| MAIL-03 quota mailbox | Boîte jetable configurée avec plafond 1G | `doveadm quota get -u <boîte>` rapporte limite conforme. | Écriture d’un message dépassant la limite refusée; usage retourne sous le plafond après suppression. Ne pas allouer 1 Go de payload sur un hôte partagé. Prévoir quota de test inférieur via configuration dédiée de test, et vérifier la même règle de code/chemin utilisée en production. |
+| BACKUP-01 job | Racine/source de recette dédiée | Exécution du job produit copie des fichiers, dump compressé, code retour 0, journal daté et pointeur `latest`. | Fichier source supprimé puis snapshot suivant : vérifier qu’il disparaît du nouveau snapshot sans altérer l’ancien. |
+| BACKUP-02 rétention | Snapshots de test dont dates/mtime sont contrôlés | snapshots de moins de 180 jours conservés; snapshot âgé de plus de 180 jours supprimé selon politique convenue. | Ne jamais créer ces snapshots dans `/var/backups/sae` réel : tester sur un chemin temporaire injecté. |
+| BACKUP-03 restauration | Snapshot temporaire + dump DB temporaire | Restaurer fichiers et dump dans répertoire/schema neuf jetable, comparer checksum et requêtes de contrôle. | Vérifier qu’une restauration incomplète échoue clairement et ne remplace pas l’application active. |
+| BACKUP-04 supervision | Job exécuté via le scheduler de recette | Échec rsync/dump visible dans code retour et log/alerte; succès daté contrôlable. | Simuler indisponibilité source/DB et vérifier qu’un faux `latest` n’est pas publié. |
+
+### Restaurer un snapshot dans un conteneur jetable (BACKUP-03)
+
+Après déploiement du dépôt sur la VM de recette, lancer depuis sa racine :
+
+```bash
+sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest mariadb:10.11.19
+```
+
+Le script vérifie le gzip, exige une image déjà présente (il ne la télécharge pas), monte le snapshot en lecture seule et démarre MariaDB sur un réseau Docker interne (`--internal`) sans port publié ni accès extérieur. Ce réseau fournit une interface au serveur sans connexion externe. Le script attend que le processus PID 1 soit le serveur MariaDB final (l’image lance d’abord un serveur SQL temporaire pour initialiser ses comptes). Le dump qui cible le schéma `datamining` est importé uniquement dans ce conteneur jetable. Les fichiers sont copiés vers un dossier temporaire privé et comparés. En complément, le test appelle `run_backup()` sur des snapshots synthétiques sous le répertoire temporaire : un snapshot simulé à 181 jours doit être purgé et un à 179 jours conservé. Cette simulation n’altère aucun contenu de `/var/backups/sae` et ne prouve pas qu’un snapshot de production a réellement vieilli. Conteneur et fichiers temporaires sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
+
+## Limites identifiées à traiter
+
+- Le test unitaire actuel ne prouve pas que le cron installé s’exécute, qu’un email est vraiment refusé au-delà de 5 MiB, que Dovecot applique le quota à une boîte ni qu’une restauration est possible.
+- `run_backup()` sauvegarde `/var/www/sae/` et `datamining` par défaut; confirmer que c’est bien l’ensemble de données demandé (répertoires utilisateurs, maildirs, données hébergées et configuration). La sauvegarde d’un arbre web et de la base ne sauvegarde pas automatiquement tous les contenus clients.
+- Le dépôt crée un snapshot daily, fait un dump MariaDB et supprime les répertoires dont le `mtime` a dépassé 180 jours. Une politique basée sur le mtime du répertoire mérite un test sur un système réel; vérifier aussi fuseau horaire, changement de date et snapshots incomplets.
+- Le backup utilise `rsync --delete`, qui peut supprimer des fichiers de destination absents de la source. L’argument de destination doit rester strictement le snapshot isolé du jour.
+- Le provisioning quotas actuel active les quotas filesystem sur `/` lorsque le système de fichiers est ext4; il ne démontre pas l’allocation d’une limite disque par client. Sur autre FS, le code note l’étape comme non applicable.
+- Le paramètre `mail_size_limit` de Postfix règle la taille de message en file, pas à lui seul toutes les limites d’upload d’une UI, d’API ou d’un service tiers.
+
+## Statut d’acceptation
+
+Les tests automatisés de contrat et de politique sont vérifiables localement. Les tests réels mailbox, dépassement SMTP/quota et restauration restent **à exécuter dans une VM jetable**, après implémentation/convention d’un provisioning de boîte client. Une UI Playwright avec routes API simulées peut valider les interactions, mais ne remplace pas ces tests système.
