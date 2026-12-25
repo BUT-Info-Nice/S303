@@ -88,8 +88,23 @@ def inline_markup(text: str) -> str:
         code_values.append(match.group(1))
         return f"ZZCODE{len(code_values) - 1}ZZ"
     text = re.sub(r"`([^`]+)`", hold_code, text)
+
+    def chapter_link(number: str) -> str:
+        anchor = "ref-" + number.replace(".", "-")
+        return f'<link href="#{anchor}" color="#2867A8"><u>{number}</u></link>'
+
+    # Turn cross-references into PDF links to the matching numbered heading.
+    text = re.sub(r"\b(chapitres?)\s+(\d+)\s+(et|,)\s+(\d+)\b",
+                  lambda m: f'{m.group(1)} {chapter_link(m.group(2))} {m.group(3)} {chapter_link(m.group(4))}',
+                  text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(chapitre|chapitres|section|sections)\s+(\d+(?:\.\d+)*)",
+                  lambda m: f'{m.group(1)} {chapter_link(m.group(2))}', text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(annexe|annexes)\s+([A-H])\b",
+                  lambda m: f'{m.group(1)} <link href="#annexe-{m.group(2).upper()}" color="#2867A8"><u>{m.group(2)}</u></link>',
+                  text, flags=re.IGNORECASE)
+
     # Links remain clickable in the PDF.
-    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)",
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", 
                   lambda m: f'<link href="{html.escape(m.group(2), quote=True)}" color="#2867A8"><u>{m.group(1)}</u></link>', text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", text)
@@ -218,8 +233,15 @@ class ReportDoc(BaseDocTemplate):
     def afterFlowable(self, flowable):
         if not isinstance(flowable, Paragraph):
             return
+        text = flowable.getPlainText()
+        number_match = re.match(r"^(\d+(?:\.\d+)*)\b", text)
+        if number_match:
+            anchor = "ref-" + number_match.group(1).replace(".", "-")
+            self.canv.bookmarkPage(anchor)
+        appendix_match = re.match(r"^Annexe\s+([A-H])\b", text, re.IGNORECASE)
+        if appendix_match:
+            self.canv.bookmarkPage(f"annexe-{appendix_match.group(1).upper()}")
         if getattr(flowable, "figure_entry", False):
-            text = flowable.getPlainText()
             key = f"figure-{self._heading_count}"
             self.canv.bookmarkPage(key)
             self.notify("FigureEntry", (0, text, self.page, key))
@@ -320,7 +342,7 @@ def parse_report(path: Path, styles):
                                 textColor=NAVY, fontSize=8.2, leading=10)
     course_card = Table([
         [Paragraph("SAÉ", styles["CoverFieldLabel"]), Paragraph("S3.03", card_value),
-         Paragraph("FORMAT", styles["CoverFieldLabel"]), Paragraph("Individuel ou à 2", card_value)],
+         Paragraph("FORMAT", styles["CoverFieldLabel"]), Paragraph("Individuel ou en groupe", card_value)],
         [Paragraph("PARCOURS", styles["CoverFieldLabel"]), Paragraph("BUT Informatique · S3", card_value),
          Paragraph("ANNÉE", styles["CoverFieldLabel"]), Paragraph("2026–2027", card_value)],
     ], colWidths=[30 * mm, 48 * mm, 26 * mm, 56 * mm])
@@ -387,7 +409,7 @@ def parse_report(path: Path, styles):
         if not list_items:
             return
         for level, item in list_items:
-            prefix = "•" if level == 0 else "–"
+            prefix = "–"
             story.append(Paragraph("&nbsp;" * (level * 3) + prefix + "&nbsp; " + inline_markup(item), styles["BodyTextCustom"]))
         list_items = []
 

@@ -98,7 +98,7 @@ Le rapport distingue intention pédagogique, code livré, résultat observé et 
 
 La SAÉ met en scène DataMining, une société fictive qui propose des services d'hébergement Web, de bases de données, de serveurs dédiés, de noms de domaine et de messagerie. Le projet consiste à concevoir une application qui matérialise les échanges entre un visiteur, un client et un administrateur, puis à relier cette application à un environnement technique de démonstration. Le « Data Mining » décrit le nom et l'univers de l'entreprise fictive : l'application réalisée porte principalement sur la gestion d'offres d'hébergement, et non sur l'analyse de données.
 
-Le travail associe deux dimensions complémentaires : le produit logiciel (interface, API, règles métier et base relationnelle) et son environnement de laboratoire (machines virtuelles, serveur Web, réseau privé et services de test). La SAÉ peut être réalisée individuellement ou en binôme; j’ai réalisé ce projet seul.
+Le travail associe deux dimensions complémentaires : le produit logiciel (interface, API, règles métier et base relationnelle) et son environnement de laboratoire (machines virtuelles, serveur Web, réseau privé et services de test). La SAÉ peut être réalisée individuellement ou en groupe; j’ai réalisé ce projet seul.
 
 ### 1.2 Objectifs pédagogiques
 
@@ -138,7 +138,7 @@ Le rapport synthétise l'inspection du dépôt, les documents d'architecture et 
 
 ## 2. Cahier des charges
 
-Le cahier des charges traduit le besoin pédagogique en contraintes, fonctions attendues, critères d’acceptation et limites. Le document source du dépôt porte l’identifiant **S3.01** et est daté du 3 décembre 2026; le présent rapport suit la consigne S3.03, sans prétendre que le document disponible a été officiellement révisé. Le sujet décrit une société fictive de Data Mining dont le produit porte principalement sur les services d’hébergement; les traitements de data mining ne constituent pas le cœur de l’application.
+Le cahier des charges traduit le besoin pédagogique en contraintes, fonctions attendues, critères d’acceptation et limites. Le sujet décrit une société fictive de Data Mining dont le produit porte principalement sur les services d’hébergement; les traitements de data mining ne constituent pas le cœur de l’application.
 
 ### 2.1 Contraintes techniques
 
@@ -286,7 +286,7 @@ Le chemin de démonstration visé est : navigateur → Apache/VirtualHost → PH
 
 #### 2.9.4 Logiciels du cahier des charges et correspondance avec la stack
 
-Le cahier des charges fourni dans le dépôt est identifié **S3.01**; le présent rapport suit le cadrage S3.03 demandé, sans présenter ce fichier comme une version officiellement remplacée. Le tableau fait correspondre les logiciels et services explicitement cités par ce document aux choix/configurations du projet. Les préseeds et scripts décrivent une installation reproductible prévue; ils ne constituent pas, à eux seuls, un inventaire `dpkg` de la VM actuellement utilisée. Le statut « installé prévu » signifie donc déclaré dans la configuration d'installation, tandis que « vérifié » renvoie uniquement aux contrôles ou traces effectivement mentionnés.
+Le tableau fait correspondre les logiciels et services explicitement cités par ce document aux choix/configurations du projet. Les préseeds et scripts décrivent une installation reproductible prévue; ils ne constituent pas, à eux seuls, un inventaire `dpkg` de la VM actuellement utilisée. Le statut « installé prévu » signifie donc déclaré dans la configuration d'installation, tandis que « vérifié » renvoie uniquement aux contrôles ou traces effectivement mentionnés.
 
 | Besoin/logiciel du cahier des charges | Stack retenue / paquet ou outil déclaré | Poste/rôle | Statut dans le projet |
 |---|---|---|---|
@@ -382,7 +382,7 @@ Le dépôt décrit aussi un HP EliteDesk 805 G6 utilisé ou envisagé comme hôt
 
 Les mesures externes rapportées dans `BENCHMARKS.md` comparent Nginx 1.30 et Apache 2.4.66 (event MPM) sur AWS c7i.2xlarge avec statique 10 KB et 1 000 connexions : 118 400 vs 29 750 req/s en statique, puis 9 640 vs 8 910 req/s en dynamique PHP-FPM. Cela montre uniquement que dans **ce protocole rapporté**, l'écart statique est important et l'écart PHP-FPM beaucoup plus faible. Cela ne prouve pas un résultat équivalent sous mod_php, sur la VM 2 vCPU/2 Go ou avec les routes SQL de DataMining. Les sources sont dans `BENCHMARKS.md` et doivent être vérifiées avant de présenter ces chiffres comme référence robuste.
 
-**Résultat réel SAE.** Sur `sae-server`, `apache2ctl configtest` renvoie `Syntax OK`, `apachectl -S` identifie les VHosts, Apache écoute sur 80/443 dans le diagnostic fourni et les GET HTTP `/` et `/api/offers` forcés à `100.64.0.4` donnent 200. Ces constats établissent la validité et la réponse de l'instance Apache observée; ils ne comparent pas sa performance à Nginx/Caddy. HTTPS répond également, mais la vérification stricte échoue pour la confiance de chaîne, voir le chapitre de tests.
+**Résultat réel SAE.** Sur `sae-server`, `apache2ctl configtest` renvoie `Syntax OK`, `apachectl -S` identifie les VHosts, Apache écoute sur 80/443 dans le diagnostic fourni et les GET HTTP `/` et `/api/offers` forcés à `100.64.0.4` donnent 200. Ces constats établissent la validité et la réponse de l'instance Apache observée; ils ne comparent pas sa performance à Nginx/Caddy. HTTPS répond également, mais la vérification stricte échoue pour la confiance de chaîne, voir la section 4.15.
 
 **Décision.** Conserver Apache pour compatibilité avec les VirtualHosts et règles du dépôt, sans migration de serveur Web tant qu'un benchmark même machine/même PHP/mêmes règles n'indique pas un besoin. Un protocole valide comparerait chaque serveur avec le même TLS, le même `DocumentRoot`, règles de réécriture équivalentes, PHP-FPM de même version, jeu de requêtes et connexions, avec `wrk`/`ab` contrôlé et métriques p50/p95/p99, req/s, erreurs, CPU/RAM. Ce test comparatif n'a pas été exécuté.
 
@@ -667,7 +667,7 @@ Le même document calcule des scénarios de stockage 180 jours en fonction des d
 
 ## 4. Travail réalisé
 
-Ce chapitre présente les réalisations par grands domaines, comme dans un dossier de réalisation professionnel : besoin couvert, conception et mise en œuvre, éléments de vérification, puis périmètre restant. Il décrit l’état soutenu par le dépôt et les preuves disponibles; les éléments prévus ou simulés ne sont pas présentés comme des services effectivement livrés. Le cahier des charges présent dans le dépôt porte S3.01, tandis que le rapport suit le cadrage S3.03 retenu.
+Ce chapitre présente les réalisations par grands domaines, comme dans un dossier de réalisation professionnel : besoin couvert, conception et mise en œuvre, éléments de vérification, puis périmètre restant. Il décrit l’état soutenu par le dépôt et les preuves disponibles; les éléments prévus ou simulés ne sont pas présentés comme des services effectivement livrés.
 
 ### 4.1 Machines virtuelles et environnement de travail
 
@@ -1013,7 +1013,7 @@ Les propriétés exactes (tailles, rayons, espacements et styles) sont précisé
 | Console d'administration | Favoriser lecture, repérage et prudence des actions | Tableaux lisibles, actions sensibles différenciées et confirmations explicites |
 | Documentation et contact | Faciliter recherche et compréhension | Hiérarchie des titres, alignement, liens identifiables et responsive |
 
-Le parcours de commande décrit une cible de conception; les limites fonctionnelles exposées dans les chapitres 5 et 8 demeurent prioritaires pour qualifier ce qui est réellement intégré.
+Le parcours de commande décrit une cible de conception; les limites fonctionnelles exposées dans les chapitres 4 et 5 demeurent prioritaires pour qualifier ce qui est réellement intégré.
 
 ##### 4.12.6.7 Accessibilité, responsive et performance
 
@@ -1850,13 +1850,13 @@ Cette auto-évaluation porte sur les éléments observables du dépôt et les pr
 
 Le projet est ambitieux par l’étendue des couches abordées : application, données, tests, VM et services d’exploitation. Le travail a permis de construire une base cohérente et de documenter des parcours concrets. En revanche, l’étendue a rendu nécessaire un cadrage strict : plusieurs fonctionnalités décrites dans l’environnement (paiement réel, services externes, mails automatiques) ne sont pas entièrement opérationnelles ou prouvées. Avec le recul, mieux isoler un périmètre MVP et une recette reproductible plus tôt aurait réduit le risque d’écart entre la cible documentaire et le niveau effectivement validé.
 
-Le rapport est porté par **Johan Polsinelli, Groupe 3**. La SAÉ autorise un travail individuel ou en binôme; j’ai réalisé ce projet seul.
+Le rapport est porté par **Johan Polsinelli, Groupe 3**. La SAÉ autorise un travail individuel ou en groupe; j’ai réalisé ce projet seul.
 
 ### 6.2 Détail du travail par composant
 
 | Composant | Travail réalisé / résultat | Auto-évaluation et réserve |
 |---|---|---|
-| Analyse et architecture | Cadrage, acteurs, parcours, architecture et traçabilité des exigences | Structuration utile pour expliquer le système; le cahier des charges source du dépôt porte S3.01 et n’est pas présenté comme officiellement remplacé |
+| Analyse et architecture | Cadrage, acteurs, parcours, architecture et traçabilité des exigences | Structuration utile pour expliquer le système |
 | Interface Web | Pages publiques, catalogue, connexion/inscription, dashboard, commande et administration | Parcours et composants présents; contrôle complet accessibilité/compatibilité et mutations UI vers DB réelle à finaliser |
 | Backend PHP/API | Authentification, contrôleurs, modèles, services, routes et réponses JSON | Architecture identifiable et règles centrales implémentées; revue de production et centralisation de certaines règles restent nécessaires |
 | Base de données | Schéma MariaDB/MySQL, clés, index, migrations, données de démo et contrôles SQL | Modèle suffisamment documenté; références sans FK et cohérence historique à surveiller; suite SQL nouvellement ajoutée non exécutée ici |
@@ -1899,7 +1899,7 @@ La principale leçon d’amélioration est de considérer la preuve de fonctionn
 
 ## Références et documents internes
 
-1. `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` — sujet historique présent dans le dépôt; version en décalage avec la consigne S3.03 retenue.
+1. `cahier-des-charges/Cahier_des_charges_SAE_S3.01_DataMining.md` — cahier des charges du projet.
 2. `cahier-des-charges/docs/ARCHITECTURE.md`, `STACK.md`, `BASE_DE_DONNEES.md` — architecture cible, pile et données.
 3. `projet/AUDIT_COMPLET_CONFORMITE_CAHIER_DES_CHARGES.md` et `projet/AUDIT_ARCHITECTURE_PHP.md` — audits du code et de la conformité.
 4. `projet/tests-manuels/MATRICE_EXECUTION.csv`, `MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv`, `MATRICE_COUVERTURE_RAPPORT.md` — résultats et traçabilité, avec réserves de source.
@@ -1954,7 +1954,7 @@ S303/
 └── composer.json                                    # outils de style PHP
 ```
 
-Le livrable est la **SAÉ S3.03 DataMining**. Le cahier des charges historique présent dans le dépôt porte le libellé **SAE 1.04 / S3.01 DataMining** selon ses documents. Il ne s’agit pas d’un projet de base de données « Carte Grise » : cette appellation et les tables automobile n’appartiennent pas au périmètre décrit dans ce rapport.
+Le livrable est la **SAÉ S3.03 DataMining**. Il ne s’agit pas d’un projet de base de données « Carte Grise » : cette appellation et les tables automobile n’appartiennent pas au périmètre décrit dans ce rapport.
 
 ## Annexe B — technologies utilisées
 
@@ -2079,7 +2079,7 @@ Liens internes (chemins relatifs à la racine du dépôt) :
 - [Plan de tests manuels](tests-manuels/PLAN_TESTS_MANUELS.md), [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv), [matrice de traçabilité](tests-manuels/MATRICE_TRACABILITE_CAHIER_DES_CHARGES.csv).
 - Compléments documentaires : annexe F (preuves terminal), annexe G (index des documents), annexe H (volume par langage).
 
-La bibliographie complète et les sources Web consultées sont listées dans la section « Références et documents internes » qui précède les annexes. Les recommandations externes y sont séparées des résultats réellement observés dans DataMining. Les mentions « SAE 1.04 », « S3.01 » dans certains fichiers source sont un héritage documentaire du dépôt; elles ne transforment pas ce rapport S3.03 en projet Carte Grise.
+La bibliographie complète et les sources Web consultées sont listées dans la section « Références et documents internes » qui précède les annexes. Les recommandations externes y sont séparées des résultats réellement observés dans DataMining.
 
 ## Annexe E — dictionnaire complet de la base de données
 
@@ -2304,3 +2304,4 @@ Ces licences ne s’étendent pas automatiquement aux dépendances, citations, i
 
 **Fin du rapport de SAÉ S3.03 — Société DataMining.**
 Document de synthèse académique; les matrices et preuves sources du dépôt restent les références détaillées pour la reproduction des tests.
+étaillées pour la reproduction des tests.
