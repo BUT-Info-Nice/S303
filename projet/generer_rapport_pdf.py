@@ -203,6 +203,8 @@ def make_styles():
         from reportlab.pdfbase.ttfonts import TTFont
         pdfmetrics.registerFont(TTFont("DejaVu", regular))
         pdfmetrics.registerFont(TTFont("DejaVu-Bold", bold))
+        pdfmetrics.registerFontFamily("DejaVu", normal="DejaVu", bold="DejaVu-Bold",
+                                       italic="DejaVu", boldItalic="DejaVu-Bold")
         mono_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
         if Path(mono_path).exists():
             pdfmetrics.registerFont(TTFont("DejaVuMono", mono_path))
