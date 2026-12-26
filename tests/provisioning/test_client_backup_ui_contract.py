@@ -188,6 +188,31 @@ class SurfaceTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.page_js)
 
 
+class MeasureToolTests(unittest.TestCase):
+    """L'outil de relevé appelle le même point d'entrée que la page, pas un raccourci."""
+
+    def setUp(self) -> None:
+        self.source = (ROOT / "projet/tests-manuels/relever-espace-sauvegarde.sh").read_text(encoding="utf-8")
+
+    def test_it_calls_the_helper_as_the_web_server_does(self):
+        self.assertIn('sudo -u www-data sudo -n "$HELPER"', self.source)
+
+    def test_it_sends_the_same_payload_as_the_controller(self):
+        self.assertIn('"kind":"backup-space"', self.source)
+        self.assertIn('"client_id":$1', self.source)
+        self.assertIn('"service_id":$2', self.source)
+
+    def test_it_is_read_only(self):
+        # Aucune écriture : ni provisioning, ni suppression, ni quota.
+        for forbidden in ('"kind":"hosting"', '"kind":"mailbox"', '"kind":"suspension"',
+                          'rm -rf', 'setquota'):
+            self.assertNotIn(forbidden, self.source)
+
+    def test_it_refuses_non_numeric_ids(self):
+        self.assertIn('identifiant client numérique attendu', self.source)
+        self.assertIn('identifiant service numérique attendu', self.source)
+
+
 class PhpTestRegistrationTests(unittest.TestCase):
     def test_the_php_contract_test_runs_in_the_suite(self):
         self.assertIn("require __DIR__ . '/BackupSpaceTest.php';", RUNNER.read_text(encoding="utf-8"))
