@@ -1762,17 +1762,66 @@ Les deux études précédentes (restauration, planification) ont fermé quatre c
 | Espace de sauvegarde par client, lecture par le client | **mesuré sur l'hôte** | canari `9096/7022` (label `canari18-1635`) : `read-only 0555/0440`, lecture SFTP de l'instantané daté |
 | Rétention de 180 jours | **mesuré en simulation** | 181 jours purgé, 179 conservé, `latest` repointé |
 | Restauration du dump dans un isolat | **mesuré le 26/12/2026** | 13 tables dans `datamining`, sentinelle intacte, copie identique, service actif non touché (§4.15.8) |
-| Restitution de fichiers à un client | **outillée, non mesurée** | `tests/provisioning/restore_client_files.sh` : lecture de l'instantané, cible refusée sous `/var/www/sae`, comparaison par SHA-256, modes et liens ; contrat de source vert, exécution sur l'hôte à faire (§4.15.10) |
+| Restitution de fichiers à un client | **mesurée le 26/12/2026** | outil `restore_client_files.sh` exercé sur `saec9096s7022` : 1 fichier, 8 223 octets, empreintes du service identiques avant/après, trois refus éprouvés (§4.15.10) |
 | Retour arrière réel (remplacer `/var/www/sae` ou la base active) | **non conçu** | aucune procédure, aucun essai |
 | Six mois réellement écoulés | **non prouvé** | rétention éprouvée par `mtime` injectés, pas par un historique |
 | Intégrité dans le temps (empreintes signées, copie hors site) | **absent** | aucune signature, aucune duplication hors de la machine |
 | Supervision : un échec de dump ou de cron alerte quelqu'un | **non prouvé** | rien dans le dépôt ne remonte une alerte ; la détection repose sur la lecture humaine |
 
-**Ce que ce tableau dit en une phrase.** La chaîne est solide de la copie jusqu'à l'import de contrôle, et la restitution vient d'être outillée : on sait prouver qu'une sauvegarde existe, qu'elle est lisible par son destinataire, qu'elle se conserve et qu'elle s'importe dans un isolat ; on sait désormais extraire une copie fidèle des fichiers d'un client, sans l'avoir encore mesuré sur l'hôte ; on ne sait toujours pas revenir en arrière sur le service actif.
+**Ce que ce tableau dit en une phrase.** La chaîne est solide de la copie jusqu'à l'import de contrôle, et la restitution vient d'être outillée : on sait prouver qu'une sauvegarde existe, qu'elle est lisible par son destinataire, qu'elle se conserve et qu'elle s'importe dans un isolat ; on sait désormais extraire une copie fidèle des fichiers d'un client sans toucher au site, et le mesurer ; on ne sait toujours pas remettre ces fichiers en place de façon outillée, ni revenir en arrière sur le service actif.
 
 **Pourquoi ce découpage est assumé.** Chaque maillon coûteux a été choisi en fonction du risque réel : la *copie* évite la perte silencieuse, la *rétention* évite la perte différée, la *restauration en isolat* évite le faux vert d'un dump illisible. La *restitution* n'a pas été improvisée parce qu'elle est destructive par nature et qu'elle demande une conception (choix de la version, confirmation, journal) — l'écrire à moitié serait pire que l'absence, puisque le client croirait pouvoir revenir en arrière.
 
 **Ce que ce bilan n'est pas.** Ce n'est pas une conformité : aucune exigence ne s'y trouve « validée » par cette seule section, chaque ligne renvoie à une mesure ou à une absence. Ce n'est pas non plus une garantie dans le temps : une mesure datée du 26/12/2026 ne dit rien du comportement du même dispositif dans trois mois, et rien ici n'alerte si le cron s'arrête.
+
+#### 4.15.10 Étude de cas — restitution des fichiers : du geste non outillé au geste prouvé
+
+Le §4.15.9 laissait une ligne « absent » : la restitution des fichiers d'un client. Ce n'était pas un oubli de documentation, c'était une capacité manquante — le script de restauration comparait une arborescence temporaire, il ne restituait rien. Cette section décrit l'outil écrit pour combler l'écart, et la mesure faite sur `sae-server` le 26/12/2026.
+
+**Situation.** Le client dispose de deux accès SFTP : le sien, confiné à son répertoire publié, et celui de son compte de sauvegarde `…b`, en lecture seule sur ses instantanés. Rien n'empêchait donc un client de télécharger un fichier de la veille et de le redéposer — mais c'était une manipulation manuelle, sans vérification d'intégrité, sans trace, et sans garde contre un écrasement partiel. Côté exploitant, il n'existait aucune commande : pour rendre un fichier, il fallait improviser un `cp` depuis un instantané en `0440`.
+
+**Ce qui a été outillé.** `tests/provisioning/restore_client_files.sh` fait trois choses et en refuse une quatrième :
+
+| Geste | Comportement, et garde associée |
+|---|---|
+| Lire | instantané `/var/backups/sae/clients/<compte>/<date ou latest>` ; refus si le chemin résolu (`readlink -f`) sort de l'espace du client, y compris par lien symbolique |
+| Copier | dans un répertoire cible **absent**, en `cp -a` : modes et liens préservés, donc cible en `0440`/`0555` |
+| Vérifier | comparaison de chaque entrée par type, mode et SHA-256, liens comparés à leur cible ; échec à la moindre différence |
+| Refuser | cible sous `/var/www/sae`, dans l'espace de sauvegarde, à la racine, ou déjà existante — rien n'est écrasé |
+| (Ne pas faire) | remettre les fichiers en place : c'est une décision d'exploitant, pas un bouton |
+
+Le contrat de source (`tests/provisioning/test_client_file_restore_contract.py`, sept contrôles) fige ces gardes : chemins de production écrits en dur, refus d'écriture dans l'arborescence de service, confinement de l'instantané, vérification par empreintes, refus des entrées libres, absence de raccourci destructif (`rsync --delete`, `rm -rf`, `chown -R`).
+
+**La mesure, le 26/12/2026.** Client `saec9096s7022` (celui du canari `canari19-1715`), instantané `2026-12-26` :
+
+| Relevé | Valeur |
+|---|---|
+| Contenu de l'instantané | 1 fichier, 0 lien symbolique, 8 223 octets |
+| Restitution | `PASS : empreintes, modes et liens identiques (1 fichier(s), 0 lien(s), 8223 octets)` |
+| Instantané | `PASS : instantané non modifié` |
+| Cible | `PASS : cible hors de /var/www/sae et hors de /var/backups/sae/clients` |
+| **Empreinte du service avant** | `fb8c9e9d481ccb8f8b8cca5c71be5306fab585754774105ce20e792d5f6803a1` |
+| **Empreinte du service après** | `fb8c9e9d481ccb8f8b8cca5c71be5306fab585754774105ce20e792d5f6803a1` |
+
+Les deux empreintes sont **identiques** : c'est le contrôle externe, celui qui ne demande rien au script. Sans lui, le `PASS` du script dirait seulement que le script est content de lui-même.
+
+**Les trois refus, qui comptent autant.** Chacun a été déclenché et a rendu exactement son message :
+
+```text
+ERREUR: cible refusée : /var/www/sae/tenants/saec9096s7022/public est sous l'arborescence de service (/var/www/sae).
+ERREUR: cible déjà existante : /var/tmp/restitution-saec9096s7022 (donner un répertoire absent, rien n'est écrasé).
+ERREUR: le chemin de l'instantané n'est pas un répertoire.
+```
+
+Une restitution qui écraserait le site en production n'est pas une restitution, c'est une panne avec un fichier à l'heure. Le refus est donc la partie la plus importante de l'outil, et il est éprouvé plutôt que supposé.
+
+**Le piège de la commande, qui est une leçon à part.** La première vérification lancée, `sudo ls -d /var/backups/sae/clients/*/`, a répondu `Aucun fichier ou dossier de ce type` — alors que le client existait, comme l'a montré la ligne suivante. Explication : le glob est développé par le **shell de l'utilisateur**, avant `sudo` ; `sae` n'a pas le droit de parcourir `/var/backups/sae` (root, `0700`), donc le motif n'est jamais développé et `sudo ls` reçoit un chemin littéral inexistant. La bonne forme est `sudo bash -c 'ls -d /var/backups/sae/clients/*/'`, où le glob est développé par le shell root. Ce détail vaut d'être retenu : une commande qui a l'air de dire « il n'y a rien » peut dire seulement « je n'ai pas le droit de regarder ».
+
+**Ce que cette mesure établit.** Un instantané de client réel se relit, une copie fidèle en est extraite hors du service, l'instantané n'est pas modifié, le site en production n'est pas touché (empreintes identiques), et les gardes d'écrasement fonctionnent.
+
+**Ce qu'elle n'établit pas.** (1) Elle a porté sur **un seul fichier de 8 223 octets** : les arborescences profondes et les liens symboliques ont été éprouvés sur une arborescence synthétique, pas sur l'hôte. (2) La **remise en place** des fichiers sur le site n'est ni outillée ni mesurée : elle reste un geste d'exploitant, à documenter si elle doit devenir reproductible. (3) Rien n'est proposé au client : pas de bouton, pas de route, pas de sélection de version — la restitution est une opération privilégiée. (4) Aucune comparaison n'est faite avec l'état courant du site pour proposer « le fichier de la veille plutôt que celui d'aujourd'hui » : l'exploitant choisit à la main. (5) Un seul client, un seul instantané, une seule machine.
+
+**Conséquences dans les documents.** La ligne « restitution de fichiers » du §4.15.9 passe de « outillée, non mesurée » à « mesurée » ; le suivi de provisionnement gagne le cas **PROV-63** ; la matrice de couverture renvoie à cette section.
 
 ### 4.16 Cybersécurité — analyse, corrections et risques résiduels
 
@@ -2971,6 +3020,51 @@ déc. 26 03:00:01 sae-server CRON[2785]: (root) CMD (/usr/local/sbin/sae-backup.
 ```
 
 `grep sae-backup /var/log/syslog` confirme les passages des 25 et 26, et montre au passage trois essais de restauration le 24/12 (`sae-backup-restore-test-116830-15252`, `-120884-1799`, `-125326-18191`) — qui, eux, portent bien le suffixe aléatoire du script actuel.
+
+### F.5 Transcriptions de l'étude de cas restitution des fichiers (26/12/2026)
+
+Sorties conservées telles quelles pour la section 4.15.10 (machine `sae-server`, client `saec9096s7022`, instantané `2026-12-26`).
+
+Vérifications préalables, empreinte du service avant, puis restitution :
+
+```text
+$ sudo ls -d /var/backups/sae/clients/*/
+ls: impossible d'accéder à '/var/backups/sae/clients/*/': Aucun fichier ou dossier de ce type
+$ sudo readlink -f /var/backups/sae/clients/saec9096s7022/latest
+/var/backups/sae/clients/saec9096s7022/2026-12-26
+$ sudo bash -c 'find /var/www/sae/tenants/saec9096s7022 -type f -exec sha256sum {} + | LC_ALL=C sort | sha256sum'
+fb8c9e9d481ccb8f8b8cca5c71be5306fab585754774105ce20e792d5f6803a1  -
+
+$ sudo bash tests/provisioning/restore_client_files.sh saec9096s7022 latest /var/tmp/restitution-saec9096s7022
+Instantané : /var/backups/sae/clients/saec9096s7022/2026-12-26
+Client : saec9096s7022
+Cible : /var/tmp/restitution-saec9096s7022
+Contenu lu : 1 fichier(s), 0 lien(s), 8223 octets
+PASS : empreintes, modes et liens identiques (1 fichier(s), 0 lien(s), 8223 octets)
+PASS : instantané non modifié (lecture seule, hors de l'arborescence de service)
+PASS : cible hors de /var/www/sae et hors de /var/backups/sae/clients
+Restitution terminée dans /var/tmp/restitution-saec9096s7022. Remettre les fichiers en place reste une décision d'exploitant.
+```
+
+Le premier `ls` échoue parce que le glob est développé par le shell de l'utilisateur `sae`, qui ne peut pas parcourir `/var/backups/sae` (`0700` root) : `sudo` reçoit le motif littéral. Le client existait pourtant, comme le montre le `readlink -f` de la ligne suivante.
+
+Les trois refus, exécutés à la suite :
+
+```text
+$ sudo bash tests/provisioning/restore_client_files.sh saec9096s7022 latest /var/www/sae/tenants/saec9096s7022/public
+ERREUR: cible refusée : /var/www/sae/tenants/saec9096s7022/public est sous l'arborescence de service (/var/www/sae).
+$ sudo bash tests/provisioning/restore_client_files.sh saec9096s7022 latest /var/tmp/restitution-saec9096s7022
+ERREUR: cible déjà existante : /var/tmp/restitution-saec9096s7022 (donner un répertoire absent, rien n'est écrasé).
+$ sudo bash tests/provisioning/restore_client_files.sh saec9096s7022 2000-01-01 /var/tmp/rest_vide
+ERREUR: le chemin de l'instantané n'est pas un répertoire.
+```
+
+Contrôle externe après coup — l'empreinte du service est inchangée :
+
+```text
+$ sudo bash -c 'find /var/www/sae/tenants/saec9096s7022 -type f -exec sha256sum {} + | LC_ALL=C sort | sha256sum'
+fb8c9e9d481ccb8f8b8cca5c71be5306fab585754774105ce20e792d5f6803a1  -
+```
 
 ## Annexe G — index des documents du projet
 
