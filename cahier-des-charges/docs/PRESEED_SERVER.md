@@ -429,6 +429,9 @@ ssh -G sae-server-ts-userspace | grep -iE '^(hostname|port|proxycommand|proxyjum
 
 ## Démarrage bloqué par VT-x
 
+> Fiche dédiée, plus directe : [`FICHE_VIRTUALBOX_VTX.md`](FICHE_VIRTUALBOX_VTX.md)
+> (les deux causes, la réparation en une commande, les pièges, la liste de contrôle).
+
 L'erreur `VT-x is being used by another hypervisor` signifie qu'un autre
 hyperviseur utilise déjà la virtualisation matérielle : KVM/QEMU, VMware,
 Hyper-V, WSL2 ou une autre VM. Le script conserve la VM et la reprend au
