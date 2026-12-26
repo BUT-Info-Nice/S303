@@ -489,6 +489,12 @@ lsmod | grep -E '^kvm'             # doit ne rien afficher
 Un message `Module kvm_intel is in use` signifie qu'une VM ou un service tourne
 encore : reprendre à l'étape 1.
 
+Deux sorties ne prouvent pas que VT-x est libre, et il ne faut pas s'y arrêter :
+un compteur d'usage à `0` (`kvm_intel 417792 0`) et un `fuser` silencieux. Un
+module simplement chargé suffit à produire `VERR_VMX_IN_VMX_ROOT_MODE` ; c'est le
+déchargement, puis le démarrage réussi, qui tranchent. De même, `virsh list
+--all` vide autorise à arrêter `libvirtd` sans rien perdre.
+
 4. Rendre la libération permanente, si VirtualBox doit rester l'hyperviseur de
 référence :
 

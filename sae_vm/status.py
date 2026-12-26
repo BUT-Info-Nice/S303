@@ -99,16 +99,19 @@ def parse_forwarding(output: str) -> dict[str, int]:
 def kvm_warning(modules: str) -> str | None:
     """Avertissement si un hyperviseur concurrent tient VT-x, sinon None.
 
-    Sur un hôte Linux, `kvm_intel`/`kvm_amd` chargés suffisent à empêcher
-    VirtualBox de démarrer une VM (`VERR_VMX_IN_VMX_ROOT_MODE`). Le message ne dit
-    pas quoi faire à la place de l'utilisateur ; il nomme la cause.
+    Sur un hôte Linux, `kvm_intel`/`kvm_amd` chargés suffisent à expliquer
+    `VERR_VMX_IN_VMX_ROOT_MODE`, même quand aucune VM KVM ne tourne : un compteur
+    d'usage à 0 ne prouve donc pas que VT-x est libre. Le message ne dit pas quoi
+    faire à la place de l'utilisateur ; il nomme la cause et la commande de
+    libération.
     """
     loaded = {line.split()[0] for line in modules.splitlines() if line.strip()}
     for module in ("kvm_intel", "kvm_amd"):
         if module in loaded:
             return (f"{module} est chargé : VT-x est tenu par KVM, VirtualBox ne peut pas "
-                    "démarrer de VM tant qu'il l'est (arrêter libvirt, ou décharger les "
-                    "modules kvm). Les VM déjà lancées continuent de tourner.")
+                    "démarrer de VM tant qu'il l'est — même sans VM KVM lancée. Arrêter "
+                    f"libvirt, puis : sudo modprobe -r {module} kvm. Les VM déjà lancées "
+                    "continuent de tourner.")
     return None
 
 

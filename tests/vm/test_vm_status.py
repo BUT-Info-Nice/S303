@@ -192,6 +192,14 @@ class KvmWarningTests(unittest.TestCase):
     def test_amd_module_is_reported_too(self):
         self.assertIn("kvm_amd", kvm_warning("kvm_amd 200704 0 - Live 0x0\n"))
 
+    def test_the_warning_says_an_unused_module_is_enough(self):
+        # Sortie réelle d'un hôte où kvm_intel n'a aucun VM KVM : compteur 0, et
+        # pourtant VirtualBox renvoie VERR_VMX_IN_VMX_ROOT_MODE.
+        modules = "kvm_intel 417792 0\nkvm 1409024 1 kvm_intel\n"
+        warning = kvm_warning(modules)
+        self.assertIn("même sans VM KVM lancée", warning)
+        self.assertIn("sudo modprobe -r kvm_intel kvm", warning)
+
     def test_an_host_without_kvm_is_quiet(self):
         self.assertIsNone(kvm_warning("vboxdrv 561152 9 - Live 0x0\nnvidia 12345 0 - Live 0x0\n"))
         self.assertIsNone(kvm_warning(""))
