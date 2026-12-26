@@ -151,8 +151,10 @@ Gravités d’anomalie :
 | Domaine pris | `test-pris.fr`, à enregistrer en base avant le test |
 | Domaine invalide | `test.invalid` |
 | Offre HW-S | `hw-s`, 5,00 € HT/mois |
-| Offre M | `m`, 20,00 € HT/mois |
-| Offre XXL | `xxl`, 100,00 € HT/mois |
+| Offre HW-L | `hw-l`, 10,00 € HT/mois |
+| Offre HW-X | `hw-x`, 20,00 € HT/mois |
+| Offre HW-XL | `hw-xl`, 50,00 € HT/mois |
+| Offre HW-XXL | `hw-xxl`, 100,00 € HT/mois |
 | Serveur SD-S | `sd-s`, 200,00 € HT/mois |
 | Base de données | `base`, 10,00 € HT/mois |
 | Domaine | `domaine`, 10,00 € HT/an |
@@ -245,7 +247,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 | ID | Page et priorité | Étapes manuelles spécifiques | Résultat attendu |
 |---|---|---|---|
-| PAGE-01 | Accueil — P1 | Avec l’API nominale, relever les cartes (identifiants `hw-s`, `xxl`, `sd-x`), prix HT, périodes, caractéristiques et statistiques; suivre les deux CTA du hero et les CTA de chaque carte. Sur recette, répéter API en erreur et liste vide. Vérifier la carte de sauvegarde présentée comme information statique. | Les seules offres retournées sont celles attendues; aucune valeur manquante n’est inventée; CTA destination exacte et aucune commande créée. Erreur/vide remplacent proprement les cartes/statistiques. |
+| PAGE-01 | Accueil — P1 | Avec l’API nominale, relever les cartes (identifiants `hw-s`, `hw-xxl`, `sd-x`), prix HT, périodes, caractéristiques et statistiques; suivre les deux CTA du hero et les CTA de chaque carte. Sur recette, répéter API en erreur et liste vide. Vérifier la carte de sauvegarde présentée comme information statique. | Les seules offres retournées sont celles attendues; aucune valeur manquante n’est inventée; CTA destination exacte et aucune commande créée. Erreur/vide remplacent proprement les cartes/statistiques. |
 | PAGE-02 | Offres / Tarification — P1 | Vérifier cartes mises en avant, tableau et catégories; comparer chaque cellule au JSON `GET /api/offers`; vérifier unités HT/mois ou HT/an, mention TVA, liens Choisir/CTA; tester offres manquantes/inactives et API indisponible sur recette. | Le tableau représente les offres admissibles sans doublon/valeur `undefined`; tarifs et périodicités concordent avec l’API; CTA aboutit à la destination prévue sans panier/commande cachés. |
 | PAGE-03 | Serveurs dédiés — P1 | Comparer la grille à `GET /api/offers` filtré `type=serveur`; vérifier ressources nulles affichées « Non renseigné »; ouvrir Configurer pour chaque offre, vérifier le nom dans la modale; essayer Annuler, clic sur le fond, Échap, puis Continuer. Tester liste vide et erreur API sur recette. | Aucune offre non serveur; nom et ressources correspondent à l’API; les trois fermetures ferment sans navigation; Continuer mène à Connexion; aucune configuration n’est enregistrée/transmise. Erreur/vide lisible. |
 | PAGE-04 | Domaines & mail — P1 | Comparer le prix/période de domaine à l’API; soumettre champ vide, espaces, domaine valide libre, domaine déjà présent, extension invalide, caractères spéciaux et charge de test (`<script>`, SQL inerte) sur recette; observer bouton pendant la requête; simuler API en erreur et tarif absent. | Message distinct pour entrée vide, disponible, pris, invalide et erreur; bouton désactivé pendant l’appel puis réactivé; texte d’entrée rendu comme texte, jamais exécuté; le résultat local ne prétend pas vérifier un registre externe ni réserver un domaine. |
@@ -477,6 +479,14 @@ Depuis le 26/12/2026, les deux écarts constatés à la première exécution son
 | ADMIN-14 | P1 | Contrôle du mailing de masse | Signaler ou bloquer une campagne. | L’administrateur est alerté et peut bloquer l’envoi. |
 | ADMIN-15 | P1 | Supervision des bases | Consulter les bases clients et leur état. | Les informations affichées correspondent aux bases réelles. |
 | ADMIN-16 | P2 | Traçabilité des actions | Effectuer une action administrative sensible. | Un journal horodaté identifie l’action et son auteur. |
+
+**Exécution automatisée :** `python3 tests/browser/run_admin_suite.py` (tous les cas), `--from ADMIN-07`, `--tests ADMIN-12
+ADMIN-15`, ou `--self-check` (contrôle documentaire sans navigateur). La suite sert la console depuis un serveur statique
+local, avec l’API entièrement simulée : elle charge `projet/front/admin/index.html` et `factures.html`, deux copies HTML
+**générées** depuis les vues PHP (`admin.php`, `admin-factures.php`) par `python3 tests/browser/generer_admin_statique.py`.
+Ce générateur vérifie aussi que chaque identifiant DOM utilisé par `admin.js`/`factures.js` existe dans la page ; le
+contrôle est rejoué par `./test_all.sh`. Conséquence : un scénario ADMIN validé ici démontre le comportement de
+l’interface et des appels d’API, pas la persistance réelle (les réponses sont des fixtures).
 
 ### 7.11 Messagerie, quotas et sauvegardes — MAIL/BACKUP
 

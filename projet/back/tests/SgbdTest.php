@@ -69,8 +69,35 @@ class SgbdTest extends TestCase
         $pgsql = $this->offersFrom(__DIR__ . '/../config/database.pgsql.sql');
 
         $this->assertSame(array_keys($mysql), array_keys($pgsql), 'mêmes offres dans les deux schémas');
-        $this->assertCount(10, $mysql, 'catalogue : 10 offres (9 + déclinaison PostgreSQL)');
+        $this->assertCount(12, $mysql, 'catalogue : 12 offres (11 références du cahier §4.1 + mailing)');
         $this->assertFalse(isset($mysql['base']), 'l’offre générique `base` est supprimée du seed');
+        $this->assertFalse(isset($mysql['m']) || isset($mysql['xxl']), 'identifiants historiques `m`/`xxl` remplacés');
+
+        // Cahier des charges §4.1 : les cinq espaces web, leurs quotas et leurs prix HT.
+        $espaces = [
+            'hw-s' => ['HW-S', '5.00', '10', '3'],
+            'hw-l' => ['HW-L', '10.00', '50', '10'],
+            'hw-x' => ['HW-X', '20.00', '100', '30'],
+            'hw-xl' => ['HW-XL', '50.00', '500', '100'],
+            'hw-xxl' => ['HW-XXL', '100.00', '1000', '200'],
+        ];
+        foreach ($espaces as $offerId => [$nom, $prix, $espace, $courriels]) {
+            foreach (['mysql' => $mysql, 'pgsql' => $pgsql] as $schema => $offers) {
+                $this->assertArrayHasKey($offerId, $offers, $offerId . ' présent dans le seed ' . $schema);
+                $this->assertSame('espace', $offers[$offerId]['type'], $offerId . ' : type espace');
+                $this->assertSame($nom, $offers[$offerId]['nom'], $offerId . ' : nom commercial du cahier');
+                $this->assertSame($prix, $offers[$offerId]['prix_ht'], $offerId . ' : prix HT du cahier');
+                $this->assertSame('mensuel', $offers[$offerId]['periode'], $offerId . ' : période mensuelle');
+                $this->assertSame($espace, $offers[$offerId]['espace_mo'], $offerId . ' : quota d’espace (Mo)');
+                $this->assertSame($courriels, $offers[$offerId]['courriels'], $offerId . ' : boîtes mail incluses');
+            }
+            $this->assertSame($mysql[$offerId], $pgsql[$offerId], $offerId . ' : ligne identique dans les deux schémas');
+        }
+
+        // Les autres références du cahier des charges restent présentes.
+        foreach (['sd-s', 'sd-l', 'sd-x', 'domaine'] as $offerId) {
+            $this->assertArrayHasKey($offerId, $mysql, $offerId . ' présent au catalogue');
+        }
 
         foreach (['sgbd-msql' => 'mysql', 'sgbd-pgsql' => 'pgsql'] as $offerId => $engine) {
             $this->assertArrayHasKey($offerId, $mysql, 'offre « ' . $offerId . ' » présente dans le seed MySQL');
@@ -121,7 +148,7 @@ class SgbdTest extends TestCase
     /**
      * Offres de démonstration lues dans un script de schéma, sans connexion.
      *
-     * @return array<string, array{type: string, nom: string, prix_ht: string, periode: string, bases: string}>
+     * @return array<string, array{type: string, nom: string, prix_ht: string, periode: string, espace_mo: string, courriels: string, bases: string}>
      */
     private function offersFrom(string $path): array
     {
@@ -137,6 +164,8 @@ class SgbdTest extends TestCase
                 'nom' => $match[3],
                 'prix_ht' => $match[5],
                 'periode' => $match[6],
+                'espace_mo' => $match[7],
+                'courriels' => $match[8],
                 'bases' => $match[9],
             ];
         }

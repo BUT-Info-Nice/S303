@@ -36,16 +36,16 @@ HOME_OFFERS = {
         "featured": False,
         "description": "Espace web de base",
     },
-    "xxl": {
-        "name": "XXL",
+    "hw-xxl": {
+        "name": "HW-XXL",
         "type": "espace",
         "price": 100,
         "period": "mensuel",
         "espace_mo": 1000,
         "courriels": 200,
-        "bases": 5,
+        "bases": 0,
         "featured": True,
-        "description": "Espace web haute capacité",
+        "description": "Espace web 1000 Mo · 200 boîtes mail · 1 domaine",
     },
     "sd-x": {
         "name": "SD-X",

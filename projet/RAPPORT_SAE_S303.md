@@ -213,7 +213,7 @@ Le rapport, le code, le schéma SQL/migrations, les scripts VM, les diagrammes, 
 
 ### 2.7 Catalogue cible et règles métier principales
 
-Les références et montants ci-dessous reprennent le catalogue décrit par le cahier des charges présent dans le dépôt. Ils sont des **exigences de cadrage**, pas une vérification que les données du catalogue livré sont identiques.
+Les références et montants ci-dessous reprennent le catalogue décrit par le cahier des charges présent dans le dépôt. Ils sont des **exigences de cadrage** ; la colonne de droite du tableau de livraison (§4.5 et `back/config/database.sql`) indique, elle, ce qui est réellement dans le seed.
 
 | Référence | Service cible | Caractéristiques du sujet | Tarif cible |
 |---|---|---|---:|
@@ -228,6 +228,8 @@ Les références et montants ci-dessous reprennent le catalogue décrit par le c
 | SD-X | Serveur dédié | 8 cœurs / 64 Go RAM | 400 €/mois |
 | DD | Domaine | .fr, .com ou .eu | 10 €/an |
 | Mailing | Campagne | Facturation par paquet de 1 000 messages | Tarif à définir selon le sujet/catalogue |
+
+**Catalogue livré depuis le 26/12/2026.** Le seed contient les onze références du sujet — `hw-s`, `hw-l`, `hw-x`, `hw-xl`, `hw-xxl` (10/50/100/500/1000 Mo, 3/10/30/100/200 boîtes, 5/10/20/50/100 € HT), `sgbd-msql` et `sgbd-pgsql` (10 €/mois), `sd-s`/`sd-l`/`sd-x` (200/300/400 €), `domaine` (10 €/an) — plus le mailing par lot de 1000 (`mail-lot`, 5 €). Les identifiants historiques `m` et `xxl` ont été remplacés par `hw-x` et `hw-xxl`, avec reprise des services, lignes de commande et lignes de facture par la migration `2026-12-26-hw-offers`. Deux réserves subsistent : le « 1 domaine inclus » n’est pas représenté par une colonne de quota (le domaine reste une offre séparée à 10 €/an) et le prix du lot de 1000 mails n’est pas chiffré par le sujet.
 
 Les règles associées au sujet précisent : tarifs affichés hors taxe; TVA de 20 % à présenter sur la facture globale; première commande avec facturation de la période initiale d'hébergement et de boîtes et réservation annuelle du domaine; facture périodique mensuelle ou annuelle selon le service; relance d'un impayé au-delà d'un mois de l'émission, puis suspension au troisième rappel selon le scénario spécifié. Les quotas indiqués sont un maximum de 5 Mo par mail et 1 Go par boîte. Ces règles doivent être testées à partir d'un cas attendu et d'un résultat réel; leur présence dans le cahier des charges ne prouve pas leur application dans la base ou sur le serveur.
 
@@ -703,6 +705,8 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 **Choix initial.** Le sujet propose MySQL ou PostgreSQL comme choix de SGBD. J’ai retenu MariaDB, compatible avec le pilote MySQL utilisé par l’application. Le schéma et les migrations sont écrits pour MariaDB/MySQL, l’application se connecte avec PDO, et les scripts serveur du dépôt prévoient phpMyAdmin. Les clients MariaDB/PostgreSQL du preseed client sont des outils distincts et ne rendent pas, à eux seuls, le backend compatible avec ces deux moteurs.
 
+**Catalogue livré.** Le seed contient les onze références du cahier §4.1 plus le mailing par lot (`mail-lot`) : `hw-s`, `hw-l`, `hw-x`, `hw-xl`, `hw-xxl` (10/50/100/500/1000 Mo, 3/10/30/100/200 boîtes, 5/10/20/50/100 € HT), `sgbd-msql`, `sgbd-pgsql`, `sd-s`, `sd-l`, `sd-x`, `domaine`. Les identifiants historiques `m` et `xxl` sont repris par `hw-x` et `hw-xxl` (migration `2026-12-26-hw-offers`).
+
 **Ajout du 26/12/2026 — le moteur devient un choix de configuration.** Pour ne pas figer le projet sur un DSN `mysql:`, l’accès aux données passe désormais par un **pseudo-ORM maison** (§4.6.1) et par la variable `DB_DRIVER` :
 - `DB_DRIVER=mysql` (défaut) : DSN `mysql:`, port 3306, schéma `back/config/database.sql` ;
 - `DB_DRIVER=pgsql` (alias `postgres`, `postgresql`) : DSN `pgsql:`, port 5432, schéma équivalent `back/config/database.pgsql.sql` (mêmes 13 tables, mêmes colonnes, mêmes données de démonstration).
@@ -745,7 +749,7 @@ Le DDL déclare huit clés étrangères. Il ne crée pas de tables séparées po
 
 **Fonctions couvertes.** Le code comprend catalogue, authentification/session, espace client, panier, commandes, facturation PDF, vues d’administration, audit et centre de notifications. Les factures sont produites via TCPDF ou un chemin de repli limité selon la configuration. Le paiement est simulé. Les notifications peuvent être enregistrées en base et consultées dans l’application; elles ne déclenchent pas de courriel SMTP actuellement.
 
-**Contrôles et tests.** Le dépôt fournit des tests d’API, d’intégration/contrat, de provisioning et des recettes navigateur. La matrice compile plusieurs générations et environnements; une partie des essais d’administration est mockée. Les résultats rapportés doivent donc être associés à leur date, commit et nature de test, pas considérés comme une validation globale du HEAD courant.
+**Contrôles et tests.** Le dépôt fournit des tests d’API, d’intégration/contrat, de provisioning et des recettes navigateur. La matrice compile plusieurs générations et environnements; une partie des essais d’administration est mockée : la suite ADMIN charge `projet/front/admin/index.html` (copie générée des vues PHP par `tests/browser/generer_admin_statique.py`) et simule `/api/admin/*` par des fixtures. Les résultats rapportés doivent donc être associés à leur date, commit et nature de test, pas considérés comme une validation globale du HEAD courant.
 
 **Limites et qualité.** L’audit identifie une séparation MVC perfectible, du SQL encore directement présent dans certains contrôleurs et des effets système qui restent simulés ou limités. `Provisionner` peut inscrire un service applicatif en base sans constituer à lui seul la création effective d’un compte Linux, d’un VirtualHost, d’un DNS, d’une boîte mail ou d’une sauvegarde. Les interfaces et parcours sont détaillés en section 4.13; l’architecture et le modèle sont exposés en section 4.12.
 
@@ -1365,7 +1369,7 @@ Dans les captures fournies, la commande `python3 -m unittest discover -s tests/p
 
 La matrice d'exécution contient 217 entrées : 212 marquées `Réussi` et 5 marquées `À exécuter` (SGBD-01 à SGBD-05, créées le 26/12/2026 avec les deux déclinaisons SGBD du catalogue et la migration d’un schéma legacy). Ces résultats proviennent de plusieurs dates, outils et contextes. Elle recense notamment des cas de site et navigation, API, authentification, panier/commande, facture, console admin, responsive, mail et sauvegarde. Certaines exécutions ont été faites avec Playwright, d'autres avec tests PHP/Python, des jeux simulés, des environnements Docker ou des vérifications manuelles. Cette diversité est utile, mais le statut uniformisé « Réussi » masque la nature de la preuve si on ne lit pas les colonnes `Resultat_reel` et `Anomalie`.
 
-Exemples de réserves consignées : la console admin comporte des scénarios simulés; des en-têtes de sécurité apparaissent en double dans une réponse; des avertissements TCPDF persistent; le HTTPS strict varie suivant le magasin de confiance du client; les rapports sont rattachés à des états de déploiement distincts. Les validations d'interface et celles de backend ne sont pas interchangeables.
+Exemples de réserves consignées : la console admin comporte des scénarios simulés (la suite ADMIN sert une copie statique des vues PHP et une API en fixtures, ce qui valide l’interface et les appels d’API, pas la persistance réelle); des en-têtes de sécurité apparaissent en double dans une réponse; des avertissements TCPDF persistent; le HTTPS strict varie suivant le magasin de confiance du client; les rapports sont rattachés à des états de déploiement distincts. Les validations d'interface et celles de backend ne sont pas interchangeables.
 
 #### 4.15.4 Procédure de reproduction documentée
 

@@ -19,6 +19,11 @@ projet/
 │   ├── client/
 │   │   ├── login.html     # Connexion
 │   │   └── dashboard.html # Espace client (tableau de bord)
+│   ├── admin/
+│   │   ├── admin.js       # Console admin (jeton, synthèse, clients, catalogue, bases)
+│   │   ├── factures.js    # Factures et avoirs
+│   │   ├── index.html     # Copie statique générée de Views/pages/admin.php (suite navigateur)
+│   │   └── factures.html   # Copie statique générée de Views/pages/admin-factures.php
 │   └── assets/
 │       ├── css/
 │       │   ├── design-system.css   # Le DA en CSS (tous les composants)

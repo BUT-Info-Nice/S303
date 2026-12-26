@@ -764,7 +764,7 @@ def main() -> int:
                 ok = first_status == 200 and second_status == 200 and second_payload.get("cart") == {}
         elif case == "CART-09":
             login(opener_a, email_a)
-            add(opener_a, "hw-s"); add(opener_a, "m")
+            add(opener_a, "hw-s"); add(opener_a, "hw-x")
             status, payload = request(opener_a, "DELETE", "/api/cart")
             ok = status == 200 and payload.get("cart") == {}
         elif case == "CART-10":

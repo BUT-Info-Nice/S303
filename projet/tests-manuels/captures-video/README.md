@@ -21,7 +21,7 @@ contrairement à `--headed`, il ne demande ni `DISPLAY` ni `xvfb-run`.
 | Client | Commande / facture | Montants | Vidéo |
 |---|---|---|---|
 | petite (`hw-s` + `base` + 1 domaine) | DM-35A2181F / F-2026-0001 | 25,00 € HT / 30,00 € TTC | `page@422a9b55976e2f9baab1a1079d144f59.webm` |
-| grande (`xxl` + `base` + 2 domaines) | DM-7D6AD553 / F-2026-0002 | 130,00 € HT / 156,00 € TTC | `page@e13c117a0a0b842a1a728492a77d2a29.webm` |
+| grande (`hw-xxl` + `base` + 2 domaines) | DM-7D6AD553 / F-2026-0002 | 130,00 € HT / 156,00 € TTC | `page@e13c117a0a0b842a1a728492a77d2a29.webm` |
 
 Schéma `dm_first_*` et compte SQL jetables supprimés en fin d'exécution ; contrôle
 statique `--self-check` entièrement vert (82 contrôles).

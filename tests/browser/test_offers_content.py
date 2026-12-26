@@ -22,8 +22,10 @@ except ImportError as error:  # pragma: no cover - depends on optional browser-t
 
 EXPECTED_OFFERS = {
     "hw-s": ("espace", "HW-S", 5, 10, 3, 0),
-    "m": ("espace", "M", 20, 100, 20, 1),
-    "xxl": ("espace", "XXL", 100, 1000, 200, 5),
+    "hw-l": ("espace", "HW-L", 10, 50, 10, 0),
+    "hw-x": ("espace", "HW-X", 20, 100, 30, 0),
+    "hw-xl": ("espace", "HW-XL", 50, 500, 100, 0),
+    "hw-xxl": ("espace", "HW-XXL", 100, 1000, 200, 0),
     "sd-s": ("serveur", "SD-S", 200, 0, 0, 0),
     "sd-l": ("serveur", "SD-L", 300, 0, 0, 0),
     "sd-x": ("serveur", "SD-X", 400, 0, 0, 0),
@@ -32,7 +34,7 @@ EXPECTED_OFFERS = {
     "domaine": ("domaine", "Nom de domaine", 10, 0, 0, 0),
     "mail-lot": ("mail", "Envoi mails par lots", 5, 0, 0, 0),
 }
-FEATURED_IDS = ("hw-s", "xxl", "sd-x")
+FEATURED_IDS = ("hw-s", "hw-xxl", "sd-x")
 EXPECTED_PERIODS = {offer_id: ("annuel" if offer_id == "domaine" else "mensuel") for offer_id in EXPECTED_OFFERS}
 
 
@@ -245,7 +247,7 @@ def main() -> int:
                     for feature in (str(raw.get("description") or ""),):
                         if feature and feature not in text:
                             errors.append(f"Carte {offer_id}: caractéristique {feature!r} absente.")
-                    if offer_id in {"hw-s", "xxl"}:
+                    if offer_id in {"hw-s", "hw-xxl"}:
                         required = [
                             f"{format_number(page, raw['espace_mo'])} Mo d'espace web",
                             f"{format_number(page, raw['courriels'])} adresses courriel",
@@ -432,10 +434,14 @@ def main() -> int:
                 "courriels": spec[4],
                 "bases": spec[5],
                 "periode": EXPECTED_PERIODS[oid],
-                "featured": 1 if oid in {"xxl", "sd-l"} else 0,
+                "featured": 1 if oid in {"hw-xxl", "sd-l"} else 0,
                 "description": {
-                    "hw-s": "Espace web de base", "m": "Espace web intermédiaire",
-                    "xxl": "Espace web haute capacité", "sd-s": "Serveur dédié petit",
+                    "hw-s": "Espace web 10 Mo · 3 boîtes mail · 1 domaine",
+                    "hw-l": "Espace web 50 Mo · 10 boîtes mail · 1 domaine",
+                    "hw-x": "Espace web 100 Mo · 30 boîtes mail · 1 domaine",
+                    "hw-xl": "Espace web 500 Mo · 100 boîtes mail · 1 domaine",
+                    "hw-xxl": "Espace web 1000 Mo · 200 boîtes mail · 1 domaine",
+                    "sd-s": "Serveur dédié petit",
                     "sd-l": "Serveur dédié moyen", "sd-x": "Serveur dédié puissant",
                     "sgbd-msql": "Base de données MySQL — compte SGBD et accès phpMyAdmin",
                     "sgbd-pgsql": "Base de données PostgreSQL — compte SGBD dédié",

@@ -60,7 +60,7 @@ L’accueil sert de page de présentation et de distribution vers le catalogue :
 
 ### Fonctionnement dynamique
 
-`home.js` demande la liste d’offres via `GET /api/offers`. La grille de l’accueil ne choisit pas automatiquement toutes les offres mises en avant par le backend : elle recherche les identifiants `hw-s`, `xxl` et `sd-x`, puis construit les cartes trouvées. Elle rend le nom, le type, le prix HT, la période et les caractéristiques disponibles. Pour une offre serveur, le CTA mène à Serveurs; pour les autres cartes, il mène à Connexion. Le choix n’est pas transmis à une commande.
+`home.js` demande la liste d’offres via `GET /api/offers`. La grille de l’accueil ne choisit pas automatiquement toutes les offres mises en avant par le backend : elle recherche les identifiants `hw-s`, `hw-xxl` et `sd-x`, puis construit les cartes trouvées. Elle rend le nom, le type, le prix HT, la période et les caractéristiques disponibles. Pour une offre serveur, le CTA mène à Serveurs; pour les autres cartes, il mène à Connexion. Le choix n’est pas transmis à une commande.
 
 Les statistiques comptent les offres de type `espace` et `serveur`; la plage d’espace est calculée sur les tailles renseignées. La carte « Conservation sauvegarde — 6 mois / rsync quotidien » est un texte fixe, pas une métrique interrogée sur un serveur.
 

@@ -260,6 +260,13 @@ run_step "Tests unitaires et d’intégration" \
 run_step "Tests automatiques de l’API" \
   "$PHP_BIN" "$ROOT_DIR/projet/back/tests/run-api.php"
 
+# La suite navigateur ADMIN sert une copie statique des vues PHP de la console.
+# Ce contrôle échoue si une vue a changé sans régénération (page périmée).
+if command -v python3 >/dev/null 2>&1; then
+  run_step "Pages statiques de la console admin (dérivées des vues PHP)" \
+    python3 "$ROOT_DIR/tests/browser/generer_admin_statique.py" --check
+fi
+
 printf '\n============================================================\n'
 printf 'RÉSULTAT GLOBAL\n'
 printf '============================================================\n'

@@ -1424,9 +1424,9 @@ def self_check() -> int:
         f"{plan_summary(catalogue_petite)} = {catalogue_petite['total_ht']}",
     )
     verify(
-        "catalogue seed : grande taille = xxl (100,00) + sgbd-pgsql (10,00) "
+        "catalogue seed : grande taille = hw-xxl (100,00) + sgbd-pgsql (10,00) "
         "+ 2 domaines (20,00) = 130,00 €",
-        catalogue_grande["espace"]["id"] == "xxl"
+        catalogue_grande["espace"]["id"] == "hw-xxl"
         and catalogue_grande["total_ht"] == Decimal("130.00"),
         f"{plan_summary(catalogue_grande)} = {catalogue_grande['total_ht']}",
     )

@@ -237,7 +237,7 @@ Liste toutes les offres actives du catalogue.
 
 #### `GET /api/offers/{id}`
 
-Détail d'une offre (ex. `hw-s`, `xxl`, `sd-s`).
+Détail d'une offre (ex. `hw-s`, `hw-xxl`, `sd-s`).
 
 **Réponse (200) :** `{ "offer": { ... } }`
 **Erreur :** `404` si introuvable.
@@ -555,15 +555,34 @@ API.auth.login(email, pass).catch(err => {
 
 ---
 
+### 5.4 Console d'administration et pages statiques de recette
+
+La console réelle est rendue par PHP (`back/app/Views/pages/admin.php` et `admin-factures.php`). La suite
+navigateur ADMIN l'exerce sans serveur PHP : elle sert `projet/front/admin/index.html` et `factures.html`, deux
+copies HTML **générées** depuis ces vues par `python3 tests/browser/generer_admin_statique.py`. Le générateur
+supprime les blocs PHP, retire le bloc de jeton de démonstration, réécrit les liens `/admin` → `/admin/index.html`
+et `/admin/factures` → `/admin/factures.html`, et vérifie que chaque identifiant DOM utilisé par `admin.js` et
+`factures.js` existe dans la page. Après toute modification d'une vue, régénérer puis vérifier :
+
+```bash
+python3 tests/browser/generer_admin_statique.py
+python3 tests/browser/generer_admin_statique.py --check   # rejoué par ./test_all.sh et run_admin_suite.py --self-check
+```
+
+Ces pages ne remplacent pas la console : elles ne contiennent aucun jeton et n'ont de sens qu'avec l'API simulée
+de la suite (`tests/browser/test_admin_isolated_ui/`).
+
 ## 6. Données de référence
 
 ### 6.1 Offres du catalogue
 
 | ID | Type | Nom | Prix HT | Ressources |
 |---|---|---|---|---|
-| `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 courriels |
-| `m` | espace | M | 20 €/mois | 100 Mo, 20 courriels, 1 base |
-| `xxl` | espace | XXL | 100 €/mois | 1000 Mo, 200 courriels, 5 bases |
+| `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 boîtes mail |
+| `hw-l` | espace | HW-L | 10 €/mois | 50 Mo, 10 boîtes mail |
+| `hw-x` | espace | HW-X | 20 €/mois | 100 Mo, 30 boîtes mail |
+| `hw-xl` | espace | HW-XL | 50 €/mois | 500 Mo, 100 boîtes mail |
+| `hw-xxl` | espace | HW-XXL | 100 €/mois | 1000 Mo, 200 boîtes mail |
 | `sd-s` | serveur | SD-S | 200 €/mois | 2 cœurs, 8 Go RAM, 100 Go SSD |
 | `sd-l` | serveur | SD-L | 300 €/mois | 4 cœurs, 16 Go RAM, 200 Go SSD |
 | `sd-x` | serveur | SD-X | 400 €/mois | 8 cœurs, 64 Go RAM, 500 Go SSD |

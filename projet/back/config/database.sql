@@ -202,9 +202,11 @@ INSERT IGNORE INTO `clients` (`nom`, `email`, `mot_de_passe`, `telephone`) VALUE
   ('Client Alpha', 'client@webclient.fr', '$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy', '0600000000');
 
 INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `periode`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
-  ('hw-s', 'espace', 'HW-S', 'Espace web de base', 5.00, 'mensuel', 10, 3, 0, 0),
-  ('m', 'espace', 'M', 'Espace web intermédiaire', 20.00, 'mensuel', 100, 20, 1, 0),
-  ('xxl', 'espace', 'XXL', 'Espace web haute capacité', 100.00, 'mensuel', 1000, 200, 5, 1),
+  ('hw-s', 'espace', 'HW-S', 'Espace web 10 Mo · 3 boîtes mail · 1 domaine', 5.00, 'mensuel', 10, 3, 0, 0),
+  ('hw-l', 'espace', 'HW-L', 'Espace web 50 Mo · 10 boîtes mail · 1 domaine', 10.00, 'mensuel', 50, 10, 0, 0),
+  ('hw-x', 'espace', 'HW-X', 'Espace web 100 Mo · 30 boîtes mail · 1 domaine', 20.00, 'mensuel', 100, 30, 0, 0),
+  ('hw-xl', 'espace', 'HW-XL', 'Espace web 500 Mo · 100 boîtes mail · 1 domaine', 50.00, 'mensuel', 500, 100, 0, 0),
+  ('hw-xxl', 'espace', 'HW-XXL', 'Espace web 1000 Mo · 200 boîtes mail · 1 domaine', 100.00, 'mensuel', 1000, 200, 0, 1),
   ('sd-s', 'serveur', 'SD-S', 'Serveur dédié petit', 200.00, 'mensuel', 0, 0, 0, 0),
   ('sd-l', 'serveur', 'SD-L', 'Serveur dédié moyen', 300.00, 'mensuel', 0, 0, 0, 1),
   ('sd-x', 'serveur', 'SD-X', 'Serveur dédié puissant', 400.00, 'mensuel', 0, 0, 0, 0),
