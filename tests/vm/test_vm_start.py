@@ -84,8 +84,29 @@ class StartVmTests(unittest.TestCase):
                                          stderr="VBoxManage: error: Could not find a registered machine"),
                      ]),
                      reader=lambda: set())
-        self.assertIn("registered machine", str(raised.exception))
+        self.assertIn("aucune VM nommée", str(raised.exception))
+        self.assertIn("registre de root", str(raised.exception))
         self.assertEqual(len([c for c in self.calls if c[:2] == ["VBoxManage", "startvm"]]), 1)
+
+    def test_a_vm_already_running_is_left_alone(self):
+        def run(args, **kwargs):
+            self.calls.append(list(args))
+            if list(args)[-2:] == ["list", "runningvms"]:
+                return SimpleNamespace(returncode=0,
+                                       stdout='"sae-client" {4f2c9a1b-0000}\n', stderr="")
+            raise AssertionError("aucun startvm ne doit être lancé")
+        steps = start_vm("sae-client", self.settings, runner=run, reader=lambda: set())
+        self.assertEqual(steps, ["sae-client tourne déjà (aucune action)"])
+
+    def test_root_uses_the_registry_of_the_graphical_user(self):
+        with patch.dict("os.environ", {"SUDO_USER": "jojokes"}), \
+             patch("sae_vm.repair.os.geteuid", return_value=0):
+            start_vm("sae-client", self.settings,
+                     runner=self.runner([SimpleNamespace(returncode=0, stdout="", stderr="")]),
+                     reader=lambda: set())
+        starts = [c for c in self.calls if "startvm" in c]
+        self.assertEqual(starts[0][:6],
+                         ["sudo", "-H", "-u", "jojokes", "--", "VBoxManage"])
 
     def test_root_is_required_to_repair(self):
         with patch("sae_vm.repair.os.geteuid", return_value=1000):

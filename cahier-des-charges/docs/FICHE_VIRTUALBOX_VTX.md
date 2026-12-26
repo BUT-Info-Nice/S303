@@ -100,8 +100,10 @@ chmod +x ~/.local/bin/sae-client
 | Commandes lancées dans `sae-server` | `VBoxManage introuvable` : la VM est invitée, pas hôte | tout se fait sur l'hôte |
 | `sae-vm` installé par `pip` | version ancienne : `invalid choice: 'repair'` | `python3 -m sae_vm …` depuis le dépôt |
 | Archive ou branche ancienne | la sous-commande n'existe pas encore | `git fetch` puis réextraire (`git archive FETCH_HEAD`) |
+| Lancer `repair` dans `sae-server` | `VBoxManage` absent : l'invitée ne peut pas héberger les VM | tout se fait sur l'hôte |
 | `hostonlyif create` | peut rendre `vboxnet2` si `vboxnet0` existe déjà | vérifier avec `VBoxManage list hostonlyifs`, supprimer l'inutile |
 | Verrou de VM | `startvm` refuse si la VM tourne déjà | `VBoxManage list runningvms` d'abord |
+| `sudo VBoxManage …` | `Could not find a registered machine named 'sae-client'` : root lit **son** registre, pas celui de l'utilisateur graphique | lancer `VBoxManage` sans `sudo` ; `sae-vm start` fait les appels sous `SUDO_USER` |
 
 ## 5. Pourquoi recharger `vboxdrv` ne suffit pas
 

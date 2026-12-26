@@ -34,9 +34,23 @@ OPTIONAL = ("vboxpci",)
 UNLOAD_ORDER = ("vboxnetadp", "vboxnetflt", "vboxpci", "vboxdrv")
 
 
+def vbox_command(argv: Sequence[str]) -> list[str]:
+    """`VBoxManage` doit parler au registre de l'utilisateur qui possède les VM.
+
+    Lancé par `sudo`, `VBoxManage` lit le registre de `root` : il ne voit alors
+    aucune VM, ni pour lister celles qui tournent, ni pour en démarrer une. Le
+    registre est dans `~/.config/VirtualBox` de l'utilisateur graphique.
+    """
+    user = os.environ.get("SUDO_USER", "")
+    if os.geteuid() == 0 and user and user != "root":
+        return ["sudo", "-H", "-u", user, "--", *argv]
+    return list(argv)
+
+
 def running_vms(runner: Callable[..., object] = run) -> list[str]:
     """Noms des VM en cours d'exécution (liste vide si VirtualBox ne répond pas)."""
-    result = runner(["VBoxManage", "list", "runningvms"], check=False, capture=True)
+    result = runner(vbox_command(["VBoxManage", "list", "runningvms"]),
+                    check=False, capture=True)
     names: list[str] = []
     for line in (getattr(result, "stdout", "") or "").splitlines():
         line = line.strip()
@@ -138,13 +152,24 @@ def start_vm(name: str, settings: VMSettings, *, kind: str = "gui",
     rejouer à la main. Une seule nouvelle tentative : si elle échoue aussi, le
     message de VirtualBox est rendu tel quel plutôt que masqué par une boucle.
     """
-    argv = ["VBoxManage", "startvm", name, "--type", kind]
+    running = runner(vbox_command(["VBoxManage", "list", "runningvms"]),
+                     check=False, capture=True)
+    if f'"{name}"' in (getattr(running, "stdout", "") or ""):
+        return [f"{name} tourne déjà (aucune action)"]
+
+    argv = vbox_command(["VBoxManage", "startvm", name, "--type", kind])
     first = runner(argv, check=False, capture=True)
     if getattr(first, "returncode", 0) == 0:
         return [f"{name} démarrée ({kind})"]
 
     output = ((getattr(first, "stderr", "") or "") + (getattr(first, "stdout", "") or ""))
     if ROOT_MODE_MARKER not in output:
+        if "Could not find a registered machine" in output:
+            raise VMCommandError(
+                f"VirtualBox ne connaît aucune VM nommée « {name} » dans le registre "
+                "consultable. Lancé par sudo, VBoxManage lit le registre de root : "
+                "voir « VBoxManage list vms » sans sudo, et le nom exact de la VM."
+            )
         raise VMCommandError(
             f"VirtualBox refuse de démarrer {name} : " + " ".join(output.split())[:300]
         )
