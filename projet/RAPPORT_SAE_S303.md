@@ -1766,7 +1766,7 @@ Les deux études précédentes (restauration, planification) ont fermé quatre c
 | Retour arrière réel (remplacer `/var/www/sae` ou la base active) | **non conçu** | aucune procédure, aucun essai |
 | Six mois réellement écoulés | **non prouvé** | rétention éprouvée par `mtime` injectés, pas par un historique |
 | Intégrité dans le temps (empreintes signées, copie hors site) | **absent** | aucune signature, aucune duplication hors de la machine |
-| Supervision : un échec de dump ou de cron alerte quelqu'un | **non prouvé** | rien dans le dépôt ne remonte une alerte ; la détection repose sur la lecture humaine |
+| Supervision : un échec de dump ou de cron alerte quelqu'un | **absent** (constaté §4.15.11) | pas de `MAILTO`, sortie redirigée vers un journal non lu, aucun contrôle de fraîcheur, aucun marqueur d'échec |
 
 **Ce que ce tableau dit en une phrase.** La chaîne est solide de la copie jusqu'à l'import de contrôle, et la restitution vient d'être outillée : on sait prouver qu'une sauvegarde existe, qu'elle est lisible par son destinataire, qu'elle se conserve et qu'elle s'importe dans un isolat ; on sait désormais extraire une copie fidèle des fichiers d'un client sans toucher au site, et le mesurer ; on ne sait toujours pas remettre ces fichiers en place de façon outillée, ni revenir en arrière sur le service actif.
 
@@ -1822,6 +1822,40 @@ Une restitution qui écraserait le site en production n'est pas une restitution,
 **Ce qu'elle n'établit pas.** (1) Elle a porté sur **un seul fichier de 8 223 octets** : les arborescences profondes et les liens symboliques ont été éprouvés sur une arborescence synthétique, pas sur l'hôte. (2) La **remise en place** des fichiers sur le site n'est ni outillée ni mesurée : elle reste un geste d'exploitant, à documenter si elle doit devenir reproductible. (3) Rien n'est proposé au client : pas de bouton, pas de route, pas de sélection de version — la restitution est une opération privilégiée. (4) Aucune comparaison n'est faite avec l'état courant du site pour proposer « le fichier de la veille plutôt que celui d'aujourd'hui » : l'exploitant choisit à la main. (5) Un seul client, un seul instantané, une seule machine.
 
 **Conséquences dans les documents.** La ligne « restitution de fichiers » du §4.15.9 passe de « outillée, non mesurée » à « mesurée » ; le suivi de provisionnement gagne le cas **PROV-63** ; la matrice de couverture renvoie à cette section.
+
+#### 4.15.11 Étude de cas — supervision : un échec de sauvegarde ne réveille personne
+
+Dernière ligne « non prouvé » du bilan §4.15.9. Contrairement aux quatre précédentes, cette étude de cas ne rapporte **aucune mesure nouvelle** : elle établit, en lisant le code et les traces déjà relevées, que la supervision n'existe pas — et elle dit ce qu'il faudrait pour qu'elle existe. Aucune annexe de transcriptions ne l'accompagne : il n'y a rien à transcrire, et c'est précisément le constat.
+
+**Situation.** Le cahier des charges demande une sauvegarde quotidienne conservée six mois ; le §4.19 rappelle qu'« aucune preuve d'un SLA, d'un alerting de production, d'une astreinte » n'est fournie. Le cas `BACKUP-04` (« supervision ») est resté « Non exécuté » dans le document d'acceptation. Le §4.15.8 a par ailleurs établi, mesure à l'appui, que la sauvegarde fonctionne : les deux constats ne s'opposent pas — **une sauvegarde qui marche n'est pas une sauvegarde surveillée**.
+
+**Ce qui est solide, et qui relève déjà de l'anti-mensonge (mesuré).**
+
+| Propriété | Preuve |
+|---|---|
+| Un échec de dump ne publie pas de `latest` | `test_dump_failure_does_not_publish_a_new_latest_snapshot` : le pointeur n'est remplacé qu'après un dump réussi |
+| Un dump partiel est supprimé | `_dump_database()` fait `output.unlink(missing_ok=True)` avant de lever |
+| Le code retour remonte bien au shim | `run_backup()` lève (`check=True`), le shim sort en erreur |
+| L'exécution planifiée est datée | `journalctl -u cron` : `03:00:01` les 24, 25 et 26/12/2026 (§4.15.8) |
+| Les journaux tournent | `logrotate` configuré pour les deux journaux de sauvegarde |
+
+Autrement dit, un échec **ne produit pas de fausse sauvegarde**. C'est la propriété la plus importante, et elle tient.
+
+**Ce qui n'existe pas (constat par lecture du code).**
+
+| Manque | Conséquence concrète |
+|---|---|
+| Aucune alerte : les entrées `cron.d` n'ont pas de `MAILTO`, et la sortie est redirigée vers un fichier (`>> /var/log/sae-backup.log 2>&1`) | `cron` n'a donc rien à envoyer : un échec n'écrit que dans un journal que personne ne lit |
+| Aucun contrôle de fraîcheur | rien ne teste l'âge de `latest` ; une sauvegarde figée depuis trois semaines a exactement le même aspect qu'une sauvegarde de la nuit |
+| Aucun marqueur d'échec | aucun fichier ne dit « la dernière tentative a échoué » ; l'état est dans la forme du journal, pas dans un objet consultable |
+| Aucune supervision externe | ni sonde, ni métrique, ni page de statut ; le suivi repose sur la lecture humaine |
+| Aucun essai de panne | on sait ce que fait le code sur échec (test unitaire), on n'a jamais provoqué d'échec réel sur l'hôte |
+
+**Les trois questions qu'il faut distinguer.** Le piège de ce chapitre tient en trois phrases qui se ressemblent : *le cron a-t-il tourné ?* (mesuré le 26/12), *la sauvegarde a-t-elle réussi ?* (déduit du journal et des instantanés), *la sauvegarde est-elle fraîche maintenant ?* (personne ne le vérifie). Les deux premières sont renseignées ; la troisième ne l'est par personne, et c'est celle qui décide si l'on peut restaurer.
+
+**Ce qu'il faudrait pour fermer cet écart — et qui n'est pas fait.** Quatre pièces, dans cet ordre : (1) un **contrôle de fraîcheur** qui échoue si `latest` a plus de 24 h ou si le dernier instantané est vide ; (2) un **marqueur d'échec** écrit par le shim quand `run_backup()` lève, et effacé au succès suivant ; (3) un **canal** qui lit ces deux signaux — un courriel à l'exploitant, ou un fichier consommé par la console d'administration ; (4) un **essai de panne réel** sur la VM (base arrêtée, disque plein) qui montre l'alerte se déclencher. Tant que ces quatre pièces ne sont pas écrites et éprouvées, la ligne « supervision » du bilan reste « non prouvé », et `BACKUP-04` reste « Non exécuté ».
+
+**Ce que cette section ne prouve pas.** Rien de neuf sur le comportement en panne : elle ne démontre aucun échec réel, ne teste aucune alerte, et ne mesure aucune fraîcheur. Elle établit un **état d'absence** par lecture du code et des configurations installées, ce qui suffit à refuser de dire la supervision « assurée », et pas assez à dire quoi que ce soit de son coût de mise en œuvre.
 
 ### 4.16 Cybersécurité — analyse, corrections et risques résiduels
 
