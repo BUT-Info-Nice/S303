@@ -29,7 +29,8 @@ processus, pas comme une file d'attente.
 | `level` | `fan1` | `Package id 0` |
 | --- | --- | --- |
 | `auto` | 2859 tr/min | 45 °C |
-| `0` | 2318 tr/min | 44 °C |
+| `0`, après 10 s | 2318 tr/min | 44 °C |
+| `0`, après 60 s | **0 tr/min** | 44 °C |
 | `1` | 2878 tr/min | 43 °C |
 | `2` | 3177 tr/min | 49 °C |
 | `3` | 3368 tr/min | 46 °C |
@@ -37,9 +38,11 @@ processus, pas comme une file d'attente.
 
 Deux enseignements :
 
-- **`level 0` n'arrête pas le ventilateur** : 2318 tr/min sur ce modèle. Le
-  plancher réel est donc 2318, et l'écart avec `auto` n'est que de ~540 tr/min
-  (≈ 19 %). C'est audible, ce n'est pas le silence.
+- **`level 0` arrête le ventilateur**, mais lentement : 2318 tr/min au bout de
+  10 s, **0 tr/min au bout de 60 s**. La première mesure ne voyait qu'une phase
+  de décélération. Il y a donc bien un vrai silence possible, à condition de
+  laisser au ventilateur le temps de s'arrêter — et de ne pas le rappeler pour
+  rien.
 - **le régime suit bien le palier** : 2318 → 2878 → 3177 → 3368 → 4431. La
   commande fonctionne ; il n'y a rien de bloqué.
 
@@ -88,12 +91,12 @@ fans:
   - tpacpi: /proc/acpi/ibm/fan
 
 levels:
-  - [0, 0, 55]        # 2318 tr/min — le plancher mesuré
-  - [1, 53, 60]
-  - [2, 58, 66]
-  - [3, 64, 72]
-  - [5, 70, 80]
-  - [7, 78, 32767]
+  - [0, 0, 50]        # 0 tr/min — arrêt, mesuré au bout de 60 s
+  - [1, 48, 58]       # 2878 tr/min
+  - [2, 56, 66]       # 3177 tr/min
+  - [3, 64, 72]       # 3368 tr/min
+  - [5, 70, 80]       # non mesuré, intercalé
+  - [7, 78, 32767]    # 4431 tr/min
 ```
 
 ```bash
@@ -134,7 +137,7 @@ Côté processeur, il n'y a rien à gagner de plus : `scaling_governor` est déj
 | --- | --- | --- |
 | `fan_control=1` absent | `/proc/acpi/ibm/fan` en lecture seule, aucune ligne `commands:` | fichier `modprobe.d` puis recharger le module |
 | `platform_profile` cherché | `Aucun fichier ou dossier de ce nom` | le T460 ne l'expose pas (ACPI antérieur) : passer par `thinkpad_acpi` |
-| `level 0` attendu silencieux | 2318 tr/min | sur ce modèle `0` est un plancher, pas un arrêt |
+| `level 0` mesuré sur 10 s | 2318 tr/min, et l'on conclut « pas d'arrêt possible » | le ventilateur décélère : à 60 s il est à 0 tr/min. Attendre avant de mesurer |
 | `ps -eo pcpu` | valeurs du type `200 ps`, `70 VirtualBoxVM` | c'est une **moyenne depuis le démarrage**, pas l'instantané ; préférer `htop` ou `pidstat 1` |
 | `sensors` sur `pwm1` | `128%` | artefact d'affichage du pilote ; lire `cat /sys/class/hwmon/hwmon6/pwm1` pour la valeur brute |
 | `sensors` filtré | on ne voit pas la puce qui fournit `fan1` | toujours lire la sortie complète, elle nomme le pilote (`thinkpad-isa-0000`) |
@@ -146,6 +149,7 @@ Côté processeur, il n'y a rien à gagner de plus : `scaling_governor` est déj
 - [ ] `cat /sys/class/hwmon/*/name` : une puce `thinkpad` expose `fan1_input` et `pwm1`.
 - [ ] `cat /proc/acpi/ibm/fan` contient la ligne `commands: level` (sinon `fan_control=1`).
 - [ ] Les paliers ont été mesurés, pas supposés : régime et température par palier.
+- [ ] Chaque palier a été laissé au moins 60 s avant lecture : la décélération trompe.
 - [ ] `thinkfan` démarre et son journal montre des niveaux qui suivent la température.
 - [ ] Les VM tournent en `headless` quand la fenêtre n'est pas nécessaire.
 - [ ] Après un redémarrage : `sensors | grep fan1` et `journalctl -u thinkfan -n 5`.
