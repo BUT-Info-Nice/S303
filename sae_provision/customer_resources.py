@@ -71,6 +71,17 @@ class ProvisionRequest:
         return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index, engine)
 
 
+def policy_text(data: dict[str, object], key: str, default: str) -> str:
+    """Valeur textuelle d'une politique, en retombant sur le défaut si la clé vaut null.
+
+    Une clé absente **et** une clé présente à `null` donnent le défaut : `dict.get`
+    ne couvre que le premier cas, et le second produisait un chemin `None/...`
+    silencieusement faux.
+    """
+    value = data.get(key)
+    return default if value is None or value == "" else str(value)
+
+
 @dataclass(frozen=True)
 class ProvisionConfig:
     web_root: Path
@@ -133,19 +144,19 @@ class ProvisionConfig:
             raise ProvisioningError("System provisioning is disabled in the root-owned config.")
         try:
             config = cls(
-                web_root=Path(data.get("web_root", "/var/www/sae/tenants")),
-                apache_sites=Path(data.get("apache_sites", "/etc/apache2/sites-available")),
+                web_root=Path(policy_text(data, "web_root", "/var/www/sae/tenants")),
+                apache_sites=Path(policy_text(data, "apache_sites", "/etc/apache2/sites-available")),
                 local_zone=str(data["local_zone"]).rstrip(".").lower(),
                 zone_file=Path(data["zone_file"]),
                 server_ip=str(data["server_ip"]),
-                secret_root=Path(data.get("secret_root", "/etc/sae/tenant-secrets")),
-                ssh_config=Path(data.get("ssh_config", "/etc/ssh/sshd_config")),
-                database_cli=str(data.get("database_cli", "mariadb")),
-                pgsql_cli=str(data.get("pgsql_cli", "psql")),
-                pgsql_runas=str(data.get("pgsql_runas", "postgres")),
+                secret_root=Path(policy_text(data, "secret_root", "/etc/sae/tenant-secrets")),
+                ssh_config=Path(policy_text(data, "ssh_config", "/etc/ssh/sshd_config")),
+                database_cli=policy_text(data, "database_cli", "mariadb"),
+                pgsql_cli=policy_text(data, "pgsql_cli", "psql"),
+                pgsql_runas=policy_text(data, "pgsql_runas", "postgres"),
                 test_mode=data.get("test_mode", False),
                 test_database_name=data.get("test_database_name"),
-                mail_root=Path(data.get("mail_root", "/var/mail/sae")),
+                mail_root=Path(policy_text(data, "mail_root", "/var/mail/sae")),
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:

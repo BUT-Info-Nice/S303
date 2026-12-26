@@ -37,6 +37,20 @@ class ListingParsingTests(unittest.TestCase):
         self.assertEqual(canary.parse_listing(".\n..\n"), set())
 
 
+class PolicyValueTests(unittest.TestCase):
+    def test_null_key_falls_back_to_the_default(self):
+        # `mail_root` existe dans la politique mais vaut null : sans ce garde-fou,
+        # le canari cherchait `None/saec…m1/Maildir/new` et échouait sans piste.
+        for config in ({"mail_root": None}, {"mail_root": ""}, {}):
+            self.assertEqual(canary.policy_path(config, "mail_root", "/var/mail/sae"),
+                             Path("/var/mail/sae"))
+
+    def test_explicit_value_is_used(self):
+        self.assertEqual(
+            canary.policy_path({"mail_root": "/srv/mail"}, "mail_root", "/var/mail/sae"),
+            Path("/srv/mail"))
+
+
 class PathChainTests(unittest.TestCase):
     def test_chain_goes_from_root_down_to_the_mailbox(self):
         self.assertEqual(

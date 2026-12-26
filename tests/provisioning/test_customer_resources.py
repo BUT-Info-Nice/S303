@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from sae_provision import customer_resources
 from sae_provision.customer_resources import (
     LocalTenantProvisioner,
     ProvisionConfig,
@@ -30,6 +31,19 @@ class FakeRunner:
         else:
             result = subprocess.CompletedProcess(args, 0, "", "")
         return result
+
+
+class PolicyNullTests(unittest.TestCase):
+    def test_null_and_absent_keys_fall_back_to_the_default(self):
+        for data in ({"mail_root": None}, {"mail_root": ""}, {}):
+            self.assertEqual(
+                customer_resources.policy_text(data, "mail_root", "/var/mail/sae"),
+                "/var/mail/sae")
+
+    def test_explicit_value_wins(self):
+        self.assertEqual(
+            customer_resources.policy_text({"mail_root": "/srv/mail"}, "mail_root", "/var/mail/sae"),
+            "/srv/mail")
 
 
 class CustomerResourceProvisioningTests(unittest.TestCase):

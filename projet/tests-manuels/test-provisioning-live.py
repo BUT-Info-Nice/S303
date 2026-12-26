@@ -182,6 +182,21 @@ def quota_overflow_problem(returncode: int, size: int, stderr: str, limit_bytes:
     return None
 
 
+def policy_text(config: dict[str, object], key: str, default: str) -> str:
+    """Valeur textuelle d'une politique, en retombant sur le défaut si la clé vaut null.
+
+    Une clé absente **et** une clé présente à `null` doivent donner le défaut :
+    `dict.get` ne couvre que le premier cas, et le second faisait chercher des
+    chemins sous `None/...` sans que rien ne le signale.
+    """
+    value = config.get(key)
+    return default if value is None or value == "" else str(value)
+
+
+def policy_path(config: dict[str, object], key: str, default: str) -> Path:
+    return Path(policy_text(config, key, default))
+
+
 def path_chain(path: Path) -> list[Path]:
     """Composants de `path`, du plus haut au plus bas, pour localiser un refus d'accès."""
     return list(reversed([path, *path.parents]))
@@ -378,7 +393,7 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
                 "expected NAT default route on enp0s3 (set SAE_LAB_ALLOW_NAT_FREE=1 on another lab host)")
     require_command_ok(["sudo", "named-checkconf"], "named-checkconf failed")
     require_command_ok(["sudo", "named-checkzone", LAB_ZONE,
-                        str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr"))],
+                        str(policy_path(config, "zone_file", "/etc/bind/db.dataminer.sae.fr"))],
                        "BIND zone validation failed")
     require_command_ok(["sudo", "apache2ctl", "configtest"], "Apache configtest failed")
     require_command_ok(["sudo", "postfix", "check"], "Postfix configuration check failed")
@@ -427,20 +442,20 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     except KeyError:
         pass
 
-    web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
+    web_root = policy_path(config, "web_root", "/var/www/sae/tenants")
     require_command_ok(
         ["sudo", "-n", "-u", "www-data", "test", "-x", str(web_root)],
         "web_root must exist and be traversable by www-data before any live canary",
     )
-    apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
-    secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
+    apache_sites = policy_path(config, "apache_sites", "/etc/apache2/sites-available")
+    secret_root = policy_path(config, "secret_root", "/etc/sae/tenant-secrets")
     for path in (
         web_root / host_user,
         apache_sites / f"sae-{host_user}.conf",
         secret_root / f"{TEST_DB}.json",
         secret_root / f"{mailbox_user}.mail.json",
         secret_root / f"{host_user}.canary-label",
-        Path(str(config.get("mail_root", "/var/mail/sae"))) / mailbox_user,
+        policy_path(config, "mail_root", "/var/mail/sae") / mailbox_user,
     ):
         require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
                 f"refusing to overwrite existing canary path: {path}")
@@ -463,11 +478,11 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
 
 def run_live_suite() -> None:
     config, client_id, service_id, label = preflight()
-    zone_file = Path(str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr")))
-    web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
-    apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
-    secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
-    mail_root = Path(str(config.get("mail_root", "/var/mail/sae")))
+    zone_file = Path(str(policy_path(config, "zone_file", "/etc/bind/db.dataminer.sae.fr")))
+    web_root = policy_path(config, "web_root", "/var/www/sae/tenants")
+    apache_sites = policy_path(config, "apache_sites", "/etc/apache2/sites-available")
+    secret_root = policy_path(config, "secret_root", "/etc/sae/tenant-secrets")
+    mail_root = policy_path(config, "mail_root", "/var/mail/sae")
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
 
@@ -576,7 +591,7 @@ def run_live_suite() -> None:
     account_entry = require_command_ok(["getent", "passwd", account], "hosting account not found")
     require(account_entry.split(":")[6] == "/usr/sbin/nologin",
             "the hosting account must not have an interactive shell")
-    ssh_config = Path(str(config.get("ssh_config", "/etc/ssh/sshd_config")))
+    ssh_config = policy_path(config, "ssh_config", "/etc/ssh/sshd_config")
     sshd_text = require_command_ok(["sudo", "cat", str(ssh_config)], "cannot read the sshd config")
     require(f"Match User {account}" in sshd_text, "no managed SFTP block for the hosting account")
     require(f"ChrootDirectory {chroot}" in sshd_text, "the SFTP chroot is not pinned to the tenant root")
