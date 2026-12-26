@@ -321,7 +321,7 @@ Le cahier des charges impose, à la commande payée, « un compte et un espace d
 (14 tests : création, secret non exposé, idempotence, deux clients, compte hérité sans mot de passe, dry-run, refus fail-closed et restauration d’un sshd_config refusé) ;
 `php projet/back/tests/run.php` inclut `HostingCredentialsTest` (projection des identifiants
 vers le client et retrait de tout secret avant persistance) ; `./test_all.sh` exécute les
-deux suites. La preuve système reste le canari labo ci-dessus, à coller dans
+deux suites. La preuve système est le canari labo ci-dessus, collée dans
 `MATRICE_EXECUTION.csv` (cas HOST-01).
 
 **Diagnostic en une passe.** `sudo bash projet/tests-manuels/test-vbox-safe.sh` (lecture seule, aucune

@@ -85,7 +85,7 @@ d'exécution (cas HOST-01) et le suivi du provisioning réel (PROV-10, PROV-13,
 PROV-20, PROV-21, PROV-30, PROV-31).
 
 Étapes franchies, un run après l'autre, sur des identifiants neufs à chaque
-passage (`9082/7008` → `9087/7013`) et avec un nettoyage explicite entre deux
+passage (`9082/7008` → `9088/7014`) et avec un nettoyage explicite entre deux
 runs (`nettoyer-canari.sh <compte> --apply`) :
 
 | Étape du canari | État |
@@ -95,7 +95,15 @@ runs (`nettoyer-canari.sh <compte> --apply`) :
 | `live hosting credentials (random password set, no login shell, SFTP block validated)` | PASS |
 | `live tenant SFTP login (chrooted /public listed with the initial password)` | PASS |
 | `live database canary targets sae_prov_test (credential withheld)` | PASS |
-| `live mailbox canary (Maildir, password hash and quota verified)` | contrôle réécrit le 26/12, run à venir |
+| `live mailbox canary (Maildir, password hash and quota verified)` | PASS |
+
+**Run complet du 26/12/2026 (identifiants `9088/7014`, label `canari8-…`, commits
+`717fc43`→`23ca9bf`)** : les six étapes passent dans une seule exécution, qui se
+termine par `LIVE CANARIES COMPLETED`. C'est cette sortie qui clôt le cas HOST-01
+de `MATRICE_EXECUTION.csv` (218 cas, tous « Réussi ») et PROV-10/12/13/20/21/30/31
+du suivi du provisioning réel. Restent hors canari : l'authentification IMAP/SMTP
+en TLS (PROV-40) et le refus de dépassement de quota (PROV-42), qui demandent
+d'écrire réellement dans la boîte et de la sur-remplir.
 
 Chaque refus a été traité comme un défaut d'outillage, jamais en assouplissant
 une garde : `--resolve` sur le test SFTP, chemin explicite `/public/` dans l'URL
@@ -103,4 +111,5 @@ une garde : `--resolve` sur le test SFTP, chemin explicite `/public/` dans l'URL
 entrées `.`/`..` écartées du listing, garde « secret de boîte mail » alignée sur
 le comportement réel du helper (aucun secret en clair persisté), nettoyage des
 comptes `…m<index>` et des comptes SGBD, refus de réutiliser le mot de passe
-stocké d'un autre tenant.
+stocké d'un autre tenant, label du canari conservé hors du vhost pour que le
+nettoyage retrouve toujours les enregistrements DNS.
