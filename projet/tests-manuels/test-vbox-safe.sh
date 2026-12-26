@@ -4,9 +4,12 @@
 # pour savoir ce qu'il reste à préparer. Sortie 0 si tout passe, 1 sinon.
 set -Eeuo pipefail
 
-HELPER=/usr/local/sbin/sae-provision-customer
-CONFIG=/etc/sae/customer-provisioning.json
-SUDOERS=/etc/sudoers.d/sae-provision-customer
+# Chemins surchargeables : les tests rejouent le vrai chemin sur des fichiers
+# temporaires et un `sudo` simulé, sans toucher l'hôte. Sur l'hôte, les valeurs
+# par défaut s'appliquent.
+HELPER=${SAE_LAB_HELPER:-/usr/local/sbin/sae-provision-customer}
+CONFIG=${SAE_LAB_CONFIG:-/etc/sae/customer-provisioning.json}
+SUDOERS=${SAE_LAB_SUDOERS:-/etc/sudoers.d/sae-provision-customer}
 # Identité du labo : 192.168.56.10 sur enp0s8 (montage VirtualBox documenté).
 # SAE_LAB_IF / SAE_LAB_IP permettent un autre nom de carte ou une autre adresse
 # (par exemple 100.64.0.4 sur Headscale) ; SAE_LAB_ALLOW_NAT_FREE=1 retire
@@ -154,17 +157,20 @@ check_listeners() {
 # argument, et l'analyse ne dépend plus d'un environnement privilégié.
 policy_allow_enabled=${SAE_LAB_ALLOW_ENABLED_POLICY:-0}
 
-# $1 = fichier JSON lisible, $2 = allow (0/1), $3 = uid attendu, $4 = mode octal
-# attendu ; « - » désactive le contrôle correspondant (mode d'essai hors hôte).
+# $1 = fichier JSON lisible, $2 = allow (0/1), $3/$4 = propriétaire et mode
+# **observés** sur le vrai fichier (par `stat` sous root), au format « uid mode ».
+# Ils sont lus sur la politique et non sur la copie analysée : la copie
+# appartient à l'appelant, et lire ses droits ne dit rien de ceux du fichier root
+# (erreur commise le 26/12/2026 : « policy is not root-owned » sur une politique
+# parfaitement conforme). « - » désactive le contrôle (mode d'essai hors hôte).
 policy_semantics_check() {
-    python3 - "$1" "$2" "$3" "$4" <<'PY'
-import json, os, stat, sys
+    python3 - "$1" "$2" "${3:--}" "${4:--}" <<'PY'
+import json, sys
 path, allow = sys.argv[1], sys.argv[2] == "1"
-uid_expected, mode_expected = sys.argv[3], sys.argv[4]
-if uid_expected != "-":
-    info = os.stat(path)
-    assert info.st_uid == int(uid_expected), "policy is not root-owned"
-    assert stat.S_IMODE(info.st_mode) == int(mode_expected, 8), "policy mode is not 0600"
+observed_uid, observed_mode = sys.argv[3], sys.argv[4]
+if observed_uid != "-":
+    assert observed_uid == "0", "policy is not root-owned"
+    assert observed_mode == "600", "policy mode is not 0600"
 try:
     data = json.load(open(path, encoding="utf-8"))
 except (OSError, ValueError) as error:
@@ -183,16 +189,58 @@ else:
 PY
 }
 
+# Contrôle de politique sur l'hôte : contenu copié par root, métadonnées lues
+# par `stat` sous root, analyse locale. Extraite en fonction pour que le mode
+# `SAE_LAB_POLICY_ONLY=1 SAE_LAB_POLICY_REAL=1` la rejoue avec un `sudo` simulé :
+# c'est le seul moyen d'éprouver ce chemin sans brûler un run sur la VM.
+policy_host_check() {
+    local copy meta output
+    POLICY_COPY=$(mktemp)
+    copy=$POLICY_COPY
+    meta=""
+    if as_root cat "$CONFIG" >"$copy" 2>/dev/null; then
+        meta=$(as_root stat -c '%u %a' "$CONFIG" 2>/dev/null || true)
+    fi
+    if [[ -z $meta ]]; then
+        rm -f "$copy"
+        fail "helper policy unreadable: $CONFIG"
+        return 1
+    fi
+    if output=$(policy_semantics_check "$copy" "$policy_allow_enabled" \
+            "${meta% *}" "${meta#* }" 2>&1); then
+        if [[ $policy_allow_enabled == "1" ]]; then
+            pass "root-owned policy mode 0600, enabled=True en mode test (sae_prov_test)"
+        else
+            pass "root-owned policy mode 0600, enabled=False"
+        fi
+        rm -f "$copy"
+        return 0
+    fi
+    rm -f "$copy"
+    fail "policy: $(tail -n 1 <<<"$output")"
+    return 1
+}
+
 # Mode `SAE_LAB_POLICY_ONLY=1` : rejoue la sémantique de la politique sur un
-# fichier fourni (`SAE_LAB_POLICY_FILE`) sans contrôle de propriétaire ni de mode
-# — c'est ce mode que les tests utilisent, sans root et sans toucher l'hôte.
+# fichier fourni (`SAE_LAB_POLICY_FILE`). Les métadonnées observées peuvent être
+# simulées (`SAE_LAB_POLICY_META="0 600"`) pour éprouver aussi la logique
+# propriétaire/mode sans root : c'est ce mode que les tests utilisent.
 if [[ ${SAE_LAB_POLICY_ONLY:-0} == "1" ]]; then
+    if [[ ${SAE_LAB_POLICY_REAL:-0} == "1" ]]; then
+        # Rejoue le contrôle complet (copie + métadonnées sous `sudo` simulé) :
+        # c'est le chemin de l'hôte, y compris le piège « la copie n'est pas à
+        # root ». Il lit `SAE_LAB_CONFIG`, surchargeable par les tests.
+        policy_host_check || true
+        exit 0
+    fi
     if [[ -z ${SAE_LAB_POLICY_FILE:-} ]]; then
-        printf 'SAE_LAB_POLICY_ONLY=1 exige SAE_LAB_POLICY_FILE (politique JSON à analyser).\n' >&2
+        printf 'SAE_LAB_POLICY_ONLY=1 exige SAE_LAB_POLICY_FILE (ou SAE_LAB_POLICY_REAL=1 avec SAE_LAB_CONFIG).\n' >&2
         SUMMARY_PRINTED=1
         exit 2
     fi
-    if output=$(policy_semantics_check "$SAE_LAB_POLICY_FILE" "$policy_allow_enabled" - - 2>&1); then
+    policy_meta_simulated=${SAE_LAB_POLICY_META:--}
+    if output=$(policy_semantics_check "$SAE_LAB_POLICY_FILE" "$policy_allow_enabled" \
+            "${policy_meta_simulated% *}" "${policy_meta_simulated#* }" 2>&1); then
         pass "sémantique de politique acceptée (allow_enabled=$policy_allow_enabled)"
     else
         fail "policy: $(tail -n 1 <<<"$output")"
@@ -296,26 +344,8 @@ if as_root test -x "$HELPER"; then pass "helper présent et exécutable"; else f
 if as_root test -r "$CONFIG"; then pass "politique présente"; else fail "helper policy missing: $CONFIG"; fi
 if as_root test -r "$SUDOERS"; then pass "règle sudoers présente"; else fail "sudoers rule missing: $SUDOERS"; fi
 
-POLICY_COPY=$(mktemp)
-policy_copy=$POLICY_COPY
-policy_meta=""
-# Le contenu est copié par root ; l'analyse se fait ensuite sans privilège.
-if as_root cat "$CONFIG" >"$policy_copy" 2>/dev/null; then
-    policy_meta=$(as_root stat -c '%u %a' "$CONFIG" 2>/dev/null || true)
-fi
-if [[ -z $policy_meta ]]; then
-    fail "helper policy unreadable: $CONFIG"
-elif output=$(policy_semantics_check "$policy_copy" "$policy_allow_enabled" \
-        "${policy_meta% *}" "${policy_meta#* }" 2>&1); then
-    if [[ $policy_allow_enabled == "1" ]]; then
-        pass "root-owned policy mode 0600, enabled=True en mode test (sae_prov_test)"
-    else
-        pass "root-owned policy mode 0600, enabled=False"
-    fi
-else
-    fail "policy: $(tail -n 1 <<<"$output")"
-fi
-rm -f "$policy_copy"
+policy_host_check || true
+
 if output=$(as_root python3 - "$HELPER" "$SUDOERS" 2>&1 <<'PY'
 import os, stat, sys
 for path, expected in ((sys.argv[1], 0o750), (sys.argv[2], 0o440)):

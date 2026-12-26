@@ -86,6 +86,13 @@ not seen through `sudo -n`) — the check then analysed a local copy of the JSON
 unprivileged. `tests/lab/test_safe_lab_policy.py` replays both states and pins
 that the flag never travels through a privileged environment.
 
+The host path (copy the root file with `sudo cat`, read `sudo stat -c '%u %a'`,
+analyse locally) is exercised in the same test file with a **simulated `sudo`**
+and overridable paths (`SAE_LAB_CONFIG`) — that path was untested when it read
+the *copy's* ownership and refused a perfectly valid policy with “policy is not
+root-owned”. `SAE_LAB_POLICY_ONLY=1 SAE_LAB_POLICY_REAL=1 SAE_LAB_CONFIG=<file>`
+replays it; the ownership and mode reported by the stub are what get judged.
+
 Because the canary needs an enabled policy, `SAE_LAB_ALLOW_ENABLED_POLICY=1`
 switches the policy check from “`enabled: false`” to “`enabled: true` **and**
 `test_mode: true` **and** `test_database_name: "sae_prov_test"`”, and skips the

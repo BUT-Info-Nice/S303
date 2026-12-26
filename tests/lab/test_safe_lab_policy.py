@@ -39,7 +39,8 @@ BASE = {
 }
 
 
-def policy_check(data: dict | str, *, allow_enabled: bool) -> subprocess.CompletedProcess[str]:
+def policy_check(data: dict | str, *, allow_enabled: bool,
+                 observed_meta: str | None = None) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temporary:
         fixture = Path(temporary) / "policy.json"
         fixture.write_text(data if isinstance(data, str) else json.dumps(data),
@@ -49,6 +50,8 @@ def policy_check(data: dict | str, *, allow_enabled: bool) -> subprocess.Complet
                     "SAE_LAB_MODE": "disposable"})
         if allow_enabled:
             env["SAE_LAB_ALLOW_ENABLED_POLICY"] = "1"
+        if observed_meta is not None:
+            env["SAE_LAB_POLICY_META"] = observed_meta
         return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
                               env=env, timeout=120, check=False)
 
@@ -101,6 +104,31 @@ class PolicyStateTests(unittest.TestCase):
         self.assertIn("SAE_LAB_POLICY_FILE", result.stderr)
 
 
+class PolicyOwnershipTests(unittest.TestCase):
+    """Propriétaire et mode sont ceux du fichier root, pas ceux de la copie.
+
+    Régression du 26/12/2026 : le contrôle lisait `os.stat()` sur la copie
+    temporaire (créée par l'opérateur, donc à lui) et refusait une politique
+    parfaitement conforme avec « policy is not root-owned ».
+    """
+
+    def test_metadata_of_the_real_policy_is_checked(self):
+        result = policy_check(BASE, allow_enabled=False, observed_meta="0 600")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_policy_not_owned_by_root_is_refused(self):
+        result = policy_check(BASE, allow_enabled=False, observed_meta="1000 600")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("policy is not root-owned", result.stderr)
+
+    def test_a_policy_with_a_wider_mode_is_refused(self):
+        for mode in ("644", "640", "660"):
+            with self.subTest(mode=mode):
+                result = policy_check(BASE, allow_enabled=False, observed_meta=f"0 {mode}")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("policy mode is not 0600", result.stderr)
+
+
 class PolicyEnvironmentIndependenceTests(unittest.TestCase):
     """Le contrôle ne doit pas dépendre d'un environnement traversant `sudo`."""
 
@@ -116,12 +144,109 @@ class PolicyEnvironmentIndependenceTests(unittest.TestCase):
 
     def test_the_flag_is_read_by_the_shell_and_passed_as_an_argument(self):
         self.assertIn('policy_allow_enabled=${SAE_LAB_ALLOW_ENABLED_POLICY:-0}', self.source)
-        self.assertIn('policy_semantics_check "$policy_copy" "$policy_allow_enabled"',
-                      self.source)
+        self.assertIn('policy_semantics_check "$copy" "$policy_allow_enabled"', self.source)
+
+    def test_the_analysed_copy_is_never_stat_ed(self):
+        # La copie appartient à l'appelant : ses droits ne disent rien du fichier
+        # root. Seules les métadonnées observées par `stat` sous root comptent.
+        start = self.source.index("policy_semantics_check() {")
+        end = self.source.index("\nPY\n}", start) + len("\nPY\n}")
+        body = self.source[start:end]
+        self.assertNotIn("os.stat", body)
+        self.assertIn('observed_uid == "0"', body)
+        self.assertIn('observed_mode == "600"', body)
 
     def test_only_the_metadata_is_read_under_root(self):
         self.assertIn('as_root stat -c', self.source)
         self.assertIn('as_root cat "$CONFIG"', self.source)
+
+
+SUDO_STUB = """#!/bin/sh
+# Simule `sudo -n [-u user] <commande>` : exécute la commande telle quelle, et
+# répond à `stat -c '%u %a'` par les métadonnées que le test veut observer.
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -n) shift ;;
+        -u) shift 2 ;;
+        *) break ;;
+    esac
+done
+if [ "${FAKE_SUDO_FAILS:-0}" = "1" ]; then
+    echo "sudo: a password is required" >&2
+    exit 1
+fi
+if [ "$1" = "stat" ]; then
+    printf '%s\n' "$FAKE_META"
+    exit 0
+fi
+exec "$@"
+"""
+
+
+def host_path_check(data: dict, *, allow_enabled: bool, observed_meta: str = "0 600",
+                    sudo_fails: bool = False) -> subprocess.CompletedProcess[str]:
+    """Rejoue le contrôle réel : copie du fichier + métadonnées sous `sudo` simulé.
+
+    C'est le chemin qui a produit « policy is not root-owned » le 26/12/2026 : il
+    lisait les droits de la copie temporaire au lieu de ceux de la politique.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        policy = root / "customer-provisioning.json"
+        policy.write_text(json.dumps(data), encoding="utf-8")
+        policy.chmod(0o600)
+        binaries = root / "bin"
+        binaries.mkdir()
+        stub = binaries / "sudo"
+        stub.write_text(SUDO_STUB, encoding="utf-8")
+        stub.chmod(0o755)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("SAE_")}
+        env.update({"PATH": f"{binaries}:{env.get('PATH', '')}",
+                    "SAE_LAB_POLICY_ONLY": "1", "SAE_LAB_POLICY_REAL": "1",
+                    "SAE_LAB_CONFIG": str(policy), "FAKE_META": observed_meta,
+                    "SAE_LAB_MODE": "disposable"})
+        if sudo_fails:
+            env["FAKE_SUDO_FAILS"] = "1"
+        if allow_enabled:
+            env["SAE_LAB_ALLOW_ENABLED_POLICY"] = "1"
+        return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
+                              env=env, timeout=120, check=False)
+
+
+class PolicyHostPathTests(unittest.TestCase):
+    """Le chemin réel : copie du fichier root, métadonnées observées, analyse locale."""
+
+    def test_a_conforming_policy_passes_on_the_real_path(self):
+        result = host_path_check(BASE, allow_enabled=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PASS: root-owned policy mode 0600, enabled=False", result.stdout)
+
+    def test_the_canary_state_passes_on_the_real_path(self):
+        result = host_path_check({**BASE, "enabled": True}, allow_enabled=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("enabled=True en mode test", result.stdout)
+
+    def test_ownership_comes_from_the_real_file_not_the_copy(self):
+        # Régression : la copie appartient à l'appelant. Avec des métadonnées
+        # observées conformes (0 600) et une copie à nous, le contrôle doit passer.
+        result = host_path_check(BASE, allow_enabled=False, observed_meta="0 600")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("policy is not root-owned", result.stderr)
+
+    def test_a_foreign_owner_on_the_real_file_is_refused(self):
+        result = host_path_check(BASE, allow_enabled=False, observed_meta="1000 600")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("policy is not root-owned", result.stderr)
+
+    def test_a_wider_mode_on_the_real_file_is_refused(self):
+        result = host_path_check(BASE, allow_enabled=False, observed_meta="0 644")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("policy mode is not 0600", result.stderr)
+
+    def test_an_unreadable_policy_is_reported(self):
+        result = host_path_check(BASE, allow_enabled=False, sudo_fails=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("helper policy unreadable", result.stderr)
 
 
 if __name__ == "__main__":
