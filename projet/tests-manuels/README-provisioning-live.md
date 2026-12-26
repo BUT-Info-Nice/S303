@@ -210,7 +210,16 @@ empty: Apache answers `404` — not `403` — when a vhost's `DocumentRoot` is
 missing, which is exactly what the run of 26/12/2026 showed (`9096/7022`, label
 `canari17-1626`: `answered 404 instead of 403: the suspension could not be
 proven`). The helper therefore creates that directory (root, `0755`) before
-writing the vhost, and the failure message names it when a `404` comes back. Backup accounts
+writing the vhost, and the failure message names it when a `404` comes back.
+
+The run was repeated the same day with the fix installed and passed (label
+`canari18-1635`, commit `67f95ed`, fifteen `PASS` then `LIVE CANARIES
+COMPLETED`):
+
+```
+PASS: live hosting suspension (HTTPS refused in 403 with a reason, SFTP access closed)
+PASS: live hosting reactivation (site and SFTP access restored)
+``` Backup accounts
 stay open on purpose: the client keeps reading its archives, the suspension covers
 the hosting service itself.
 
