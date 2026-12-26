@@ -414,7 +414,11 @@ def run_live_suite() -> None:
     # contenu listé.
     sftp_config = (f'user = "{account}:{password}"\nlist-only\ninsecure\n'
                    f'url = "sftp://{host_fqdn}/"\n')
-    sftp = command(["curl", "--fail", "--silent", "--show-error", "--config", "-"],
+    # `--resolve` fixe la correspondance nom → adresse de labo : le résolveur
+    # système de la VM n'est pas BIND (il ne connaît pas la zone du labo), et sans
+    # cela curl sort en « Could not resolve host » au lieu de tester le SFTP.
+    sftp = command(["curl", "--fail", "--silent", "--show-error",
+                    "--resolve", f"{host_fqdn}:22:{LAB_IP}", "--config", "-"],
                    input_text=sftp_config)
     if sftp.returncode == 0:
         require("index.html" in sftp.stdout, "SFTP listing did not show the hosted file")
