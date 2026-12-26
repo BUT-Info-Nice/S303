@@ -755,6 +755,16 @@ chargé, le mode racine est tenu en dessous de Linux et seul un redémarrage le 
 sudo python3 -m sae_vm repair --cycle-kvm
 ```
 
+Ce geste peut être rendu automatique : `sae-vm start` tente le démarrage, et ne
+répare que si VirtualBox répond exactement `VERR_VMX_IN_VMX_ROOT_MODE`.
+
+```bash
+sudo python3 -m sae_vm start "sae-client" --type gui
+```
+
+Un seul nouvel essai est fait. Un second refus est rendu tel quel, avec le message
+de VirtualBox : une boucle de réparation masquerait une panne d'une autre nature.
+
 La commande refuse de s'exécuter si une VM tourne (le déchargement l'arrêterait),
 arrête `VBoxSVC` et `VBoxHeadless` qui gardent `/dev/vboxdrv`, **vérifie que les
 modules sont réellement partis** avant de les recharger, contrôle qu'ils sont

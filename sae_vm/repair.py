@@ -124,6 +124,51 @@ def cycle_kvm(runner: Callable[..., object] = run,
     return ["cycle kvm (VMXON puis VMXOFF sur chaque cœur) : VT-x libéré"]
 
 
+ROOT_MODE_MARKER = "VERR_VMX_IN_VMX_ROOT_MODE"
+
+
+def start_vm(name: str, settings: VMSettings, *, kind: str = "gui",
+             runner: Callable[..., object] = run,
+             reader: Callable[[], set[str]] | None = None,
+             require_root: bool = True) -> list[str]:
+    """Démarrer une VM, et réparer automatiquement si VT-x est retenu.
+
+    Le refus `VERR_VMX_IN_VMX_ROOT_MODE` est réparable par un cycle kvm suivi d'un
+    rechargement de `vboxdrv` ; le faire ici évite de retenir la séquence et de la
+    rejouer à la main. Une seule nouvelle tentative : si elle échoue aussi, le
+    message de VirtualBox est rendu tel quel plutôt que masqué par une boucle.
+    """
+    argv = ["VBoxManage", "startvm", name, "--type", kind]
+    first = runner(argv, check=False, capture=True)
+    if getattr(first, "returncode", 0) == 0:
+        return [f"{name} démarrée ({kind})"]
+
+    output = ((getattr(first, "stderr", "") or "") + (getattr(first, "stdout", "") or ""))
+    if ROOT_MODE_MARKER not in output:
+        raise VMCommandError(
+            f"VirtualBox refuse de démarrer {name} : " + " ".join(output.split())[:300]
+        )
+
+    if require_root and os.geteuid() != 0:
+        raise VMCommandError(
+            f"{name} : VT-x est retenu (mode racine). La réparation décharge des modules "
+            "du noyau : relancer avec sudo (sudo python3 -m sae_vm start " + name + ")"
+        )
+
+    steps = [f"{name} : refus VT-x (mode racine) — réparation automatique"]
+    steps.extend(repair(settings, runner=runner, reader=reader,
+                        require_root=require_root, cycle=True))
+    second = runner(argv, check=False, capture=True)
+    if getattr(second, "returncode", 0) != 0:
+        detail = " ".join((((getattr(second, "stderr", "") or "")
+                           + (getattr(second, "stdout", "") or "")).split()))[:300]
+        raise VMCommandError(
+            f"{name} : VirtualBox refuse encore après réparation : {detail}"
+        )
+    steps.append(f"{name} démarrée après réparation")
+    return steps
+
+
 def blacklist_kvm(runner: Callable[..., object] = run,
                   path: Path | None = None) -> list[str]:
     """Écrit la liste noire et reconstruit l'initramfs ; effet au redémarrage."""

@@ -8,7 +8,7 @@ import sys
 
 from .config import VMSettings
 from .installer import InstallOptions, normalize_roles, print_dependency_report, run_install
-from .repair import MODULES, repair
+from .repair import MODULES, repair, start_vm
 from .runner import VMCommandError
 from .status import (
     check_ssh,
@@ -53,6 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Tenter aussi une connexion sur les redirections SSH (127.0.0.1)")
     status.add_argument("--no-kvm-check", action="store_true",
                         help="Ne pas signaler les modules kvm chargés")
+
+    start = commands.add_parser(
+        "start",
+        help="Démarrer une VM, en réparant automatiquement le mode racine VT-x (sudo)",
+    )
+    start.add_argument("name", help="Nom de la VM, par exemple sae-client")
+    start.add_argument("--type", choices=("gui", "headless"), default="gui")
 
     repair_command = commands.add_parser(
         "repair",
@@ -116,6 +123,23 @@ def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
     return 0
 
 
+def print_start(name: str, *, kind: str = "gui") -> int:
+    """Un seul essai, puis une réparation, puis un seul nouvel essai."""
+    try:
+        steps = start_vm(name, VMSettings.from_env(), kind=kind)
+    except FileNotFoundError:
+        print("ERREUR : VBoxManage introuvable. Cette commande doit tourner sur l'hôte "
+              "des VM (la machine qui exécute VirtualBox), pas dans une VM invitée.",
+              file=sys.stderr)
+        return 1
+    except VMCommandError as error:
+        print(f"ERREUR : {error}", file=sys.stderr)
+        return 1
+    for step in steps:
+        print(f"  - {step}")
+    return 0
+
+
 def print_repair(*, dry_run: bool = False, unload_kvm: bool = False,
                  cycle: bool = False, blacklist: bool = False) -> int:
     """Remise en état : le message d'erreur de VirtualBox ne dit pas laquelle des deux causes."""
@@ -160,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "status":
             return print_status(ssh_check=args.ssh_check, kvm_check=not args.no_kvm_check)
+
+        if args.command == "start":
+            return print_start(args.name, kind=args.type)
 
         if args.command == "repair":
             return print_repair(dry_run=args.dry_run, unload_kvm=args.unload_kvm,
