@@ -227,6 +227,93 @@ l'opérateur, pas un bouton client.
 
 ---
 
+## Remise en état constatée sur `sae-server`, 26/12/2026
+
+Quatre manques mesurés sur la VM de service, qui expliquent l'écran vide :
+
+| Constat | Conséquence |
+| --- | --- |
+| Le compte hébergé existe : `/var/www/sae/tenants/saec9098s7024` | le provisioning a bien tourné un jour |
+| `ls -d /var/backups/sae/clients/*/` ne rend rien | la réservation de l'espace (§4.3) n'a pas été faite pour ce compte |
+| `/usr/local/sbin/sae-client-backup.sh` introuvable | la copie quotidienne par client n'a jamais été installée sur cette machine |
+| `SAE_PROVISIONING_MODE` absent de `/etc/apache2` et `/etc/php` | l'application tourne en **mode simulation** : d'où le message de l'écran |
+
+Le compte `saec9098s7024` a été créé avant que la réservation d'espace ne soit
+ajoutée au provisioning : il n'a donc ni répertoire de sauvegarde, ni compte
+`<compte>b`.
+
+### A. Installer la copie quotidienne par client
+
+```bash
+ls /usr/local/lib/sae-python/sae_provision 2>/dev/null || {
+  sudo mkdir -p /usr/local/lib/sae-python
+  sudo cp -r ~/S303/sae_provision /usr/local/lib/sae-python/
+}
+```
+
+Puis écrire les trois fichiers avec la fonction du dépôt, sans relancer
+l'installateur complet :
+
+```bash
+cd ~/S303 && sudo python3 - <<'PY'
+from pathlib import Path
+from sae_provision.setup_server.client_backups import CRON, LOGROTATE, SHIM, BACKUP_ROOT
+from sae_provision.setup_server.common import write_file
+BACKUP_ROOT.mkdir(parents=True, exist_ok=True, mode=0o755)
+write_file(Path("/usr/local/sbin/sae-client-backup.sh"), SHIM, 0o750)
+write_file(Path("/etc/cron.d/sae-client-backup"), CRON, 0o644)
+write_file(Path("/etc/logrotate.d/sae-client-backup"), LOGROTATE, 0o644)
+print("shim, cron et logrotate écrits")
+PY
+sudo cat /etc/cron.d/sae-client-backup
+```
+
+On n'utilise pas `sae_provision.install_server` : cet installateur installe toute
+la pile (git, paquets, TCPDF, Apache, base) et remet le dépôt en état — inutile
+pour combler un manque ciblé sur une machine déjà en service.
+
+### B. Passer l'application en mode système
+
+```bash
+grep -rln "datamining" /etc/apache2/sites-enabled/
+```
+
+Dans le `<VirtualHost *:443>` du site, ajouter la ligne :
+
+```apache
+SetEnv SAE_PROVISIONING_MODE system
+```
+
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+# si PHP tourne en FPM : env[SAE_PROVISIONING_MODE] = system dans le pool, puis
+sudo systemctl reload php*-fpm
+```
+
+Contrôle du droit d'appel du helper, sans quoi l'écran affichera « espace
+momentanément indisponible » :
+
+```bash
+sudo -u www-data sudo -n /usr/local/sbin/sae-provision-customer 2>&1 | head -3
+```
+
+### C. Obtenir un compte réellement équipé
+
+Le plus sûr est de créer un compte neuf par le canari : il réserve l'espace, crée
+le compte `<compte>b` et remet les identifiants une seule fois.
+
+```bash
+cd ~/S303 && sudo -E python3 projet/tests-manuels/test-provisioning-live.py
+getent passwd 'saec*' 'saec*b'
+sudo ls -ld /var/backups/sae/clients/*
+```
+
+Puis rejouer T4 (copie manuelle), T5 (écran), T6 (API) et T7 (SFTP) sur ce
+compte. Un ancien compte sans espace ne peut pas servir de preuve : l'API
+répondrait `present: false`, ce qui est vrai mais ne démontre pas l'affichage.
+
+---
+
 ## Ce qui compte comme preuve
 
 | Demande | Test | Preuve |
