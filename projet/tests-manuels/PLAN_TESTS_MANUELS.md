@@ -517,16 +517,60 @@ Depuis le 26/12/2026, les deux écarts constatés à la première exécution son
 | REG-17 | ⚪ Non exécuté | Nettoyage contrôlé des données isolées | Après REG-01, supprimer les fichiers PDF du parcours et le client de campagne dans le schéma jetable; vérifier les tables métier et un client sentinelle hors campagne. | Aucune donnée liée à la campagne ne reste; la sentinelle demeure inchangée; le schéma et l’utilisateur SQL jetables sont supprimés en `finally`. |
 | REG-18 | ⚪ Non exécuté | Migration sur schéma legacy non vide | Créer un schéma isolé à partir du DDL livré en retirant les champs/tables ajoutés par les migrations; ajouter un client, une commande et une facture sentinelles; appliquer les migrations dans l’ordre puis comparer les données. | Migrations terminent; les données préexistantes restent identiques; `rappel_count` est initialisé à 0 et les tables nouvelles attendues existent; schéma jetable supprimé ensuite. |
 
-#### Commandes d’exécution REG
+#### Installation de l’environnement de test (Debian, PEP 668)
 
-Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 et ORD-26 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
+Prérequis système, à faire une fois par machine de recette (Debian/Ubuntu). `php-cli` fournit
+le serveur `php -S` utilisé par les tests navigateur, `php-mysql` l’extension PDO MySQL, et
+`mariadb-client` le client `mysql` qui crée/supprime les schémas jetables. `xvfb` n’est utile
+que pour une démonstration `--headed` sans écran :
 
 ```bash
-# Environnement Python isolé (Debian refuse pip hors venv, PEP 668) — une fois
-python3 -m venv .venv-playwright
-.venv-playwright/bin/pip install -e '.[browser-test]'
-.venv-playwright/bin/python -m playwright install chromium
+sudo apt update
+sudo apt install -y php-cli php-mysql mariadb-client python3 python3-venv python3-pip git rsync xvfb
 
+# Vérifications immédiates
+php -v && php -m | grep -i pdo_mysql && mysql --version
+sudo mysql -e "SELECT VERSION();"        # doit répondre sans mot de passe (utilisé par --admin-via-sudo)
+```
+
+Environnement Python isolé : Debian refuse `pip` hors venv (PEP 668), donc jamais de
+`sudo pip` ni de `--break-system-packages`. `python3 -m venv` échoue si `python3-venv`
+n’est pas installé (paquet ci-dessus) :
+
+```bash
+cd ~/S303
+python3 -m venv .venv-playwright
+.venv-playwright/bin/pip install --upgrade pip
+.venv-playwright/bin/pip install -e '.[browser-test]'
+```
+
+Navigateur Chromium de Playwright : l’installation des binaires se fait **sans** `sudo`
+(dossier `~/.cache/ms-playwright`), seule l’installation des bibliothèques système
+demande les droits root :
+
+```bash
+.venv-playwright/bin/python -m playwright install chromium
+sudo .venv-playwright/bin/python -m playwright install-deps chromium
+.venv-playwright/bin/python -m playwright --version
+python tests/browser/test_first_order_billing.py --self-check   # contrôle statique sans PHP/MySQL/navigateur
+```
+
+Mise à jour du code et, pour une base déjà déployée, du détail de facture :
+
+```bash
+git fetch origin && git switch arena/b1f02202-s303 && git pull --ff-only
+sudo mysql datamining < projet/back/config/migrations/2026-12-26-facture-lignes.sql
+```
+
+Les schémas de test (`dm_first_*`, `dm_reg_*`, `dm_cart_*`…) sont créés puis supprimés par
+les runners ; l’environnement de test n’a besoin d’aucune base préchargée. Les options
+`--admin NOM` remplacent `--admin-via-sudo` quand `sudo mysql` n’est pas disponible.
+
+#### Commandes d’exécution REG
+
+Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 et ORD-26 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande. L’environnement (venv, Chromium, paquets Debian) est décrit dans « Installation de l’environnement de test » ci-dessus :
+
+```bash
 # Campagne automatisée (adapter --admin NOM si sudo mysql n'est pas disponible)
 .venv-playwright/bin/python tests/browser/run_reg_suite.py --admin-via-sudo
 ```
@@ -536,10 +580,7 @@ Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--ad
 Pour exécuter les composants individuellement ou diagnostiquer un cas, utiliser :
 
 ```bash
-# Dépendances Python des tests navigateur (une fois par environnement, dans un venv)
-python3 -m venv .venv-playwright
-.venv-playwright/bin/pip install -e '.[browser-test]'
-.venv-playwright/bin/python -m playwright install chromium
+# Environnement déjà décrit plus haut ; pour abréger les commandes :
 source .venv-playwright/bin/activate   # ensuite « python » pointe sur le venv
 
 # Contrats API et contrôles backend (PHP requis)
