@@ -361,8 +361,7 @@ class LocalTenantProvisioner:
         "mailbox-password-reset": ("chpasswd",),
         # Suspension : on ne touche qu'au vhost et au bloc SFTP, donc ni comptes
         # ni quotas ne sont nécessaires ; Apache et sshd doivent être pilotables.
-        "suspension": ("apache2ctl", "a2enmod", "a2ensite", "chmod", "curl", "sshd",
-                       "systemctl"),
+        "suspension": ("apache2ctl", "a2enmod", "a2ensite", "curl", "sshd", "systemctl"),
     }
 
     def _required_commands(self, kind: str) -> tuple[str, ...]:
@@ -721,15 +720,20 @@ class LocalTenantProvisioner:
             "</VirtualHost>\n"
         )
 
-    def _suspended_vhost_text(self, fqdn: str, page_root: Path, certificate: Path,
-                              key: Path, vhost_name: str) -> str:
-        """Vhost d'un site suspendu : toute requête est refusée, avec une page claire.
+    SUSPENDED_MARKER = "SAE-SERVICE-SUSPENDU"
+    SUSPENDED_ROOT = "suspended"
 
-        Le site du client n'est plus servi (pas de `DocumentRoot` client, aucune
-        donnée à lui exposée) ; le nom continue de répondre en HTTPS pour que le
-        navigateur du client lise la raison du refus au lieu d'une erreur de
-        connexion. Le refus est un **403** authentique — pas une page 200 « en
-        travaux » — et la page d'explication est la seule ressource autorisée.
+    def _suspended_vhost_text(self, fqdn: str, unavailable: Path, certificate: Path,
+                              key: Path, vhost_name: str) -> str:
+        """Vhost d'un site suspendu : toute requête est refusée, avec une raison lisible.
+
+        Le site du client n'est plus servi : `DocumentRoot` ne pointe plus sur son
+        répertoire et l'accès est refusé. Le refus est un **403** authentique, et
+        la raison est écrite dans `ErrorDocument` — un texte littéral, donc servi
+        sans dépendre d'un fichier, d'un droit de traversée ou d'un module. Le nom
+        continue de répondre en HTTPS pour que le navigateur du client lise la
+        raison au lieu d'une erreur de connexion ; aucune donnée du client n'est
+        exposée.
         """
         return (
             f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
@@ -739,11 +743,12 @@ class LocalTenantProvisioner:
             "</VirtualHost>\n"
             "\n"
             f"<VirtualHost *:443>\n    ServerName {fqdn}\n"
-            f"    DocumentRoot {page_root}\n"
-            f"    <Directory {page_root}>\n        Options -Indexes\n"
+            f"    DocumentRoot {unavailable}\n"
+            f"    <Directory {unavailable}>\n        Options -Indexes\n"
             "        AllowOverride None\n        Require all denied\n    </Directory>\n"
-            "    <Files \"suspendu.html\">\n        Require all granted\n    </Files>\n"
-            "    ErrorDocument 403 /suspendu.html\n"
+            f'    ErrorDocument 403 "Service suspendu : cet hébergement est '
+            f'temporairement suspendu ; le service est rétabli dès régularisation. '
+            f'{self.SUSPENDED_MARKER}"\n'
             "    SSLEngine on\n"
             f"    SSLCertificateFile {certificate}\n"
             f"    SSLCertificateKeyFile {key}\n"
@@ -752,22 +757,6 @@ class LocalTenantProvisioner:
             f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
             "</VirtualHost>\n"
         )
-
-    SUSPENDED_MARKER = "SAE-SERVICE-SUSPENDU"
-
-    def _write_suspended_page(self, page_root: Path) -> Path:
-        """Page d'explication servie aux visiteurs d'un site suspendu (aucune donnée client)."""
-        page = page_root / "suspendu.html"
-        self._write(page, (
-            "<!doctype html>\n<html lang=\"fr\">\n<head>\n"
-            "<meta charset=\"utf-8\">\n<title>Service suspendu</title>\n</head>\n<body>\n"
-            "<h1>Service suspendu</h1>\n"
-            "<p>Cet hébergement est temporairement suspendu. "
-            "Le service est rétabli dès la régularisation de la situation.</p>\n"
-            f"<!-- {self.SUSPENDED_MARKER} -->\n"
-            "</body>\n</html>\n"
-        ), 0o644)
-        return page
 
     @staticmethod
     def _vhost_servername(vhost: Path) -> str:
@@ -816,18 +805,15 @@ class LocalTenantProvisioner:
             fqdn = f"{account}.{self.config.local_zone}"
         certificate = self.config.tls_root / account / "cert.pem"
         key = self.config.tls_root / account / "key.pem"
-        page_root = self.config.web_root.parent / "suspended"
+        unavailable = self.config.web_root.parent / self.SUSPENDED_ROOT
         document_root = self.config.web_root / account / "public"
         if suspended:
             if not self.dry_run and not (certificate.is_file() and key.is_file()):
                 raise ProvisioningError(
                     "The tenant certificate is missing; suspension refused rather than "
                     "serving the name without TLS.")
-            page = self._write_suspended_page(page_root)
             self._write(vhost, self._suspended_vhost_text(
-                fqdn, page_root, certificate, key, vhost_name))
-            # La page doit être lisible par Apache (le reste du site ne l'est plus).
-            self._run("chmod", "755", str(page_root))
+                fqdn, unavailable, certificate, key, vhost_name))
             self._revoke_sftp_access(account)
             sftp_state = "revoked"
         else:
@@ -838,7 +824,6 @@ class LocalTenantProvisioner:
             if not self.dry_run and not document_root.is_dir():
                 raise ProvisioningError(
                     "The hosted document root is missing; reactivation refused.")
-            page = page_root / "suspendu.html"
             self._write(vhost, self._active_vhost_text(
                 fqdn, document_root, certificate, key, vhost_name))
             self._configure_sftp_access(account, self.config.web_root / account)
@@ -862,7 +847,7 @@ class LocalTenantProvisioner:
             "document_root": str(document_root),
             "https_url": f"https://{fqdn}/",
             "sftp_access": sftp_state,
-            "suspended_page": str(page),
+            "refusal_message": self.SUSPENDED_MARKER if suspended else "",
             "certificate": str(certificate),
         }
 

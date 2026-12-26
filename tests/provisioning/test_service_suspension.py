@@ -172,11 +172,12 @@ class ServiceSuspensionTests(unittest.TestCase):
             self.assertNotIn(str(document_root), vhost,
                              "le site du client ne doit plus être servi")
             self.assertIn("Require all denied", vhost)
-            self.assertIn("ErrorDocument 403 /suspendu.html", vhost)
-            page = config.web_root.parent / "suspended" / "suspendu.html"
-            self.assertTrue(page.is_file(), "la page d'explication doit exister")
-            self.assertIn(LocalTenantProvisioner.SUSPENDED_MARKER,
-                          page.read_text(encoding="utf-8"))
+            self.assertIn("ErrorDocument 403 \"Service suspendu", vhost)
+            self.assertIn(LocalTenantProvisioner.SUSPENDED_MARKER, vhost,
+                          "la raison du refus est écrite dans le vhost (texte littéral)")
+            self.assertNotIn("/suspendu.html", vhost,
+                             "le refus ne doit pas dépendre d'un fichier servi par Apache")
+            self.assertEqual(result["refusal_message"], LocalTenantProvisioner.SUSPENDED_MARKER)
             self.assertTrue(result["suspended"])
             self.assertEqual(result["sftp_access"], "revoked")
 

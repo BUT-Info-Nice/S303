@@ -197,10 +197,11 @@ What the helper rewrites (`kind: "suspension"`, `state: "suspendu"` / `"actif"`)
 | `sshd_config` | the account's `Match User` block is removed, `sshd -t` then reload | the block is rebuilt as at provisioning |
 | accounts, quota, certificates | untouched | untouched (nothing is recreated) |
 
-The refusal page lives in `<web_root>/../suspended/suspendu.html`, is root-owned and
-contains no client data; it carries the marker `SAE-SERVICE-SUSPENDU`. Backup
-accounts stay open on purpose: the client keeps reading its archives, the
-suspension covers the hosting service itself.
+The refusal reason is a literal `ErrorDocument 403` string carrying the marker
+`SAE-SERVICE-SUSPENDU`: no file has to be served, no traversal right granted, no
+module added — the 403 cannot degrade into Apache's default page. Backup accounts
+stay open on purpose: the client keeps reading its archives, the suspension covers
+the hosting service itself.
 
 The helper does not announce either state on the strength of a rewritten file: it
 then queries the vhost (`curl --resolve <name>:443:<lab address> --cacert <tenant
