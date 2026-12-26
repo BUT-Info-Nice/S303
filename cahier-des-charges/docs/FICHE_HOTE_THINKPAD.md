@@ -46,6 +46,11 @@ Deux enseignements :
 - **le régime suit bien le palier** : 2318 → 2878 → 3177 → 3368 → 4431. La
   commande fonctionne ; il n'y a rien de bloqué.
 
+Test d'endurance, ventilateur à l'arrêt pendant **5 minutes** : `Package id 0`
+stabilisé à **47 °C**, `Core 0` et `Core 1` à 47 °C. Le silence est donc tenable
+au repos, avec plus de 50 °C de marge sous le point critique. C'est ce qui
+autorise le palier 0 en permanence dans la courbe (§ 4).
+
 Conséquence à assumer : sur un T460, « optimiser les ventilateurs » consiste à
 rester au plancher, pas à faire taire la machine. Le gain d'autonomie et de bruit
 viendra surtout de la charge (§ 5).
