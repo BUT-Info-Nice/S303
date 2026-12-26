@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from .installer import InstallOptions, normalize_roles, print_dependency_report, run_install
+from .status import check_ssh, collect_vms, kvm_warning, render
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,10 +34,45 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--wait-ssh", action="store_true", help="Attendre que SSH réponde après le démarrage")
     install.add_argument("--dry-run", action="store_true", help="Afficher la commande sans démarrer ni modifier de VM")
 
+    status = commands.add_parser(
+        "status",
+        help="État des VM de l'hôte (lecture seule) : liste, état VirtualBox, SSH répond ou non",
+    )
+    status.add_argument("--ssh-check", action="store_true",
+                        help="Tenter aussi une connexion sur les redirections SSH (127.0.0.1)")
+    status.add_argument("--no-kvm-check", action="store_true",
+                        help="Ne pas signaler les modules kvm chargés")
+
     doctor = commands.add_parser("doctor", help="Vérifier les prérequis de l’hôte, sans rien installer")
     doctor.add_argument("--backend", choices=("virtualbox", "qemu"), default="virtualbox")
     doctor.add_argument("--ca-cert", type=Path, help="Vérifier aussi ce certificat public")
     return parser
+
+
+def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
+    """Affiche l'état des VM. Lecture seule : aucun démarrage, aucune modification."""
+    warning = None
+    if kvm_check:
+        try:
+            warning = kvm_warning(Path("/proc/modules").read_text(encoding="utf-8"))
+        except OSError:
+            warning = None
+    try:
+        rows = collect_vms()
+    except FileNotFoundError:
+        print("ERREUR : VBoxManage introuvable. Cette commande doit tourner sur l'hôte des VM "
+              "(la machine qui exécute VirtualBox), pas dans une VM invitée.", file=sys.stderr)
+        return 1
+    except Exception as error:  # VMCommandError et toute réponse inattendue de VirtualBox
+        print(f"ERREUR : {error}", file=sys.stderr)
+        return 1
+    if ssh_check:
+        rows = check_ssh(rows)
+    print(render(rows, warning=warning))
+    if any(not row.running for row in rows):
+        print("\nUne VM non « running » ne sert rien : la démarrer est une action, "
+              "pas une lecture — cette commande ne la fait pas.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,6 +80,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "status":
+            return print_status(ssh_check=args.ssh_check, kvm_check=not args.no_kvm_check)
+
         if args.command == "doctor":
             cert = args.ca_cert.resolve() if args.ca_cert else None
             return print_dependency_report(args.backend, cert)
