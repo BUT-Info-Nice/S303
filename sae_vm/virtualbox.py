@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 from .config import VMSettings
-from .runner import log, run
+from .runner import VMCommandError, log, run
 from .vm_shared import wait_for_ssh
 
 SPECS = {"server": (2048, 2, 20480), "client": (3072, 2, 30720)}
@@ -20,13 +20,60 @@ def check_dependencies(settings: VMSettings) -> None:
     run([settings.xorriso, "-version"], capture=True)
 
 
+CREATED_PATTERN = re.compile(r"Interface '([^']+)' was successfully created")
+
+
+def hostonly_block(output: str, name: str) -> str:
+    """Bloc de `list hostonlyifs` décrivant `name` (chaîne vide s'il est absent).
+
+    Chercher le nom dans toute la sortie confondrait une interface existante avec
+    une simple mention, et empêcherait de vérifier son adresse.
+    """
+    for block in re.split(r"\n\s*\n", output):
+        if re.search(rf"^Name:\s+{re.escape(name)}\s*$", block, re.M):
+            return block
+    return ""
+
+
 def setup_host_network(settings: VMSettings) -> None:
+    """Garantit que le réseau host-only existe, porte l'adresse attendue, et le dit.
+
+    `hostonlyif create` peut échouer sans bruit (module `vboxnetadp` déchargé) ou
+    rendre un autre nom que celui attendu si le nom est déjà pris. Les VM du
+    dépôt sont câblées sur `vboxnet0` : mieux vaut une erreur explicite qu'un
+    démarrage refusé plus tard par la fenêtre « interfaces réseau introuvables ».
+    """
     result = run(["VBoxManage", "list", "hostonlyifs"], capture=True)
-    if settings.hostonly_name not in result.stdout:
-        log(f"Création du réseau host-only {settings.hostonly_name} ({settings.hostonly_ip})")
-        run(["VBoxManage", "hostonlyif", "create"], check=False)
+    existing = hostonly_block(result.stdout, settings.hostonly_name)
+    if existing:
+        if re.search(rf"^IPAddress:\s+{re.escape(settings.hostonly_ip)}\s*$", existing, re.M):
+            return
+        log(f"Adresse du réseau {settings.hostonly_name} : {settings.hostonly_ip}")
         run(["VBoxManage", "hostonlyif", "ipconfig", settings.hostonly_name,
              "--ip", settings.hostonly_ip, "--netmask", "255.255.255.0"])
+        return
+
+    log(f"Création du réseau host-only {settings.hostonly_name} ({settings.hostonly_ip})")
+    created = run(["VBoxManage", "hostonlyif", "create"], check=False, capture=True)
+    match = CREATED_PATTERN.search(created.stdout or "")
+    if not match:
+        detail = " ".join(((created.stderr or "") + (created.stdout or "")).split())[:200]
+        raise VMCommandError(
+            "VirtualBox n'a pas créé de réseau host-only"
+            + (f" : {detail}" if detail else "")
+            + " — le module vboxnetadp est-il chargé ? (sudo modprobe vboxnetadp)"
+        )
+    name = match.group(1)
+    if name != settings.hostonly_name:
+        raise VMCommandError(
+            f"VirtualBox a créé « {name} » alors que les VM attendent "
+            f"« {settings.hostonly_name} ». Libérer le nom puis relancer : "
+            f"VBoxManage hostonlyif remove {name}"
+        )
+    run(["VBoxManage", "hostonlyif", "ipconfig", name,
+         "--ip", settings.hostonly_ip, "--netmask", "255.255.255.0"])
+    if not hostonly_block(run(["VBoxManage", "list", "hostonlyifs"], capture=True).stdout, name):
+        raise VMCommandError(f"Le réseau host-only {name} reste introuvable après sa création.")
 
 
 def vm_state(name: str) -> str:
