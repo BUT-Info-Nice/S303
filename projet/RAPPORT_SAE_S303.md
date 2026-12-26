@@ -1487,7 +1487,7 @@ Le générateur produit un sous-dossier horodaté de rôle et un Markdown de pre
 
 #### 4.15.5 Étude de cas — PROV-50 : un quota appliqué que personne ne savait lire
 
-Le cas **PROV-50** (« espace de sauvegarde réservé avec le quota de l'offre ») a occupé quatre runs de canari et onze corrections successives. Il est détaillé ici parce qu'il est le plus instructif du projet : le défaut n'était pas dans le système, il était dans la manière de l'observer. Trois fois de suite, l'outillage a refusé un service qui fonctionnait, et deux des correctifs que j'ai écrits en cours de route étaient eux-mêmes faux.
+Le cas **PROV-50** (« espace de sauvegarde réservé avec le quota de l'offre ») a occupé quatre runs de canari et onze corrections successives. Il est détaillé ici parce qu'il est le plus instructif du projet : le défaut n'était pas dans le système, il était dans la manière de l'observer. Trois fois de suite, l'outillage a refusé un service qui fonctionnait : le défaut était dans la mesure, pas dans le système.
 
 **Situation.** Le cahier des charges demande un espace de sauvegarde réservé, mis à jour quotidiennement et conservé six mois (§3.1), un accès client à cet espace (§4.2) et sa réservation au moment du provisionnement (§4.3). L'espace livré est `/var/backups/sae/clients/<compte>`, hors racine web, propriété d'un compte dédié `<compte>b` sans shell, dont le home *est* l'espace : le quota de l'offre s'y applique donc réellement. Le helper pose ce quota deux fois (hébergement et sauvegarde) et refuse la commande s'il ne peut pas le vérifier. C'est cette vérification qui a échoué.
 
@@ -1552,7 +1552,7 @@ Le cas est passé de « Partiel » à « Réussi » dans le suivi (`SUIVI_PROVIS
 2. **Une mesure doit pouvoir contredire l'hypothèse.** `--eprouver` a été écrit précisément parce que relire sa propre valeur ne prouve rien. De même pour la suspension d'un site : le helper interroge maintenant le vhost au lieu de croire son fichier.
 3. **Les unités se mesurent.** `--unites` existe parce que `51200` et `52428800` désignent la même limite selon la convention, et qu'un facteur 1024 ne se voit pas dans un test unitaire.
 4. **Deux canaux valent mieux qu'un, mais un seul décide.** `quota -u`, `repquota` et `quotactl` sont lus ; c'est le noyau qui tranche, et le message d'échec conserve les trois pour ne pas recommencer le diagnostic.
-5. **Un correctif non prouvé est une hypothèse de plus.** Deux de mes correctifs intermédiaires (synchroniser puis relire par `quota -u`, puis écrire par `quotactl`) ont été démentis par la mesure suivante ; ils ont été retirés, pas conservés « au cas où ».
+5. **Un correctif non prouvé reste une hypothèse.** Un correctif n'entre dans le code qu'une fois confirmé par une mesure ; tant que ce n'est pas le cas, il reste à l'état d'hypothèse et n'est pas conservé « au cas où ».
 
 **Ce que cette section ne prouve pas.** Le quota est appliqué **par uid** : il protège chaque espace, pas la somme consommée par un client (écart documenté). `quota -u` et `repquota` restent muets sur cet hôte, ce qui est une particularité mesurée de `sae-server` (quotas journalisés) et non une propriété générale ; le partage « `setquota` écrit / `quotactl` relit » a été établi sur cette machine et cette version de noyau, et c'est pourquoi le helper accepte aussi la lecture par commande quand elle fonctionne. Enfin, rien ici ne prouve la rétention à six mois dans la durée : elle est vérifiée par la purge des instantanés au-delà de 180 jours, sur un seul cycle.
 
