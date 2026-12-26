@@ -202,3 +202,49 @@ class DocumentRootModeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PolicyPermissionTests(unittest.TestCase):
+    """La politique root se contrôle sans avoir le droit de la regarder.
+
+    `/etc/sae` est en 0700 : `Path(POLICY).stat()` depuis le compte `sae` lève
+    `PermissionError` — le canari du 26/12/2026 est mort là, en n'affichant que le
+    nom de l'exception. Le couple propriétaire/mode se lit donc par `sudo stat`.
+    """
+
+    def test_root_owned_0600_is_accepted(self):
+        for mode in ("600", "0600"):
+            self.assertIsNone(canary.policy_permission_problem("0", mode))
+
+    def test_another_owner_is_refused(self):
+        problem = canary.policy_permission_problem("1000", "600")
+        self.assertIn("owner uid 1000", problem)
+
+    def test_a_readable_policy_is_refused(self):
+        for mode in ("644", "640", "400", "660"):
+            problem = canary.policy_permission_problem("0", mode)
+            self.assertIn("instead of 0600", problem)
+
+    def test_garbage_mode_is_refused_rather_than_guessed(self):
+        self.assertIsNotNone(canary.policy_permission_problem("0", "--"))
+        self.assertIsNotNone(canary.policy_permission_problem("0", ""))
+
+    def test_the_canary_never_stats_the_policy_unprivileged(self):
+        # `POLICY.stat()` fonctionnait tant que /etc/sae était lisible ; le jour où
+        # le répertoire a été fermé, le canari s'est arrêté sur PermissionError.
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn("POLICY.stat()", source)
+        self.assertIn('"sudo", "-n", "stat", "-c", "%u %a", str(POLICY)', source)
+
+    def test_an_unexpected_failure_names_its_place_and_cause(self):
+        # Un `FAILED: <Classe>` nu ne localise rien : l'handler doit dire le
+        # fichier, la ligne, la fonction et le message.
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("traceback.extract_tb(error.__traceback__)", source)
+        self.assertIn('f"FAILED{where}: {type(error).__name__}: {detail}"', source)
+
+    def test_the_failure_report_stays_truncated(self):
+        # Contrepartie : on ne déverse pas une sortie de sous-processus entière,
+        # qui pourrait contenir des identifiants.
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('" ".join(str(error).split())[:300]', source)

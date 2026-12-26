@@ -30,10 +30,10 @@ import re
 import smtplib
 import socket
 import ssl
-import stat
 import subprocess
 import sys
 import tempfile
+import traceback
 from datetime import date
 from pathlib import Path
 
@@ -611,10 +611,33 @@ def require_root_secret_mode(path: Path, mode: str, message: str) -> None:
     require(observed == f"0:{mode}", message)
 
 
+def policy_permission_problem(owner: str, mode: str) -> str | None:
+    """Motif de refus si la politique n'est pas `root:root 0600`, sinon None.
+
+    Le couple propriétaire/mode est lu par `sudo stat`, jamais par un `stat`
+    local : `/etc/sae` est en 0700, donc un `stat` non privilégié sur la politique
+    lève `PermissionError` — précisément quand la politique est correctement
+    protégée. Constaté le 26/12/2026 : le canari rendait `FAILED: PermissionError`
+    sans un mot d'explication et il a fallu un run entier pour localiser.
+    """
+    if owner.strip() != "0":
+        return f"root-owned helper policy has owner uid {owner.strip()} instead of 0"
+    observed = mode.strip()
+    if observed.lstrip("0") != "600" or not observed.isdigit():
+        return f"root-owned helper policy has mode {observed} instead of 0600"
+    return None
+
+
 def root_config() -> dict[str, object]:
-    st = POLICY.stat()
-    require(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600,
-            "root-owned helper policy must have mode 0600")
+    result = command(["sudo", "-n", "stat", "-c", "%u %a", str(POLICY)])
+    if result.returncode != 0:
+        detail = " ".join((result.stderr or "").split())[:200] or "(stderr vide)"
+        raise LiveTestError(f"cannot inspect the root-owned helper policy {POLICY}: {detail}")
+    fields = (result.stdout or "").split()
+    require(len(fields) == 2,
+            f"unexpected stat output for the helper policy: {(result.stdout or '').strip()!r}")
+    problem = policy_permission_problem(fields[0], fields[1])
+    require(problem is None, problem or "")
     reader = "import json,sys; c=json.load(open(sys.argv[1], encoding='utf-8')); " \
              "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root','mail_root','tls_root')}))"
     output = require_command_ok(["sudo", "python3", "-c", reader, str(POLICY)],
@@ -1312,8 +1335,19 @@ def main() -> int:
         print(f"REFUSED/FAILED SAFELY: {error}", file=sys.stderr)
         return 2
     except Exception as error:
-        # Do not print arbitrary subprocess output or response objects: they may contain credentials.
-        print(f"FAILED: {type(error).__name__}; inspect the VM manually and revert its snapshot.", file=sys.stderr)
+        # Ne jamais recracher une sortie de sous-processus ni un objet de réponse :
+        # ils peuvent porter des identifiants. Le nom de la classe seul, en
+        # revanche, ne sert à rien : « FAILED: PermissionError » (26/12/2026) a
+        # coûté un run complet pour être localisé. On dit donc où et pourquoi,
+        # sans empiler les cadres.
+        frames = traceback.extract_tb(error.__traceback__)
+        where = ""
+        if frames:
+            last = frames[-1]
+            where = f" at {Path(last.filename).name}:{last.lineno} in {last.name}"
+        detail = " ".join(str(error).split())[:300] or "(message vide)"
+        print(f"FAILED{where}: {type(error).__name__}: {detail}", file=sys.stderr)
+        print("inspect the VM manually and revert its snapshot.", file=sys.stderr)
         return 1
     return 0
 
