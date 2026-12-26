@@ -1751,6 +1751,29 @@ Trois exécutions, trois jours consécutifs, à `03:00:01`, et six lignes dans l
 
 **Décision inchangée : pas de restauration self-service.** Ce run ne la change pas : il valide le dump et la copie, pas la restitution. Rendre au client le pouvoir d'écraser son état courant demanderait une conception (quota de versions, confirmation, journal) qui n'existe pas et qui n'a pas été improvisée.
 
+#### 4.15.9 Bilan de la chaîne de sauvegarde — état des preuves au 26/12/2026
+
+Les deux études précédentes (restauration, planification) ont fermé quatre cas en une journée. Comme ces preuves sont dispersées entre le suivi, la matrice et les annexes, cette section les rassemble en un seul tableau, avec le renvoi qui permet de vérifier chaque ligne plutôt que de la croire.
+
+| Élément de la chaîne | Niveau de preuve | Ce qui l'établit |
+|---|---|---|
+| Copie globale datée, dump `datamining.sql.gz`, `latest` publié seulement après succès | **mesuré** | tests d'acceptation verts (§4.15.7) ; instantanés `2026-12-24` à `2026-12-26` sur l'hôte |
+| Planification quotidienne à `03:00` | **mesuré le 26/12/2026** | `journalctl -u cron` : `03:00:01` les 24, 25 et 26 décembre ; six lignes dans le journal du shim |
+| Espace de sauvegarde par client, lecture par le client | **mesuré sur l'hôte** | canari `9096/7022` (label `canari18-1635`) : `read-only 0555/0440`, lecture SFTP de l'instantané daté |
+| Rétention de 180 jours | **mesuré en simulation** | 181 jours purgé, 179 conservé, `latest` repointé |
+| Restauration du dump dans un isolat | **mesuré le 26/12/2026** | 13 tables dans `datamining`, sentinelle intacte, copie identique, service actif non touché (§4.15.8) |
+| Restitution de fichiers à un client | **absent** | le script compare une arborescence temporaire ; aucune procédure ne remet un fichier en place |
+| Retour arrière réel (remplacer `/var/www/sae` ou la base active) | **non conçu** | aucune procédure, aucun essai |
+| Six mois réellement écoulés | **non prouvé** | rétention éprouvée par `mtime` injectés, pas par un historique |
+| Intégrité dans le temps (empreintes signées, copie hors site) | **absent** | aucune signature, aucune duplication hors de la machine |
+| Supervision : un échec de dump ou de cron alerte quelqu'un | **non prouvé** | rien dans le dépôt ne remonte une alerte ; la détection repose sur la lecture humaine |
+
+**Ce que ce tableau dit en une phrase.** La chaîne est solide de la copie jusqu'à l'import de contrôle, et elle s'arrête avant la restitution : on sait prouver qu'une sauvegarde existe, qu'elle est lisible par son destinataire, qu'elle se conserve et qu'elle s'importe dans un isolat ; on ne sait pas encore rendre un fichier à un client, ni revenir en arrière sur le service actif.
+
+**Pourquoi ce découpage est assumé.** Chaque maillon coûteux a été choisi en fonction du risque réel : la *copie* évite la perte silencieuse, la *rétention* évite la perte différée, la *restauration en isolat* évite le faux vert d'un dump illisible. La *restitution* n'a pas été improvisée parce qu'elle est destructive par nature et qu'elle demande une conception (choix de la version, confirmation, journal) — l'écrire à moitié serait pire que l'absence, puisque le client croirait pouvoir revenir en arrière.
+
+**Ce que ce bilan n'est pas.** Ce n'est pas une conformité : aucune exigence ne s'y trouve « validée » par cette seule section, chaque ligne renvoie à une mesure ou à une absence. Ce n'est pas non plus une garantie dans le temps : une mesure datée du 26/12/2026 ne dit rien du comportement du même dispositif dans trois mois, et rien ici n'alerte si le cron s'arrête.
+
 ### 4.16 Cybersécurité — analyse, corrections et risques résiduels
 
 Ce chapitre rassemble les risques de sécurité relevés dans le code, les audits et les rapports d’exploitation. Chaque cas suit **STAR** : **S**ituation (faille ou risque observé), **T**âche (propriété de sécurité visée), **A**ction (protection/correction et fichiers concernés), **R**ésultat (preuve disponible et statut). « Corrigé dans le code » ne signifie pas « absence de vulnérabilité »; un test écrit, une exécution rapportée et une vérification de production sont des niveaux de preuve distincts. Aucun test d’intrusion exhaustif ni certification OWASP n’est revendiqué.
