@@ -18,9 +18,14 @@ from sae_provision.customer_resources import (
 
 
 class FakeRunner:
-    def __init__(self):
+    def __init__(self, *, write_back: bool = False):
         self.calls: list[tuple[tuple[str, ...], str | None]] = []
         self.quotas: dict[str, tuple[str, str]] = {}
+        # `write_back` : émule les quotas journalisés de `sae-server` (`quota` au
+        # montage). La limite est appliquée par le noyau mais n'est visible qu'après
+        # `quotasync` — c'est exactement ce qui a fait refuser un quota présent.
+        self.write_back = write_back
+        self.visible: dict[str, tuple[str, str]] = {}
 
     def __call__(self, args, *, input=None, text=None, capture_output=None, check=None):
         self.calls.append((tuple(args), input))
@@ -28,9 +33,14 @@ class FakeRunner:
         # `quota -u` le relit (le helper vérifie désormais l'effet réel).
         if args[0] == "setquota" and len(args) > 4:
             self.quotas[args[2]] = (args[3], args[4])
+            if not self.write_back:
+                self.visible[args[2]] = (args[3], args[4])
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if args[0] == "quotasync":
+            self.visible.update(self.quotas)
             return subprocess.CompletedProcess(args, 0, "", "")
         if args[:2] == ("quota", "-u") and len(args) > 2:
-            limits = self.quotas.get(args[2])
+            limits = self.visible.get(args[2])
             line = (f"     /dev/sda1       0   {limits[0]}   {limits[1]}   0 0 0\n"
                     if limits else "no limited resources used\n")
             return subprocess.CompletedProcess(args, 0, line, "")
@@ -115,6 +125,46 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             self.assertIn("apache2ctl", command_names)
             self.assertIn("named-checkzone", command_names)
             self.assertTrue(all("shell" not in call[0] for call in runner.calls))
+
+    def test_lazy_write_back_quota_is_verified_after_quotasync(self):
+        """Quotas journalisés : la limite est posée, invisible jusqu'à `quotasync`.
+
+        C'est la situation mesurée sur `sae-server` le 26/12/2026 : une écriture
+        réelle s'arrêtait pile à 50 Mio (« user block limit reached ») pendant que
+        `quota -u` répondait « no limited resources used ». Le helper doit donc
+        synchroniser avant de conclure à l'absence — et non refuser un quota posé.
+        """
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.zone_file.parent.mkdir(parents=True)
+            config.zone_file.write_text(
+                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
+                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
+                "@ IN NS ns.dataminer.sae.fr.\n",
+                encoding="utf-8",
+            )
+            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+            runner = FakeRunner(write_back=True)
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("hosting"))
+            self.assertEqual(result["account"], "saec81s7")
+            names = [call[0][0] for call in runner.calls]
+            self.assertIn("quotasync", names)
+            # La synchronisation vient après la première lecture vide, et la
+            # relecture qui suit est celle qui prouve la limite.
+            first_read = next(index for index, call in enumerate(runner.calls)
+                              if call[0][:2] == ("quota", "-u"))
+            sync = names.index("quotasync")
+            self.assertGreater(sync, first_read)
+            self.assertIn(("quota", "-u", "saec81s7"), [call[0] for call in runner.calls[sync:]])
+            # Deux comptes quotatés : hébergement et sauvegarde.
+            self.assertIn(("setquota", "-u", "saec81s7b", "51200", "51200", "0", "0", "/"),
+                          [call[0] for call in runner.calls])
+            self.assertIn(("setquota", "-u", "saec81s7", "51200", "51200", "0", "0", "/"),
+                          [call[0] for call in runner.calls])
 
     def test_hosting_serves_https_and_redirects_plain_http(self):
         # CDC §5 « visibilité https:// » : le site hébergé doit être servi en TLS et

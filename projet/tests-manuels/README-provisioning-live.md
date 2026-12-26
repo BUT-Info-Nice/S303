@@ -107,6 +107,31 @@ nothing at all, it only fails for system-range uids (then the helper must quote
 by uid, or the offer must create `<account>b` outside the system range), or it
 works and the failed run left a residual account to compare.
 
+### The quota is applied — and the readings lied
+
+The enforcement probe settled it on 26/12/2026:
+
+```
+limite posée à 51200 Kio : rc=0 errno=aucune erreur
+sda1: write failed, user block limit reached.
+dd : 52428800 octets (50 MiB) copiés
+```
+
+The kernel stopped the write exactly at 50 MiB, so the quota **was** applied, while
+`quota -u` and `repquota` answered “no limited resources used”. Cause: `/` is
+mounted with the `quota` option (journaled quotas, `quotaon -p` prints “is on” and
+exits 1) — limits live in memory and reach `/aquota.user` lazily. Both readings
+were looking at that cache.
+
+Consequences, all now in the code:
+
+- the helper's `_apply_quota()` calls `quotasync -u /` before concluding that a
+  limit is missing, and still refuses if it is absent after the sync;
+- the canary calls `sync_quotas()` before *each* quota measurement (hosting,
+  backup space, mailbox) instead of reading a cache;
+- `sonde-quotactl.py --eprouver` remains the referee: it writes 60 MiB as the
+  account and checks that the quota actually stops it.
+
 ## What a successful live run creates
 
 Using the chosen `SAE_LIVE_CLIENT_ID`, `SAE_LIVE_SERVICE_ID`, and label, the

@@ -315,22 +315,45 @@ class LocalTenantProvisioner:
                 return fields[2:4]
         return None
 
+    def _read_quota(self, user: str) -> list[str] | None:
+        """Limites lues par `quota -u` ; `None` si la commande n'en montre aucune."""
+        output = self._run("quota", "-u", user, check=False)
+        self._last_quota_output = output
+        return self._quota_limits(output)
+
+    def _sync_quota(self) -> None:
+        """Force l'écriture des limites en mémoire vers le fichier de quota.
+
+        `/` est monté avec l'option `quota` (quotas journalisés) sur `sae-server` :
+        les limites vivent en mémoire et ne rejoignent `/aquota.user` qu'au fil de
+        l'eau. `quota -u` et `repquota` peuvent donc ne rien voir alors que la
+        limite *est* appliquée — prouvé le 26/12/2026 par une écriture réelle
+        arrêtée pile à 50 Mio (`sda1: write failed, user block limit reached`)
+        pendant que les deux commandes répondaient « no limited resources used ».
+        Sans cette synchronisation, le helper refusait un quota pourtant présent.
+        Si `quotasync` est absent, on continue : la relecture décidera.
+        """
+        try:
+            self._run("quotasync", "-u", "/", check=False)
+        except ProvisioningError:
+            return
+
     def _apply_quota(self, user: str, quota_mb: int) -> None:
         """Pose le quota de l'offre puis le relit ; une absence persistante échoue.
 
-        Le 26/12/2026 sur `sae-server`, `setquota -u <compte>b …` a rendu 0 sans
-        effet : `quota -u` répondait « no limited resources used » et le compte de
-        sauvegarde était livré sans limite, alors que le compte d'hébergement, lui,
-        l'avait bien reçue. On relit donc l'effet réel, et la seconde tentative
-        diffère de la première : elle purge d'abord l'enregistrement de l'uid
-        (`setquota … 0 0 0 0`) avant de reposer les limites, au cas où un reste de
-        quota hérité du compte précédent masquerait l'écriture. Si le quota manque
-        encore, le provisioning refuse — il n'annonce jamais un quota absent.
+        Le 26/12/2026 sur `sae-server`, `quota -u` ne montrait aucun quota après
+        `setquota` alors que la limite était bien appliquée (voir `_sync_quota`).
+        La lecture est donc faite après une synchronisation, et si elle échoue
+        encore la tentative est rejouée en purgeant d'abord l'enregistrement de
+        l'uid (`setquota … 0 0 0 0`), au cas où un reste hérité masquerait
+        l'écriture. Si le quota manque toujours, le provisioning refuse — il
+        n'annonce jamais un quota absent.
         """
         blocks = str(quota_mb * 1024)  # blocs de 1 Kio
         if self.dry_run:
-            # Le plan montre la pose ET sa relecture, sans rien exécuter.
+            # Le plan montre la pose, la synchronisation et la relecture.
             self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+            self._run("quotasync", "-u", "/")
             self._run("quota", "-u", user)
             return
         readings: list[str] = []
@@ -339,11 +362,18 @@ class LocalTenantProvisioner:
                 # Un enregistrement hérité (même uid) peut empêcher l'écriture.
                 self._run("setquota", "-u", user, "0", "0", "0", "0", "/", check=False)
             self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
-            output = self._run("quota", "-u", user, check=False)
-            limits = self._quota_limits(output)
+            limits = self._read_quota(user)
             if limits == [blocks, blocks]:
                 return
-            readings.append(f"{limits or 'nothing'} ({' '.join(output.split())[:160] or 'aucune sortie'})")
+            # Quotas journalisés : sans synchronisation, la lecture peut être vide
+            # alors que la limite est posée.
+            self._sync_quota()
+            limits = self._read_quota(user)
+            if limits == [blocks, blocks]:
+                return
+            readings.append(
+                f"{limits or 'nothing'} "
+                f"({' '.join(getattr(self, '_last_quota_output', '').split())[:160] or 'aucune sortie'})")
         raise ProvisioningError(
             f"The {quota_mb} MiB quota of {user} was not applied after two attempts "
             f"(expected {blocks} KiB soft/hard, read {readings[0]} then {readings[1]})."

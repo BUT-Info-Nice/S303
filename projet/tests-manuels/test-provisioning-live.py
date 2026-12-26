@@ -373,6 +373,23 @@ def quota_user_limits(output: str) -> list[str] | None:
     return None
 
 
+def sync_quotas() -> None:
+    """Force l'écriture des limites en mémoire avant toute mesure.
+
+    `/` est monté avec l'option `quota` (quotas journalisés) sur `sae-server` : les
+    limites posées par `setquota` vivent en mémoire et ne rejoignent
+    `/aquota.user` qu'au fil de l'eau. Le 26/12/2026, `repquota` et `quota -u`
+    répondaient « no limited resources used » alors qu'une écriture réelle
+    s'arrêtait pile à 50 Mio (« sda1: write failed, user block limit reached »).
+    Mesurer sans synchroniser, c'est mesurer un cache : d'où cet appel, fait une
+    fois avant les lectures, et ignoré si le binaire est absent.
+    """
+    result = command(["sudo", "quotasync", "-u", "/"])
+    if result.returncode:
+        print("INFO: quotasync indisponible ou en échec : les mesures de quota "
+              "peuvent ne pas refléter les limites appliquées")
+
+
 def quota_for_user(user: str) -> tuple[list[str] | None, str]:
     """`quota_user_limits` exécuté par `sudo quota -u <user>`, avec sa preuve."""
     result = command(["sudo", "quota", "-u", user])
@@ -682,6 +699,7 @@ def run_live_suite() -> None:
     # Quota réellement appliqué au compte (blocs de 1 Kio, comme le helper) :
     # la réponse du helper ne suffit pas, elle ne prouve qu'une intention.
     hosting_blocks = str(50 * 1024)
+    sync_quotas()
     hosting_table = require_command_ok(["sudo", "repquota", "-u", "/"],
                                        "cannot read the hosting quota table")
     hosting_limits = quota_limits(hosting_table, account)
@@ -793,7 +811,12 @@ def run_live_suite() -> None:
     # comptes) et l'interrogation par utilisateur `quota -u`, qui ne dépend pas de
     # l'alignement des colonnes. Le canari n'accepte que si l'une montre bien les
     # limites de l'offre, et affiche les deux en cas de refus.
-    backup_limits = quota_limits(hosting_table, backup_account)
+    # La limite du compte de sauvegarde vient d'être posée : elle est encore en
+    # mémoire avec des quotas journalisés, d'où la synchronisation avant lecture.
+    sync_quotas()
+    backup_table = require_command_ok(["sudo", "repquota", "-u", "/"],
+                                      "cannot read the backup quota table")
+    backup_limits = quota_limits(backup_table, backup_account)
     backup_per_user, backup_evidence = quota_for_user(backup_account)
     if backup_limits != [hosting_blocks, hosting_blocks] \
             and backup_per_user != [hosting_blocks, hosting_blocks]:
@@ -900,6 +923,7 @@ def run_live_suite() -> None:
             "mailbox account has no usable password hash in /etc/shadow")
     # Le quota demandé doit être appliqué, en blocs de 1 Kio comme le helper.
     blocks = str(50 * 1024)
+    sync_quotas()
     quota_line = require_command_ok(["sudo", "repquota", "-u", "/"],
                                     "cannot read the mailbox quota table")
     limits = quota_limits(quota_line, mailbox_account)

@@ -56,12 +56,16 @@ class RecordingRunner:
     def __init__(self, *, exists: bool = False, stat: str = "0:755", home: str = "",
                  fail_sshd: bool = False, password_state: str = "P",
                  existing: set[str] | None = None, homes: dict[str, str] | None = None,
-                 drop_quota_for: str | None = None):
+                 drop_quota_for: str | None = None, quota_needs_sync: bool = False):
         # `drop_quota_for` simule un `setquota` qui rend 0 sans effet (observé sur
         # sae-server le 26/12/2026 pour le compte de sauvegarde) : le helper doit
         # alors relire le quota et refuser.
         self.drop_quota_for = drop_quota_for
+        # `quota_needs_sync` : quotas journalisés (`quota` au montage) — la limite
+        # est appliquée mais n'est visible qu'après `quotasync`.
+        self.quota_needs_sync = quota_needs_sync
         self.quotas: dict[str, tuple[str, str]] = {}
+        self.visible_quotas: dict[str, tuple[str, str]] = {}
         self.calls: list[tuple[tuple[str, ...], str | None]] = []
         self.existing = set(existing or ())
         if exists:
@@ -86,9 +90,14 @@ class RecordingRunner:
         if argv[0] == "setquota" and len(argv) > 4:
             if argv[2] != self.drop_quota_for:
                 self.quotas[argv[2]] = (argv[3], argv[4])
+                if not self.quota_needs_sync:
+                    self.visible_quotas[argv[2]] = (argv[3], argv[4])
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[0] == "quotasync":
+            self.visible_quotas.update(self.quotas)
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:2] == ("quota", "-u") and len(argv) > 2:
-            limits = self.quotas.get(argv[2])
+            limits = self.visible_quotas.get(argv[2])
             if limits:
                 return subprocess.CompletedProcess(
                     argv, 0,
@@ -324,6 +333,24 @@ class HostingCredentialTests(unittest.TestCase):
             self.provision(config, runner)
         self.assertIn("saec81s7", str(caught.exception))
         self.assertIn("was not applied", str(caught.exception))
+
+    def test_the_backup_quota_is_confirmed_after_a_sync(self):
+        """Quotas journalisés : sans `quotasync`, la limite posée reste invisible.
+
+        Mesuré sur `sae-server` le 26/12/2026 : `quota -u` répondait « no limited
+        resources used » alors qu'une écriture réelle s'arrêtait à 50 Mio. Le
+        compte de sauvegarde ne doit plus être refusé pour ce motif, et le refus
+        doit subsister quand la limite n'existe réellement pas.
+        """
+        config = self.config()
+        runner = RecordingRunner(quota_needs_sync=True)
+        result = self.provision(config, runner)
+        self.assertEqual(result["backup_account"], "saec81s7b")
+        self.assertIn(("quotasync", "-u", "/"), runner.argv("quotasync"))
+        names = runner.names()
+        # La synchronisation précède la relecture qui prouve les limites.
+        self.assertLess(names.index("quotasync"), len(names) - 1)
+        self.assertEqual(runner.quotas.get("saec81s7b"), ("51200", "51200"))
 
     def test_refuses_to_adopt_a_backup_account_with_another_home(self):
         config = self.config()
