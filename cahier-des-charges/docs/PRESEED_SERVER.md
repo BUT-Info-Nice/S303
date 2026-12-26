@@ -664,6 +664,43 @@ pgrep -af 'libvirtd|qemu|virt-manager'
 systemctl list-units --state=running | grep -i virt
 ```
 
+### État au 26/12/2026 : non résolu, et ce n'est pas KVM
+
+Mesures successives sur cet hôte, toutes reproductibles :
+
+| Mesure | Résultat |
+| --- | --- |
+| `lsmod | grep '^kvm'` juste avant un `startvm` | vide |
+| `sudo modprobe kvm_intel` | réussit (le noyau exécute donc `VMXON` sur chaque cœur) |
+| `IA32_FEATURE_CONTROL`, lu dans `VBox.log` | `0x5` : verrouillé, VMXON hors SMX autorisé |
+| VM nue (`Other_64`, 512 Mio, 1 vCPU, BIOS, sans réseau) | même `VERR_VMX_IN_VMX_ROOT_MODE` |
+
+Conclusion : la panne est dans l'initialisation VT-x de VirtualBox 7.1.18 sur ce
+noyau, pas dans la configuration des VM, pas dans KVM, pas dans le BIOS. Le
+message de VirtualBox est faux sur ce point précis — il nomme KVM alors que KVM
+n'est pas chargé et que le noyau obtient VT-x sans difficulté.
+
+Ce qui reste à essayer, dans cet ordre : les lignes `HM:` du journal de la VM
+nue, l'état de lockdown (`mokutil --sb-state`,
+`/sys/kernel/security/lockdown`), l'origine du paquet VirtualBox (Oracle ou
+distribution) et un changement de version majeur. Aucun réglage KVM, réseau ou
+BIOS n'y changera quoi que ce soit.
+
+Contournement immédiat, puisque KVM fonctionne : QEMU avec accélération
+matérielle. Le backend du dépôt accepte `QEMU_ACCEL=kvm` et n'utilise alors pas
+l'émulation logicielle.
+
+```bash
+cd ~/S303
+./cahier-des-charges/scripts/build-qemu.sh            # si QEMU n'est pas déjà construit
+sudo modprobe kvm_intel                               # KVM est le moteur, ici
+QEMU_ACCEL=kvm python3 -m sae_vm install --backend qemu
+```
+
+Avec ce backend, le serveur garde `192.168.56.10`, le client reçoit
+`192.168.56.11` (et non `.20`), et SSH écoute sur `3222` (serveur) et `3232`
+(client).
+
 Dans le premier cas, les champs à comparer entre les deux VM sont
 `HWVirtExProperty`, `paravirtprovider`, `nested-hw-virt`, `cpus`, `firmware` et
 `tpmType` :
