@@ -101,9 +101,16 @@ runs (`nettoyer-canari.sh <compte> --apply`) :
 `717fc43`→`23ca9bf`)** : les six étapes passent dans une seule exécution, qui se
 termine par `LIVE CANARIES COMPLETED`. C'est cette sortie qui clôt le cas HOST-01
 de `MATRICE_EXECUTION.csv` (218 cas, tous « Réussi ») et PROV-10/12/13/20/21/30/31
-du suivi du provisioning réel. Restent hors canari : l'authentification IMAP/SMTP
-en TLS (PROV-40) et le refus de dépassement de quota (PROV-42), qui demandent
-d'écrire réellement dans la boîte et de la sur-remplir.
+du suivi du provisioning réel.
+
+**Run final du même jour (identifiants `9091/7017`, label `canari11-…`, commit
+`975f7f6`)** : huit `PASS` et `LIVE CANARIES COMPLETED`, en ajoutant l'usage réel
+de la boîte — `PASS: live mailbox IMAP over TLS as … (port 993)`,
+`PASS: live mailbox SMTP submission auth (port 587 as …)` et
+`PASS: live mailbox quota refuses the overflow (1 MiB accepted, 60 MiB cut
+short)` — ce qui ferme PROV-40 et PROV-42. Les lignes noyau
+`sda1: write failed, user block limit reached.` qui encadrent ce dernier `PASS`
+sont le refus attendu, pas un incident.
 
 Chaque refus a été traité comme un défaut d'outillage, jamais en assouplissant
 une garde : `--resolve` sur le test SFTP, chemin explicite `/public/` dans l'URL
