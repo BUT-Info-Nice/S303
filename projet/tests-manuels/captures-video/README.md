@@ -112,6 +112,14 @@ short)` — ce qui ferme PROV-40 et PROV-42. Les lignes noyau
 `sda1: write failed, user block limit reached.` qui encadrent ce dernier `PASS`
 sont le refus attendu, pas un incident.
 
+**Run HTTPS du 26/12/2026 (identifiants `9093/7019`, label `canari13-…`, commit
+`b0ebd0c`)** : onze `PASS` et `LIVE CANARIES COMPLETED`, avec deux preuves
+nouvelles — `PASS: live hosting HTTP redirects to HTTPS (301 → https://…/)` et
+`PASS: live hosting HTTPS (site certificate covers the name, private key root
+0600)`. Le site hébergé n'est donc plus servi en clair : chaque site a son
+certificat (SAN = son nom), clé privée root `0600`, et la requête HTTPS est
+validée avec `--cacert` du certificat du site.
+
 Chaque refus a été traité comme un défaut d'outillage, jamais en assouplissant
 une garde : `--resolve` sur le test SFTP, chemin explicite `/public/` dans l'URL
 (`sftp://hôte/` désigne la racine du chroot, pas le répertoire `-d /public`),

@@ -22,3 +22,7 @@ node_modules/
 /cahier-des-charges/scripts/debian-*.iso
 /cahier-des-charges/scripts/*.iso.part
 /cahier-des-charges/scripts/*.iso.part.*
+
+# Artefacts locaux de développement (ne pas versionner)
+*.egg-info/
+/tests/provisioning/.lab-state/
