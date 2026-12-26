@@ -1639,7 +1639,7 @@ Troisième étude de cas, de nature différente des deux précédentes : ici le 
 | Création de l'instantané, dump, `latest` publié seulement après succès | **mesuré** | `test_snapshot_copies_source_dumps_database_updates_latest_and_prunes_old_data` et `test_dump_failure_does_not_publish_a_new_latest_snapshot`, verts |
 | Espace de sauvegarde par client, copie réelle, lecture par le client | **mesuré sur l'hôte** | canari `9096/7022` du 26/12/2026 (label `canari18-1635`) : `PASS: live per-client backup (rsync … read-only 0555/0440)` et `PASS: live client backup read (SFTP as the backup account lists the dated snapshot)` |
 | Rétention de six mois | **mesuré en simulation** | `test_retention_keeps_six_months_and_prunes_older_snapshots` et `run_backup()` rejoué sur des instantanés synthétiques : 181 jours purgé, 179 conservé |
-| Exécution réelle du cron à 03:00 | **indice, pas preuve** | trois instantanés datés 24, 25 et 26 décembre avec un horodatage `03:00` ; le journal `/var/log/sae-backup.log` n'a pas été relevé |
+| Exécution réelle du cron à 03:00 | **mesuré le 26/12/2026** | trois exécutions de `cron` relevées à `03:00:01` les 24, 25 et 26 décembre, et trois instantanés datés correspondants — détail au §4.15.8 |
 | Restauration d'un instantané réel | **mesuré le 26/12/2026** | script exécuté sur `sae-server` : 13 tables restaurées, sentinelle intacte, copie identique — détail et transcriptions au §4.15.8 |
 | Restauration côté client (self-service) | **absent** | aucune route, aucune commande, aucun bouton : le client lit son historique, il ne peut pas le remettre en place |
 
@@ -1711,7 +1711,7 @@ Les trois-quarts de l'attente viennent du démarrage de la MariaDB finale du con
 | Répertoires `/tmp/sae-backup-restore.*` | 0 |
 | Service actif | `mariadb` toujours `active` |
 
-Le conteneur résiduel n'appartient pas au run du 26/12 : sa date est celle du 24/12, son état est `Created` (jamais démarré), et son nom **n'a pas** le suffixe aléatoire que le script actuel ajoute (`$$-${RANDOM}`) — c'est un résidu d'une version antérieure du script, laissé par un run interrompu. Le run du 26 n'a donc rien laissé derrière lui ; mais deux jours durant, personne n'a vu ce conteneur. Il a été retiré à la main (`docker rm -f sae-backup-restore-test-108393`), et le même filtre relu dans la foulée rend `0` : le résidu est un incident d'exploitation du 24/12, pas un défaut du run du 26/12 — mais il a fallu le chercher pour le savoir.
+Le conteneur résiduel n'appartient pas au run du 26/12 : sa date est celle du 24/12, son état est `Created` (jamais démarré), et son nom **n'a pas** le suffixe aléatoire que le script actuel ajoute (`$$-${RANDOM}`) — alors que les trois essais du 24/12 visibles dans `syslog` (`sae-backup-restore-test-116830-15252`, `-120884-1799`, `-125326-18191`) le portent : c'est un résidu d'une version antérieure du script, laissé par un run interrompu de ce jour-là. Le run du 26 n'a donc rien laissé derrière lui ; mais deux jours durant, personne n'a vu ce conteneur. Il a été retiré à la main (`docker rm -f sae-backup-restore-test-108393`), et le même filtre relu dans la foulée rend `0` : le résidu est un incident d'exploitation du 24/12, pas un défaut du run du 26/12 — mais il a fallu le chercher pour le savoir.
 
 Ce que cela dit du dispositif : le nettoyage du script se termine par `|| true`, donc un échec de suppression ne s'entend pas. C'est pourquoi le contrôle de propreté est **externe** au script : demander au script de prouver sa propreté serait circulaire, et l'étape 4 du protocole est ce qui a trouvé quelque chose.
 
@@ -1732,8 +1732,18 @@ Ce que cela dit du dispositif : le nettoyage du script se termine par `|| true`,
 2. **Aucun retour arrière réel** : remettre un instantané à la place de `/var/www/sae` ou de la base active n'a été ni conçu ni essayé.
 3. **Aucun six mois écoulés** : la rétention est éprouvée par des `mtime` injectés (181 / 179 jours), pas par un historique réel.
 4. **Aucune intégrité dans le temps** : pas d'empreintes signées, pas de copie hors site ; un stockage local distinct n'est pas une sauvegarde au sens strict.
-5. **Aucun cron prouvé** : les trois instantanés à `03:00` sont un indice fort, mais le journal `/var/log/sae-backup.log` n'a pas été relevé.
-6. **Une seule mesure** : un instantané, une VM, une version de MariaDB — et un conteneur résiduel qui rappelle que l'environnement n'était pas impeccable au départ.
+5. **Un seul environnement** : un instantané, une VM, une version de MariaDB.
+6. **Aucune garantie sur la suite** : une mesure ne fait pas une surveillance ; rien ici n'alerte si le cron cesse de tourner demain.
+
+**Le cron, qui n'était qu'un indice.** Le journal du shim ne porte pas d'horodatage — la ligne cron redirige vers `/var/log/sae-backup.log` par `>>`, donc le fichier ne contient que `[sae-server] Sauvegarde créée : …`. La preuve d'une exécution planifiée vient donc de `cron` lui-même, et elle existe :
+
+```text
+déc. 24 03:00:01 sae-server CRON[102588]: (root) CMD (/usr/local/sbin/sae-backup.sh >> /var/log/sae-backup.log 2>&1)
+déc. 25 03:00:01 sae-server CRON[136250]: (root) CMD (/usr/local/sbin/sae-backup.sh >> /var/log/sae-backup.log 2>&1)
+déc. 26 03:00:01 sae-server CRON[2785]: (root) CMD (/usr/local/sbin/sae-backup.sh >> /var/log/sae-backup.log 2>&1)
+```
+
+Trois exécutions, trois jours consécutifs, à `03:00:01`, et six lignes dans le journal du shim — deux par passage, une ligne vide puis le message — pour exactement les trois dates des instantanés. La tâche planifiée cesse donc d'être un indice : elle est mesurée. Ce que cela n'établit pas pour autant : qu'elle continuera de tourner demain sans surveillance (§4.19), ni qu'un échec de dump serait remonté à quelqu'un.
 
 **Un écart interne corrigé au passage.** La matrice d'exécution portait `BACKUP-03` en « Réussi » avec « 10 tables restaurées », **sans date**, alors que le suivi de campagne du 11/12/2026 portait le même cas en « Non exécuté ». Les deux ne pouvaient pas être vrais simultanément. Le relevé du 26/12 en compte **13** ; l'écart de nombre est cohérent avec les migrations ajoutées depuis (`facture_lignes`, offres SGBD), mais ce n'est pas établi par une mesure. La matrice est désormais datée et rattachée à une commande reproductible.
 
@@ -2918,6 +2928,26 @@ a6cadd5 (HEAD -> arena/89dc439d-s303, origin/arena/89dc439d-s303) fix(suspension
 ```
 
 Le compteur revient à `0` : le résidu était un incident d'exploitation du 24/12, sans lien avec le run mesuré, mais il n'a été vu que grâce au contrôle externe.
+
+Journal du shim et trace de `cron` (le fichier ne porte pas d'horodatage, d'où le second relevé) :
+
+```text
+$ sudo wc -l /var/log/sae-backup.log && sudo tail -6 /var/log/sae-backup.log
+6 /var/log/sae-backup.log
+
+[sae-server] Sauvegarde créée : /var/backups/sae/2026-12-24
+
+[sae-server] Sauvegarde créée : /var/backups/sae/2026-12-25
+
+[sae-server] Sauvegarde créée : /var/backups/sae/2026-12-26
+
+$ sudo journalctl -u cron --since "2026-12-24" --no-pager | grep sae-backup | tail -6
+déc. 24 03:00:01 sae-server CRON[102588]: (root) CMD (/usr/local/sbin/sae-backup.sh >> /var/log/sae-backup.log 2>&1)
+déc. 25 03:00:01 sae-server CRON[136250]: (root) CMD (/usr/local/sbin/sae-backup.sh >> /var/log/sae-backup.log 2>&1)
+déc. 26 03:00:01 sae-server CRON[2785]: (root) CMD (/usr/local/sbin/sae-backup.sh >> /var/log/sae-backup.log 2>&1)
+```
+
+`grep sae-backup /var/log/syslog` confirme les passages des 25 et 26, et montre au passage trois essais de restauration le 24/12 (`sae-backup-restore-test-116830-15252`, `-120884-1799`, `-125326-18191`) — qui, eux, portent bien le suffixe aléatoire du script actuel.
 
 ## Annexe G — index des documents du projet
 

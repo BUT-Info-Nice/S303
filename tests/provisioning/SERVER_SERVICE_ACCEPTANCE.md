@@ -119,7 +119,7 @@ Le contrat de ce script est vérifié par un test de source (`test_real_snapshot
 
 ## Limites identifiées à traiter
 
-- Le test unitaire actuel ne prouve pas que le cron installé s’exécute, qu’un email est vraiment refusé au-delà de 5 MiB, ni que Dovecot applique le quota à une boîte. La restauration, elle, a été mesurée le 26/12/2026 sur un instantané réel (§4.15.8 du rapport) : ce qui reste non prouvé de ce côté est la **restitution des fichiers** d’un client et le retour en service, pas l’import du dump.
+- Le test unitaire ne prouve pas qu’un email est refusé au-delà de 5 MiB, ni que Dovecot applique le quota à une boîte. L’exécution du cron installé, elle, a été relevée sur `sae-server` le 26/12/2026 (`journalctl -u cron` : `03:00:01` les 24, 25 et 26 décembre). La restauration, elle, a été mesurée le 26/12/2026 sur un instantané réel (§4.15.8 du rapport) : ce qui reste non prouvé de ce côté est la **restitution des fichiers** d’un client et le retour en service, pas l’import du dump.
 - `run_backup()` sauvegarde `/var/www/sae/` et `datamining` par défaut; confirmer que c’est bien l’ensemble de données demandé (répertoires utilisateurs, maildirs, données hébergées et configuration). La sauvegarde d’un arbre web et de la base ne sauvegarde pas automatiquement tous les contenus clients.
 - Le dépôt crée un snapshot daily, fait un dump MariaDB et supprime les répertoires dont le `mtime` a dépassé 180 jours. Une politique basée sur le mtime du répertoire mérite un test sur un système réel; vérifier aussi fuseau horaire, changement de date et snapshots incomplets.
 - Le backup utilise `rsync --delete`, qui peut supprimer des fichiers de destination absents de la source. L’argument de destination doit rester strictement le snapshot isolé du jour.
