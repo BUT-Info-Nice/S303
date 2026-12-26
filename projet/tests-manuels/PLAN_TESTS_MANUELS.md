@@ -1,8 +1,8 @@
 # Plan de tests manuels — DataMining
 
 **Projet :** SAE S3.01 — Société de Data Mining  
-**Version du plan :** 1.3<br>
-**Mis à jour :** 2026-12-20
+**Version du plan :** 1.4<br>
+**Mis à jour :** 2026-12-26
 **Statut :** prêt à exécuter  
 **Suite associée :** [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
 
@@ -372,6 +372,9 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ORD-23 | P1 | Génération d’un devis | Préparer un panier et demander un devis. | Un devis récapitulatif est généré avant la commande ; sinon `Non livré`. |
 | ORD-24 | P1 | Écran de confirmation | Terminer une commande depuis l’interface. | Un récapitulatif affiche référence, montants, services et facture ; sinon `Non livré`. |
 | ORD-25 | P0 | Visibilité des services | Après commande, ouvrir l’espace client. | Les nouveaux services apparaissent avec le bon statut. |
+| ORD-26 | P0 | Première commande complète (interface) | Depuis `/espace-client/commande`, choisir la périodicité, ajouter au panier un espace web (selon taille), le SGBD et le/les nom(s) de domaine, demander le devis, puis commander. | La première commande facture un mois d’hébergement, un mois de boîtes mail et la réservation annuelle du/des domaines : montants HT/TVA/TTC conformes au catalogue, domaine au prix annuel non proratisé, échéances +1 mois (mensuel) et +1 an (domaine), facture payée, PDF généré et tableau de bord à jour. |
+
+**ORD-26 — parcours navigateur automatisé (base jetable).** Ce cas est joué par un vrai navigateur Chromium sur l’application PHP servie localement (front controller + assets du front), avec un schéma MySQL et un compte SQL jetables `dm_first_*` supprimés en `finally`. Il crée deux clients isolés (petite puis grande taille d’hébergement) pour prouver que le montant dépend de l’espace, du SGBD et de la taille. Prérequis : PHP CLI, client `mysql`, `python -m pip install -e '.[browser-test]'` et `python -m playwright install chromium`. Options utiles : `--headed` et `--slow-mo MS` pour une démonstration visible, `--invoice-type` pour la périodicité de facture, `--self-check` pour le contrôle statique sans PHP/MySQL/navigateur, `--strict` pour rendre bloquants les écarts connus (périodicité affichée par ligne, absence de lignes de facture détaillées) avec sortie 3 « NON LIVRÉ ». Codes de sortie : 0 succès, 1 échec, 2 prérequis bloqués, 3 fonctionnalité absente en mode `--strict`.
 
 ### 7.8 Espace client et tableau de bord — CLI
 
@@ -514,7 +517,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 #### Commandes d’exécution REG
 
-Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
+Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 et ORD-26 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
 
 ```bash
 python -m pip install -e '.[browser-test]'  # une fois par environnement
@@ -540,6 +543,11 @@ python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11
 
 # Scénarios de commande isolés
 python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
+
+# ORD-26 : première commande (un mois d'hébergement + boîtes mail + domaine annuel)
+# parcours Playwright complet sur base jetable; --self-check ne demande ni PHP ni MySQL
+python tests/browser/test_first_order_billing.py --admin-via-sudo
+python tests/browser/test_first_order_billing.py --self-check
 
 # FACT ciblés, dont contrôle PDF/autorisation selon le scénario
 python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
@@ -618,7 +626,8 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 |---|---|
 | Catalogue et tarifs HT — CDC 4.1 | CAT-01 à CAT-12 |
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
-| Devis et commande — CDC 4.2 | ORD-01 à ORD-25 |
+| Devis et commande — CDC 4.2 | ORD-01 à ORD-26 |
+| Première commande : un mois d’hébergement et de boîtes mail + réservation annuelle du/des domaines — CDC 4.2 | ORD-26 (complété par ORD-03, ORD-05, ORD-08 et ORD-22) |
 | Paiement simulé — CDC 3.2 | ORD-01, ORD-02, ORD-19 |
 | Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10 |
 | Factures PDF — CDC 4.4 | FACT-01 à FACT-12 |

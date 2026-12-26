@@ -2,8 +2,9 @@
 """Run available automated regression components for the REG acceptance suite.
 
 This runner reuses the isolated AUTH/CART/ORD/FACT suites and the API contract
-suite. REG-01/17/18 use disposable schemas and an actual browser/API path; deployment
-checks remain outside this local regression runner.
+suite. REG-01/17/18 use disposable schemas and an actual browser/API path, and ORD-26
+replays the first-order journey in a browser; deployment checks remain outside this
+local regression runner.
 """
 from __future__ import annotations
 
@@ -55,6 +56,11 @@ def main() -> int:
         ("REG-03/04/06 AUTH", [sys.executable, str(BROWSER / "run_auth_suite.py"), *auth_args, "--from", "AUTH-01"], env),
         ("REG-02/04/08 CART", [sys.executable, str(BROWSER / "run_cart_suite.py"), *auth_args, "--from", "CART-01"], env),
         ("REG-01/09/10/11 ORD", [sys.executable, str(BROWSER / "run_ord_suite.py"), *auth_args, "--from", "ORD-01"], env),
+        (
+            "ORD-26 première commande (navigateur, base jetable)",
+            [sys.executable, str(BROWSER / "test_first_order_billing.py"), *auth_args],
+            env,
+        ),
         ("REG-01/17/18 isolated browser, cleanup and migration", [
             sys.executable, str(BROWSER / "test_reg_lifecycle.py"), *auth_args,
             "--tests", "REG-01", "REG-17", "REG-18",
