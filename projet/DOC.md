@@ -738,7 +738,7 @@ nécessitent une base accessible avec le moteur choisi.
   l'option `DB_DRIVER=pgsql` concerne, elle, la base de l'application.
 - Le type `JSONB` renvoie du texte JSON : les colonnes `ressource` et `details`
   sont décodées avec `json_decode()` dans les deux moteurs, sans changement.
-- `back/tests/sql/run.sh` (31 contrôles SQL) s'appuie sur le client MariaDB et
+- `back/tests/sql/run.sh` (36 contrôles SQL) s'appuie sur le client MariaDB et
   reste réservé au schéma MySQL ; les tests unitaires du pseudo-ORM et de parité
   des schémas, eux, ne demandent aucune base.
 - `./test_all.sh --init-db` importe le bon schéma selon `DB_DRIVER`
