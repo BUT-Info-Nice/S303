@@ -77,6 +77,15 @@ that is intentionally NAT-free; `SAE_LAB_ROUTE_ONLY=1` with a captured
 `SAE_LAB_ROUTE_FILE` replays only this check (used by
 `tests/lab/test_safe_lab_network.py`, 9 cases, no `sudo`).
 
+That flag must reach the check itself, which is why it is read by the shell and
+passed as an argument: the policy is `0600 root:root`, so its owner and mode are
+read through `sudo`, and `sudo` **wipes the environment**. On 26/12/2026 the same
+run printed both `INFO: politique activée en mode test : charge … non exécutée`
+(the flag was seen) and `FAIL: policy: provisioning must remain disabled` (it was
+not seen through `sudo -n`) — the check then analysed a local copy of the JSON,
+unprivileged. `tests/lab/test_safe_lab_policy.py` replays both states and pins
+that the flag never travels through a privileged environment.
+
 Because the canary needs an enabled policy, `SAE_LAB_ALLOW_ENABLED_POLICY=1`
 switches the policy check from “`enabled: false`” to “`enabled: true` **and**
 `test_mode: true` **and** `test_database_name: "sae_prov_test"`”, and skips the

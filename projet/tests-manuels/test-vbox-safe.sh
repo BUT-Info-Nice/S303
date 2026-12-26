@@ -56,6 +56,8 @@ info() { printf 'INFO: %s\n' "$1"; }
 # alors explicitement l'interruption et son code.
 finish() {
     local status=$?
+    # Copie temporaire de la politique root (voir le contrôle de politique).
+    if [[ -n ${POLICY_COPY:-} ]]; then rm -f "$POLICY_COPY"; fi
     if (( SUMMARY_PRINTED )); then
         exit "$status"
     fi
@@ -140,6 +142,63 @@ check_listeners() {
         pass "DNS/HTTP listeners confined to loopback and lab address"
     fi
 }
+
+# Politique : les métadonnées (propriétaire, mode) sont lues sous root, mais le
+# JSON est analysé **localement**, sans `sudo`. La raison est un vrai piège : le
+# drapeau `SAE_LAB_ALLOW_ENABLED_POLICY` vivait dans l'environnement et un
+# `python3` lancé par `as_root` (donc par `sudo -n`) ne le voyait plus, puisque
+# sudo efface l'environnement. Le 26/12/2026, `--live` acceptait bien l'état
+# canari pour la section fail-closed (« politique activée en mode test : charge …
+# non exécutée ») puis ce contrôle refusait « provisioning must remain disabled »
+# sur la même politique. Le drapeau est désormais lu par le shell et transmis en
+# argument, et l'analyse ne dépend plus d'un environnement privilégié.
+policy_allow_enabled=${SAE_LAB_ALLOW_ENABLED_POLICY:-0}
+
+# $1 = fichier JSON lisible, $2 = allow (0/1), $3 = uid attendu, $4 = mode octal
+# attendu ; « - » désactive le contrôle correspondant (mode d'essai hors hôte).
+policy_semantics_check() {
+    python3 - "$1" "$2" "$3" "$4" <<'PY'
+import json, os, stat, sys
+path, allow = sys.argv[1], sys.argv[2] == "1"
+uid_expected, mode_expected = sys.argv[3], sys.argv[4]
+if uid_expected != "-":
+    info = os.stat(path)
+    assert info.st_uid == int(uid_expected), "policy is not root-owned"
+    assert stat.S_IMODE(info.st_mode) == int(mode_expected, 8), "policy mode is not 0600"
+try:
+    data = json.load(open(path, encoding="utf-8"))
+except (OSError, ValueError) as error:
+    raise SystemExit(f"politique illisible comme JSON ({error})")
+canary_ready = data.get("test_mode") is True and data.get("test_database_name") == "sae_prov_test"
+if allow:
+    assert data.get("enabled") is True, "policy must be enabled for the canary"
+    assert canary_ready, "an enabled policy must be in test mode with database sae_prov_test"
+else:
+    assert data.get("enabled") is False, (
+        "provisioning must remain disabled — la politique est activée : "
+        "c'est l'état d'un canari. Lance `test-provisioning-all.py --live` "
+        "(qui accepte ce état pour la seule étape sûre), ou remets la politique "
+        "au repos avec `politique-provisionnement.py desactiver`"
+    )
+PY
+}
+
+# Mode `SAE_LAB_POLICY_ONLY=1` : rejoue la sémantique de la politique sur un
+# fichier fourni (`SAE_LAB_POLICY_FILE`) sans contrôle de propriétaire ni de mode
+# — c'est ce mode que les tests utilisent, sans root et sans toucher l'hôte.
+if [[ ${SAE_LAB_POLICY_ONLY:-0} == "1" ]]; then
+    if [[ -z ${SAE_LAB_POLICY_FILE:-} ]]; then
+        printf 'SAE_LAB_POLICY_ONLY=1 exige SAE_LAB_POLICY_FILE (politique JSON à analyser).\n' >&2
+        SUMMARY_PRINTED=1
+        exit 2
+    fi
+    if output=$(policy_semantics_check "$SAE_LAB_POLICY_FILE" "$policy_allow_enabled" - - 2>&1); then
+        pass "sémantique de politique acceptée (allow_enabled=$policy_allow_enabled)"
+    else
+        fail "policy: $(tail -n 1 <<<"$output")"
+    fi
+    exit 0
+fi
 
 # Analyse de la route NAT de VirtualBox, à partir d'une table `ip route` fournie.
 # Le contrôle historique cherchait la chaîne exacte « default via 10.0.2.2 dev
@@ -237,27 +296,18 @@ if as_root test -x "$HELPER"; then pass "helper présent et exécutable"; else f
 if as_root test -r "$CONFIG"; then pass "politique présente"; else fail "helper policy missing: $CONFIG"; fi
 if as_root test -r "$SUDOERS"; then pass "règle sudoers présente"; else fail "sudoers rule missing: $SUDOERS"; fi
 
-if output=$(as_root python3 - "$CONFIG" 2>&1 <<'PY'
-import json, os, stat, sys
-p = sys.argv[1]
-st = os.stat(p)
-assert st.st_uid == 0, "policy is not root-owned"
-assert stat.S_IMODE(st.st_mode) == 0o600, "policy mode is not 0600"
-data = json.load(open(p, encoding="utf-8"))
-canary_ready = data.get("test_mode") is True and data.get("test_database_name") == "sae_prov_test"
-if os.environ.get("SAE_LAB_ALLOW_ENABLED_POLICY") == "1":
-    assert data.get("enabled") is True, "policy must be enabled for the canary"
-    assert canary_ready, "an enabled policy must be in test mode with database sae_prov_test"
-else:
-    assert data.get("enabled") is False, (
-        "provisioning must remain disabled — la politique est activée : "
-        "c'est l'état d'un canari. Lance `test-provisioning-all.py --live` "
-        "(qui accepte ce état pour la seule étape sûre), ou remets la politique "
-        "au repos avec `politique-provisionnement.py desactiver`"
-    )
-PY
-); then
-    if [[ ${SAE_LAB_ALLOW_ENABLED_POLICY:-0} == "1" ]]; then
+POLICY_COPY=$(mktemp)
+policy_copy=$POLICY_COPY
+policy_meta=""
+# Le contenu est copié par root ; l'analyse se fait ensuite sans privilège.
+if as_root cat "$CONFIG" >"$policy_copy" 2>/dev/null; then
+    policy_meta=$(as_root stat -c '%u %a' "$CONFIG" 2>/dev/null || true)
+fi
+if [[ -z $policy_meta ]]; then
+    fail "helper policy unreadable: $CONFIG"
+elif output=$(policy_semantics_check "$policy_copy" "$policy_allow_enabled" \
+        "${policy_meta% *}" "${policy_meta#* }" 2>&1); then
+    if [[ $policy_allow_enabled == "1" ]]; then
         pass "root-owned policy mode 0600, enabled=True en mode test (sae_prov_test)"
     else
         pass "root-owned policy mode 0600, enabled=False"
@@ -265,7 +315,7 @@ PY
 else
     fail "policy: $(tail -n 1 <<<"$output")"
 fi
-
+rm -f "$policy_copy"
 if output=$(as_root python3 - "$HELPER" "$SUDOERS" 2>&1 <<'PY'
 import os, stat, sys
 for path, expected in ((sys.argv[1], 0o750), (sys.argv[2], 0o440)):
