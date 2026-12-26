@@ -15,11 +15,14 @@ class AdminManagementController extends Controller
     }
     public function overview(Request $request, array $params): void
     {
-        $this->gate($request); $db=$this->db();
-        $month=$db->query("SELECT COALESCE(SUM(montant_ttc),0) FROM factures WHERE statut='payee' AND date_emission >= DATE_FORMAT(CURRENT_DATE,'%Y-%m-01') AND date_emission < DATE_ADD(DATE_FORMAT(CURRENT_DATE,'%Y-%m-01'), INTERVAL 1 MONTH)")->fetchColumn();
-        $year=$db->query("SELECT COALESCE(SUM(montant_ttc),0) FROM factures WHERE statut='payee' AND YEAR(date_emission)=YEAR(CURRENT_DATE)")->fetchColumn();
-        $aging=$db->query("SELECT CASE WHEN DATEDIFF(CURRENT_DATE,echeance)<=30 THEN '0-30' WHEN DATEDIFF(CURRENT_DATE,echeance)<=60 THEN '31-60' ELSE '60+' END tranche, COUNT(*) nombre, COALESCE(SUM(montant_ttc),0) montant FROM factures WHERE statut='impayee' GROUP BY tranche")->fetchAll(PDO::FETCH_ASSOC);
-        $dbName=(string)$db->query('SELECT DATABASE()')->fetchColumn();
+        $this->gate($request); $db=$this->db(); $dialect=Database::dialect();
+        // Bornes du mois et année : expressions fournies par le dialecte actif.
+        [$monthStart,$nextMonthStart]=$dialect->monthBounds('date_emission');
+        $month=$db->query("SELECT COALESCE(SUM(montant_ttc),0) FROM factures WHERE statut='payee' AND date_emission >= $monthStart AND date_emission < $nextMonthStart")->fetchColumn();
+        $year=$db->query("SELECT COALESCE(SUM(montant_ttc),0) FROM factures WHERE statut='payee' AND " . $dialect->yearExpr('date_emission') . " = " . $dialect->yearExpr('CURRENT_DATE') . ")")->fetchColumn();
+        $age=$dialect->daysBetween('CURRENT_DATE','echeance');
+        $aging=$db->query("SELECT CASE WHEN $age<=30 THEN '0-30' WHEN $age<=60 THEN '31-60' ELSE '60+' END tranche, COUNT(*) nombre, COALESCE(SUM(montant_ttc),0) montant FROM factures WHERE statut='impayee' GROUP BY tranche")->fetchAll(PDO::FETCH_ASSOC);
+        $dbName=(string)$db->query($dialect->currentDatabaseSql())->fetchColumn();
         $this->json(['revenue'=>['month'=>(float)$month,'year'=>(float)$year], 'unpaid_aging'=>$aging,
             'clients_at_risk'=>$this->jsonRows("SELECT c.id,c.nom,c.email,c.est_actif,COUNT(f.id) factures_impayees,COALESCE(SUM(f.montant_ttc),0) montant_impaye FROM clients c JOIN factures f ON f.client_id=c.id AND f.statut='impayee' GROUP BY c.id ORDER BY montant_impaye DESC"),
             'counts'=>['clients'=>(int)$db->query('SELECT COUNT(*) FROM clients')->fetchColumn(),'services'=>(int)$db->query('SELECT COUNT(*) FROM services')->fetchColumn(),'invoices'=>(int)$db->query('SELECT COUNT(*) FROM factures')->fetchColumn() ],
@@ -105,9 +108,11 @@ class AdminManagementController extends Controller
         $q=$this->db()->prepare('SELECT id,email,nom FROM clients WHERE id=?');$q->execute([$id]);$client=$q->fetch(PDO::FETCH_ASSOC);if(!$client)$this->error('Client introuvable.',404);
         $messageLength = preg_match_all('/./us', $message);
         if ($message === '' || $messageLength === false || $messageLength > 2000) $this->error('Message invalide (1 à 2000 caractères).', 422);
-        $insert=$this->db()->prepare('INSERT INTO client_notifications (client_id,title,message) VALUES (?,?,?)');
+        // Identifiant généré : RETURNING en PostgreSQL, lastInsertId() en MySQL.
+        $returning=Database::dialect()->supportsReturning();
+        $insert=$this->db()->prepare('INSERT INTO client_notifications (client_id,title,message) VALUES (?,?,?)'.($returning?' RETURNING id':''));
         $insert->execute([$id, 'Message de l’administration', $message]);
-        $notificationId=(int)$this->db()->lastInsertId();
+        $notificationId=$returning ? (int)$insert->fetchColumn() : (int)$this->db()->lastInsertId();
         $this->audit('client_notification_created','client',(string)$id,['notification_id'=>$notificationId]);
         $this->json(['notification'=>['id'=>$notificationId,'status'=>'unread','delivery'=>'in_app','recipient'=>$client['email']], 'message'=>'Notification ajoutée au centre client; aucun courriel envoyé.'],201);
     }
@@ -115,13 +120,16 @@ class AdminManagementController extends Controller
     {
         $this->gate($request);$id=trim((string)$request->input('campaign_id',''));$reason=trim((string)$request->input('reason',''));
         if($id===''||strlen($id)>120||$reason===''||strlen($reason)>1000)$this->error('Campagne ou motif invalide.',422);
-        $q=$this->db()->prepare("INSERT INTO admin_campaign_controls (campaign_id,reason,status) VALUES (?,?,'blocked') ON DUPLICATE KEY UPDATE reason=VALUES(reason),status='blocked',updated_at=CURRENT_TIMESTAMP");$q->execute([$id,$reason]);
+        // Upsert portable (lecture puis écriture) : pas de ON DUPLICATE KEY / ON CONFLICT.
+        Database::upsert('admin_campaign_controls', ['campaign_id'=>$id], ['reason'=>$reason,'status'=>'blocked']);
         $this->audit('campaign_blocked','campaign',$id,['reason'=>$reason]);$this->json(['campaign_id'=>$id,'status'=>'blocked','message'=>'Blocage enregistré localement; aucune passerelle de mailing de masse n’est connectée.'],201);
     }
     public function databases(Request $request, array $params): void
     {
-        $this->gate($request);$db=$this->db();$name=(string)$db->query('SELECT DATABASE()')->fetchColumn();
-        $tables=$this->jsonRows('SELECT table_name,table_rows,data_length,index_length FROM information_schema.tables WHERE table_schema=? ORDER BY table_name',[$name]);
+        $this->gate($request);$db=$this->db();$dialect=Database::dialect();
+        $name=(string)$db->query($dialect->currentDatabaseSql())->fetchColumn();
+        [$catalogSql,$catalogParams]=$dialect->tablesCatalog($name);
+        $tables=$this->jsonRows($catalogSql,$catalogParams);
         $logical=$this->jsonRows("SELECT s.id service_id,s.client_id,c.nom client_nom,c.email client_email,s.nom service_name,s.statut FROM services s JOIN clients c ON c.id=s.client_id LEFT JOIN offres o ON o.id=s.offre_id WHERE o.type='base' ORDER BY s.id DESC");
         $this->json(['connection'=>['database'=>$name,'status'=>'connected','server_version'=>$db->getAttribute(PDO::ATTR_SERVER_VERSION)],'schema_tables'=>$tables,'logical_database_services'=>$logical,'physical_client_databases_supported'=>false]);
     }

@@ -32,14 +32,15 @@ projet/
     │   ├── index.php      # Point d'entrée + routeur
     │   └── .htaccess      # Apache
     ├── app/
-    │   ├── Core/          # Router, Controller, Model, Database, Request, Response, View, Auth, Security
+    │   ├── Core/          # Router, Controller, Model, Database (PDO), Dialect + QueryBuilder (pseudo-ORM MySQL/PostgreSQL), Request, Response, View, Auth, Security
     │   ├── Controllers/   # Auth, Offer, Service, Cart, Order, Dashboard, Invoice
 │   ├── Models/        # Client, Offre, Commande, Service, Domaine, Facture
 │   ├── Views/pages/   # Templates PHP rendus côté serveur
 │   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF + fallback PDF minimal)
     └── config/
-        ├── config.php     # Configuration
-        └── database.sql   # Schéma base de données + données de démo
+        ├── config.php             # Configuration (DB_DRIVER = mysql | pgsql)
+        ├── database.sql           # Schéma MySQL/MariaDB + données de démo
+        └── database.pgsql.sql     # Schéma PostgreSQL équivalent (13 mêmes tables)
 ```
 
 ## Routes MVC et relations front ↔ back
@@ -115,7 +116,7 @@ Le serveur prévu est un HP EliteDesk 805 G6 sous Debian 13, distinct des VM de 
 
 ### Déploiement manuel
 
-1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL.
+1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL, ou `back/config/database.pgsql.sql` dans PostgreSQL puis lancer l'application avec `DB_DRIVER=pgsql` (voir [`DOC.md`](DOC.md) §9).
 2. **Back** : pointer le docroot d'Apache sur `back/public/`. Le fichier `.htaccess` redirige tout vers `index.php`.
 3. **TCPDF** (factures PDF) : `composer require tecnickcom/tcpdf` dans `back/` (la génération de PDF est dégradée sans lui, la facture reste en base).
 4. **Front** : servir le dossier `front/` (Apache ou un serveur statique). Le `apiBase` par défaut est `/api` (même host). En dev local, déclarer `window.DATAMINING_CONFIG = { apiBase: 'http://localhost:8080/api' }`.

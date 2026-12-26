@@ -4,11 +4,14 @@
  */
 
 // Base de données
+// DB_DRIVER sélectionne le moteur : `mysql` (défaut) ou `pgsql` (PostgreSQL).
+// Le port par défaut et le DSN suivent le moteur (3306 / 5432) ; DB_PORT reste prioritaire.
+define('DB_DRIVER', strtolower(getenv('DB_DRIVER') ?: 'mysql'));
 define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
 define('DB_NAME', getenv('DB_NAME') ?: 'datamining');
 define('DB_USER', getenv('DB_USER') ?: 'sae');
 define('DB_PASS', getenv('DB_PASS') ?: 'sae2026');
-define('DB_PORT', getenv('DB_PORT') ?: '3306');
+define('DB_PORT', getenv('DB_PORT') ?: (DB_DRIVER === 'pgsql' ? '5432' : '3306'));
 
 // App
 define('APP_NAME', 'Société de Data Mining');

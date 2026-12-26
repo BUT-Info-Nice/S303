@@ -35,7 +35,9 @@ Options :
 Variables utiles :
   PHP_BIN             Binaire PHP à utiliser (défaut : php).
   MYSQL_BIN           Client MySQL/MariaDB (défaut : mysql ou mariadb).
-  DB_HOST, DB_PORT    Hôte et port de la base (défaut : 127.0.0.1:3306).
+  PSQL_BIN            Client PostgreSQL (défaut : psql), utilisé si DB_DRIVER=pgsql.
+  DB_DRIVER           Moteur de l'application : mysql (défaut) ou pgsql.
+  DB_HOST, DB_PORT    Hôte et port de la base (défaut : 127.0.0.1:3306, ou 5432 en pgsql).
   DB_USER, DB_PASS    Identifiants de la base (défaut : sae / sae2026).
   DATAMINING_TEST_API_URL  API déjà démarrée, équivalent à --api-url.
 
@@ -100,12 +102,53 @@ find_mysql_binary() {
   return 1
 }
 
+find_psql_binary() {
+  if [[ -n "${PSQL_BIN:-}" ]] && command -v "$PSQL_BIN" >/dev/null 2>&1; then
+    printf '%s\n' "$PSQL_BIN"
+    return 0
+  fi
+
+  if command -v psql >/dev/null 2>&1; then
+    printf '%s\n' "psql"
+    return 0
+  fi
+
+  return 1
+}
+
+import_database_postgres() {
+  local psql_bin
+  local db_host="${DB_HOST:-127.0.0.1}"
+  local db_port="${DB_PORT:-5432}"
+  local db_user="${DB_USER:-sae}"
+  local db_name="${DB_NAME:-datamining}"
+
+  if ! psql_bin="$(find_psql_binary)"; then
+    log_error "PostgreSQL (psql) est introuvable. Installez le client ou définissez PSQL_BIN."
+    return 1
+  fi
+
+  log_info "Import PostgreSQL avec $psql_bin sur $db_host:$db_port (base $db_name)"
+  PGPASSWORD="${DB_PASS:-sae2026}" "$psql_bin" \
+    --host="$db_host" \
+    --port="$db_port" \
+    --username="$db_user" \
+    --dbname="$db_name" \
+    --set ON_ERROR_STOP=1 \
+    --file "$ROOT_DIR/projet/back/config/database.pgsql.sql"
+}
+
 import_database() {
   local mysql_bin
   local db_host="${DB_HOST:-127.0.0.1}"
   local db_port="${DB_PORT:-3306}"
   local db_user="${DB_USER:-sae}"
   local db_pass="${DB_PASS:-sae2026}"
+
+  if [[ "${DB_DRIVER:-mysql}" == "pgsql" || "${DB_DRIVER:-mysql}" == "postgres" || "${DB_DRIVER:-mysql}" == "postgresql" ]]; then
+    import_database_postgres
+    return $?
+  fi
 
   if ! mysql_bin="$(find_mysql_binary)"; then
     log_error "MySQL/MariaDB est introuvable. Installez le client ou définissez MYSQL_BIN."

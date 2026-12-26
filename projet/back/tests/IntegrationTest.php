@@ -24,7 +24,7 @@ class IntegrationTest extends TestCase
             $this->testCommandeReferenceUnique();
         } else {
             echo "⚠️  Base de données non connectée — tests d'intégration DB désactivés.\n";
-            echo "   Lancez `mysql ... < config/database.sql` puis relancez les tests.\n\n";
+            echo "   Lancez `mysql ... < config/database.sql` (ou `psql -f config/database.pgsql.sql` avec DB_DRIVER=pgsql) puis relancez les tests.\n\n";
         }
 
         $this->testValidationController();
