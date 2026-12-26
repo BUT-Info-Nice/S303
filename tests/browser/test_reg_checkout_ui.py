@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Read-only Playwright regression tests for the checkout UI (API responses are fixtures).
 
+La page de commande est rendue côté serveur (`PageController` → `back/app/Views/pages/
+checkout.php`) : elle n'existe pas comme fichier statique dans `projet/front`. Le test
+lance donc un serveur PHP CLI sur un document root temporaire (assets du front copiés,
+front controller en routeur), sans base de données : toutes les réponses `/api/**` sont
+des fixtures interceptées par Playwright. Aucun schéma n'est créé ni modifié.
+
 This validates the real shipped HTML/JS but does not replace ORD/FACT tests against
 an isolated backend or the full end-to-end test against a disposable application DB.
 """
@@ -8,13 +14,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import secrets
+import shutil
 import socket
+import subprocess
 import sys
-import threading
+import tempfile
 import time
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from functools import partial
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 try:
     from playwright.sync_api import Route, sync_playwright
@@ -23,20 +33,108 @@ except ImportError as error:  # pragma: no cover
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONT = ROOT / "projet/front"
+BACK = ROOT / "projet/back"
+FRONT_CONTROLLER = BACK / "public/index.php"
 CASES = ("REG-01", "REG-02", "REG-08", "REG-09", "REG-10", "REG-15", "REG-16")
 OFFERS = [{"id": "hw-s", "nom": "HW-S", "prix_ht": 5.0, "type": "web", "actif": 1}]
+# Session simulée : le shell PHP interroge /api/auth/me et le compteur de notifications.
+FIXTURE_CLIENT = {"id": 1, "nom": "Fixture REG", "email": "reg@example.invalid", "role": "client"}
+
+ROUTER_PHP = """<?php
+// Routeur du serveur PHP de test REG UI : assets du front, puis front controller.
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+if ($path !== '/' && is_file(__DIR__ . $path)) {
+    return false; // le serveur CLI sert directement le fichier demandé
+}
+require __FRONT_CONTROLLER__;
+"""
 
 
-class QuietHandler(SimpleHTTPRequestHandler):
-    def log_message(self, *_args) -> None:
-        pass
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
-def serve_front() -> tuple[ThreadingHTTPServer, str]:
-    handler = partial(QuietHandler, directory=str(FRONT))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, f"http://127.0.0.1:{server.server_port}"
+def build_docroot(runtime: Path) -> Path:
+    """Document root temporaire : assets du front copiés, front controller PHP en routeur."""
+    docroot = runtime / "docroot"
+    docroot.mkdir()
+    for name in ("assets", "admin"):
+        source = FRONT / name
+        if source.is_dir():
+            shutil.copytree(source, docroot / name, dirs_exist_ok=True)
+    router = docroot / "router.php"
+    router.write_text(
+        ROUTER_PHP.replace("__FRONT_CONTROLLER__", repr(str(FRONT_CONTROLLER))),
+        encoding="utf-8",
+    )
+    return docroot
+
+
+def serve_front(php: str, runtime: Path) -> tuple[subprocess.Popen, str]:
+    """Sert la page de commande réelle via PHP CLI, sans base de données."""
+    port = free_port()
+    sessions = runtime / "sessions"
+    sessions.mkdir()
+    docroot = build_docroot(runtime)
+    env = {
+        **os.environ,
+        "APP_DEBUG": "0",
+        "APP_KEY": secrets.token_hex(32),
+        "INVOICE_DIR": str(runtime / "invoices"),
+        "FACTURE_NOTIFICATION_DIR": str(runtime / "notifications"),
+        "RATE_LIMIT_DIR": str(runtime / "rate-limits"),
+        "PHP_CLI_SERVER_WORKERS": "4",
+    }
+    process = subprocess.Popen(
+        [
+            php,
+            "-d",
+            f"session.save_path={sessions}",
+            "-d",
+            f"error_log={runtime / 'php-error.log'}",
+            "-d",
+            "log_errors=1",
+            "-S",
+            f"127.0.0.1:{port}",
+            "-t",
+            str(docroot),
+            str(docroot / "router.php"),
+        ],
+        cwd=str(BACK),
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    base = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"Le serveur PHP s'est arrêté au démarrage (code {process.returncode})."
+            )
+        try:
+            with urlopen(Request(base + "/espace-client/commande"), timeout=2) as response:
+                if response.status == 200:
+                    return process, base
+        except (URLError, OSError, TimeoutError):
+            time.sleep(0.15)
+    process.kill()
+    log = runtime / "php-error.log"
+    detail = log.read_text(encoding="utf-8", errors="replace")[-2000:] if log.exists() else ""
+    raise RuntimeError("Page de commande indisponible après 20 s. Journal PHP: " + detail)
+
+
+def stop_front(process: subprocess.Popen | None) -> None:
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
 
 
 def run_case(case: str, base: str) -> None:
@@ -55,6 +153,12 @@ def run_case(case: str, base: str) -> None:
             data = {}
         if path == "/api/csrf":
             route.fulfill(status=200, content_type="application/json", body='{"csrfToken":"reg-fixture"}')
+        elif path == "/api/auth/me":
+            body = json.dumps({"client": FIXTURE_CLIENT})
+            route.fulfill(status=200, content_type="application/json", body=body)
+        elif path == "/api/notifications":
+            body = '{"notifications":[],"unread_count":0}'
+            route.fulfill(status=200, content_type="application/json", body=body)
         elif path == "/api/offers":
             route.fulfill(status=200, content_type="application/json", body=json.dumps({"offers": OFFERS}))
         elif path == "/api/cart" and request.method == "GET":
@@ -158,7 +262,7 @@ def run_case(case: str, base: str) -> None:
             elif case == "REG-16":
                 page.locator("#add-offer").click()
                 page.locator("#cart-items").get_by_text("hw-s", exact=False).wait_for()
-                page.goto(base + "/offres.html", wait_until="domcontentloaded")
+                page.goto(base + "/offres", wait_until="domcontentloaded")
                 page.go_back(wait_until="domcontentloaded")
                 page.go_forward(wait_until="domcontentloaded")
                 page.go_back(wait_until="domcontentloaded")
@@ -173,9 +277,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tests", nargs="+", choices=CASES, default=list(CASES))
     args = parser.parse_args()
-    server, base = serve_front()
+    php = shutil.which("php")
+    if not php:
+        print(
+            "BLOQUÉ REG UI — PHP CLI introuvable : la page de commande est rendue côté "
+            "serveur (back/app/Views/pages/checkout.php), aucun schéma n'est créé.",
+            file=sys.stderr,
+        )
+        return 2
+    runtime = Path(tempfile.mkdtemp(prefix="sae-reg-ui-"))
+    process: subprocess.Popen | None = None
     failures: list[str] = []
     try:
+        process, base = serve_front(php, runtime)
         for case in args.tests:
             print(f"\n===== {case} UI fixture =====", flush=True)
             try:
@@ -185,8 +299,8 @@ def main() -> int:
                 failures.append(case)
                 print(f"ÉCHEC {case} — {type(error).__name__}: {error}", file=sys.stderr)
     finally:
-        server.shutdown()
-        server.server_close()
+        stop_front(process)
+        shutil.rmtree(runtime, ignore_errors=True)
     print("\nÉchecs REG UI : " + (", ".join(failures) if failures else "aucun"))
     return 1 if failures else 0
 
