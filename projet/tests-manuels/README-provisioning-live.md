@@ -83,7 +83,21 @@ deleted. The canary therefore checks, in this order:
   never read out or printed) — a locked placeholder means the mailbox has no
   usable password;
 - `repquota -u /` shows the requested quota as soft **and** hard limit in 1 KiB
-  blocks (50 MB → `51200`).
+  blocks (50 MB → `51200`);
+- an **IMAP session over TLS** really opens with the initial password (implicit
+  TLS on 993, then STARTTLS on 143 if it listens), trying both usual login forms
+  — the local account name and the full address — because
+  `auth_username_format` belongs to the mail server, not to provisioning. The
+  certificate is not verified (self-signed lab box), same reasoning as the SFTP
+  check: the point is the password. A failure reports the account uid, shell and
+  home, plus a pointer to `dovecot -n`, so the operator checks the mail server
+  rather than the provisioner;
+- SMTP submission auth on 587/465 is attempted too, but reported as `SKIP` when
+  no submission port listens: a shared lab host is not required to run one;
+- the quota is **provoked**, not just read: a 1 MiB write as the mailbox owner
+  must succeed, then a 60 MiB write must fail with a quota error and leave the
+  probe file under the 50 MiB limit (2 MiB margin). The probe file is always
+  removed afterwards.
 
 `repquota` inserts a flag column (`--`, `+`…) between the user name and the
 values, and not every version prints it, so the parser tolerates both layouts.

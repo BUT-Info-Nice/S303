@@ -37,6 +37,31 @@ class ListingParsingTests(unittest.TestCase):
         self.assertEqual(canary.parse_listing(".\n..\n"), set())
 
 
+class QuotaOverflowTests(unittest.TestCase):
+    LIMIT = 50 * 1024 * 1024
+
+    def test_correct_refusal_is_accepted(self):
+        self.assertIsNone(canary.quota_overflow_problem(
+            1, 49 * 1024 * 1024, "dd: error writing 'f': Disk quota exceeded", self.LIMIT))
+
+    def test_a_successful_overflow_is_a_failure(self):
+        self.assertIn("succeeded",
+                      canary.quota_overflow_problem(0, 60 * 1024 * 1024, "", self.LIMIT))
+
+    def test_a_non_quota_error_is_reported(self):
+        problem = canary.quota_overflow_problem(1, 1024, "Permission denied", self.LIMIT)
+        self.assertIn("quota error", problem)
+
+    def test_a_file_above_the_limit_is_reported(self):
+        problem = canary.quota_overflow_problem(1, 54 * 1024 * 1024,
+                                                "Disk quota exceeded", self.LIMIT)
+        self.assertIn("beyond", problem)
+
+    def test_the_two_mebibyte_margin_is_tolerated(self):
+        self.assertIsNone(canary.quota_overflow_problem(
+            1, self.LIMIT + 1024 * 1024, "Disk quota exceeded", self.LIMIT))
+
+
 class QuotaTableTests(unittest.TestCase):
     TABLE = (
         "*** Report for user quotas on device /dev/sda1\n"

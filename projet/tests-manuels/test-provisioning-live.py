@@ -19,11 +19,15 @@ mandatory.
 from __future__ import annotations
 
 import hashlib
+import imaplib
 import ipaddress
 import json
 import os
 import pwd
 import re
+import smtplib
+import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -161,6 +165,113 @@ def require_root_path(path: Path, flag: str, message: str) -> None:
 def require_root_absent(path: Path, message: str) -> None:
     result = command(["sudo", "test", "!", "-e", str(path)])
     require(result.returncode == 0, f"{message}: {path}")
+
+
+def quota_overflow_problem(returncode: int, size: int, stderr: str, limit_bytes: int) -> str | None:
+    """Motif de refus d'un dépassement de quota, ou None si le comportement est correct.
+
+    Attendu : l'écriture échoue avec une erreur de quota et le fichier reste sous la
+    limite (marge de 2 Mio pour les blocs partiels).
+    """
+    if returncode == 0:
+        return "writing past the mailbox quota succeeded"
+    if "quota" not in stderr.lower():
+        return f"the refusal was not reported as a quota error: {stderr[:160]!r}"
+    if size > limit_bytes + 2 * 1024 * 1024:
+        return f"the probe file reached {size} bytes, beyond the {limit_bytes}-byte limit"
+    return None
+
+
+def port_listening(host: str, port: int, timeout: float = 3.0) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def unverified_tls_context() -> ssl.SSLContext:
+    """Le labo se sert de certificats auto-signés : on teste le mot de passe, pas la PKI."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def imap_login(host: str, usernames: list[str], password: str) -> tuple[str, str]:
+    """Ouvre une session IMAP authentifiée ; renvoie (utilisateur accepté, note).
+
+    Essaie les ports 993 (TLS implicite) puis 143 (STARTTLS, si le port écoute) et
+    les deux formes de login usuelles (compte local, adresse complète) : le nom
+    d'utilisateur accepté par Dovecot dépend de `auth_username_format`, qui n'est pas
+    du ressort du provisioning. Aucune session ouverte par cette fonction ne sert
+    ensuite : elle est refermée immédiatement.
+    """
+    failures: list[str] = []
+    for port, implicit in ((993, True), (143, False)):
+        if not port_listening(host, port):
+            failures.append(f"{port}: port fermé")
+            continue
+        for username in usernames:
+            client = None
+            note = ""
+            try:
+                if implicit:
+                    client = imaplib.IMAP4_SSL(host, port, ssl_context=unverified_tls_context(),
+                                               timeout=10)
+                else:
+                    client = imaplib.IMAP4(host, port, timeout=10)
+                    client.starttls(unverified_tls_context())
+                client.login(username, password)
+                try:
+                    client.select("INBOX", readonly=True)
+                except imaplib.IMAP4.error as error:
+                    note = f" INBOX non sélectionnable ({error})"
+                return username, f"port {port}{note}"
+            except (imaplib.IMAP4.error, OSError, ssl.SSLError) as error:
+                failures.append(f"{port} as {username}: {error}")
+            finally:
+                if client is not None:
+                    try:
+                        client.logout()
+                    except (imaplib.IMAP4.error, OSError):
+                        pass
+    raise LiveTestError(
+        "mailbox IMAP login failed with the initial password "
+        f"({'; '.join(failures)[:400] or 'aucun port IMAP joignable'})")
+
+
+def smtp_submission_login(host: str, usernames: list[str], password: str) -> str | None:
+    """Authentifie l'envoi sur le port de soumission, ou None s'il n'est pas offert."""
+    for port in (587, 465):
+        if not port_listening(host, port):
+            continue
+        last: object = "aucune tentative"
+        last_user = last_port = "?"
+        for username in usernames:
+            client = None
+            try:
+                if port == 465:
+                    client = smtplib.SMTP_SSL(host, port, timeout=10,
+                                              context=unverified_tls_context())
+                else:
+                    client = smtplib.SMTP(host, port, timeout=10)
+                    client.starttls(context=unverified_tls_context())
+                client.login(username, password)
+                return f"port {port} as {username}"
+            except (smtplib.SMTPException, OSError, ssl.SSLError) as error:
+                last = error
+                last_user = username
+                last_port = port
+            finally:
+                if client is not None:
+                    try:
+                        client.quit()
+                    except (smtplib.SMTPException, OSError):
+                        pass
+        raise LiveTestError(
+            f"SMTP submission login failed on port {last_port} as {last_user}: {last}")
+    return None
 
 
 def quota_limits(table: str, user: str) -> list[str] | None:
@@ -559,7 +670,55 @@ def run_live_suite() -> None:
     limits = quota_limits(quota_line, mailbox_account)
     require(limits == [blocks, blocks],
             f"mailbox quota soft/hard is {limits} KiB instead of {blocks} KiB")
-    print("PASS: live mailbox canary (Maildir, password hash and quota verified; credential withheld)")
+    # PROV-40 : l'adresse et le mot de passe doivent ouvrir une vraie session de
+    # messagerie. Le mot de passe n'est jamais journalisé ; seule la forme de login
+    # acceptée par le serveur est affichée.
+    mail_password = str(mailbox.get("password") or "")
+    mail_usernames = [mailbox_account, f"{mailbox_account}@{LAB_ZONE}"]
+    try:
+        imap_user, imap_note = imap_login(LAB_IP, mail_usernames, mail_password)
+    except LiveTestError as error:
+        # Le diagnostic utile est côté serveur de messagerie : identité réellement
+        # attribuée au compte, que Dovecot filtre (`first_valid_uid`, `passdb`).
+        identity = pwd.getpwnam(mailbox_account)
+        raise LiveTestError(
+            f"{error} — compte uid {identity.pw_uid}, shell {identity.pw_shell}, "
+            f"home {identity.pw_dir} ; si l'authentification est refusée, contrôler "
+            "`dovecot -n` (first_valid_uid, passdb, mail_location) plutôt que le provisioning"
+        ) from error
+    require(imap_user in mail_usernames, "IMAP accepted an unexpected login")
+    print(f"PASS: live mailbox IMAP over TLS as {imap_user} ({imap_note})")
+
+    # Le port de soumission n'est pas garanti sur un hôte de labo partagé : son
+    # absence est signalée, pas transformée en échec du provisioning.
+    submission = smtp_submission_login(LAB_IP, mail_usernames, mail_password)
+    if submission is None:
+        print("SKIP: no SMTP submission port (587/465) listening; SMTP auth not exercised")
+    else:
+        print(f"PASS: live mailbox SMTP submission auth ({submission})")
+
+    # PROV-42 : un quota appliqué doit refuser le dépassement, pas seulement
+    # s'afficher. Écriture sous le quota, puis au-delà, en tant que titulaire.
+    limit_bytes = 50 * 1024 * 1024
+    probe = mailbox_home / "quota-probe.bin"
+    try:
+        inside = command(["sudo", "-n", "-u", mailbox_account, "dd", "if=/dev/zero",
+                          f"of={probe}", "bs=1M", "count=1", "status=none"])
+        require(inside.returncode == 0,
+                "a 1 MiB write inside the mailbox quota failed: "
+                f"{' '.join((inside.stderr or '').split())[:200]}")
+        beyond = command(["sudo", "-n", "-u", mailbox_account, "dd", "if=/dev/zero",
+                          f"of={probe}", "bs=1M", "count=60", "status=none"])
+        size = int(require_command_ok(["sudo", "stat", "-c", "%s", str(probe)],
+                                      "cannot measure the quota probe file"))
+        problem = quota_overflow_problem(beyond.returncode, size,
+                                         (beyond.stderr or ""), limit_bytes)
+        require(problem is None, problem or "")
+    finally:
+        command(["sudo", "rm", "-f", str(probe)])
+    print("PASS: live mailbox quota refuses the overflow (1 MiB accepted, 60 MiB cut short)")
+    print("PASS: live mailbox canary (Maildir, password hash, IMAP login and quota verified; "
+          "credential withheld)")
 
     print("\nLIVE CANARIES COMPLETED. Resources remain on the disposable VM; revert its snapshot to clean up.")
 
