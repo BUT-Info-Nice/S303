@@ -177,8 +177,10 @@ account really had no limit, although `setquota` had returned 0. Two lessons:
   suffix, and the canary also asks `quota -u <account>`, which queries the same
   quota file per user with no column layout. A refusal prints both measurements.
 - The helper no longer *claims* a quota it did not apply: `_apply_quota()` runs
-  `setquota`, reads it back with `quota -u`, replays it once (the operation is
-  idempotent), and only then raises `The … quota of <account> was not applied`.
+  `setquota`, reads it back with `quota -u`, and, if the limits are missing,
+  retries once — purging the uid's quota record first (`setquota … 0 0 0 0`), in
+  case a record inherited from the previous account hides the write. Only then
+  does it raise `The … quota of <account> was not applied after two attempts`.
   `quota` is therefore a required hosting binary, and a provisioning that cannot
   set the backup quota fails before creating the site, instead of delivering a
   space with no limit.

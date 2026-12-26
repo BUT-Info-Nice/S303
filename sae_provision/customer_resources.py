@@ -321,9 +321,11 @@ class LocalTenantProvisioner:
         Le 26/12/2026 sur `sae-server`, `setquota -u <compte>b …` a rendu 0 sans
         effet : `quota -u` répondait « no limited resources used » et le compte de
         sauvegarde était livré sans limite, alors que le compte d'hébergement, lui,
-        l'avait bien reçue. L'opération est idempotente : on la rejoue une fois
-        (une écriture de quota peut être perdue), puis on refuse — plutôt que
-        d'annoncer un quota qui n'existe pas.
+        l'avait bien reçue. On relit donc l'effet réel, et la seconde tentative
+        diffère de la première : elle purge d'abord l'enregistrement de l'uid
+        (`setquota … 0 0 0 0`) avant de reposer les limites, au cas où un reste de
+        quota hérité du compte précédent masquerait l'écriture. Si le quota manque
+        encore, le provisioning refuse — il n'annonce jamais un quota absent.
         """
         blocks = str(quota_mb * 1024)  # blocs de 1 Kio
         if self.dry_run:
@@ -332,7 +334,10 @@ class LocalTenantProvisioner:
             self._run("quota", "-u", user)
             return
         readings: list[str] = []
-        for _attempt in ("première", "seconde"):
+        for attempt in ("première", "seconde"):
+            if attempt == "seconde":
+                # Un enregistrement hérité (même uid) peut empêcher l'écriture.
+                self._run("setquota", "-u", user, "0", "0", "0", "0", "/", check=False)
             self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
             output = self._run("quota", "-u", user, check=False)
             limits = self._quota_limits(output)

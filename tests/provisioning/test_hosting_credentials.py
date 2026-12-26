@@ -304,6 +304,14 @@ class HostingCredentialTests(unittest.TestCase):
         self.assertIn("was not applied", message)
         self.assertIn("saec81s7b", message)
         self.assertIn("no limited resources used", message)
+        # Deux tentatives, et la seconde purge d'abord l'enregistrement de l'uid
+        # avant de reposer les limites (un reste hérité peut masquer l'écriture) :
+        # pose, purge, repose — puis refus.
+        setquota = runner.argv("setquota")
+        self.assertEqual(len(setquota), 3)
+        self.assertEqual(setquota[0][3:7], ("51200", "51200", "0", "0"))
+        self.assertEqual(setquota[1][3:7], ("0", "0", "0", "0"))
+        self.assertEqual(setquota[2][3:7], ("51200", "51200", "0", "0"))
         # Refus avant le site : ni vhost, ni secret d'hébergement.
         self.assertFalse((config.apache_sites / "sae-saec81s7.conf").exists())
         self.assertFalse((config.web_root / "saec81s7").exists())
