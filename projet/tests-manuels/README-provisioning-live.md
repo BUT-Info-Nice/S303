@@ -132,6 +132,14 @@ sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 --apply
 The label is read from the tenant vhost `ServerName` (`<label>-host.<zone>`) when
 it is omitted; pass it explicitly only when the vhost is already gone.
 
+Database resources are covered too: the canary's MariaDB account
+(`<account>@localhost`) is dropped with its grants, a PostgreSQL role is dropped
+when it owns nothing (a warning is printed otherwise, since `REASSIGN OWNED` is an
+operator decision), and the tenant secret `<database>.json` is removed. The
+shared `sae_prov_test.json` is only removed when it names **this** canary's
+account; a secret belonging to another account is kept and reported, because the
+helper now refuses to lend one account's password to another.
+
 Mailbox accounts are covered too: passing the hosting account also removes every
 `<account>m<index>` mailbox account found under `/var/mail/sae`, with its mail
 tree and its legacy `<account>.mail.json` secret. Passing a mailbox account

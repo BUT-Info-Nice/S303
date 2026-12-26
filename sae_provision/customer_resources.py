@@ -508,8 +508,17 @@ class LocalTenantProvisioner:
             try:
                 saved = json.loads(secret_file.read_text(encoding="utf-8"))
                 secret = saved["password"]
+                stored_user = saved.get("username")
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise ProvisioningError("Stored tenant database secret is unreadable.") from error
+            # Un secret existant n'est repris que par le compte qu'il nomme : sinon
+            # le mot de passe d'un tenant serait réutilisé pour un autre. Cela arrive
+            # sur la base de test partagée quand un canari interrompu a laissé son
+            # secret derrière lui — l'exploitant nettoie avec nettoyer-canari.sh.
+            if stored_user != user:
+                raise ProvisioningError(
+                    f"Stored database secret belongs to another account ({stored_user}); "
+                    "refusing to reuse it.")
         else:
             secret = secrets.token_urlsafe(32)
         if self.config.test_mode:

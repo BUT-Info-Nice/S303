@@ -104,6 +104,37 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             sql_call = next(call for call in runner.calls if call[0][0] == "mariadb")
             self.assertIn("CREATE DATABASE IF NOT EXISTS `sae_c81_s7`", sql_call[1])
 
+    def test_stored_secret_is_reused_only_by_the_account_it_names(self):
+        # La base de test est partagée : un secret laissé par un canari interrompu
+        # ne doit jamais servir de mot de passe à un autre compte.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.secret_root.mkdir(parents=True, exist_ok=True)
+            secret_file = config.secret_root / "sae_c81_s7.json"
+            secret_file.write_text(json.dumps({"username": "saec99s9", "password": "autre-tenant"}),
+                                   encoding="utf-8")
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                with self.assertRaises(ProvisioningError) as caught:
+                    LocalTenantProvisioner(config, runner=runner).provision(self.request("database"))
+            self.assertIn("another account", str(caught.exception))
+            self.assertEqual(json.loads(secret_file.read_text(encoding="utf-8"))["username"], "saec99s9")
+            self.assertFalse([call for call in runner.calls if call[0][0] == "mariadb"])
+
+    def test_stored_secret_is_reused_for_the_same_account(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.secret_root.mkdir(parents=True, exist_ok=True)
+            secret_file = config.secret_root / "sae_c81_s7.json"
+            secret_file.write_text(json.dumps({"username": "saec81s7", "password": "mot-de-passe-conserve"}),
+                                   encoding="utf-8")
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner).provision(self.request("database"))
+            self.assertEqual(result["password"], "mot-de-passe-conserve")
+
     def test_database_engine_selects_the_declinaison_provisioned(self):
         # Les deux déclinaisons vendues (SGBD-MSQL, SGBD-PGSQL) sont réellement
         # provisionnables : le moteur validé choisit le client SQL utilisé.

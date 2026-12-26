@@ -108,6 +108,45 @@ for mail_account in ${MAIL_ACCOUNTS[@]+"${MAIL_ACCOUNTS[@]}"}; do
 done
 [[ ${#MAIL_ACCOUNTS[@]} -gt 0 ]] || printf 'ABSENT  compte de boîte mail de %s\n' "$BASE"
 
+# 1c. Ressources SGBD du canari (MariaDB, PostgreSQL en mode réel)
+# Le compte SGBD porte le nom du compte d'hébergement ; la base réelle s'appelle
+# sae_c<client>_s<service>. La base de test `sae_prov_test` est partagée et n'est
+# pas supprimée : seuls le compte du canari et son secret sont retirés.
+DB_NAME=$(printf '%s' "$BASE" | sed -E 's/^saec([0-9]+)s([0-9]+)$/sae_c\1_s\2/')
+mariadb_cli=$(command -v mariadb || command -v mysql || true)
+if [[ -n $mariadb_cli ]]; then
+    if [[ $APPLY == 1 ]]; then
+        if "$mariadb_cli" --protocol=socket -uroot \
+                -e "DROP USER IF EXISTS '$BASE'@'localhost';" 2>/dev/null; then
+            act "compte MariaDB $BASE@localhost et ses droits"
+        else
+            printf 'IGNORÉ  MariaDB : service indisponible (compte %s non vérifié)\n' "$BASE"
+        fi
+    else
+        present=$("$mariadb_cli" --protocol=socket -uroot --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM mysql.user WHERE User='$BASE';" 2>/dev/null || true)
+        if [[ $present == 0 ]]; then
+            printf 'ABSENT  compte MariaDB %s@localhost\n' "$BASE"
+        elif [[ -n $present ]]; then
+            act "compte MariaDB $BASE@localhost et ses droits"
+        else
+            printf 'IGNORÉ  MariaDB : service indisponible (compte %s non vérifié)\n' "$BASE"
+        fi
+    fi
+fi
+if command -v psql >/dev/null && id postgres >/dev/null 2>&1; then
+    pg_role=$(runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$BASE'" 2>/dev/null || true)
+    if [[ $pg_role == 1 ]]; then
+        act "rôle PostgreSQL $BASE"
+        if [[ $APPLY == 1 ]]; then
+            runuser -u postgres -- psql -qc "DROP ROLE IF EXISTS \"$BASE\";" >/dev/null 2>&1 \
+                || printf 'IGNORÉ  rôle PostgreSQL %s : encore propriétaire de ses objets (REASSIGN requis)\n' "$BASE"
+        fi
+    else
+        printf 'ABSENT  rôle PostgreSQL %s\n' "$BASE"
+    fi
+fi
+
 # 2. Vhost Apache
 if [[ -f $VHOST ]]; then
     act "vhost $VHOST (+ lien sites-enabled)"
@@ -174,7 +213,8 @@ fi
 
 # 5. Secrets éventuels (quota, base, boîte mail — y compris l'ancien nommage)
 secrets=("$SECRET_ROOT/$ACCOUNT.quota" "$SECRET_ROOT/$BASE.quota"
-         "$SECRET_ROOT/$ACCOUNT.mail.json" "$SECRET_ROOT/$BASE.mail.json")
+         "$SECRET_ROOT/$ACCOUNT.mail.json" "$SECRET_ROOT/$BASE.mail.json"
+         "$SECRET_ROOT/$DB_NAME.json")
 for mail_account in ${MAIL_ACCOUNTS[@]+"${MAIL_ACCOUNTS[@]}"}; do
     secrets+=("$SECRET_ROOT/$mail_account.mail.json")
 done
@@ -183,5 +223,18 @@ while IFS= read -r secret; do
     act "secret $secret"
     [[ $APPLY == 1 ]] && rm -f -- "$secret"
 done < <(printf '%s\n' "${secrets[@]}" | awk '!seen[$0]++')
+
+# Le secret de la base de test partagée n'est retiré que s'il nomme ce canari.
+TEST_SECRET=$SECRET_ROOT/sae_prov_test.json
+if [[ -f $TEST_SECRET ]]; then
+    owner_user=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("username", ""))' \
+        "$TEST_SECRET" 2>/dev/null || true)
+    if [[ $owner_user == "$BASE" ]]; then
+        act "secret $TEST_SECRET (base de test partagée, identifiant de ce canari)"
+        [[ $APPLY == 1 ]] && rm -f -- "$TEST_SECRET"
+    else
+        printf 'CONSERVÉ  %s : identifiant appartenant à un autre compte (%s)\n' "$TEST_SECRET" "${owner_user:-illisible}"
+    fi
+fi
 
 printf '\n%s\n' "$([[ $APPLY == 1 ]] && echo 'Nettoyage terminé.' || echo 'Aucune modification effectuée (mode liste).')"
