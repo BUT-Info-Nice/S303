@@ -48,3 +48,12 @@ existante. Rejouer ensuite la suite SGBD :
 ./test_all.sh --migrate
 python3 tests/browser/run_sgbd_suite.py --admin-via-sudo
 ```
+
+### Rejeu du 26/12/2026 — suite SGBD (toujours sans vidéo)
+
+Après le correctif de migration, `python3 tests/browser/run_sgbd_suite.py --admin-via-sudo`
+a été rejoué sur `sae-server` : « Réussis : SGBD-01, SGBD-02, SGBD-03, SGBD-04, SGBD-05 /
+Échecs : aucun / Non exécutés : aucun ». Chaque cas a travaillé sur un schéma jetable
+(`dm_sgbd_test_<hash>` / `dm_sgbd_<hash>`) supprimé en fin de cas, « base et compte SQL
+temporaires supprimés ; base partagée intacte ». Ces cas sont headless par conception :
+aucune vidéo n'est produite et le dossier reste sans nouveau `.webm`.
