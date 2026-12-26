@@ -46,6 +46,16 @@ LAB_IP = DEFAULT_LAB_IP
 LAB_ZONE = DEFAULT_LAB_ZONE
 TEST_DB = "sae_prov_test"
 CONFIRM_TOKEN = "I_CONFIRM_REAL_PROVISIONING_ON_DISPOSABLE_VBOX"
+# Exigences chiffrées du cahier des charges (§4.7) : elles se mesurent.
+SMTP_MESSAGE_LIMIT = 5 * 1024 * 1024       # 5 Mo par message
+DOVECOT_MAILBOX_LIMIT_KIB = 1024 * 1024    # 1 Go par boîte
+# Limite de test du plugin Dovecot : la même règle que le 1 Go de l'hôte, en
+# plus petit, pour prouver le refus sans écrire un gigaoctet sur la VM.
+CANARY_QUOTA_RULE = "*:storage=2M"
+QUOTA_PROBE_SUBJECT = "sae canary quota probe"
+# Ligne `doveadm quota get` : nom du quota (avec espaces), type, valeur, limite, %.
+QUOTA_ROW = re.compile(r"^(?P<name>.+?)\s+(?P<type>STORAGE|MESSAGE)\s+"
+                      r"(?P<value>\S+)\s+(?P<limit>\S+)(?:\s+\S+)?$")
 
 
 class LiveTestError(RuntimeError):
@@ -344,6 +354,129 @@ def smtp_submission_login(host: str, usernames: list[str], password: str) -> str
         raise LiveTestError(
             f"SMTP submission login failed on port {last_port} as {last_user}: {last}")
     return None
+
+
+def smtp_error_text(value: object) -> str:
+    """Réponse SMTP en clair : `smtplib` la rend en octets."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace").strip()
+    return str(value).strip()
+
+
+def postfix_message_size_limit() -> int | None:
+    """Valeur active de `message_size_limit`, lue à Postfix et non au dépôt.
+
+    `postconf` répond la configuration en cours, pas le fichier du dépôt : c'est la
+    seule lecture qui dit ce que le serveur applique vraiment.
+    """
+    for prefix in (["sudo", "-n"], []):
+        try:
+            result = command([*prefix, "postconf", "-h", "message_size_limit"])
+        except OSError:
+            continue
+        text = (result.stdout or "").strip()
+        if result.returncode == 0 and text.isdigit():
+            return int(text)
+    return None
+
+
+def smtp_oversized_refusal(host: str, usernames: list[str], password: str,
+                           limit_bytes: int) -> str | None:
+    """Soumet un message au-delà de la limite et renvoie le refus SMTP observé.
+
+    None si aucun port de soumission n'écoute. Une acceptation lève : la limite ne
+    serait alors qu'une ligne de configuration. Le refus peut arriver à `MAIL FROM`
+    (Postfix lit le paramètre `SIZE` que `smtplib` ajoute quand le serveur
+    l'annonce) ou à la fin de `DATA` : les deux sont des refus.
+    """
+    size = limit_bytes + 1024 * 1024
+    payload = "x" * size
+    for port in (587, 465):
+        if not port_listening(host, port):
+            continue
+        for username in usernames:
+            client = None
+            try:
+                if port == 465:
+                    client = smtplib.SMTP_SSL(host, port, timeout=120,
+                                              context=unverified_tls_context())
+                else:
+                    client = smtplib.SMTP(host, port, timeout=120)
+                    client.starttls(context=unverified_tls_context())
+                client.login(username, password)
+                message = (f"From: {username}\nTo: {username}\n"
+                           f"Subject: sae canary oversized message\n\n{payload}\n")
+                client.sendmail(username, [username], message)
+            except smtplib.SMTPDataError as error:
+                return f"{error.smtp_code} {smtp_error_text(error.smtp_error)}"
+            except smtplib.SMTPSenderRefused as error:
+                return f"{error.smtp_code} {smtp_error_text(error.smtp_error)}"
+            except smtplib.SMTPRecipientsRefused as error:
+                raise LiveTestError(
+                    "the oversized message was refused at RCPT, before the body: "
+                    f"{error.recipients}") from error
+            except (smtplib.SMTPException, OSError, ssl.SSLError) as error:
+                raise LiveTestError(
+                    f"oversized submission on {port} as {username} ended without an "
+                    f"SMTP refusal: {error}") from error
+            else:
+                raise LiveTestError(
+                    f"SMTP accepted a message of {size} bytes although "
+                    f"message_size_limit is {limit_bytes} bytes")
+            finally:
+                if client is not None:
+                    try:
+                        client.quit()
+                    except (smtplib.SMTPException, OSError):
+                        pass
+    return None
+
+
+def dovecot_quota_table(user: str, rule: str | None = None) -> str:
+    """Table `doveadm quota get` de la boîte (vide si la commande échoue).
+
+    `rule` impose une règle de quota à cette seule invocation (`-o`), sans toucher
+    à la configuration de l'hôte ni recharger Dovecot.
+    """
+    args = ["sudo", "-n", "doveadm"]
+    if rule:
+        args += ["-o", f"plugin/quota_rule={rule}"]
+    result = command([*args, "quota", "get", "-u", user])
+    if result.returncode != 0:
+        detail = " ".join((result.stderr or "").split())[:200] or "(stderr vide)"
+        raise LiveTestError(f"cannot read the Dovecot quota of {user}: {detail}")
+    return result.stdout or ""
+
+
+def dovecot_quota_limit_from_table(table: str) -> int | None:
+    """Limite STORAGE (Kio) d'une table `doveadm quota get`, ou None.
+
+    Le nom du quota vient de la configuration (`quota = maildir:User quota`) et
+    contient une espace : `split()` sur toute la ligne décale les colonnes. La
+    ligne est donc lue par son type, et la limite est le champ qui le suit de deux
+    rangs. Une limite illimitée s'affiche `-` : la rendre None plutôt que 0 évite
+    de confondre « pas de plafond » avec « plafond nul ».
+    """
+    for line in table.splitlines():
+        match = QUOTA_ROW.search(line.strip())
+        if match and match.group("type") == "STORAGE":
+            limit = match.group("limit")
+            return int(limit) if limit.isdigit() else None
+    return None
+
+
+def dovecot_save_probe(user: str, size: int, rule: str | None = None):
+    """Écrit un message de `size` octets dans la boîte par `doveadm save`.
+
+    Passe par la même chaîne que la livraison (plugin quota compris) : écrire un
+    fichier dans le `Maildir` ne prouverait rien. Le sujet est reconnaissable pour
+    retirer la sonde ensuite.
+    """
+    args = ["sudo", "-n", "doveadm"]
+    if rule:
+        args += ["-o", f"plugin/quota_rule={rule}"]
+    message = f"Subject: {QUOTA_PROBE_SUBJECT}\n\n{'x' * size}\n"
+    return command([*args, "save", "-u", user], input_text=message)
 
 
 def quota_limits(table: str, user: str) -> list[str] | None:
@@ -1074,6 +1207,25 @@ def run_live_suite() -> None:
     else:
         print(f"PASS: live mailbox SMTP submission auth ({submission})")
 
+    # §4.7 du cahier : « mail ≤ 5 Mo ». La valeur configurée ne prouve rien ; on
+    # lit celle que Postfix applique, puis on soumet un message de 6 Mio au compte
+    # canari et on exige le refus. Sans port de soumission, la mesure est signalée
+    # comme non faite — jamais comptée comme réussie.
+    size_limit = postfix_message_size_limit()
+    require(size_limit == SMTP_MESSAGE_LIMIT,
+            f"postconf message_size_limit is {size_limit} instead of {SMTP_MESSAGE_LIMIT} "
+            "(5 MiB): the configured cap is not what the host applies")
+    print(f"PASS: live SMTP message size limit is {size_limit} bytes on the host (postconf)")
+    if submission is None:
+        print("SKIP: no SMTP submission port listening; oversized message not exercised")
+    else:
+        refusal = smtp_oversized_refusal(LAB_IP, mail_usernames, mail_password, size_limit)
+        require(refusal is not None, "no submission port accepted the oversized probe")
+        code = refusal.split(" ", 1)[0]
+        require(code.isdigit() and 500 <= int(code) < 600,
+                f"the oversized message was not refused with a 5xx code: {refusal}")
+        print(f"PASS: live SMTP refuses a {size_limit + 1024 * 1024} byte message ({refusal})")
+
     # La boîte doit être atteignable **et** inscriptible par son titulaire : un
     # répertoire racine non traversable rend la boîte inutilisable, alors que le
     # helper, Dovecot et `Maildir` semblent tous corrects vus de root.
@@ -1109,6 +1261,44 @@ def run_live_suite() -> None:
     finally:
         command(["sudo", "rm", "-f", str(probe)])
     print("PASS: live mailbox quota refuses the overflow (1 MiB accepted, 60 MiB cut short)")
+
+    # §4.7 : « boîte ≤ 1 Go ». Le quota système vérifié ci-dessus est la première
+    # couche ; la seconde est le plugin Dovecot (`quota_rule = *:storage=1G`), qui
+    # n'avait jamais été vu refuser. On lit sa limite active, puis on le fait
+    # refuser sous une limite de 2 Mio — la même règle, plus petite — pour ne pas
+    # écrire un gigaoctet sur la VM. L'override `-o` ne touche pas l'hôte.
+    table = dovecot_quota_table(mailbox_account)
+    dovecot_limit = dovecot_quota_limit_from_table(table)
+    require(dovecot_limit == DOVECOT_MAILBOX_LIMIT_KIB,
+            f"Dovecot STORAGE limit of {mailbox_account} is {dovecot_limit} KiB instead of "
+            f"{DOVECOT_MAILBOX_LIMIT_KIB} KiB (1 GiB); table: {table.strip()!r}")
+    print(f"PASS: live Dovecot mailbox quota is {dovecot_limit} KiB (1 GiB) for {mailbox_account}")
+
+    override_table = dovecot_quota_table(mailbox_account, rule=CANARY_QUOTA_RULE)
+    override_limit = dovecot_quota_limit_from_table(override_table)
+    require(override_limit == 2048,
+            f"the -o plugin/quota_rule override is not honoured (limit read {override_limit} KiB "
+            f"instead of 2048 KiB), so a refusal under it would prove nothing; "
+            f"table: {override_table.strip()!r}")
+    accepted = dovecot_save_probe(mailbox_account, 1024 * 1024, rule=CANARY_QUOTA_RULE)
+    require(accepted.returncode == 0,
+            "a 1 MiB write under a 2 MiB Dovecot limit was refused: "
+            + (" ".join((accepted.stderr or "").split())[:200] or "(stderr vide)"))
+    refused = dovecot_save_probe(mailbox_account, 3 * 1024 * 1024, rule=CANARY_QUOTA_RULE)
+    detail = " ".join(((refused.stderr or "") + (refused.stdout or "")).split())[:200]
+    require(refused.returncode != 0,
+            "the Dovecot quota plugin accepted a 3 MiB write under a 2 MiB limit")
+    require("quota" in detail.lower(),
+            f"the 3 MiB write failed, but not on quota: {detail or '(sortie vide)'}")
+    print("PASS: live Dovecot quota plugin refuses 3 MiB under a 2 MiB limit "
+          "(1 MiB accepted); the host applies storage=1G")
+    cleanup = command(["sudo", "-n", "doveadm", "expunge", "-u", mailbox_account,
+                       "mailbox", "INBOX", "subject", QUOTA_PROBE_SUBJECT])
+    if cleanup.returncode == 0:
+        print(f"PASS: quota probe messages expunged from {mailbox_account} INBOX")
+    else:
+        print("WARN: quota probe messages left in the canary mailbox (doveadm expunge failed): "
+              + (" ".join((cleanup.stderr or "").split())[:160] or "(stderr vide)"))
     print("PASS: live mailbox canary (Maildir, password hash, IMAP login and quota verified; "
           "credential withheld)")
 
