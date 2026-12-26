@@ -690,6 +690,11 @@ le noyau obtient VT-x (son propre chemin est indépendant), et VirtualBox refuse
 zéro ; il faut pour cela arrêter le processus qui garde `/dev/vboxdrv` ouvert,
 sinon `modprobe -r` échoue et rien ne change.
 
+**Confirmé le 26/12/2026** : après le rechargement de `vboxdrv` et la reprise des
+trois modules, `VBoxManage startvm "sae-client"` a démarré la VM existante
+(fenêtre « sae-client [En fonction] »), sans recréation, disque et ISO d'origine.
+Aucun autre réglage n'a été modifié entre l'échec et le succès.
+
 ```bash
 pkill -f 'VBoxSVC|VBoxHeadless|VirtualBox' ; sleep 1
 sudo fuser -v /dev/vboxdrv 2>/dev/null            # doit être vide
