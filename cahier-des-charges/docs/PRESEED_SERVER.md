@@ -547,11 +547,35 @@ Lecture des résultats :
 | `/sys/module/kvm_intel` existe, `lsmod` vide | KVM est compilé en dur dans le noyau | utiliser un noyau dont KVM est un module, ou passer au backend QEMU |
 | `systemd-detect-virt` = `none`, pas de KVM, `vmx` absent de `cpuinfo` | VT-x n'est pas exposé (désactivé au firmware) | activer Intel VT-x / AMD-V dans le BIOS-UEFI |
 | rien de tout cela, et `dmesg` nomme un autre hyperviseur | conflit hors KVM | libérer VT-x côté hyperviseur concerné |
+| hôte physique, `vmx` présent, aucun module `kvm` | mode racine VMX résiduel, laissé par VirtualBox lui-même après l'avortement d'une VM | sauvegarder les VM en cours, recharger `vboxdrv` (sans redémarrer) ; à défaut, redémarrer |
 
 Quand VT-x est tenu par l'hyperviseur du dessus, aucun réglage dans cette
 machine ne le libérera : c'est la machine physique qui doit accorder
 l'imbrication. À défaut, les VM SAE restent utilisables avec le backend QEMU en
 émulation logicielle, sans VT-x du tout.
+
+Le dernier cas est mesuré sur l'hôte du 26/12/2026 : `systemd-detect-virt`
+répond `none`, `/proc/cpuinfo` expose `vmx`, `/sys/module/kvm*` n'existe pas et
+`lsmod` ne montre aucun module `kvm` — et `VBoxManage startvm` répond encore
+`VERR_VMX_IN_VMX_ROOT_MODE`. Seul un hyperviseur met un processeur en mode
+racine ; KVM étant hors de cause, il reste VirtualBox, dont la VM `sae-client`
+s'est arrêtée en « Avortée ». Le journal de la VM nomme l'état observé :
+
+```bash
+VBoxManage list runningvms
+tail -40 ~/.config/VirtualBox/VBoxSVC.log
+tail -60 "$HOME/VirtualBox VMs/sae-client/Logs/VBox.log"   # lignes HM: et VMXON
+```
+
+S'il n'y a plus rien à perdre, recharger le module de VirtualBox remet le
+compteur à zéro sans redémarrer la machine. **Cela arrête les VM en cours** :
+sauvegarder leur état d'abord (`VBoxManage controlvm sae-server savestate`).
+
+```bash
+sudo modprobe -r vboxnetadp vboxnetflt vboxdrv
+sudo modprobe vboxdrv
+VBoxManage startvm "sae-client" --type gui
+```
 
 Alternative sans rien désactiver : lancer les VM SAE avec le backend QEMU du
 dépôt, qui n'entre pas en conflit avec un KVM déjà utilisé par VirtualBox (ou
