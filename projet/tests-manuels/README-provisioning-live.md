@@ -343,6 +343,28 @@ python3 projet/tests-manuels/test-provisioning-live.py
 The helper test mode only changes the database destination. Other resource
 kinds remain real system provisioning when the global `enabled` opt-in is on.
 
+## One command, with the guards in the right order
+
+Three attempts were lost on 26/12/2026 not to the code under test but to the
+packaging: the policy left enabled, the suite re-run without `--live`, the
+confirmation token truncated when copied. `lancer-canari.sh` performs those
+checks once, in order, and puts the policy back at rest on exit (even on
+failure):
+
+```bash
+# validation only, no root, touches nothing
+bash projet/tests-manuels/lancer-canari.sh 9096 7022 canari16-1430 --verifier
+
+# the real thing (disposable VM snapshot required)
+sudo bash projet/tests-manuels/lancer-canari.sh 9096 7022 canari16-1430 --snapshot-confirme
+```
+
+It refuses identifiers that already exist (`/var/www/sae/tenants/<acct>`, the
+backup space, the vhost, the label marker or either system account), refuses to
+run without `--snapshot-confirme`, and prints the `nettoyer-canari.sh` command
+for the resources it left behind for inspection. `--garder-active` keeps the
+policy enabled for a diagnosis instead of restoring it.
+
 ## Invocation
 
 Safe suite only (no real resource creation):
