@@ -115,7 +115,53 @@ Les trois comptent `0`. Le service MariaDB actif ne doit pas avoir changé (`sys
 
 **5. Ce que la preuve doit contenir pour être recevable** : la date, la VM, le chemin résolu de l'instantané et sa taille, le nom exact de l'image utilisée, les quatre lignes `PASS`, et les trois compteurs à zéro de l'étape 4. Un échec se conserve aussi : il vaut mieux une preuve négative datée qu'une case cochée.
 
-Le contrat de ce script est vérifié par un test de source (`test_real_snapshot_restore_script_is_isolated_and_cleans_up`), qui ne prouve pas son exécution : à la date de cette édition, aucune restauration réelle n’a été relevée et `BACKUP-03` reste « Non exécuté ». L’état complet des preuves (mesuré / supposé / non prouvé) est au §4.15.7 du rapport, avec les sorties en annexe F.3. Conteneur et fichiers temporaires sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
+Le contrat de ce script est vérifié par un test de source (`test_real_snapshot_restore_script_is_isolated_and_cleans_up`), qui ne prouve pas son exécution. Celle-ci a eu lieu depuis : `BACKUP-03` est « Réussi » avec un relevé daté du 26/12/2026 (13 tables, sentinelle, copie identique, rétention 181/179 jours), décrit au §4.15.8 du rapport avec les sorties en annexe F.4. L’état complet des preuves est au §4.15.9. Conteneur et fichiers temporaires sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
+
+### Restituer les fichiers d'un client (protocole de mesure)
+
+La restauration du §précédent valide le dump. **La restitution des fichiers d'un client est un autre geste** : prendre un instantané de son espace, en extraire une copie fidèle, et laisser l'exploitant décider de la remettre en place. `tests/provisioning/restore_client_files.sh` fait les deux premières étapes et refuse la troisième.
+
+Ce que le script garantit, et qu'il faut vérifier plutôt que croire :
+
+- il **lit** l'instantané (`/var/backups/sae/clients/<compte>/<date>`), ne le modifie jamais, et refuse un instantané qui sortirait de l'espace du client, même par lien symbolique ;
+- il **refuse** une cible sous `/var/www/sae`, dans l'espace de sauvegarde, à la racine du système, ou un répertoire déjà existant : rien n'est écrasé ;
+- il **compare** ensuite chaque entrée par type, mode et empreinte SHA-256 (liens symboliques comparés à leur cible), et échoue si une seule diffère.
+
+**1. Préparer.** Il faut un client qui possède un instantané ; le canari réel en crée un (`PASS: live per-client backup …`).
+
+```bash
+sudo ls -d /var/backups/sae/clients/*/
+sudo readlink -f /var/backups/sae/clients/<compte>/latest
+```
+
+**2. Empreinte du service avant** — c'est le contrôle externe, celui qui dira si la restitution a touché le site en production :
+
+```bash
+sudo bash -c 'find /var/www/sae/tenants/<compte> -type f -exec sha256sum {} + | LC_ALL=C sort | sha256sum'
+```
+
+**3. Restitution**, sortie intégralement conservée :
+
+```bash
+sudo bash tests/provisioning/restore_client_files.sh <compte> latest /var/tmp/restitution-<compte> 2>&1 \
+  | tee ~/restitution-<compte>-$(date +%Y%m%d-%H%M).log
+```
+
+Lignes attendues : `PASS : empreintes, modes et liens identiques (N fichier(s), N lien(s), N octets)`, `PASS : instantané non modifié (…)`, `PASS : cible hors de /var/www/sae et hors de /var/backups/sae/clients`.
+
+**4. Les refus, qui comptent autant que le succès** — chacun doit échouer avec son message :
+
+```bash
+sudo bash tests/provisioning/restore_client_files.sh <compte> latest /var/www/sae/tenants/<compte>/public
+sudo bash tests/provisioning/restore_client_files.sh <compte> latest /var/tmp/restitution-<compte>
+sudo bash tests/provisioning/restore_client_files.sh <compte> 2000-01-01 /var/tmp/restitution-vide
+```
+
+Attendus : `cible refusée : … est sous l'arborescence de service`, `cible déjà existante`, `le chemin de l'instantané n'est pas un répertoire`.
+
+**5. Contrôles après** : la même empreinte qu'à l'étape 2, à l'identique, et un instantané inchangé (`sudo ls -ld /var/backups/sae/clients/<compte>/latest`). La cible est en lecture seule (`0440` / `0555`) : c'est la conséquence directe de la préservation des modes, pas un défaut.
+
+**Ce que ce protocole ne fait pas** : il ne remet rien sur le site. La remise en place (choisir les fichiers, les replacer, redémarrer si besoin) reste une décision d'exploitant, documentée, et non un bouton client.
 
 ## Limites identifiées à traiter
 

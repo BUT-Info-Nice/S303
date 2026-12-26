@@ -1762,13 +1762,13 @@ Les deux études précédentes (restauration, planification) ont fermé quatre c
 | Espace de sauvegarde par client, lecture par le client | **mesuré sur l'hôte** | canari `9096/7022` (label `canari18-1635`) : `read-only 0555/0440`, lecture SFTP de l'instantané daté |
 | Rétention de 180 jours | **mesuré en simulation** | 181 jours purgé, 179 conservé, `latest` repointé |
 | Restauration du dump dans un isolat | **mesuré le 26/12/2026** | 13 tables dans `datamining`, sentinelle intacte, copie identique, service actif non touché (§4.15.8) |
-| Restitution de fichiers à un client | **absent** | le script compare une arborescence temporaire ; aucune procédure ne remet un fichier en place |
+| Restitution de fichiers à un client | **outillée, non mesurée** | `tests/provisioning/restore_client_files.sh` : lecture de l'instantané, cible refusée sous `/var/www/sae`, comparaison par SHA-256, modes et liens ; contrat de source vert, exécution sur l'hôte à faire (§4.15.10) |
 | Retour arrière réel (remplacer `/var/www/sae` ou la base active) | **non conçu** | aucune procédure, aucun essai |
 | Six mois réellement écoulés | **non prouvé** | rétention éprouvée par `mtime` injectés, pas par un historique |
 | Intégrité dans le temps (empreintes signées, copie hors site) | **absent** | aucune signature, aucune duplication hors de la machine |
 | Supervision : un échec de dump ou de cron alerte quelqu'un | **non prouvé** | rien dans le dépôt ne remonte une alerte ; la détection repose sur la lecture humaine |
 
-**Ce que ce tableau dit en une phrase.** La chaîne est solide de la copie jusqu'à l'import de contrôle, et elle s'arrête avant la restitution : on sait prouver qu'une sauvegarde existe, qu'elle est lisible par son destinataire, qu'elle se conserve et qu'elle s'importe dans un isolat ; on ne sait pas encore rendre un fichier à un client, ni revenir en arrière sur le service actif.
+**Ce que ce tableau dit en une phrase.** La chaîne est solide de la copie jusqu'à l'import de contrôle, et la restitution vient d'être outillée : on sait prouver qu'une sauvegarde existe, qu'elle est lisible par son destinataire, qu'elle se conserve et qu'elle s'importe dans un isolat ; on sait désormais extraire une copie fidèle des fichiers d'un client, sans l'avoir encore mesuré sur l'hôte ; on ne sait toujours pas revenir en arrière sur le service actif.
 
 **Pourquoi ce découpage est assumé.** Chaque maillon coûteux a été choisi en fonction du risque réel : la *copie* évite la perte silencieuse, la *rétention* évite la perte différée, la *restauration en isolat* évite le faux vert d'un dump illisible. La *restitution* n'a pas été improvisée parce qu'elle est destructive par nature et qu'elle demande une conception (choix de la version, confirmation, journal) — l'écrire à moitié serait pire que l'absence, puisque le client croirait pouvoir revenir en arrière.
 
