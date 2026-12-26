@@ -6,7 +6,10 @@ import argparse
 from pathlib import Path
 import sys
 
+from .config import VMSettings
 from .installer import InstallOptions, normalize_roles, print_dependency_report, run_install
+from .repair import MODULES, repair
+from .runner import VMCommandError
 from .status import (
     check_ssh,
     collect_vms,
@@ -51,6 +54,15 @@ def build_parser() -> argparse.ArgumentParser:
     status.add_argument("--no-kvm-check", action="store_true",
                         help="Ne pas signaler les modules kvm chargés")
 
+    repair_command = commands.add_parser(
+        "repair",
+        help="Recharger les modules VirtualBox et recréer le réseau host-only (à lancer avec sudo)",
+    )
+    repair_command.add_argument(
+        "--dry-run", action="store_true",
+        help="Afficher les étapes sans décharger ni recharger de module",
+    )
+
     doctor = commands.add_parser("doctor", help="Vérifier les prérequis de l’hôte, sans rien installer")
     doctor.add_argument("--backend", choices=("virtualbox", "qemu"), default="virtualbox")
     doctor.add_argument("--ca-cert", type=Path, help="Vérifier aussi ce certificat public")
@@ -92,6 +104,31 @@ def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
     return 0
 
 
+def print_repair(*, dry_run: bool = False) -> int:
+    """Remise en état : le message d'erreur de VirtualBox ne dit pas laquelle des deux causes."""
+    settings = VMSettings.from_env()
+    if dry_run:
+        print("Réparation VirtualBox — étapes prévues :")
+        print("  1. vérifier qu'aucune VM ne tourne (sinon : arrêt)")
+        print("  2. décharger vboxnetadp, vboxnetflt, vboxpci, vboxdrv")
+        print("  3. recharger avec -a : " + ", ".join(MODULES))
+        print("  4. vérifier leur présence dans /proc/modules")
+        print(f"  5. recréer le réseau host-only {settings.hostonly_name} ({settings.hostonly_ip})")
+        print(f"  6. ip link set {settings.hostonly_name} up")
+        print("\nRien n'a été modifié.")
+        return 0
+    try:
+        steps = repair(settings)
+    except VMCommandError as error:
+        print(f"ERREUR : {error}", file=sys.stderr)
+        return 1
+    print("Réparation VirtualBox :")
+    for index, step in enumerate(steps, start=1):
+        print(f"  {index}. {step}")
+    print("\nDémarrer ensuite une VM : VBoxManage startvm \"sae-client\" --type gui")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -99,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "status":
             return print_status(ssh_check=args.ssh_check, kvm_check=not args.no_kvm_check)
+
+        if args.command == "repair":
+            return print_repair(dry_run=args.dry_run)
 
         if args.command == "doctor":
             cert = args.ca_cert.resolve() if args.ca_cert else None

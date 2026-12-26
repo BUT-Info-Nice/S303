@@ -707,6 +707,46 @@ sudo modprobe -a vboxdrv vboxnetflt vboxnetadp   # -a : trois modules
 Le déchargement supprime `vboxnet0` : le recréer (voir plus haut) avant de
 démarrer une VM.
 
+### Un seul geste, puisque la séquence est piégeuse
+
+La séquence ci-dessus a quatre pièges : `-a` obligatoire au chargement, ordre de
+déchargement, réseau host-only à recréer, et aucune VM ne doit tourner. Elle est
+encodée une fois pour toutes dans `sae_vm/repair.py` :
+
+```bash
+cd ~/S303
+python3 -m sae_vm repair --dry-run     # montre les étapes, ne touche à rien
+sudo python3 -m sae_vm repair          # recharge vboxdrv et recrée vboxnet0
+VBoxManage startvm "sae-client" --type gui
+```
+
+La commande refuse de s'exécuter si une VM tourne (le déchargement l'arrêterait),
+vérifie que les trois modules sont réellement revenus, et recrée `vboxnet0` en
+`192.168.56.1/24` puis le monte. Elle ne touche **pas** aux modules `kvm` : savoir
+si KVM était chargé reste ainsi lisible après coup.
+
+### Empêcher le retour : deux verrous, pas un
+
+Les deux causes produisent le même message, donc les deux se préviennent :
+
+```bash
+# 1. KVM ne se charge plus à la demande (ouverture de /dev/kvm)
+printf 'blacklist kvm_intel\nblacklist kvm_amd\nblacklist kvm\n' |
+  sudo tee /etc/modprobe.d/blacklist-kvm.conf
+sudo update-initramfs -u
+
+# 2. rien ne peut ouvrir /dev/kvm : libvirt est neutralisé, y compris par socket
+sudo systemctl mask --now libvirtd.socket libvirtd-ro.socket \
+  libvirtd-admin.socket libvirtd.service
+```
+
+Un redémarrage est nécessaire pour la première, pas pour la seconde. Si une VM
+doit un jour tourner sous KVM/QEMU, supprimer le fichier et
+`sudo update-initramfs -u` rend la main.
+
+Le second verrou ne protège pas de l'avortement d'une VM VirtualBox : c'est le
+prix de ce backend, et `sudo python3 -m sae_vm repair` le paie en trois secondes.
+
 Sans `-a`, `modprobe` ne charge **qu'un** module : les arguments suivants sont
 transmis comme *paramètres* du premier. `sudo modprobe vboxdrv vboxnetflt
 vboxnetadp` ne charge donc que `vboxdrv`, sans erreur visible — et `VBoxManage`

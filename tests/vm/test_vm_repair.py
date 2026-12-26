@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""`sae-vm repair` : remettre VirtualBox en état, dans le bon ordre.
+
+Le message `VERR_VMX_IN_VMX_ROOT_MODE` a deux causes distinctes — un module kvm
+chargé, ou l'état « VT-x activé » laissé dans `vboxdrv` par une VM avortée. Ce
+module ne traite que la seconde, et les tests fixent ce qui a réellement cassé
+sur l'hôte : l'ordre de déchargement, le `-a` sans lequel `modprobe` ne charge
+qu'un module, et la recréation du réseau host-only que le déchargement supprime.
+"""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from sae_vm.config import VMSettings
+from sae_vm.repair import (
+    MODULES,
+    load_command,
+    loaded_modules,
+    repair,
+    running_vms,
+    unload_commands,
+)
+from sae_vm.runner import VMCommandError
+
+RUNNING = '''"sae-client" {4f3c1a2b-2222-4a2b-9c3d-000000000002}
+'''
+
+MODULES_FILE = """vboxnetadp 28672 0
+vboxnetflt 40960 0
+vboxdrv 704512 2 vboxnetadp,vboxnetflt
+"""
+
+
+class CommandShapeTests(unittest.TestCase):
+    def test_loading_uses_dash_a(self):
+        # Mesuré : sans -a, modprobe ne charge que le premier module et les
+        # suivants deviennent des paramètres — VBoxManage échoue ensuite.
+        self.assertEqual(load_command(), ["modprobe", "-a", *MODULES])
+
+    def test_unloading_goes_from_the_most_dependent_module(self):
+        order = [command[-1] for command in unload_commands()]
+        self.assertLess(order.index("vboxnetadp"), order.index("vboxnetflt"))
+        self.assertLess(order.index("vboxnetflt"), order.index("vboxdrv"))
+
+
+class RunningVmTests(unittest.TestCase):
+    def test_a_running_vm_is_named(self):
+        runner = lambda *a, **k: SimpleNamespace(returncode=0, stdout=RUNNING, stderr="")
+        self.assertEqual(running_vms(runner), ["sae-client"])
+
+    def test_no_vm_means_an_empty_list(self):
+        runner = lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr="")
+        self.assertEqual(running_vms(runner), [])
+
+
+class RepairTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = VMSettings.from_env()
+        self.calls: list[list[str]] = []
+        handle = tempfile.NamedTemporaryFile("w", suffix=".modules", delete=False)
+        handle.write(MODULES_FILE)
+        handle.close()
+        self.modules_file = Path(handle.name)
+
+    def tearDown(self):
+        self.modules_file.unlink(missing_ok=True)
+
+    def runner(self, stdout=""):
+        def run(args, **kwargs):
+            self.calls.append(list(args))
+            if list(args)[:3] == ["VBoxManage", "list", "runningvms"]:
+                return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return run
+
+    def test_a_running_vm_stops_the_repair_before_any_module_work(self):
+        with patch("sae_vm.repair.os.geteuid", return_value=0):
+            with self.assertRaises(VMCommandError) as raised:
+                repair(self.settings, runner=self.runner(RUNNING),
+                       modules_file=self.modules_file)
+        self.assertIn("sae-client", str(raised.exception))
+        self.assertFalse([call for call in self.calls if call and call[0] == "modprobe"])
+
+    def test_root_is_required(self):
+        with patch("sae_vm.repair.os.geteuid", return_value=1000):
+            with self.assertRaises(VMCommandError) as raised:
+                repair(self.settings, runner=self.runner(), modules_file=self.modules_file)
+        self.assertIn("sudo", str(raised.exception))
+        self.assertEqual(self.calls, [])
+
+    def test_the_three_modules_are_reloaded_then_the_network_is_made(self):
+        with patch("sae_vm.repair.os.geteuid", return_value=0), \
+             patch("sae_vm.repair.setup_host_network") as hostonly:
+            steps = repair(self.settings, runner=self.runner(),
+                           modules_file=self.modules_file)
+        hostonly.assert_called_once_with(self.settings)
+        self.assertIn(["modprobe", "-a", *MODULES], self.calls)
+        self.assertIn(["ip", "link", "set", "vboxnet0", "up"], self.calls)
+        self.assertEqual(len(steps), 5)
+
+    def test_an_unload_is_attempted_for_every_module_even_if_absent(self):
+        with patch("sae_vm.repair.os.geteuid", return_value=0), \
+             patch("sae_vm.repair.setup_host_network"):
+            repair(self.settings, runner=self.runner(), modules_file=self.modules_file)
+        unloaded = [call[-1] for call in self.calls if call[:2] == ["modprobe", "-r"]]
+        self.assertEqual(unloaded, ["vboxnetadp", "vboxnetflt", "vboxpci", "vboxdrv"])
+
+    def test_modules_missing_after_the_reload_are_reported(self):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".modules", delete=False)
+        handle.write("vboxdrv 704512 0\n")
+        handle.close()
+        try:
+            with patch("sae_vm.repair.os.geteuid", return_value=0), \
+                 patch("sae_vm.repair.setup_host_network") as hostonly:
+                with self.assertRaises(VMCommandError) as raised:
+                    repair(self.settings, runner=self.runner(),
+                           modules_file=Path(handle.name))
+        finally:
+            Path(handle.name).unlink(missing_ok=True)
+        self.assertIn("vboxnetflt", str(raised.exception))
+        self.assertIn("vboxconfig", str(raised.exception))
+        hostonly.assert_not_called()
+
+    def test_the_modules_file_is_read_as_a_set(self):
+        self.assertEqual(loaded_modules(self.modules_file), set(MODULES))
+
+
+if __name__ == "__main__":
+    unittest.main()
