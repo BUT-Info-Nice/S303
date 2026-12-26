@@ -2,14 +2,14 @@
 
 > **Projet :** SAÉ S3.01 — Société de Data Mining<br>
 > **Périmètre :** schéma SQL et accès aux données présents dans `projet/back/`<br>
-> **État décrit :** audit initial du 11 décembre 2026, mis à jour le 24 décembre 2026 depuis le code et les migrations du dépôt<br>
+> **État décrit :** audit initial du 11 décembre 2026, mis à jour le 26 décembre 2026 depuis le code et les migrations du dépôt<br>
 > **Source de vérité :** [`database.sql`](../../projet/back/config/database.sql), complété par les modèles PHP et le script de déploiement.
 
 ## Synthèse
 
-Le backend utilise **MariaDB** via le protocole MySQL et PDO. Le `database.sql` courant définit **12 tables** : `clients`, `offres`, `commandes`, `commande_lignes`, `services`, `domaines`, `factures`, `avoirs`, `client_notifications`, `admin_audit_log`, `admin_campaign_controls` et `pages_recherche`. Des bases déployées avant les migrations peuvent être plus anciennes; par exemple, la recette DEP-03 du 20/12 rapportait huit tables à cette date.
+Le backend utilise **MariaDB** via le protocole MySQL et PDO. Le `database.sql` courant définit **13 tables** : `clients`, `offres`, `commandes`, `commande_lignes`, `services`, `domaines`, `factures`, `facture_lignes`, `avoirs`, `client_notifications`, `admin_audit_log`, `admin_campaign_controls` et `pages_recherche`. Des bases déployées avant les migrations peuvent être plus anciennes; par exemple, la recette DEP-03 du 20/12 rapportait huit tables à cette date. Une base antérieure au 26/12 doit appliquer [`2026-12-26-facture-lignes.sql`](../../projet/back/config/migrations/2026-12-26-facture-lignes.sql) pour disposer du détail de facture.
 
-Le schéma courant déclare sept relations de clé étrangère explicites, dont les cascades client→données métier, notification→client et avoir→facture. Il n’existe toujours pas de tables dédiées aux lignes de facture, boîtes mail, sauvegardes ou bases clients physiques; certains de ces états restent des fichiers/services système ou ressources JSON. Les comptes administrateurs sont associés au modèle client/rôle et aux gardes de routes, pas à une table distincte d’identités admin.
+Le schéma courant déclare huit relations de clé étrangère explicites, dont les cascades client→données métier, notification→client, facture→lignes de facture et avoir→facture. Il n’existe toujours pas de tables dédiées aux boîtes mail, sauvegardes ou bases clients physiques; certains de ces états restent des fichiers/services système ou ressources JSON. Les comptes administrateurs sont associés au modèle client/rôle et aux gardes de routes, pas à une table distincte d’identités admin.
 
 **PostgreSQL n’est pas un moteur interchangeable dans l’implémentation actuelle.** Il est cité dans des documents de cadrage, mais `Database.php` construit un DSN `mysql:`, et le DDL utilise notamment les conventions MariaDB/MySQL (`ENUM`, `AUTO_INCREMENT`, `ENGINE=InnoDB`, `JSON`). Le support de PDO_PGSQL installé dans la VM ne suffit pas à rendre cette application compatible PostgreSQL.
 
@@ -31,6 +31,7 @@ erDiagram
     clients ||--o{ domaines : "client_id"
     clients ||--o{ factures : "client_id"
     clients ||--o{ client_notifications : "client_id"
+    factures ||--o{ facture_lignes : "facture_id"
     factures ||--o{ avoirs : "facture_id"
 ```
 
@@ -49,17 +50,18 @@ Le diagramme ne dessine que les clés étrangères réellement déclarées. Des 
 | `services` | Services provisionnés pour un client | `id INT AUTO_INCREMENT` | `client_id` référence `clients(id)` avec cascade ; `offre_id` n’a pas de clé étrangère ; `ressource JSON` stocke les caractéristiques ou allocations ; statut `ENUM` et date de renouvellement. |
 | `domaines` | Domaines associés à un client | `id INT AUTO_INCREMENT` | `client_id` référence `clients(id)` avec cascade ; contrainte unique sur `(nom, extension)` ; statut et échéance de renouvellement. |
 | `factures` | Factures d’un client | `id INT AUTO_INCREMENT` | `client_id` référence `clients(id)` avec cascade ; `numero` est unique globalement ; montants en `DECIMAL(10,2)` ; `commande_id` nullable sans FK ; `rappel_count` et `pdf_path`. |
+| `facture_lignes` | Détail facturé par service et par période | `id INT AUTO_INCREMENT` | `facture_id` référence `factures(id)` avec cascade ; `offre_id` est une référence logique sans FK ; `description`, `qte`, `prix_unitaire_ht`, `total_ht` en `DECIMAL(10,2)`, `periode ENUM('mensuel','annuel')` et `duree_mois` (1 pour un mois d’abonnement, 12 pour une réservation annuelle). |
 | `avoirs` | Avoirs rattachés aux factures | `id INT AUTO_INCREMENT` | `facture_id` référence `factures(id)` avec cascade ; `numero` unique ; montants HT/TTC et motif. |
 | `client_notifications` | Notifications dans l’application | `id BIGINT AUTO_INCREMENT` | FK `client_id` avec cascade; titre/message; dates de création/lecture. N’implique pas un envoi e-mail. |
 | `admin_audit_log` | Journal des actions administrateur | `id BIGINT AUTO_INCREMENT` | Acteur/action/entité/détails JSON et index temporels; pas de FK vers l’acteur. |
 | `admin_campaign_controls` | Contrôles locaux de campagnes | `id BIGINT AUTO_INCREMENT` | `campaign_id` unique, motif et état bloqué; pas de transport de mailing externe. |
 | `pages_recherche` | Entrées de l’index de recherche servi par l’API | `id INT AUTO_INCREMENT` | `label` est unique ; `keywords` et `href` décrivent une cible du site ; indicateur `actif`. |
 
-Onze tables ont une clé primaire numérique auto-incrémentée; `offres.id` est une chaîne (`hw-s`, `sd-s`, etc.).
+Douze tables ont une clé primaire numérique auto-incrémentée; `offres.id` est une chaîne (`hw-s`, `sd-s`, etc.).
 
 ### Relations avec intégrité référentielle
 
-Le DDL courant déclare sept clés étrangères :
+Le DDL courant déclare huit clés étrangères :
 
 1. `commandes.client_id → clients.id`, `ON DELETE CASCADE` ;
 2. `commande_lignes.commande_id → commandes.id`, `ON DELETE CASCADE` ;
@@ -67,9 +69,10 @@ Le DDL courant déclare sept clés étrangères :
 4. `domaines.client_id → clients.id`, `ON DELETE CASCADE` ;
 5. `factures.client_id → clients.id`, `ON DELETE CASCADE` ;
 6. `client_notifications.client_id → clients.id`, `ON DELETE CASCADE` ;
-7. `avoirs.facture_id → factures.id`, `ON DELETE CASCADE`.
+7. `avoirs.facture_id → factures.id`, `ON DELETE CASCADE` ;
+8. `facture_lignes.facture_id → factures.id`, `ON DELETE CASCADE`.
 
-Ainsi, supprimer un client entraîne aussi la suppression de ses données relationnelles liées, y compris ses factures, avoirs et notifications. La conservation/archivage comptable doit être décidée avant un usage réel.
+Ainsi, supprimer un client entraîne aussi la suppression de ses données relationnelles liées, y compris ses factures, leurs lignes, avoirs et notifications. La conservation/archivage comptable doit être décidée avant un usage réel.
 
 Aucune clé étrangère n’est déclarée pour :
 
@@ -136,7 +139,7 @@ La transaction ne peut pas rendre atomiques les effets fichiers ou système exte
 
 ## 5. Cycle de commande et points de cohérence
 
-Le panier est conservé en session PHP, pas dans une table. Lors de la création de commande, `OrderController` transforme les lignes du panier, puis `Commande::createWithLignes()` écrit une commande et ses lignes. Le provisionnement ajoute des lignes dans `services`; la facture est ensuite créée dans `factures`. Les ressources d’un service sont enregistrées en JSON dans `services.ressource`.
+Le panier est conservé en session PHP, pas dans une table. Chaque ligne du panier porte la périodicité de son offre (`periode`, `duree_mois`) : un domaine est ajouté en annuel, l’hébergement et la base en mensuel. Lors de la création de commande, `OrderController` transforme les lignes du panier, puis `Commande::createWithLignes()` écrit une commande et ses lignes. Le provisionnement ajoute des lignes dans `services`; la facture est ensuite créée dans `factures` avec son détail `facture_lignes` (même transaction), et le PDF est généré à partir de ce détail. Les ressources d’un service sont enregistrées en JSON dans `services.ressource`.
 
 Les corrections de fin décembre ont levé plusieurs défauts relevés dans les commits précédents :
 
@@ -171,10 +174,10 @@ Le script de sauvegarde système réalise un dump MariaDB quotidien en parallèl
 | Affirmation rencontrée dans des descriptions générales | État du dépôt |
 | --- | --- |
 | PostgreSQL 16 est pris en charge par le backend | **Non établi.** Le DSN et le schéma sont MySQL/MariaDB ; aucune sélection de driver PostgreSQL dans `Database.php`. |
-| Une table de lignes de facture existe | **Non.** Le DDL ne définit que `factures`; les modèles construisent le PDF à partir d’un résumé de commande. |
+| Une table de lignes de facture existe | **Oui depuis le 26/12/2026.** `facture_lignes` conserve une ligne par service facturé (`periode`, `duree_mois`) ; le PDF est généré à partir de ce détail. Les factures antérieures sans détail gardent une ligne de synthèse de secours. |
 | Les sauvegardes sont enregistrées dans une table `backup` | **Non.** Elles sont des fichiers/dumps gérés par des scripts système. |
 | Les boîtes mail et bases des clients sont stockées comme tables du backend | **Non.** Les services provisionnés sont partiellement représentés par `services` et son champ JSON ; les comptes et bases réels relèvent de l’infrastructure, pas d’entités SQL visibles ici. |
-| Toutes les relations métier sont protégées par des FK | **Non.** Seules les cinq relations listées plus haut sont déclarées. |
+| Toutes les relations métier sont protégées par des FK | **Non.** Seules les huit relations listées plus haut sont déclarées. |
 
 ---
 

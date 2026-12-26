@@ -133,7 +133,7 @@ La vérification d’un domaine compare le nom demandé à la table locale `doma
 
 ## 2. Diagramme de classes du domaine et des données
 
-Cette vue reprend les huit tables réelles et leurs champs principaux. Elle montre en trait plein les relations de clé étrangère déclarées en SQL. Les références vers les offres et la commande d’une facture sont seulement des identifiants stockés : elles ne sont pas contraintes par une FK dans le DDL actuel.
+Cette vue reprend les tables réelles et leurs champs principaux (13 tables, dont `facture_lignes` pour le détail de facture). Elle montre en trait plein les relations de clé étrangère déclarées en SQL. Les références vers les offres et la commande d’une facture sont seulement des identifiants stockés : elles ne sont pas contraintes par une FK dans le DDL actuel.
 
 ```mermaid
 classDiagram
@@ -214,6 +214,19 @@ classDiagram
       +pdf_path: string
       +created_at: datetime
     }
+    class FactureLigne {
+      +id: int
+      +facture_id: int
+      +offre_id: string
+      +description: string
+      +qte: int
+      +prix_unitaire_ht: decimal
+      +total_ht: decimal
+      +periode: enum
+      +duree_mois: int
+      +options: text
+      +created_at: datetime
+    }
     class PageRecherche {
       +id: int
       +label: string
@@ -227,14 +240,15 @@ classDiagram
     Client "1" --> "0..*" Service : client_id FK CASCADE
     Client "1" --> "0..*" Domaine : client_id FK CASCADE
     Client "1" --> "0..*" Facture : client_id FK CASCADE
+    Facture "1" --> "0..*" FactureLigne : facture_id FK CASCADE
     CommandeLigne ..> Offre : offre_id — référence sans FK
     Service ..> Offre : offre_id — référence sans FK
     Facture ..> Commande : commande_id nullable, sans FK
 ```
 
-**Contraintes SQL :** les clés primaires sont `offres.id` (texte) et `id` pour les autres tables. Les unicités déclarées portent sur `clients.email`, `commandes.reference`, `(domaines.nom, domaines.extension)`, `factures.numero` et `pages_recherche.label`. Les cinq associations en trait plein sont des FK avec `ON DELETE CASCADE` ; `factures.commande_id` est nullable. `commande_lignes.offre_id` et `services.offre_id` n’ont pas de FK.
+**Contraintes SQL :** les clés primaires sont `offres.id` (texte) et `id` pour les autres tables. Les unicités déclarées portent sur `clients.email`, `commandes.reference`, `(domaines.nom, domaines.extension)`, `factures.numero` et `pages_recherche.label`. Les associations en trait plein sont des FK avec `ON DELETE CASCADE` ; `factures.commande_id` est nullable. `commande_lignes.offre_id`, `services.offre_id` et `facture_lignes.offre_id` n’ont pas de FK. `facture_lignes.duree_mois` vaut 1 pour un abonnement mensuel et 12 pour la réservation annuelle d’un domaine.
 
-**Limites à retenir :** il n’existe pas de table `administrateurs`, `rôles`, `paiements`, `lignes_facture`, `boîtes_mail` ou `sauvegardes` dans le schéma livré. Le champ `mot_de_passe` est une chaîne de stockage ; le DDL ne garantit pas à lui seul qu’elle est toujours hachée. Voir l’analyse complète du DDL dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md).
+**Limites à retenir :** il n’existe pas de table `administrateurs`, `rôles`, `paiements`, `boîtes_mail` ou `sauvegardes` dans le schéma livré ; le détail de facture existe sous le nom `facture_lignes` (une ligne par service et par période). Le champ `mot_de_passe` est une chaîne de stockage ; le DDL ne garantit pas à lui seul qu’elle est toujours hachée. Voir l’analyse complète du DDL dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md).
 
 ---
 

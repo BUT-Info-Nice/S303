@@ -709,7 +709,7 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 ### 4.5 Base de données métier DataMining
 
-Dans mon projet, la base `datamining` est construite avec MariaDB/MySQL. Le schéma courant définit 12 tables dans InnoDB avec `utf8mb4`. Le détail de l’architecture, des types, des clés, des relations et des requêtes se trouve dans la note [`BASE_DE_DONNEES.md`](../cahier-des-charges/docs/BASE_DE_DONNEES.md); l’annexe E de ce rapport décrit chaque table champ par champ.
+Dans mon projet, la base `datamining` est construite avec MariaDB/MySQL. Le schéma courant définit 13 tables dans InnoDB avec `utf8mb4`. Le détail de l’architecture, des types, des clés, des relations et des requêtes se trouve dans la note [`BASE_DE_DONNEES.md`](../cahier-des-charges/docs/BASE_DE_DONNEES.md); l’annexe E de ce rapport décrit chaque table champ par champ.
 
 | Table | Rôle dans l’application | Clés et relations principales |
 |---|---|---|
@@ -720,13 +720,14 @@ Dans mon projet, la base `datamining` est construite avec MariaDB/MySQL. Le sch�
 | `services` | Services applicatifs associés au client | `client_id` référence `clients`; `ressource` contient des données JSON; `offre_id` sans FK |
 | `domaines` | Noms de domaine et renouvellement enregistré | `client_id` référence `clients`; unicité de `(nom, extension)` |
 | `factures` | Montants, dates, échéance, état et rappels | `client_id` référence `clients`; `commande_id` nullable sans FK |
+| `facture_lignes` | Détail facturé : un service, une quantité, une période | `facture_id` référence `factures`; `periode` et `duree_mois` distinguent l’abonnement mensuel du domaine annuel; `offre_id` sans FK |
 | `avoirs` | Avoirs rattachés à une facture | `facture_id` référence `factures` |
 | `client_notifications` | Messages affichés dans l’espace client | `client_id` référence `clients`; leur présence ne signifie pas un e-mail envoyé |
 | `admin_audit_log` | Journal des opérations d’administration | Identifiant d’acteur et détails JSON; pas de FK vers l’acteur |
 | `admin_campaign_controls` | État de blocage d’une campagne | `campaign_id` unique; suivi applicatif, sans transport d’e-mail |
 | `pages_recherche` | Index des pages proposées par la recherche | `label` unique; mots-clés et cible du site |
 
-Le DDL déclare sept clés étrangères. Il ne crée pas de tables séparées pour les boîtes mail, les sauvegardes ou les bases des clients; certaines informations de service sont décrites dans `services.ressource`, et les opérations système correspondantes restent distinctes des données applicatives. Les résultats de tests de commandes et factures sont rapportés dans la matrice; ils ne constituent pas une validation de chaque table ni de toutes les bases déployées.
+Le DDL déclare huit clés étrangères. Il ne crée pas de tables séparées pour les boîtes mail, les sauvegardes ou les bases des clients; certaines informations de service sont décrites dans `services.ressource`, et les opérations système correspondantes restent distinctes des données applicatives. Les résultats de tests de commandes et factures sont rapportés dans la matrice; ils ne constituent pas une validation de chaque table ni de toutes les bases déployées.
 
 ### 4.6 Application PHP — interface avec MariaDB
 
@@ -1472,6 +1473,7 @@ Le schéma courant `projet/back/config/database.sql` crée la base MariaDB/MySQL
 | `services` | Ressources applicatives associées à un client | `client_id`, `offre_id`, `ressource`, `statut`, renouvellement | L’enregistrement ne crée pas automatiquement la ressource système externe |
 | `domaines` | Noms associés à un compte | nom + extension uniques, état et renouvellement | Le registre public et le DNS externe ne sont pas intégrés |
 | `factures` | Montants, numéros, états et PDF | `client_id`, `commande_id`, `numero` unique, HT/TTC, échéance | FK client; `commande_id` n’est pas déclaré FK dans ce schéma |
+| `facture_lignes` | Détail facturé, service par service | `facture_id`, `offre_id`, `description`, `qte`, prix unitaire et total HT, `periode`, `duree_mois` | FK facture en cascade; `offre_id` reste une référence logique; 12 mois pour un domaine, 1 mois pour un abonnement |
 | `avoirs` | Avoir rattaché à une facture | `facture_id`, numéro, montants, motif | FK facture avec suppression en cascade |
 | `client_notifications` | Messages internes visibles par le client | `client_id`, titre, texte, `read_at` | Cette table ne représente pas une livraison SMTP |
 | `admin_audit_log` | Trace d’actions opérateur | acteur, action, entité, id et détails JSON | Journal d’audit; pas de FK sur les objets afin de conserver des traces indépendantes |
@@ -1486,6 +1488,7 @@ Le schéma exprime notamment les cardinalités suivantes :
 
 - `clients 1 — N commandes`, `clients 1 — N services`, `clients 1 — N domaines`, `clients 1 — N factures` et `clients 1 — N client_notifications`;
 - `commandes 1 — N commande_lignes`;
+- `factures 1 — N facture_lignes`, chaque ligne portant sa propre période (`mensuel`/`annuel`) et sa durée en mois;
 - `factures 1 — N avoirs` dans le modèle logique, même si les règles métier de production peuvent limiter le nombre d’avoirs;
 - `offres` est référencé par son identifiant fonctionnel dans les lignes de commande et services, sans contrainte FK actuellement définie dans le DDL observé;
 - `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont des données auxiliaires dont les liens vers l’application ne sont pas matérialisés comme des FK métier.
@@ -1697,11 +1700,11 @@ Pour chaque route, le cas de contrat compare méthode, URL, code HTTP, type/stru
 
 **Portée actuelle des tests.** Le dépôt possède tests PHP (`SecurityTest`, `IntegrationTest`, `ProvisioningGatewayTest`, `ServerRenderedPagesTest`, `ApiContractTest`), suites navigateur Python par domaines fonctionnels, scripts CLI/provisioning, matrices et un plan de recette manuelle. Les rapports consignent différents nombres et résultats selon date/contexte : 47 tests provisioning dans une preuve terminal antérieure; un résultat utilisateur de 128 assertions API et sous-suites AUTH/CART/ORD/FACT; 20 scénarios dans le lanceur API actuel selon README. Ces chiffres ne sont pas interchangeables et ne sont pas revalidés par la seule écriture de ce chapitre. Le plan manuel précise également que ses cas de campagne démarrent « Non exécuté » tant qu’une preuve n’est pas ajoutée.
 
-**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 30 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining. Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30).
+**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 31 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining. Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30); rapprochement du détail `facture_lignes` avec le montant HT facturé (SQL-31).
 
 Chaque requête retourne un identifiant, un nom de contrôle, `PASS` ou `FAIL` et un détail exploitable; le lanceur renvoie un code non nul en cas de requête SQL en erreur, de résultat `FAIL` ou si le nombre attendu de lignes de test change. Le lancement est : `DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='…' projet/back/tests/sql/run.sh`. Le script vise par défaut la base `datamining` et refuse une autre valeur de `DB_NAME`, sauf autorisation explicite pour un schéma jetable. Il ne doit être exécuté que sur la base de recette/dev que l’on a vérifiée. Il ne modifie aucune donnée, mais la connexion doit disposer de droits de lecture sur les tables et métadonnées. La commande ne doit jamais exposer le secret dans un historique ou un rapport.
 
-Ces tests de cohérence sont une couche de diagnostic, pas une preuve de couverture exhaustive ni de conformité à toutes les exigences. Les contrôles de rapprochement financier tolèrent un écart de 0,02 € pour signaler sans imposer une politique d’arrondi absente du schéma. Une anomalie sur données historiques doit être investiguée, non masquée en supprimant la ligne. Les contrôles FK reflètent les sept relations déclarées dans le schéma; les références `offre_id` et `factures.commande_id` qui ne sont pas toutes protégées par FK sont vérifiées par des anti-jointures SQL. Certains seuils (présence d’au moins une offre active, validité métier des états et cohérence de dates) sont des règles de recette proposées à confronter au jeu de données légitime.
+Ces tests de cohérence sont une couche de diagnostic, pas une preuve de couverture exhaustive ni de conformité à toutes les exigences. Les contrôles de rapprochement financier tolèrent un écart de 0,02 € pour signaler sans imposer une politique d’arrondi absente du schéma. Une anomalie sur données historiques doit être investiguée, non masquée en supprimant la ligne. Les contrôles FK reflètent les huit relations déclarées dans le schéma; les références `offre_id` et `factures.commande_id` qui ne sont pas toutes protégées par FK sont vérifiées par des anti-jointures SQL. Certains seuils (présence d’au moins une offre active, validité métier des états et cohérence de dates) sont des règles de recette proposées à confronter au jeu de données légitime.
 
 Avant d’intégrer ce contrôle dans une CI, il faut l’exécuter sur une base temporaire MariaDB/MySQL initialisée avec le DDL et migrations du commit candidat, documenter versions moteur et script, publier le résumé et traiter les résultats. **La suite n’a pas été exécutée dans l’environnement de rédaction, faute de client MySQL/MariaDB disponible**; aucun résultat PASS n’est donc revendiqué ici.
 
@@ -1717,7 +1720,7 @@ Cette section suit le chemin réel entre la finalisation d’une commande et le 
 
 Dans `OrderController::create`, le backend, après authentification et vérification CSRF, ouvre une transaction. Il crée la commande et ses lignes, applique le statut de démo, crée les services applicatifs, puis appelle `Facture::createFromCommande`. Le modèle [`Facture.php`](back/app/Models/Facture.php) construit numéro `F-AAAA-NNNN`, date d’émission, échéance à 30 jours et montant TTC à partir du montant HT et de la constante `TVA_RATE` (20 %). La facture est ensuite marquée `payee` dans le flux de démonstration; ce statut n’est pas un reçu bancaire.
 
-Le contrôleur appelle ensuite le générateur en lui passant les données de facture, le client et un tableau de lignes. Dans le chemin actuel de création de commande, le tableau fourni contient une ligne de synthèse « Commande {référence} » avec quantité 1 et tout le montant HT. **Le PDF n’affiche donc pas nécessairement le détail original de chaque offre commandée**, malgré sa structure de tableau multi-lignes. Les routes de régénération ont aussi des libellés de synthèse (« Service facturé » ou « Facture numéro »). C’est une limite fonctionnelle à corriger si le document doit détailler chaque article : charger `commande_lignes` avec l’offre, conserver le prix unitaire/quantité historiques et transmettre une ligne PDF par élément réel.
+Le contrôleur transforme ensuite les lignes de la commande en détail facturé et le transmet à `Facture::createFromCommande`, qui écrit la facture et ses lignes `facture_lignes` dans la même transaction. Chaque ligne reprend l’offre, la quantité, le prix unitaire HT figé à la commande, un libellé explicite (« … — abonnement mensuel » ou « … — réservation annuelle »), la `periode` et la `duree_mois` (1 pour un abonnement, 12 pour un domaine). `Facture::lignesPourPdf()` relit ce détail, le reconstruit depuis `commande_lignes` si une facture ancienne n’a pas de lignes, et ne retombe sur une ligne de synthèse que si la commande d’origine est absente. Le PDF présente donc une ligne par service facturé, y compris la réservation annuelle du domaine au milieu d’abonnements mensuels. Les routes de régénération du PDF (`InvoiceController` et `AdminInvoiceController`) utilisent le même détail, ce qui évite de réintroduire un document de synthèse.
 
 ##### 4.17.9.2 Étapes de `FacturePdf::generer`
 
@@ -2155,7 +2158,7 @@ De nombreux liens et références sont déjà consignés dans les documents spé
 
 ## Annexe E — dictionnaire complet de la base de données
 
-Cette annexe explique les **12 tables** du schéma principal `projet/back/config/database.sql`, leurs champs et leurs liens. Le schéma utilise le moteur InnoDB et l’encodage `utf8mb4`; les migrations complémentaires sont indiquées en fin. Les valeurs d’ENUM, les contraintes et les cascades présentées sont celles du DDL observé, pas une garantie que toutes les bases de VM ont déjà appliqué le même état.
+Cette annexe explique les **13 tables** du schéma principal `projet/back/config/database.sql`, leurs champs et leurs liens. Le schéma utilise le moteur InnoDB et l’encodage `utf8mb4`; les migrations complémentaires sont indiquées en fin. Les valeurs d’ENUM, les contraintes et les cascades présentées sont celles du DDL observé, pas une garantie que toutes les bases de VM ont déjà appliqué le même état.
 
 ### E.1 `clients` — comptes clients
 
@@ -2185,29 +2188,33 @@ Cette annexe explique les **12 tables** du schéma principal `projet/back/config
 
 **Rôle :** numéro, titulaire, montants, état et dates. `id` PK; `commande_id` entier nullable sans FK déclarée; `client_id` FK vers clients avec cascade; `numero` (40) unique; `montant_ht`, `montant_ttc` DECIMAL(10,2); `type` ENUM `mensuelle`, `ponctuelle`, `annuelle`; `statut` ENUM `payee`, `impayee`, `en_attente`; `date_emission`, `echeance`; `rappel_count` entier défaut 0; `pdf_path` facultatif; `created_at` automatique. Une facture au statut payé dans la démo n’est pas une preuve d’opération bancaire.
 
-### E.8 `avoirs` — notes de crédit
+### E.8 `facture_lignes` — détail facturé par service et par période
+
+**Rôle :** détailler le contenu d’une facture. `id` PK; `facture_id` FK vers `factures.id` avec `ON DELETE CASCADE`; `offre_id` (30) identifie logiquement `offres.id` sans FK; `description` (240) est le libellé imprimé, périodicité comprise; `qte` entière défaut 1; `prix_unitaire_ht` et `total_ht` DECIMAL(10,2); `periode` ENUM `mensuel`/`annuel`; `duree_mois` entier défaut 1 (12 pour une réservation annuelle); `options` texte JSON facultatif; `created_at` automatique. Cette table distingue explicitement la réservation annuelle d’un nom de domaine du mois d’hébergement facturé avec elle. Les factures créées avant le 26/12/2026 n’ont pas de lignes : le PDF les régénère à partir de `commande_lignes`, ou d’une ligne de synthèse si la commande a disparu.
+
+### E.9 `avoirs` — notes de crédit
 
 **Rôle :** enregistrer un avoir associé à une facture. `id` PK; `facture_id` FK vers `factures.id` avec cascade; `numero` (40) unique; `montant_ht`, `montant_ttc` DECIMAL(10,2); `motif` obligatoire (500); `created_at` auto. L’existence de cette table ne garantit pas à elle seule le contrôle transactionnel du cumul de plusieurs avoirs; ce contrôle est un test métier requis.
 
-### E.9 `client_notifications` — notifications internes
+### E.10 `client_notifications` — notifications internes
 
 **Rôle :** messages affichés dans l’espace client. `id` BIGINT PK; `client_id` FK avec cascade; `title` (160), `message` (2 000), `created_at`, `read_at` nullable. Index non uniques accélèrent la recherche par client/date et client/état lu. Ce mécanisme stocke des notifications dans l’application; il n’envoie pas par lui-même un courriel.
 
-### E.10 `admin_audit_log` — journal d’audit administratif
+### E.11 `admin_audit_log` — journal d’audit administratif
 
 **Rôle :** tracer des actions de gestion. `id` BIGINT PK; `actor` (120), `action` (80), `entity` (80) requis; `entity_id` (120) facultatif; `details` JSON nullable; `created_at` automatique. Index sur date et entité/id. Aucun FK n’est posé vers les tables suivies afin de ne pas faire dépendre la conservation du journal de la durée de vie de l’objet cible. Éviter d’y stocker mots de passe, cookies ou secrets.
 
-### E.11 `admin_campaign_controls` — contrôles de campagne
+### E.12 `admin_campaign_controls` — contrôles de campagne
 
 **Rôle :** enregistrer l’identifiant d’une campagne bloquée et le motif. `id` BIGINT PK; `campaign_id` (120) unique; `reason` (1 000); `status` ENUM limité à `blocked`, défaut `blocked`; `created_at`, `updated_at` avec mise à jour automatique. Cette table représente un contrôle d’état; elle ne fournit ni transport de mailing ni gestion d’une campagne d’e-mailing opérationnelle.
 
-### E.12 `pages_recherche` — index de recherche du site
+### E.13 `pages_recherche` — index de recherche du site
 
 **Rôle :** alimenter la recherche globale de pages. `id` PK; `label` (120) unique; `keywords` texte nullable; `href` (255); `actif` booléen défaut 1. Ce sont des éléments de navigation indexés, non des offres commerciales ni un moteur de recherche externe.
 
-### E.13 Relations, migrations et limites du DDL
+### E.14 Relations, migrations et limites du DDL
 
-Les relations principales sont `clients → commandes/services/domaines/factures/client_notifications`, `commandes → commande_lignes` et `factures → avoirs`. Elles sont protégées par les FK déclarées, avec les cascades décrites ci-dessus. Les relations `commande_lignes.offre_id → offres.id`, `services.offre_id → offres.id` et `factures.commande_id → commandes.id` sont seulement conventionnelles dans le schéma examiné; les données orphelines doivent être détectées par requêtes de contrôle. Les tables `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont auxiliaires, sans lien FK métier.
+Les relations principales sont `clients → commandes/services/domaines/factures/client_notifications`, `commandes → commande_lignes`, `factures → facture_lignes` et `factures → avoirs`. Elles sont protégées par les FK déclarées, avec les cascades décrites ci-dessus. Les relations `commande_lignes.offre_id → offres.id`, `services.offre_id → offres.id` et `factures.commande_id → commandes.id` sont seulement conventionnelles dans le schéma examiné; les données orphelines doivent être détectées par requêtes de contrôle. Les tables `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont auxiliaires, sans lien FK métier.
 
 Le schéma initial ne contient pas nécessairement les tables ajoutées après coup. Migrations relatives notamment à l’administration/audit, aux notifications client et aux avoirs sont sous `projet/back/migrations/` et `projet/back/config/migrations/`. Avant recette, vérifier l’ordre et le statut de chaque migration au lieu de supposer que `database.sql` seul représente l’état de toute base existante.
 

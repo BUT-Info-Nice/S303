@@ -92,7 +92,7 @@ Pour l'évaluation du MVC effectivement utilisé dans l'API PHP (grille pondér�
 
 - **Couche web (Apache + PHP)** : un `VirtualHost` par application, réécriture d'URL
   (`mod_rewrite`) pour le routage MVC propre.
-- **Couche données (SGBD)** : schéma MariaDB/MySQL réellement livré avec huit tables (`clients`, `offres`, `commandes`, `commande_lignes`, `services`, `domaines`, `factures`, `pages_recherche`). Les backups sont gérés par des fichiers et scripts système, pas par une table `backups`. Voir [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md). Accès admin via phpMyAdmin.
+- **Couche données (SGBD)** : schéma MariaDB/MySQL réellement livré avec treize tables (`clients`, `offres`, `commandes`, `commande_lignes`, `services`, `domaines`, `factures`, `facture_lignes`, `avoirs`, `client_notifications`, `admin_audit_log`, `admin_campaign_controls`, `pages_recherche`). Les backups sont gérés par des fichiers et scripts système, pas par une table `backups`. Voir [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md). Accès admin via phpMyAdmin.
 - **DNS (BIND9)** : service prévu par le profil d’infrastructure. La création ou modification de zones depuis une commande n’est pas effectuée par le `Provisionner` PHP actuel.
 - **Messagerie (Postfix/Dovecot)** : services prévus dans la VM de laboratoire. La commande API ne crée pas réellement de boîtes mail ; quotas et exploitation doivent être vérifiés sur le serveur utilisé.
 - **Provisioning** : le code livré enregistre des services en base ; les appels shell de `Provisionner.php` sont commentés. La création de comptes système, espaces web, bases, entrées DNS et boîtes mail est une cible non activée.

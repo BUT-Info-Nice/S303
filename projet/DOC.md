@@ -290,7 +290,11 @@ Vérifie le nom demandé et les domaines déjà enregistrés localement. Le nom 
 
 ### 4.5 Panier (en session)
 
-Le panier est stocké côté serveur dans la session du client.
+Le panier est stocké côté serveur dans la session du client. Chaque ligne porte la
+périodicité **de l'offre** (celle du catalogue), pas celle de la facture : la première
+commande facture un mois d'hébergement et de boîtes mail, mais la réservation annuelle
+du/des noms de domaine (cahier des charges §4.2). Les lignes enregistrées avant cette
+évolution sont complétées à la lecture (`CartController::avecPeriodicite`).
 
 #### `GET /api/cart`
 
@@ -298,15 +302,20 @@ Le panier est stocké côté serveur dans la session du client.
 ```json
 {
   "cart": {
-    "hw-s_": {
-      "offre_id": "hw-s",
-      "qte": 1,
-      "prix_ht": 5.0,
-      "options": []
-    }
+    "hw-s_": { "offre_id": "hw-s", "qte": 1, "prix_ht": 5.0, "periode": "mensuel", "duree_mois": 1, "options": [] },
+    "domaine_[]": { "offre_id": "domaine", "qte": 1, "prix_ht": 10.0, "periode": "annuel", "duree_mois": 12, "options": [] }
   }
 }
 ```
+
+| Champ | Type | Rôle |
+|---|---|---|
+| `offre_id` | string | identifiant de l'offre du catalogue |
+| `qte` | int | quantité commandée |
+| `prix_ht` | float | prix unitaire HT de la période (mois ou année) |
+| `periode` | `mensuel` \| `annuel` | périodicité de l'offre, affichée telle quelle dans le panier |
+| `duree_mois` | int | 1 pour un abonnement mensuel, 12 pour une réservation annuelle |
+| `options` | array | options de la ligne (extension du domaine…) |
 
 #### `POST /api/cart`
 
@@ -340,7 +349,9 @@ Crée une commande à partir du panier, **provisionne automatiquement** tous les
 1. Crée la commande (statut `en_attente`) + ses lignes.
 2. Simule le paiement → statut `payee`.
 3. **Provisionne automatiquement** chaque ligne (espace, serveur, base, domaine, mail) sans intervention manuelle.
-4. Génère la facture PDF (TCPDF, TVA 20 %), rattachée à la commande.
+4. Crée la facture et son **détail** dans `facture_lignes` : une ligne par service, avec
+   `periode` et `duree_mois` (un mois d'abonnement, douze mois pour un domaine), puis
+   génère le PDF (TCPDF, TVA 20 %) à partir de ce détail, rattaché à la commande.
 5. Vide le panier.
 
 **Réponse (200) :**
@@ -423,7 +434,18 @@ Liste les factures du client connecté.
 
 #### `GET /api/invoices/{id}`
 
-Détail d'une facture. **Erreur `404` si rattachée à un autre client.**
+Détail d'une facture et de ses lignes. **Erreur `404` si rattachée à un autre client.**
+
+```json
+{
+  "invoice": { "id": 1, "numero": "F-2026-0001", "montant_ht": "25.00", "montant_ttc": "30.00", "type": "mensuelle" },
+  "lignes": [
+    { "offre_id": "hw-s", "description": "HW-S — abonnement mensuel", "qte": 1, "prix_unitaire_ht": 5.0, "total_ht": 5.0, "periode": "mensuel", "duree_mois": 1 },
+    { "offre_id": "base", "description": "Base de données — abonnement mensuel", "qte": 1, "prix_unitaire_ht": 10.0, "total_ht": 10.0, "periode": "mensuel", "duree_mois": 1 },
+    { "offre_id": "domaine", "description": "Nom de domaine — réservation annuelle", "qte": 1, "prix_unitaire_ht": 10.0, "total_ht": 10.0, "periode": "annuel", "duree_mois": 12 }
+  ]
+}
+```
 
 #### `GET /api/invoices/{id}/pdf`
 

@@ -117,6 +117,22 @@ CREATE TABLE IF NOT EXISTS `factures` (
   CONSTRAINT fk_facture_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Détail facturé par service et par période (un mois d'abonnement, un an de domaine).
+CREATE TABLE IF NOT EXISTS `facture_lignes` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `facture_id` INT NOT NULL,
+  `offre_id` VARCHAR(30) NOT NULL,
+  `description` VARCHAR(240) NOT NULL,
+  `qte` INT NOT NULL DEFAULT 1,
+  `prix_unitaire_ht` DECIMAL(10,2) NOT NULL,
+  `total_ht` DECIMAL(10,2) NOT NULL,
+  `periode` ENUM('mensuel','annuel') NOT NULL DEFAULT 'mensuel',
+  `duree_mois` INT NOT NULL DEFAULT 1,
+  `options` TEXT DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_facture_ligne_facture FOREIGN KEY (`facture_id`) REFERENCES factures(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Credit notes issued against invoices.
 CREATE TABLE IF NOT EXISTS `avoirs` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,

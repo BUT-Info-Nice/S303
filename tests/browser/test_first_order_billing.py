@@ -33,13 +33,12 @@ Deux clients isolés sont créés (petite puis grande taille d'hébergement) afi
 prouver que le montant de la première commande dépend bien de l'espace, du SGBD et
 de la taille choisis, domaine annuel compris.
 
-Deux écarts connus sont signalés sans faire échouer le test ; `--strict` les rend
-bloquants (sortie 3 « NON LIVRÉ ») :
-  * la colonne « Périodicité de paiement » du panier affiche la périodicité globale
-    de la facture, pas celle de chaque offre (un domaine annuel y apparaît mensuel) ;
-  * la facture n'a pas de lignes détaillées : `OrderController` produit une seule
-    ligne « Commande DM-XXXXXXXX » au total (`projet/back/app/Controllers/
-    OrderController.php`, appel de `FacturePdf::generer`).
+La périodicité est contrôlée ligne par ligne : la colonne « Périodicité de paiement »
+du panier affiche celle de chaque offre (un domaine annuel ne peut donc pas apparaître
+« mensuel » parce que la facture est mensuelle). La facture est également contrôlée en
+base : `facture_lignes` doit contenir une ligne par service, avec sa `periode` et sa
+`duree_mois` (12 mois pour un domaine, 1 mois pour l'abonnement), et le PDF doit être
+produit à partir de ce détail.
 
 Exécution (depuis la racine du dépôt, dans un environnement virtuel : Debian refuse
 les installations pip système, PEP 668) :
@@ -56,8 +55,7 @@ sur les sélecteurs, les fichiers et la documentation) :
 
     python tests/browser/test_first_order_billing.py --self-check
 
-Codes de sortie : 0 succès, 1 échec, 2 prérequis bloqués, 3 fonctionnalité absente
-(`--strict` uniquement).
+Codes de sortie : 0 succès, 1 échec, 2 prérequis bloqués.
 """
 
 from __future__ import annotations
@@ -105,10 +103,6 @@ class BlockedPrerequisite(RuntimeError):
     """PHP, client MySQL ou Playwright absent (sortie 2)."""
 
 
-class MissingFeature(RuntimeError):
-    """Fonctionnalité attendue par le cahier des charges mais absente (sortie 3)."""
-
-
 # ---------------------------------------------------------------------------
 # Sortie terminal
 # ---------------------------------------------------------------------------
@@ -136,10 +130,6 @@ def ok(message: str) -> None:
 
 def note(message: str) -> None:
     print(f"    {message}", flush=True)
-
-
-def gap(message: str) -> None:
-    print(orange(f"NON LIVRÉ — {message}"), flush=True)
 
 
 def warn(message: str) -> None:
@@ -926,43 +916,121 @@ def check_dashboard_ui(observations: dict, dates: dict[str, str]) -> None:
     )
 
 
-def check_line_periodicity(observations: dict) -> list[str]:
-    """Le panier doit afficher la périodicité de chaque offre, pas celle de la facture."""
-    problems = []
-    for item in observations["plan"]["items"]:
+def check_line_periodicity(observations: dict) -> None:
+    """Le panier affiche la périodicité de chaque offre, pas celle de la facture."""
+    plan = observations["plan"]
+    for item in plan["items"]:
         offer = item["offre"]
         row = next((r for r in observations["cart_rows"] if r[0] == offer["id"]), None)
         if row is None or len(row) < 3:
-            continue
-        attendue = "annuelle" if offer.get("periode") == "annuel" else "mensuelle"
-        if attendue not in row[2].lower():
-            problems.append(
-                f"panier : la ligne {offer['id']} ({offer.get('periode')}) affiche « {row[2]} » "
-                f"au lieu de « {attendue} »"
+            raise CheckFailure(
+                f"panier : ligne {offer['id']} introuvable dans le tableau; "
+                f"lignes affichées: {observations['cart_rows']}"
             )
-    return problems
+        attendue = "annuelle" if offer.get("periode") == "annuel" else "mensuelle"
+        require(
+            f"panier : ligne {offer['id']} — périodicité « {attendue} » "
+            f"({item['qte']} × {euro(dec(offer['prix_ht']))} HT)",
+            attendue in row[2].lower(),
+            f"affiché « {row[2]} » au lieu de « {attendue} » (ligne complète: {row})",
+        )
 
 
-def check_invoice_detail(db: DisposableDB, observations: dict) -> str | None:
-    """Une facture détaillée par service/période est nécessaire pour prouver la règle."""
+def check_invoice_detail(db: DisposableDB, observations: dict) -> list[dict]:
+    """La facture détaille chaque service facturé, avec sa propre périodicité.
+
+    Le détail est lu en base, filtré sur la facture de la commande courante (les deux
+    clients du test partagent le même schéma jetable) : une ligne par offre, un mois
+    pour l'abonnement, douze mois pour la réservation d'un nom de domaine.
+    """
     plan = observations["plan"]
     invoice = observations["order_payload"].get("invoice") or {}
     numero = str(invoice.get("numero", ""))
-    if not db.sql("SHOW TABLES LIKE 'facture_lignes'"):
-        return (
-            "facture : aucune ligne de facture détaillée en base (table `facture_lignes` absente); "
-            "le PDF ne contient qu'une ligne globale « Commande … », voir "
-            "projet/back/app/Controllers/OrderController.php (appel de FacturePdf::generer) "
-            f"— facture {numero}"
+    invoice_id = int(invoice.get("id") or 0)
+    require(
+        f"facture : la commande renvoie la facture {numero} (id {invoice_id})",
+        invoice_id > 0 and bool(numero),
+        f"facture reçue: {invoice}",
+    )
+    require(
+        "schéma : table `facture_lignes` présente (détail de facture)",
+        bool(db.sql("SHOW TABLES LIKE 'facture_lignes'")),
+        "migration projet/back/config/migrations/2026-12-26-facture-lignes.sql absente",
+    )
+
+    detail = db.rows(
+        "SELECT id, offre_id, description, qte, prix_unitaire_ht, total_ht, periode, duree_mois "
+        f"FROM facture_lignes WHERE facture_id={invoice_id} ORDER BY id"
+    )
+    require(
+        f"facture {numero} : {len(detail)} ligne(s) de facture détaillée en base",
+        bool(detail),
+        "aucun détail enregistré : la facture reste globale",
+    )
+    lignes = [
+        {
+            "offre_id": row[1],
+            "description": row[2],
+            "qte": int(row[3]),
+            "prix_unitaire_ht": dec(row[4]),
+            "total_ht": dec(row[5]),
+            "periode": row[6],
+            "duree_mois": int(row[7]),
+        }
+        for row in detail
+    ]
+    for ligne in lignes:
+        note(
+            f"facture {numero} : « {ligne['description']} » {ligne['qte']} × "
+            f"{euro(ligne['prix_unitaire_ht'])} = {euro(ligne['total_ht'])} HT "
+            f"({ligne['periode']}, {ligne['duree_mois']} mois)"
         )
-    rows = int(db.sql("SELECT COUNT(*) FROM facture_lignes")) if numero else 0
-    expected = sum(1 for _ in plan["units"])
-    if rows != expected:
-        return (
-            f"facture : {rows} ligne(s) de facture pour {expected} service(s) facturé(s) "
-            f"— facture {numero}"
-        )
-    return None
+
+    observed = Counter()
+    for ligne in lignes:
+        observed[(ligne["offre_id"], ligne["periode"])] += ligne["qte"]
+    expected = Counter(plan["units"])
+    require(
+        f"facture {numero} : une ligne par service, avec la périodicité de l'offre "
+        f"({len(expected)} service(s) : {dict(sorted(expected.items()))})",
+        observed == expected,
+        f"détail reçu: {dict(sorted(observed.items()))}",
+    )
+    require(
+        f"facture {numero} : domaines facturés 12 mois, abonnements 1 mois",
+        all(
+            (ligne["periode"] == "annuel" and ligne["duree_mois"] == 12)
+            or (ligne["periode"] == "mensuel" and ligne["duree_mois"] == 1)
+            for ligne in lignes
+        ),
+        "lignes reçues: "
+        + str([(ligne["offre_id"], ligne["periode"], ligne["duree_mois"]) for ligne in lignes]),
+    )
+    total = sum((ligne["total_ht"] for ligne in lignes), Decimal("0.00"))
+    require(
+        f"facture {numero} : somme des lignes = total HT de la commande ({euro(plan['total_ht'])})",
+        total == plan["total_ht"],
+        f"somme des lignes: {euro(total)}",
+    )
+    require(
+        f"facture {numero} : montant HT en base identique au détail",
+        dec(db.sql(f"SELECT montant_ht FROM factures WHERE id={invoice_id}")) == total,
+        "ligne factures: "
+        + str(db.rows(f"SELECT montant_ht, montant_ttc FROM factures WHERE id={invoice_id}")),
+    )
+
+    pdf_path = str(invoice.get("pdf_path") or "")
+    require(
+        f"facture {numero} : PDF généré à partir du détail ({pdf_path or 'chemin vide'})",
+        bool(pdf_path) and Path(pdf_path).is_file(),
+        "pdf_path vide ou fichier absent",
+    )
+    require(
+        f"facture {numero} : PDF valide (en-tête %PDF)",
+        Path(pdf_path).read_bytes()[:4] == b"%PDF",
+        f"contenu inattendu: {pdf_path}",
+    )
+    return lignes
 
 
 def check_database(
@@ -1169,20 +1237,55 @@ def self_check() -> int:
         "Total HT",
         "TVA",
         "Total TTC",
+        "linePeriodicity",
+        "Annuelle (12 mois)",
     ):
         verify(f"checkout.js : {token}", token in checkout_js)
 
+    cart_controller = (BACK / "app/Controllers/CartController.php").read_text(encoding="utf-8")
+    for token in ("'periode'", "'duree_mois'", "avecPeriodicite"):
+        verify(f"CartController : {token}", token in cart_controller)
+
     order_controller = (BACK / "app/Controllers/OrderController.php").read_text(encoding="utf-8")
-    for token in ("quote", "invoice_type", "TVA_RATE", "createWithLignes", "FacturePdf"):
+    for token in (
+        "quote",
+        "invoice_type",
+        "TVA_RATE",
+        "createWithLignes",
+        "FacturePdf",
+        "lignesFacture",
+        "lignesPourPdf",
+    ):
         verify(f"OrderController : {token}", token in order_controller)
+
+    facture_model = (BACK / "app/Models/Facture.php").read_text(encoding="utf-8")
+    for token in ("facture_lignes", "lignesPourPdf", "enregistrerLignes", "duree_mois"):
+        verify(f"modèle Facture : {token}", token in facture_model)
+    verify(
+        "migration : détail de facture (facture_lignes)",
+        (BACK / "config/migrations/2026-12-26-facture-lignes.sql").is_file(),
+        "migration 2026-12-26-facture-lignes.sql absente",
+    )
 
     provisionner = (BACK / "app/Services/Provisionner.php").read_text(encoding="utf-8")
     for token in ("'+1 year'", "'+1 month'", "provisionnerCommande", "renouvellement"):
         verify(f"Provisionner : {token}", token in provisionner)
 
     schema = SCHEMA.read_text(encoding="utf-8")
-    for table in ("commandes", "commande_lignes", "services", "domaines", "factures", "offres"):
+    for table in (
+        "commandes",
+        "commande_lignes",
+        "services",
+        "domaines",
+        "factures",
+        "facture_lignes",
+        "offres",
+    ):
         verify(f"schéma : table {table}", f"CREATE TABLE IF NOT EXISTS `{table}`" in schema)
+    verify(
+        "schéma : détail de facture horodaté par période",
+        "`duree_mois` INT NOT NULL DEFAULT 1" in schema,
+    )
     verify("schéma : périodicité d'offre mensuel/annuel", "ENUM('mensuel','annuel')" in schema)
     verify(
         "schéma : offre domaine annuelle",
@@ -1308,15 +1411,19 @@ def self_check() -> int:
 # ---------------------------------------------------------------------------
 # Programme principal
 # ---------------------------------------------------------------------------
-def collect_printer(observations: dict, results: dict, gap_list: list[str]) -> None:
+def collect_printer(observations: dict, results: dict) -> None:
     plan = observations["plan"]
     note(f"client {observations['client']['email']} · {plan_summary(plan)}")
     note(
         f"commande {results['reference']} · facture {results['invoice_numero']} · "
         f"HT {euro(results['total_ht'])} / TTC {euro(results['total_ttc'])}"
     )
-    for problem in gap_list:
-        gap(problem)
+    for ligne in results.get("invoice_lignes", []):
+        note(
+            f"détail {results['invoice_numero']} : {ligne['offre_id']} — {ligne['qte']} × "
+            f"{euro(ligne['prix_unitaire_ht'])} = {euro(ligne['total_ht'])} HT "
+            f"({ligne['periode']})"
+        )
 
 
 def main() -> int:
@@ -1345,14 +1452,6 @@ def main() -> int:
         default="mensuelle",
         choices=("mensuelle", "ponctuelle", "annuelle"),
         help="Périodicité de facture choisie dans l'interface (défaut : mensuelle).",
-    )
-    parser.add_argument(
-        "--strict",
-        action="store_true",
-        help=(
-            "Rendre bloquants les écarts connus (périodicité par ligne, facture détaillée) : "
-            "sortie 3."
-        ),
     )
     parser.add_argument(
         "--self-check", action="store_true", help="Contrôle statique sans PHP/MySQL/navigateur."
@@ -1417,7 +1516,6 @@ def main() -> int:
                     ),
                 }
                 results: dict[str, dict] = {}
-                gaps: dict[str, list[str]] = {}
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch(
                         headless=not args.headed, slow_mo=args.slow_mo or 0
@@ -1443,10 +1541,10 @@ def main() -> int:
                             results[variant] = check_database(
                                 db, clients[variant], plans[variant], args.invoice_type, dates
                             )
-                            gaps[variant] = check_line_periodicity(observations)
-                            invoice_gap = check_invoice_detail(db, observations)
-                            if invoice_gap:
-                                gaps[variant].append(invoice_gap)
+                            check_line_periodicity(observations)
+                            results[variant]["invoice_lignes"] = check_invoice_detail(
+                                db, observations
+                            )
                             note(
                                 "aucune boîte mail réelle n'est créée en mode simulation : "
                                 f"{plans[variant]['mailboxes']} boîte(s) déclarée(s) dans "
@@ -1462,21 +1560,11 @@ def main() -> int:
                     results["petite"]["total_ht"] != results["grande"]["total_ht"],
                     f"{results['petite']['total_ht']} vs {results['grande']['total_ht']}",
                 )
-                if args.strict and any(gaps.values()):
-                    raise MissingFeature(
-                        "; ".join(
-                            f"[{variant}] {problem}"
-                            for variant, items in gaps.items()
-                            for problem in items
-                        )
-                    )
-
                 title(f"{CASE} — bilan")
                 for variant in ("petite", "grande"):
                     collect_printer(
                         {"plan": plans[variant], "client": clients[variant]},
                         results[variant],
-                        gaps[variant],
                     )
                 print()
                 ok(
@@ -1497,9 +1585,6 @@ def main() -> int:
                     db.close()
                     ok("schéma et compte SQL jetables supprimés")
         return 0
-    except MissingFeature as error:
-        print(orange(f"NON LIVRÉ {CASE} — {error}"), file=sys.stderr)
-        return 3
     except BlockedPrerequisite as error:
         print(f"BLOQUÉ {CASE} — {error}", file=sys.stderr)
         return 2

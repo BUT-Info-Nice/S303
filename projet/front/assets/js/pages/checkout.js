@@ -41,16 +41,23 @@
     table.appendChild(head);
     var body = document.createElement('tbody');
     var total = 0;
+    // Repli : la périodicité de la facture ne sert que si l'API n'en fournit pas
+    // (chaque ligne porte désormais la sienne : mensuelle ou annuelle).
     var periodicityNode = document.getElementById('invoice-type');
-    var periodicity = periodicityNode && periodicityNode.selectedOptions.length
+    var fallbackPeriodicity = periodicityNode && periodicityNode.selectedOptions.length
       ? periodicityNode.selectedOptions[0].textContent : 'Ponctuelle';
+    function linePeriodicity(item) {
+      if (item.periode === 'annuel') { return 'Annuelle (12 mois)'; }
+      if (item.periode === 'mensuel') { return 'Mensuelle'; }
+      return fallbackPeriodicity;
+    }
     Object.entries(cart || {}).forEach(function (entry) {
       var itemId = entry[0];
       var item = entry[1];
       var row = document.createElement('tr');
       var lineTotal = Number(item.qte || 0) * Number(item.prix_ht || 0);
       total += lineTotal;
-      [item.offre_id, String(item.qte), periodicity, money(lineTotal) + ' HT'].forEach(function (value) {
+      [item.offre_id, String(item.qte), linePeriodicity(item), money(lineTotal) + ' HT'].forEach(function (value) {
         var cell = document.createElement('td');
         cell.textContent = value;
         row.appendChild(cell);

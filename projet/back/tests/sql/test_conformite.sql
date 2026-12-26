@@ -9,23 +9,23 @@ SELECT 'SQL-01' AS id, 'Schéma datamining sélectionné' AS controle,
        COALESCE(DATABASE(), '<aucune base>') AS details;
 
 SELECT 'SQL-02' AS id, 'Tables métier et auxiliaires présentes' AS controle,
-       IF(COUNT(*) = 12, 'PASS', 'FAIL') AS resultat,
-       CONCAT('présentes=', COUNT(*), '/12') AS details
+       IF(COUNT(*) = 13, 'PASS', 'FAIL') AS resultat,
+       CONCAT('présentes=', COUNT(*), '/13') AS details
 FROM information_schema.tables
 WHERE table_schema = DATABASE()
-  AND table_name IN ('clients','offres','commandes','commande_lignes','services','domaines','factures','avoirs','client_notifications','admin_audit_log','admin_campaign_controls','pages_recherche');
+  AND table_name IN ('clients','offres','commandes','commande_lignes','services','domaines','factures','facture_lignes','avoirs','client_notifications','admin_audit_log','admin_campaign_controls','pages_recherche');
 
 SELECT 'SQL-03' AS id, 'Tables principales en moteur transactionnel InnoDB' AS controle,
-       IF(COUNT(*) = 12, 'PASS', 'FAIL') AS resultat,
-       CONCAT('InnoDB=', COUNT(*), '/12') AS details
+       IF(COUNT(*) = 13, 'PASS', 'FAIL') AS resultat,
+       CONCAT('InnoDB=', COUNT(*), '/13') AS details
 FROM information_schema.tables
 WHERE table_schema = DATABASE()
-  AND table_name IN ('clients','offres','commandes','commande_lignes','services','domaines','factures','avoirs','client_notifications','admin_audit_log','admin_campaign_controls','pages_recherche')
+  AND table_name IN ('clients','offres','commandes','commande_lignes','services','domaines','factures','facture_lignes','avoirs','client_notifications','admin_audit_log','admin_campaign_controls','pages_recherche')
   AND engine = 'InnoDB';
 
 SELECT 'SQL-04' AS id, 'Colonnes indispensables présentes' AS controle,
-       IF(COUNT(*) = 29, 'PASS', 'FAIL') AS resultat,
-       CONCAT('présentes=', COUNT(*), '/29') AS details
+       IF(COUNT(*) = 36, 'PASS', 'FAIL') AS resultat,
+       CONCAT('présentes=', COUNT(*), '/36') AS details
 FROM information_schema.columns
 WHERE table_schema = DATABASE()
   AND ((table_name='clients' AND column_name IN ('id','email','mot_de_passe','est_actif'))
@@ -33,7 +33,8 @@ WHERE table_schema = DATABASE()
     OR (table_name='commandes' AND column_name IN ('id','client_id','total_ht','total_ttc','statut','reference'))
     OR (table_name='commande_lignes' AND column_name IN ('commande_id','offre_id','qte','prix_ht'))
     OR (table_name='services' AND column_name IN ('client_id','offre_id','statut'))
-    OR (table_name='factures' AND column_name IN ('client_id','numero','montant_ht','montant_ttc','statut','date_emission','echeance')));
+    OR (table_name='factures' AND column_name IN ('client_id','numero','montant_ht','montant_ttc','statut','date_emission','echeance'))
+    OR (table_name='facture_lignes' AND column_name IN ('facture_id','offre_id','qte','prix_unitaire_ht','total_ht','periode','duree_mois')));
 
 SELECT 'SQL-05' AS id, 'Catalogue contient au moins une offre active' AS controle,
        IF(COUNT(*) > 0, 'PASS', 'FAIL') AS resultat, CONCAT('actives=', COUNT(*)) AS details
@@ -147,7 +148,7 @@ SELECT 'SQL-28' AS id, 'Numéros de facture uniques' AS controle,
 FROM (SELECT numero FROM factures GROUP BY numero HAVING COUNT(*) > 1) x;
 
 SELECT 'SQL-29' AS id, 'Relations physiques attendues déclarées en contraintes FK' AS controle,
-       IF(COUNT(*) = 7, 'PASS', 'FAIL') AS resultat, CONCAT('FK trouvées=', COUNT(*), '/7') AS details
+       IF(COUNT(*) = 8, 'PASS', 'FAIL') AS resultat, CONCAT('FK trouvées=', COUNT(*), '/8') AS details
 FROM information_schema.key_column_usage
 WHERE table_schema=DATABASE() AND referenced_table_name IS NOT NULL
   AND ((table_name='commandes' AND column_name='client_id' AND referenced_table_name='clients')
@@ -156,6 +157,7 @@ WHERE table_schema=DATABASE() AND referenced_table_name IS NOT NULL
     OR (table_name='domaines' AND column_name='client_id' AND referenced_table_name='clients')
     OR (table_name='factures' AND column_name='client_id' AND referenced_table_name='clients')
     OR (table_name='avoirs' AND column_name='facture_id' AND referenced_table_name='factures')
+    OR (table_name='facture_lignes' AND column_name='facture_id' AND referenced_table_name='factures')
     OR (table_name='client_notifications' AND column_name='client_id' AND referenced_table_name='clients'));
 
 SELECT 'SQL-30' AS id, 'Index uniques clés du schéma présents' AS controle,
@@ -168,3 +170,11 @@ WHERE table_schema=DATABASE() AND non_unique=0
     OR (table_name='avoirs' AND column_name='numero')
     OR (table_name='admin_campaign_controls' AND column_name='campaign_id')
     OR (table_name='pages_recherche' AND column_name='label'));
+
+SELECT 'SQL-31' AS id, 'Détail de facture cohérent avec le montant HT facturé' AS controle,
+       IF(COUNT(*) = 0, 'PASS', 'FAIL') AS resultat,
+       CONCAT('incohérentes=', COUNT(*)) AS details
+FROM factures f
+JOIN (SELECT facture_id, SUM(total_ht) AS total FROM facture_lignes GROUP BY facture_id) l
+  ON l.facture_id = f.id
+WHERE ROUND(l.total, 2) <> ROUND(f.montant_ht, 2);
