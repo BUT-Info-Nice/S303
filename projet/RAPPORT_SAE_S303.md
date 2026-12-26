@@ -1556,6 +1556,68 @@ Le cas est passé de « Partiel » à « Réussi » dans le suivi (`SUIVI_PROVIS
 
 **Ce que cette section ne prouve pas.** Le quota est appliqué **par uid** : il protège chaque espace, pas la somme consommée par un client (écart documenté). `quota -u` et `repquota` restent muets sur cet hôte, ce qui est une particularité mesurée de `sae-server` (quotas journalisés) et non une propriété générale ; le partage « `setquota` écrit / `quotactl` relit » a été établi sur cette machine et cette version de noyau, et c'est pourquoi le helper accepte aussi la lecture par commande quand elle fonctionne. Enfin, rien ici ne prouve la rétention à six mois dans la durée : elle est vérifiée par la purge des instantanés au-delà de 180 jours, sur un seul cycle.
 
+#### 4.15.6 Étude de cas — suspension d'un service : une colonne qui ne suspendait rien
+
+Le cas **PROV-62** (« suspension d'un service : effet système réel ») est le second cas où le projet a dû apprendre à prouver un effet au lieu de le déclarer. Contrairement à PROV-50, le défaut n'était pas dans la mesure : il était dans le produit. Suspendre un service changeait une colonne et rien d'autre.
+
+**Situation.** Le cahier des charges demande qu'une facture impayée entraîne une suspension du service après relances (§4.4) et que le client dispose d'un accès à son hébergement (§4.2). Jusqu'au 26/12/2026, l'application écrivait `services.statut = 'suspendu'` — à la main par l'API d'administration, ou automatiquement à la troisième relance d'impayé — et s'arrêtait là. Le site du client continuait d'être servi, l'accès SFTP restait ouvert : le client pouvait lire la mention « suspendu » sans qu'aucun de ses moyens d'accès ne change.
+
+**Symptôme.** Deux effets attendus, aucun obtenu :
+
+| Ce qu'exige la suspension | Ce qui se produisait |
+|---|---|
+| Le site n'est plus servi | `200` avec la page du client, sans interruption |
+| L'accès SFTP est fermé | session SFTP authentifiée, `/public` listé |
+| La base le dit | `services.statut = 'suspendu'` — la seule chose qui changeait |
+
+Le défaut est donc double : une **capacité absente** côté serveur, et une **trace en base qui affirme un effet qui n'a pas eu lieu**. Le second point est le plus grave : une colonne « suspendu » sur un service qui répond, c'est un mensonge de l'application à son propre sujet.
+
+**Tâche.** Obtenir un effet réel et une preuve de cet effet, en gardant la règle du projet : **pas de preuve, pas d'annonce**. Trois exigences en découlent : (1) le site doit cesser d'être servi ; (2) l'application ne doit rien tracer qu'elle n'ait appliqué ; (3) la preuve ne doit pas être la relecture du fichier que l'on vient d'écrire.
+
+**Ce que le helper fait désormais.** Une ressource `suspension` (`state: "suspendu" | "actif"`) est acceptée par le helper root, à côté des ressources de provisioning :
+
+| Élément | En suspension | Au rétablissement |
+|---|---|---|
+| vhost `<compte>.conf` | `403` avec la raison en `ErrorDocument` **littéral** (marqueur `SAE-SERVICE-SUSPENDU`), `DocumentRoot` sur un répertoire de refus vide, `DirectoryIndex disabled`, `Require all denied`, TLS conservé | vhost de service réécrit, `Require all granted` |
+| `sshd_config` | bloc `Match User <compte>` retiré, `sshd -t` puis rechargement | bloc reconstruit à l'identique |
+| compte, quota, certificat, espace de sauvegarde | intacts — rien n'est recréé | intacts |
+
+Le compte de sauvegarde `…b` **reste ouvert** : c'est un choix assumé, le client conserve la lecture de ses archives pendant la suspension de son hébergement. Ce point est écrit ici pour ne pas laisser croire que la suspension coupe tous les accès.
+
+**La preuve retenue : interroger le vhost, pas relire le fichier.** Après le rechargement d'Apache, le helper lance `curl --silent --show-error --max-time 10 --resolve <nom>:443:<adresse de labo> --cacert <certificat du site> --write-out '\n%{http_code}' https://<nom>/` et exige `403` **avec** le marqueur en suspension, `200` **sans** lui au rétablissement. `--resolve` évite de dépendre du résolveur ; `--cacert` vérifie la chaîne et le nom. Le résultat renvoyé porte cette preuve (`verified`), et l'échec est explicite : `the suspension could not be proven`.
+
+**Le défaut que cette preuve a elle-même révélé.** Premier run réel, le 26/12/2026 (identifiants `9096/7022`, label `canari17-1626`) : le vhost répond `404`, pas `403`. Cause : son `DocumentRoot` désignait `/var/www/sae/suspended`, un répertoire de refus qu'aucune étape ne créait. Un `DocumentRoot` absent fait répondre `404` à Apache — le refus n'était donc jamais lu par le visiteur, et la preuve refusait, à juste titre, d'annoncer la suspension. Correction : le helper crée ce répertoire vide (root, `0755`) avant d'écrire le vhost, ajoute `DirectoryIndex disabled` pour qu'aucun index ne prenne la place du refus, refuse la commande s'il ne peut pas le créer, et **nomme le répertoire à vérifier** quand un `404` revient. La leçon est la même qu'en §4.15.5 : un test qui aurait comparé le vhost à lui-même aurait été vert avec ce défaut.
+
+**Deux corrections écartées, et pourquoi.**
+
+| Piste | Pourquoi elle a été écartée |
+|---|---|
+| Suspension « colonne seule » (`services.statut`) | C'est le défaut d'origine : le client garde ses accès et la base affirme le contraire |
+| Page de refus dans un fichier (`suspendu.html`, `chmod 755`) | Le refus dépend alors d'un fichier, d'un droit de traversée et du bon vouloir d'un index ; remplacé par un `ErrorDocument` littéral : aucun fichier, aucun module, aucun repli sur la page par défaut d'Apache |
+| Annoncer la suspension sur la foi du vhost réécrit | C'est exactement ce que le `404` a démenti ; remplacé par l'interrogation du site |
+
+**Deux tests qui avaient tort, découverts sur l'hôte.** La suite PHP ne peut pas être exécutée dans l'environnement de rédaction (pas de binaire `php`) ; les tests ont donc été écrits puis lancés sur `sae-server`, et deux d'entre eux étaient faux sans que le code le soit :
+
+| Test | Défaut du test | Effet observé |
+|---|---|---|
+| `ProvisioningGatewayTest` | l'opt-in de labo `SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1` n'était pas retiré avant le bloc « suspension » | la passerelle **appelait réellement** le helper privilégié au lieu d'être refusée avant lui : `[provisioning] helper failed (exit 1): System provisioning is disabled in the root-owned config.` dans la sortie de la suite |
+| `ServiceStateTest` | `"'state' => $status"` écrit entre guillemets doubles : PHP interpolait `$status` | `PHP Warning: Undefined variable $status … on line 48` |
+
+Les deux sont instructifs pour la soutenance : un test de garde n'est un test de garde que s'il s'exécute dans un environnement où l'action interdite est possible et **n'a pas lieu**. Ici, le test croyait éprouver un refus et déclenchait l'appel qu'il devait empêcher.
+
+**Résultat.** Après correction, la suite complète relancée sur `sae-server` est verte (394 tests PHP, 164 tests Python de provisionnement, 5 étapes sur 5, 0 échec), et le canari repassé le 26/12/2026 (identifiants `9096/7022`, label `canari18-1635`, commit `67f95ed`) est entièrement vert — quinze `PASS` puis `LIVE CANARIES COMPLETED` :
+
+```text
+PASS: live hosting suspension (HTTPS refused in 403 with a reason, SFTP access closed)
+PASS: live hosting reactivation (site and SFTP access restored)
+```
+
+La suspension est donc prouvée là où elle doit l'être : sur un vrai site, par une requête réelle, avec un statut et un texte que le visiteur reçoit. Le cas est passé à « Réussi » dans `SUIVI_PROVISIONNEMENT_REEL.csv` (ligne **PROV-62**), avec le run et le commit en preuve.
+
+**L'ordre applicatif, qui est la moitié du problème.** Un effet système ne suffit pas si l'application peut écrire en base un état qu'elle n'a pas appliqué. L'application passe donc par un point unique (`ServiceState::apply()`) qui applique l'état **avant** l'`UPDATE` : l'API d'administration répond `502` et laisse `services.statut` inchangé si le helper refuse, et la troisième relance de facture est annulée plutôt que tracée. En simulation ou pour un service jamais provisionné, rien n'est appelé : la base reste la seule trace, comme avant.
+
+**Ce que cette section ne prouve pas.** (1) Le chemin complet « API d'administration → helper → site » n'a pas été exercé de bout en bout par un run réel : le canari appelle le helper directement, et l'ordre système → base est établi par les tests PHP (`ServiceStateTest`, `ProvisioningGatewayTest`) et par un contrat statique, verts sur `sae-server` mais pas par une commande HTTP réelle. (2) Le `403` dépend de l'existence du répertoire de refus : créé par le helper, il peut être supprimé à la main ; le message d'échec le nomme, mais rien ne l'empêche. (3) Le certificat est auto-signé : le `403` est authentique, la confiance du navigateur ne l'est pas (écart documenté au §4.15). (4) Une seule machine et une seule version d'Apache ont été éprouvées. (5) Le rétablissement n'est pas self-service : le client ne peut pas lever sa propre suspension, seul l'exploitant ou le paiement le fait.
+
 ### 4.16 Cybersécurité — analyse, corrections et risques résiduels
 
 Ce chapitre rassemble les risques de sécurité relevés dans le code, les audits et les rapports d’exploitation. Chaque cas suit **STAR** : **S**ituation (faille ou risque observé), **T**âche (propriété de sécurité visée), **A**ction (protection/correction et fichiers concernés), **R**ésultat (preuve disponible et statut). « Corrigé dans le code » ne signifie pas « absence de vulnérabilité »; un test écrit, une exécution rapportée et une vérification de production sont des niveaux de preuve distincts. Aucun test d’intrusion exhaustif ni certification OWASP n’est revendiqué.
@@ -2556,6 +2618,63 @@ confirmation             : (True, "quotactl : 51200 / 51200 relus par le noyau p
                                   (limite demandée 51200 blocs de 1 Kio)")
 ```
 
+
+### F.2 Transcriptions de l'étude de cas PROV-62 (suspension)
+
+Sorties conservées telles quelles pour la section 4.15.6 (les ellipses signalent une coupure, jamais une réécriture).
+
+Premier run réel après implémentation du vhost de refus — la preuve refuse la suspension :
+
+```text
+REFUSED/FAILED SAFELY: helper rejected/failed a live canary (exit 1); stderr: The vhost of
+canari17-1626-host.dataminer.sae.fr answered 404 instead of 403: the suspension could not be proven.;
+stdout withheld (credentials)
+```
+
+Après correction, le helper installé n'étant pas encore à jour, la suite sûre refuse de provisionner quoi que ce soit :
+
+```text
+1 contrôle(s) en échec :
+  - helper installé obsolète : sudo python3 -m sae_provision.setup_server.cli --install-customer-provisioner-only
+
+Aucune ressource n'a été créée. Corrige les points ci-dessus puis relance ce script.
+```
+
+Canari repassé après réinstallation du helper (identifiants `9096/7022`, label `canari18-1635`, commit `67f95ed`) — quinze `PASS`, dont les deux lignes de la suspension :
+
+```text
+PASS: live hosting canary (account, quota applied, vhost, DNS, HTTP→HTTPS and HTTPS verified)
+PASS: live tenant SFTP login (chrooted /public listed with the initial password)
+PASS: live hosting suspension (HTTPS refused in 403 with a reason, SFTP access closed)
+PASS: live hosting reactivation (site and SFTP access restored)
+PASS: live client backup space (reserved outside the web root, dedicated read-only account, quota applied, six-month retention)
+PASS: live client backup read (SFTP as the backup account lists the dated snapshot)
+PASS: live mailbox quota refuses the overflow (1 MiB accepted, 60 MiB cut short)
+LIVE CANARIES COMPLETED. Resources remain on the disposable VM; revert its snapshot to clean up.
+```
+
+Les deux tests PHP fautifs, avant correction (sortie de `./test_all.sh` sur `sae-server`) :
+
+```text
+[provisioning] helper failed (exit 1): System provisioning is disabled in the root-owned config.
+PHP Warning:  Undefined variable $status in /home/sae/S303/projet/back/tests/ServiceStateTest.php on line 48
+▶ ProvisioningGatewayTest
+[❌ FAILURES] 7/8 tests passés
+  - ProvisioningGatewayTest — FAIL: suspension rejection reason; received: Le provisionnement local a échoué;
+    les ressources restent en attente. (cherché: bloquée tant que le paiement est simulé)
+```
+
+La même suite après correction (les deux défauts étaient dans les tests, pas dans le code applicatif) :
+
+```text
+▶ ProvisioningGatewayTest
+[✅ SUCCESS] 8/8 tests passés
+▶ ServiceStateTest
+[✅ SUCCESS] 6/6 tests passés
+Passés : 394 | Échoués : 0 | Total : 394
+Étapes exécutées : 5
+Étapes en échec : 0
+```
 
 ## Annexe G — index des documents du projet
 

@@ -219,9 +219,14 @@ COMPLETED`):
 ```
 PASS: live hosting suspension (HTTPS refused in 403 with a reason, SFTP access closed)
 PASS: live hosting reactivation (site and SFTP access restored)
-``` Backup accounts
-stay open on purpose: the client keeps reading its archives, the suspension covers
-the hosting service itself.
+```
+
+The whole case — the gap (a status column that suspended nothing), the fixes that
+were rejected, the `404` and its cause, the two faulty PHP tests, the final proof —
+is written up in §4.15.6 of the report, with the raw outputs in annexe F.2.
+
+Backup accounts stay open on purpose: the client keeps reading its archives, the
+suspension covers the hosting service itself.
 
 The helper does not announce either state on the strength of a rewritten file: it
 then queries the vhost (`curl --resolve <name>:443:<lab address> --cacert <tenant
