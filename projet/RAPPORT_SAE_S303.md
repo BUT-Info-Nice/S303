@@ -1485,6 +1485,26 @@ Les tests de l'API et les requêtes réseau sont lancés depuis le script. Pour 
 
 Le générateur produit un sous-dossier horodaté de rôle et un Markdown de preuves. Les captures de la présente édition ont été fournies comme douze PNG séparés; elles sont conservées dans `tests-manuels/preuves-terminal/2026-12-24_server/`. Les sorties ne doivent pas être modifiées pour cacher un échec; seules la lisibilité et la présentation ont été uniformisées.
 
+**Lancement d'un canari réel : une seule commande.** Le chemin manuel — exporter sept variables, activer la politique, lancer `--live`, la remettre au repos — a coûté trois runs sur quatre le 26/12/2026, et pas sur le code testé. `lancer-canari.sh` fait ces gestes dans l'ordre et les défait à la sortie :
+
+```bash
+# contrôle des préconditions, sans root, sans rien créer
+bash projet/tests-manuels/lancer-canari.sh 9097 7023 canari20-verif --verifier
+
+# canari réel (instantané de la VM jetable requis)
+sudo bash projet/tests-manuels/lancer-canari.sh 9097 7023 canari20-$(date +%H%M) --snapshot-confirme
+```
+
+| Ce que le lanceur empêche | Constat du 26/12/2026 |
+|---|---|
+| Deux identifiants déjà utilisés | refus avant toute écriture si `tenants/<compte>`, l'espace de sauvegarde, le vhost, le marqueur de label ou l'un des deux comptes existent déjà |
+| Politique laissée au repos | `1 contrôle(s) en échec : policy: AssertionError: policy must be enabled for the canary` — deux fois, parce que la remise au repos de la fin du run précédent n'était pas suivie d'une réactivation |
+| Politique laissée activée | remise au repos par un `trap` de sortie, y compris quand le canari échoue ; `--garder-active` conserve l'état pour un diagnostic |
+| Contrôle de la politique illisible | `FAILED: PermissionError` : `root_config()` faisait `stat()` sur `/etc/sae/customer-provisioning.json` depuis le compte `sae`, alors que `/etc/sae` est en `0700`. Le contrôle passe par `sudo stat` et nomme le propriétaire ou le mode fautif |
+| Échec inattendu muet | l'handler imprime `fichier:ligne`, la fonction et le message : `FAILED at test-provisioning-live.py:481 in root_config: PermissionError: …` |
+
+À la sortie, le lanceur affiche la commande de nettoyage des ressources qu'il laisse en place pour inspection. Les variables d'environnement documentées plus haut restent utiles pour reproduire un run à la main ; elles ne sont plus le chemin prescrit.
+
 #### 4.15.5 Étude de cas — PROV-50 : un quota appliqué que personne ne savait lire
 
 Le cas **PROV-50** (« espace de sauvegarde réservé avec le quota de l'offre ») a occupé quatre runs de canari et onze corrections successives. Il est détaillé ici parce qu'il est le plus instructif du projet : le défaut n'était pas dans le système, il était dans la manière de l'observer. Trois fois de suite, l'outillage a refusé un service qui fonctionnait : le défaut était dans la mesure, pas dans le système.

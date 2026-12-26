@@ -550,11 +550,16 @@ kinds remain real system provisioning when the global `enabled` opt-in is on.
 
 ## One command, with the guards in the right order
 
-Three attempts were lost on 26/12/2026 not to the code under test but to the
+Attempts were lost on 26/12/2026 not to the code under test but to the
 packaging: the policy left enabled, the suite re-run without `--live`, the
-confirmation token truncated when copied. `lancer-canari.sh` performs those
-checks once, in order, and puts the policy back at rest on exit (even on
-failure):
+confirmation token truncated when copied, then — after a cleanup put the policy
+back at rest — two refusals `policy must be enabled for the canary`, and one
+bare `FAILED: PermissionError` (an unprivileged `stat()` on the root-only policy,
+fixed by reading it with `sudo stat`). `lancer-canari.sh` performs those checks
+once, in order, and puts the policy back at rest on exit (even on failure).
+
+This launcher is the prescribed path for a live run; the exported variables
+shown further down are only what it sets, for hand diagnosis.
 
 ```bash
 # validation only, no root, touches nothing
@@ -591,6 +596,14 @@ snapshot):
 
 ```bash
 cd ~/S303
+# prescribed path: activates the policy, runs the canaries, puts it back at rest
+sudo bash projet/tests-manuels/lancer-canari.sh 9081 7007 canari-unique --snapshot-confirme
+```
+
+What the launcher exports, if you need to reproduce a run by hand (diagnosis only —
+the policy must then be activated and deactivated yourself):
+
+```bash
 sudo -v  # cache sudo authorization; the test itself uses sudo -n
 export SAE_RUN_REAL_PROVISIONING=YES
 export SAE_LIVE_CONFIRM=I_CONFIRM_REAL_PROVISIONING_ON_DISPOSABLE_VBOX
