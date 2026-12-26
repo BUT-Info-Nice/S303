@@ -18,7 +18,7 @@ usage() {
   cat <<'EOF'
 Usage: ./deploy.sh [--pull] [--dry-run] [--seed-sql]
 
-  --pull      Récupère d'abord arena/4e26e35f-s303 avec git pull --ff-only.
+  --pull      Récupère d'abord la branche courante avec git pull --ff-only.
   --dry-run   Affiche les copies rsync sans rien écrire.
   --seed-sql  Applique le schéma puis les données de démo du compte client à datamining.
 
@@ -48,8 +48,9 @@ if ((DO_PULL)); then
     printf '[ERREUR] La checkout contient des changements locaux; vérifie-les avant --pull.\n' >&2
     exit 1
   fi
-  printf '[DEPLOY] Mise à jour de la branche arena/4e26e35f-s303...\n'
-  git -C "$ROOT" pull --ff-only origin arena/4e26e35f-s303
+  BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+  printf '[DEPLOY] Mise à jour de la branche %s (celle du dossier)...\n' "$BRANCH" >&2
+  git -C "$ROOT" pull --ff-only origin "$BRANCH"
 fi
 
 for path in "$FRONT_SOURCE" "$BACK_SOURCE"; do
