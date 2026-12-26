@@ -632,7 +632,37 @@ VBoxManage unregistervm "sonde-vtx" --delete      # après le test
 | Résultat | Conclusion | Suite |
 | --- | --- | --- |
 | `rc=0` (VM sans disque, elle reste sur « no bootable medium ») | VT-x fonctionne pour une VM vierge | comparer la configuration de `sae-client` : `showvminfo --machinereadable` |
-| même erreur | la panne est au niveau de la machine | `uname -r`, `mokutil --sb-state`, `/sys/kernel/security/lockdown`, version de VirtualBox |
+| même erreur | la panne est au niveau de la machine | vérifier d'abord que KVM n'est pas revenu (ci-dessous), puis `uname -r`, `mokutil --sb-state`, `/sys/kernel/security/lockdown` |
+
+Le cas « même erreur » a une explication fréquente : le noyau **recharge
+`kvm_intel` à la demande**, dès qu'un processus ouvre `/dev/kvm`. `libvirtd`
+le fait à chaque démarrage pour sonder les capacités de l'hôte — y compris
+lorsqu'il est relancé par activation socket — et certains outils graphiques
+aussi. Un `lsmod` vide ne vaut donc que pour l'instant où il est lu ; si le
+démarrage de la VM suit quelques minutes plus tard, KVM a pu revenir entre les
+deux. La vérification doit être **adjacente** au démarrage :
+
+```bash
+lsmod | grep '^kvm' && echo "kvm présent" || echo "kvm absent"
+VBoxManage startvm "sonde-vtx" --type headless ; echo "rc=$?"
+```
+
+Pour sortir de cette course :
+
+```bash
+sudo systemctl mask --now libvirtd.socket libvirtd-ro.socket \
+  libvirtd-admin.socket libvirtd.service
+sudo pkill -x libvirtd
+lsmod | grep '^kvm'                 # sinon : sudo modprobe -r kvm_intel kvm
+```
+
+Et pour nommer celui qui recharge, plutôt que le supposer :
+
+```bash
+journalctl -b -k | grep -i kvm | tail -20
+pgrep -af 'libvirtd|qemu|virt-manager'
+systemctl list-units --state=running | grep -i virt
+```
 
 Dans le premier cas, les champs à comparer entre les deux VM sont
 `HWVirtExProperty`, `paravirtprovider`, `nested-hw-virt`, `cpus`, `firmware` et
