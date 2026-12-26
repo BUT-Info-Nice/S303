@@ -327,7 +327,10 @@ deux suites. La preuve système reste le canari labo ci-dessus, à coller dans
 **Diagnostic en une passe.** `sudo bash projet/tests-manuels/test-vbox-safe.sh` (lecture seule, aucune
 ressource créée) imprime les faits — adresses, routes, états des services, écoutes, politique — puis
 chaque contrôle avec sa valeur attendue, les préconditions du canari en `INFO`, et la liste des échecs ;
-il ne s'arrête plus au premier. **Identité de labo.** Le helper en mode test n'exige plus l'adresse figée `192.168.56.50` : il accepte
+il ne s'arrête plus au premier. **Profil de labo.** `SAE_LAB_MODE=disposable` (défaut) exige l'hôte jetable confiné ; `SAE_LAB_MODE=shared`
+avec `SAE_LAB_SHARED_ACK=YES` conserve toutes les gardes de provisioning, l'adresse de labo, la réponse DNS
+et la page d'épreuve, et se contente de **rapporter** les écarts d'environnement préexistants (services
+activés au boot, écoutes hors boucle locale/labo). **Identité de labo.** Le helper en mode test n'exige plus l'adresse figée `192.168.56.50` : il accepte
 toute adresse **non publique** (privée, partagée `100.64.0.0/10` ou bouclage) portée par la politique root,
 et refuse une adresse publique. `test-vbox-safe.sh` cherche l'interface qui porte réellement l'adresse
 (`SAE_LAB_IP`, `SAE_LAB_IF` pour forcer un nom de carte, `SAE_LAB_ALLOW_NAT_FREE=1` pour un labo sans NAT

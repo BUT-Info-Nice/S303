@@ -9,6 +9,12 @@ layout (192.168.56.10 / dataminer.sae.fr, or 100.64.0.4 on Headscale) and can be
 lab host with SAE_LAB_IP / SAE_LAB_ZONE; the address must be configured on a local
 interface, otherwise the suite refuses before any provisioning. The exact NAT
 route of the vbox is only required when SAE_LAB_ALLOW_NAT_FREE is not "1".
+
+On a host that also serves other things (site, mail, Docker), set
+SAE_LAB_MODE=shared with SAE_LAB_SHARED_ACK=YES: pre-existing listeners outside
+loopback/lab address are then reported instead of blocking, while the helper
+guards, the lab address, the local DNS answer and the marker page stay
+mandatory.
 """
 from __future__ import annotations
 
@@ -199,6 +205,11 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
 
     listeners = require_command_ok(["ss", "-H", "-lntup"], "cannot inspect listening sockets")
     addresses = [line.split()[4] for line in listeners.splitlines() if len(line.split()) >= 5]
+    shared_lab = os.environ.get("SAE_LAB_MODE") == "shared"
+    if shared_lab:
+        require(os.environ.get("SAE_LAB_SHARED_ACK") == "YES",
+                "SAE_LAB_MODE=shared requires SAE_LAB_SHARED_ACK=YES")
+    outside: list[str] = []
     for port, allowed in {
         "53": {"127.0.0.1:53", f"{LAB_IP}:53"},
         "80": {f"{LAB_IP}:80"},
@@ -207,8 +218,14 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         "993": {"127.0.0.1:993", f"{LAB_IP}:993"},
     }.items():
         for address in addresses:
-            if address.endswith(f":{port}"):
-                require(address in allowed, f"service port {port} is listening outside loopback/host-only")
+            if address.endswith(f":{port}") and address not in allowed:
+                if shared_lab:
+                    outside.append(f"{port}/{address}")
+                else:
+                    require(False, f"service port {port} is listening outside loopback/host-only")
+    if outside:
+        print("INFO: écoutes hors boucle locale et adresse de labo, préexistantes sur cet hôte "
+              "partagé et laissées en l'état : " + ", ".join(sorted(set(outside))))
 
     host_user = f"saec{client_id}s{service_id}"
     mailbox_user = f"{host_user}m1"

@@ -12,6 +12,31 @@ SUDOERS=/etc/sudoers.d/sae-provision-customer
 # (par exemple 100.64.0.4 sur Headscale) ; SAE_LAB_ALLOW_NAT_FREE=1 retire
 # l'exigence de la route NAT 10.0.2.2 propre à VirtualBox.
 HOSTONLY_IP=${SAE_LAB_IP:-192.168.56.10}
+# Profil du labo. `disposable` (défaut) : hôte jetable, services démarrés à la
+# main et non activés au boot, écoutes strictement confinées à la boucle locale
+# et à l'adresse de labo. `shared` : hôte qui rend aussi d'autres services
+# (site, mail, Docker). Les invariants d'environnement préexistants y sont
+# seulement RAPPORTÉS (INFO) ; les gardes de provisioning, l'adresse de labo,
+# le DNS et la page d'épreuve restent bloquants. Opt-in explicite obligatoire.
+LAB_MODE=${SAE_LAB_MODE:-disposable}
+case "$LAB_MODE" in
+    disposable) ;;
+    shared)
+        [[ ${SAE_LAB_SHARED_ACK:-NO} == "YES" ]] \
+            || { printf 'SAE_LAB_MODE=shared exige SAE_LAB_SHARED_ACK=YES (hôte partagé assumé).\n' >&2; exit 2; }
+        ;;
+    *) printf 'SAE_LAB_MODE invalide : %s (disposable|shared).\n' "$LAB_MODE" >&2; exit 2 ;;
+esac
+
+# Un invariant d'environnement préexistant : bloquant sur hôte jetable, informatif
+# sur hôte partagé. Les gardes de provisioning n'utilisent jamais cette fonction.
+env_check() {
+    if [[ $LAB_MODE == disposable ]]; then
+        fail "$1"
+    else
+        info "$1 (hôte partagé : préexistant, non modifié par le canari)"
+    fi
+}
 HOSTONLY_RE=${HOSTONLY_IP//./\\\\.}
 
 FAILURES=()
@@ -56,10 +81,20 @@ p = sys.argv[1]
 st = os.stat(p)
 assert st.st_uid == 0, "policy is not root-owned"
 assert stat.S_IMODE(st.st_mode) == 0o600, "policy mode is not 0600"
-assert json.load(open(p, encoding="utf-8")).get("enabled") is False, "provisioning must remain disabled"
+data = json.load(open(p, encoding="utf-8"))
+canary_ready = data.get("test_mode") is True and data.get("test_database_name") == "sae_prov_test"
+if os.environ.get("SAE_LAB_ALLOW_ENABLED_POLICY") == "1":
+    assert data.get("enabled") is True, "policy must be enabled for the canary"
+    assert canary_ready, "an enabled policy must be in test mode with database sae_prov_test"
+else:
+    assert data.get("enabled") is False, "provisioning must remain disabled"
 PY
 ); then
-    pass "root-owned policy mode 0600, enabled=False"
+    if [[ ${SAE_LAB_ALLOW_ENABLED_POLICY:-0} == "1" ]]; then
+        pass "root-owned policy mode 0600, enabled=True en mode test (sae_prov_test)"
+    else
+        pass "root-owned policy mode 0600, enabled=False"
+    fi
 else
     fail "policy: $(tail -n 1 <<<"$output")"
 fi
@@ -95,9 +130,16 @@ run_reject() {
 run_reject "unsupported kind rejected" \
   "Resource type is not supported by the local lab provider." \
   '{"version":1,"kind":"shell","client_id":2147483,"service_id":2147483,"quota_mb":0,"local_name":""}'
-run_reject "valid hosting request blocked by disabled policy" \
-  "System provisioning is disabled in the root-owned config." \
-  '{"version":1,"kind":"hosting","client_id":2147483,"service_id":2147483,"quota_mb":0,"local_name":"test-non-cree"}'
+if [[ ${SAE_LAB_ALLOW_ENABLED_POLICY:-0} == "1" ]]; then
+    # Politique activée pour le canari : cette charge valide PROVISIONNERAIT, on ne
+    # l'envoie pas. Les quatre charges invalides restent refusées avant toute
+    # action système.
+    info "politique activée en mode test : charge « politique désactivée » non exécutée (elle provisionnerait)"
+else
+    run_reject "valid hosting request blocked by disabled policy" \
+      "System provisioning is disabled in the root-owned config." \
+      '{"version":1,"kind":"hosting","client_id":2147483,"service_id":2147483,"quota_mb":0,"local_name":"test-non-cree"}'
+fi
 run_reject "invalid client id rejected" \
   "Invalid client id." \
   '{"version":1,"kind":"hosting","client_id":0,"service_id":2147483,"quota_mb":0,"local_name":"test-non-cree"}'
@@ -124,7 +166,7 @@ HOSTONLY_IF=${SAE_LAB_IF:-$(ip -4 -o addr show \
     | awk -v ip="$HOSTONLY_IP" '$4 ~ ("^" ip "/") {print $2; exit}')}
 if [[ -z $HOSTONLY_IF ]]; then
     fail "host-only IP $HOSTONLY_IP is not configured on any interface (ip -4 -o addr show; SAE_LAB_IP/SAE_LAB_IF)"
-elif ip -4 -o addr show dev "$HOSTONLY_IF" | grep -q "inet $HOSTONLY_RE/"; then
+elif ip -4 -o addr show dev "$HOSTONLY_IF" | grep -qF "inet $HOSTONLY_IP/"; then
     pass "adresse de labo $HOSTONLY_IP portée par $HOSTONLY_IF"
 else
     fail "host-only IP $HOSTONLY_IP is not configured on $HOSTONLY_IF (ip -4 -o addr show)"
@@ -147,9 +189,9 @@ service_state() {
     active=$(systemctl is-active "$service" 2>/dev/null || true)
     enabled=$(systemctl is-enabled "$service" 2>/dev/null || true)
     if [[ "$active" != "$want_active" ]]; then
-        fail "$service is '$active' (attendu '$want_active')"
+        env_check "$service is '$active' (attendu '$want_active')"
     elif [[ "$enabled" != "$want_enabled" ]]; then
-        fail "$service est '$enabled' au démarrage (attendu '$want_enabled')"
+        env_check "$service est '$enabled' au démarrage (attendu '$want_enabled')"
     else
         pass "$service actif=$active, au démarrage=$enabled"
     fi
@@ -160,26 +202,48 @@ service_state apache2 active disabled
 service_state postfix inactive disabled
 service_state dovecot inactive disabled
 
-listeners=$(as_root ss -H -lntup 2>/dev/null || true)
+# SAE_LAB_SS_FILE permet de rejouer une table d'écoutes capturée (tests du script).
+if [[ -n ${SAE_LAB_SS_FILE:-} ]]; then
+    listeners=$(cat "$SAE_LAB_SS_FILE")
+else
+    listeners=$(as_root ss -H -lntup 2>/dev/null || true)
+fi
+
+# L'adresse de labo est servie si le port est ouvert explicitement dessus ou sur
+# un joker (0.0.0.0/*/[::] couvre l'adresse).
+listens_on_lab_address() {
+    local port="$1"
+    grep -qF "$HOSTONLY_IP:$port" <<<"$listeners" && return 0
+    grep -Eq "(^|[[:space:]])(0\.0\.0\.0|\*|\[::\]):$port([[:space:]]|\$)" <<<"$listeners"
+}
+
 if grep -q '127\.0\.0\.1:53' <<<"$listeners"; then
     pass "BIND écoute sur la boucle locale"
 else
     fail "BIND loopback listener missing"
 fi
-if grep -q "$HOSTONLY_RE:53" <<<"$listeners"; then
-    pass "BIND écoute sur $HOSTONLY_IP"
+if listens_on_lab_address 53; then
+    pass "DNS joignable sur $HOSTONLY_IP:53"
 else
-    fail "BIND host-only listener missing"
+    fail "DNS not reachable on $HOSTONLY_IP:53"
 fi
-if grep -q "$HOSTONLY_RE:80" <<<"$listeners"; then
-    pass "Apache écoute sur $HOSTONLY_IP"
+if listens_on_lab_address 80; then
+    pass "HTTP joignable sur $HOSTONLY_IP:80"
 else
-    fail "Apache host-only listener missing"
+    fail "HTTP not reachable on $HOSTONLY_IP:80"
 fi
-if grep -Eq '(^|[[:space:]])(0\.0\.0\.0|\*|10\.0\.2\.15|\[::\]):(53|80)([[:space:]]|$)' <<<"$listeners"; then
-    fail "DNS/HTTP listener found on wildcard or NAT address"
+
+offenders=$(grep -Eo '([0-9.]+|\*|\[::\]):(53|80)([[:space:]]|$)' <<<"$listeners" \
+    | grep -Eo '([0-9.]+|\*|\[::\]):(53|80)' \
+    | grep -vE '^(127\.0\.0\.1|'"${HOSTONLY_IP//./\\.}"'):(53|80)$' | sort -u || true)
+if [[ -n $offenders ]]; then
+    if [[ $LAB_MODE == shared ]]; then
+        info "écoutes DNS/HTTP hors boucle locale et adresse de labo, préexistantes et laissées en l'état : $(tr '\n' ' ' <<<"$offenders")"
+    else
+        fail "DNS/HTTP listener outside loopback/lab address: $(tr '\n' ' ' <<<"$offenders")"
+    fi
 else
-    pass "DNS/HTTP listeners confined to loopback and host-only"
+    pass "DNS/HTTP listeners confined to loopback and lab address"
 fi
 
 answer=$(dig +short +time=2 +tries=1 @"$HOSTONLY_IP" dataminer.sae.fr A 2>/dev/null | tail -n 1 || true)

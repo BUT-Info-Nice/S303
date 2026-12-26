@@ -51,6 +51,25 @@ filesystem quota and temporary HTTP marker, one MariaDB login scoped to
 quota. These are real resources; the script refuses to overwrite matching
 accounts, names, paths, or saved secrets.
 
+## Lab profiles: `disposable` (default) or `shared`
+
+The safe script assumes a **disposable** lab host: BIND and Apache started by
+hand and not enabled at boot, mail stopped, `53`/`80` confined to loopback and
+the lab address. On a host that also serves the site, mail and Docker, that
+envreality is false, so the checks would fail on legitimate services.
+
+`SAE_LAB_MODE=shared` (with the explicit `SAE_LAB_SHARED_ACK=YES`) keeps every
+provisioning guard — helper, policy, sudoers, `visudo`, the fail-closed payloads,
+the lab address, the local DNS answer and the marker page — and only **reports**
+the pre-existing outliers (service boot states, listeners outside loopback/lab
+address). Nothing is started, stopped or reconfigured by the script.
+
+Because the canary needs an enabled policy, `SAE_LAB_ALLOW_ENABLED_POLICY=1`
+switches the policy check from “`enabled: false`” to “`enabled: true` **and**
+`test_mode: true` **and** `test_database_name: "sae_prov_test"`”, and skips the
+“valid request blocked by disabled policy” payload, which would really
+provision. `test-provisioning-all.py --live` sets it for the safe step only.
+
 ## Preconditions
 
 The helper policy is installed disabled by default (`--install-customer-provisioner-only`);
