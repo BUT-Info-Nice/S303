@@ -27,6 +27,8 @@ from .runner import VMCommandError, log, run
 from .virtualbox import setup_host_network
 
 MODULES = ("vboxdrv", "vboxnetflt", "vboxnetadp")
+KVM_MODULES = ("kvm_intel", "kvm_amd", "kvm")
+BLACKLIST_PATH = Path("/etc/modprobe.d/blacklist-kvm.conf")
 OPTIONAL = ("vboxpci",)
 # L'ordre de déchargement va du plus dépendant au moins dépendant.
 UNLOAD_ORDER = ("vboxnetadp", "vboxnetflt", "vboxpci", "vboxdrv")
@@ -62,8 +64,41 @@ def loaded_modules(modules_file: Path | None = None) -> set[str]:
     return {line.split()[0] for line in text.splitlines() if line.strip()}
 
 
+def release_kvm(runner: Callable[..., object] = run,
+                modules_file: Path | None = None) -> list[str]:
+    """Décharge les modules kvm, qui tiennent VT-x tant qu'ils sont chargés.
+
+    L'ordre va de `kvm_intel`/`kvm_amd` vers `kvm` : ce dernier est référencé par
+    les deux premiers et refuse de partir avant eux.
+    """
+    for module in KVM_MODULES:
+        runner(["modprobe", "-r", module], check=False, capture=True)
+    still = sorted(loaded_modules(modules_file) & set(KVM_MODULES))
+    if still:
+        raise VMCommandError(
+            "kvm est encore chargé (" + ", ".join(still) + ") : un processus l'utilise. "
+            "Voir « sudo fuser -v /dev/kvm », « pgrep -af 'libvirtd|qemu' », puis "
+            "« sudo systemctl mask --now libvirtd.socket libvirtd.service »."
+        )
+    return ["modules kvm déchargés (VT-x rendu à VirtualBox)"]
+
+
+def blacklist_kvm(runner: Callable[..., object] = run,
+                  path: Path | None = None) -> list[str]:
+    """Écrit la liste noire et reconstruit l'initramfs ; effet au redémarrage."""
+    target = BLACKLIST_PATH if path is None else Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("# VirtualBox tient VT-x : KVM ne doit pas le reprendre.\n"
+                      + "".join(f"blacklist {module}\n" for module in KVM_MODULES),
+                      encoding="utf-8")
+    runner(["update-initramfs", "-u"], check=False, capture=True)
+    return [f"liste noire écrite dans {target} (effectif après redémarrage)"]
+
+
 def repair(settings: VMSettings, *, runner: Callable[..., object] = run,
-           modules_file: Path | None = None, require_root: bool = True) -> list[str]:
+           modules_file: Path | None = None, require_root: bool = True,
+           unload_kvm: bool = False, blacklist: bool = False,
+           blacklist_path: Path | None = None) -> list[str]:
     """Recharge les modules VirtualBox et recrée le réseau host-only.
 
     Rend la liste des étapes effectuées, dans l'ordre, pour que l'appelant puisse
@@ -84,6 +119,10 @@ def repair(settings: VMSettings, *, runner: Callable[..., object] = run,
         )
 
     steps: list[str] = []
+    if unload_kvm:
+        steps.extend(release_kvm(runner, modules_file))
+    if blacklist:
+        steps.extend(blacklist_kvm(runner, blacklist_path))
     for command in unload_commands():
         runner(command, check=False, capture=True)
     steps.append("modules VirtualBox déchargés (" + ", ".join(UNLOAD_ORDER) + ")")

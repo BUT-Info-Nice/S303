@@ -62,6 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true",
         help="Afficher les étapes sans décharger ni recharger de module",
     )
+    repair_command.add_argument(
+        "--unload-kvm", action="store_true",
+        help="Décharger aussi kvm_intel/kvm_amd, qui tiennent VT-x (l'autre cause du même message)",
+    )
+    repair_command.add_argument(
+        "--blacklist-kvm", action="store_true",
+        help="Écrire /etc/modprobe.d/blacklist-kvm.conf (effectif au prochain redémarrage)",
+    )
 
     doctor = commands.add_parser("doctor", help="Vérifier les prérequis de l’hôte, sans rien installer")
     doctor.add_argument("--backend", choices=("virtualbox", "qemu"), default="virtualbox")
@@ -104,12 +112,17 @@ def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
     return 0
 
 
-def print_repair(*, dry_run: bool = False) -> int:
+def print_repair(*, dry_run: bool = False, unload_kvm: bool = False,
+                 blacklist: bool = False) -> int:
     """Remise en état : le message d'erreur de VirtualBox ne dit pas laquelle des deux causes."""
     settings = VMSettings.from_env()
     if dry_run:
         print("Réparation VirtualBox — étapes prévues :")
         print("  1. vérifier qu'aucune VM ne tourne (sinon : arrêt)")
+        if unload_kvm:
+            print("  1b. décharger kvm_intel, kvm_amd, kvm (VT-x rendu à VirtualBox)")
+        if blacklist:
+            print("  1c. écrire /etc/modprobe.d/blacklist-kvm.conf (redémarrage requis)")
         print("  2. décharger vboxnetadp, vboxnetflt, vboxpci, vboxdrv")
         print("  3. recharger avec -a : " + ", ".join(MODULES))
         print("  4. vérifier leur présence dans /proc/modules")
@@ -118,7 +131,7 @@ def print_repair(*, dry_run: bool = False) -> int:
         print("\nRien n'a été modifié.")
         return 0
     try:
-        steps = repair(settings)
+        steps = repair(settings, unload_kvm=unload_kvm, blacklist=blacklist)
     except FileNotFoundError:
         print("ERREUR : VBoxManage introuvable. Cette commande doit tourner sur l'hôte "
               "des VM (la machine qui exécute VirtualBox), pas dans sae-server ni dans "
@@ -143,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
             return print_status(ssh_check=args.ssh_check, kvm_check=not args.no_kvm_check)
 
         if args.command == "repair":
-            return print_repair(dry_run=args.dry_run)
+            return print_repair(dry_run=args.dry_run, unload_kvm=args.unload_kvm,
+                                blacklist=args.blacklist_kvm)
 
         if args.command == "doctor":
             cert = args.ca_cert.resolve() if args.ca_cert else None

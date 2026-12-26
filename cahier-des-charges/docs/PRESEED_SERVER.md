@@ -720,6 +720,17 @@ sudo python3 -m sae_vm repair          # recharge vboxdrv et recrée vboxnet0
 VBoxManage startvm "sae-client" --type gui
 ```
 
+La même commande traite l'autre cause quand elle est présente — un module `kvm`
+chargé (`lsmod | grep -E '^kvm'` non vide) :
+
+```bash
+sudo python3 -m sae_vm repair --unload-kvm      # décharge kvm_intel/kvm, puis vboxdrv
+sudo python3 -m sae_vm repair --blacklist-kvm   # écrit la liste noire (au redémarrage)
+```
+
+`--unload-kvm` échoue en nommant `kvm` s'il reste utilisé : la sortie indique alors
+`fuser -v /dev/kvm` et le masquage de `libvirtd`, qui le recharge à chaque démarrage.
+
 La commande refuse de s'exécuter si une VM tourne (le déchargement l'arrêterait),
 vérifie que les trois modules sont réellement revenus, et recrée `vboxnet0` en
 `192.168.56.1/24` puis le monte. Elle ne touche **pas** aux modules `kvm` : savoir

@@ -17,9 +17,12 @@ from unittest.mock import patch
 
 from sae_vm.config import VMSettings
 from sae_vm.repair import (
+    KVM_MODULES,
     MODULES,
+    blacklist_kvm,
     load_command,
     loaded_modules,
+    release_kvm,
     repair,
     running_vms,
     unload_commands,
@@ -55,6 +58,48 @@ class RunningVmTests(unittest.TestCase):
     def test_no_vm_means_an_empty_list(self):
         runner = lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr="")
         self.assertEqual(running_vms(runner), [])
+
+
+class KvmTests(unittest.TestCase):
+    def setUp(self):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".modules", delete=False)
+        handle.write(MODULES_FILE)
+        handle.close()
+        self.clean = Path(handle.name)
+
+    def tearDown(self):
+        self.clean.unlink(missing_ok=True)
+
+    def test_kvm_modules_are_unloaded_from_the_specific_to_the_generic(self):
+        calls = []
+        runner = lambda args, **k: calls.append(list(args)) or SimpleNamespace(returncode=0)
+        release_kvm(runner, self.clean)
+        self.assertEqual([call[-1] for call in calls], list(KVM_MODULES))
+
+    def test_a_kvm_module_that_stays_loaded_is_reported(self):
+        # Sortie réelle de l'hôte : kvm_intel 417792 0 / kvm 1409024 1 kvm_intel
+        handle = tempfile.NamedTemporaryFile("w", suffix=".modules", delete=False)
+        handle.write("kvm_intel 417792 0\nkvm 1409024 1 kvm_intel\n")
+        handle.close()
+        try:
+            runner = lambda args, **k: SimpleNamespace(returncode=1, stdout="", stderr="busy")
+            with self.assertRaises(VMCommandError) as raised:
+                release_kvm(runner, Path(handle.name))
+        finally:
+            Path(handle.name).unlink(missing_ok=True)
+        self.assertIn("kvm_intel", str(raised.exception))
+        self.assertIn("/dev/kvm", str(raised.exception))
+
+    def test_the_blacklist_file_names_the_three_modules(self):
+        calls = []
+        runner = lambda args, **k: calls.append(list(args)) or SimpleNamespace(returncode=0)
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "blacklist-kvm.conf"
+            blacklist_kvm(runner, target)
+            text = target.read_text(encoding="utf-8")
+        for module in KVM_MODULES:
+            self.assertIn(f"blacklist {module}", text)
+        self.assertIn(["update-initramfs", "-u"], calls)
 
 
 class RepairCommandTests(unittest.TestCase):
