@@ -137,6 +137,18 @@ class Provisionner
         ]);
         $service = $this->serviceModel->find($id);
 
+        if ($offre['type'] === 'base') {
+            // Une base cliente reçoit un identifiant unique, aligné sur le nom que crée
+            // réellement le provisionneur local (`sae_c<client>_s<service>`) : le service
+            // créé en simulation porte donc déjà le nom de la base qu'il représente.
+            $ressource['nom_base'] = 'sae_c' . $clientId . '_s' . $id;
+            $this->serviceModel->update((int) $id, [
+                'nom' => $this->nomService($offre, $ressource),
+                'ressource' => json_encode($ressource, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            $service = $this->serviceModel->find($id);
+        }
+
         if ($systemMode) {
             $zone = strtolower(trim((string) getenv('SAE_PROVISIONING_LOCAL_ZONE'), '.'));
             if (!$zone || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/', $zone)) {

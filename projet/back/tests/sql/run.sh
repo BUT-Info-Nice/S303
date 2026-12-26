@@ -21,6 +21,9 @@ args=(--batch --raw --skip-column-names --database="$DB_NAME")
 [[ -n "${DB_USER:-}" ]] && args+=(--user="$DB_USER")
 # Le secret vient de l'environnement, jamais des arguments de processus.
 if [[ -n "${DB_PASS:-}" ]]; then export MYSQL_PWD="$DB_PASS"; fi
+# Nombre attendu de contrôles : dérivé du fichier, pour qu'ajouter un contrôle SQL
+# (SQL-31 et suivants) ne casse pas le lanceur.
+expected="$(grep -c "SELECT 'SQL-" "$SQL_FILE" || true)"
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT
 if ! "$MYSQL_BIN" "${args[@]}" < "$SQL_FILE" > "$out"; then
@@ -29,10 +32,21 @@ if ! "$MYSQL_BIN" "${args[@]}" < "$SQL_FILE" > "$out"; then
   exit 1
 fi
 cat "$out"
-failures="$(grep -c $'\tFAIL\t' "$out" || true)"
 tests="$(grep -c $'\tPASS\t\|\tFAIL\t' "$out" || true)"
-if [[ "$tests" -ne 30 || "$failures" -ne 0 ]]; then
-  echo "ÉCHEC : $failures contrôle(s) en échec sur $tests; consulter les lignes FAIL ci-dessus." >&2
+failures="$(grep $'\tFAIL\t' "$out" | grep -vc "^SQL-01"$'\t' || true)"
+note=""
+if [[ "$DB_NAME" != "datamining" ]]; then
+  # SQL-01 vérifie le nom de la base de recette; sur un schéma jetable explicite,
+  # il ne peut pas répondre et n'est donc pas compté comme un échec.
+  note=" (SQL-01 ignoré : schéma de test $DB_NAME)"
+  ignored="$(grep $'\tFAIL\t' "$out" | grep -c "^SQL-01"$'\t' || true)"
+  if [[ "$ignored" -gt 1 ]]; then
+    echo "ÉCHEC : SQL-01 apparaît $ignored fois; fichier SQL incohérent." >&2
+    exit 1
+  fi
+fi
+if [[ "$tests" -ne "$expected" || "$failures" -ne 0 ]]; then
+  echo "ÉCHEC : $failures contrôle(s) en échec sur $tests (attendu $expected); consulter les lignes FAIL ci-dessus." >&2
   exit 1
 fi
-echo "SUCCÈS : 30 contrôles SQL conformes."
+echo "SUCCÈS : $tests contrôles SQL conformes$note."

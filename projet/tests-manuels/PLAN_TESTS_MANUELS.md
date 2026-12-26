@@ -353,7 +353,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ORD-04 | P0 | Quantités et totaux | Mettre deux fois `hw-s` au panier puis commander. | Total HT 10,00 € et TTC 12,00 € ; deux unités sont provisionnées ou la règle est explicitement documentée. |
 | ORD-05 | P0 | Provisionnement espace web | Commander `hw-s`. | Un service actif contient 10 Mo, 3 courriels et les ressources attendues. |
 | ORD-06 | P0 | Provisionnement serveur | Commander `sd-s`. | Le service contient CPU, RAM, stockage et accès root conformes à l’offre. |
-| ORD-07 | P0 | Provisionnement base de données | Commander `base`. | Un service de base actif est créé avec un identifiant unique. |
+| ORD-07 | P0 | Provisionnement base de données | Commander `base`. | Un service de base actif est créé avec un identifiant unique (`nom_base` = `sae_c<client>_s<service>`, aligné sur la base créée par le provisionneur local) ; le cas exécute en plus les contrôles SQL du dépôt (`projet/back/tests/sql/test_conformite.sql`) sur son schéma jetable, SQL-01 (nom de la base de recette) étant ignoré et signalé. |
 | ORD-08 | P0 | Provisionnement domaine | Commander `domaine` avec une extension. | Le service et l’enregistrement de domaine sont créés avec renouvellement annuel. |
 | ORD-09 | P1 | Provisionnement mailing | Commander `mail-lot` avec un lot. | Le service de mailing contient le lot demandé. |
 | ORD-10 | P0 | Commande multi-services | Ajouter espace, base, domaine et serveur, puis commander. | Tous les services sont créés sans intervention manuelle. |
@@ -617,6 +617,13 @@ python tests/browser/test_first_order_billing.py --self-check
 # option historique sans effet : facture détaillée + périodicité par ligne sont
 # déjà bloquantes (la commande reste valable, code de sortie identique)
 .venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo --strict
+
+# Contrôles SQL du dépôt (lecture seule) : 31 contrôles, nombre attendu déduit du fichier
+# sur la base de recette `datamining`
+DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='secret-de-test' projet/back/tests/sql/run.sh
+# sur un schéma jetable, autorisation explicite et SQL-01 (nom de base) ignoré
+DB_NAME=dm_verif ALLOW_NON_DATAMINING_TEST_DB=1 DB_USER=utilisateur DB_PASS='…' \
+    projet/back/tests/sql/run.sh
 
 # FACT ciblés, dont contrôle PDF/autorisation selon le scénario
 python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09

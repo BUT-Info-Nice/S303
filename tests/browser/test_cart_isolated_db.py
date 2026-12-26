@@ -29,7 +29,45 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "projet/back/config/database.sql"
 CONFIG = ROOT / "projet/back/config/config.php"
 PUBLIC = ROOT / "projet/back/public"
+SQL_CONFORMITE = ROOT / "projet/back/tests/sql/test_conformite.sql"
 PASSWORD_HASH = "$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy"  # sae2026
+# SQL-01 vérifie que la base interrogée s'appelle « datamining » : un schéma jetable
+# `dm_*` ne peut pas y répondre, ce contrôle est donc ignoré et signalé.
+SQL_CONTROLES_LIES_AU_NOM = {"SQL-01"}
+
+
+def parse_sql_controls(output: str) -> tuple[list[str], list[str]]:
+    """Lit la sortie du fichier SQL (id, contrôle, PASS/FAIL, détails, tabulés).
+
+    Retourne (contrôles conformes, contrôles en échec) sous forme de libellés
+    « SQL-NN — contrôle ».
+    """
+    passed: list[str] = []
+    failed: list[str] = []
+    for line in output.splitlines():
+        fields = line.split("\t")
+        if len(fields) < 3:
+            continue
+        identifier, label, result = fields[0].strip(), fields[1].strip(), fields[2].strip().upper()
+        if not re.fullmatch(r"SQL-\d+", identifier):
+            continue
+        entry = f"{identifier} — {label}"
+        if result == "PASS":
+            passed.append(entry)
+        elif result == "FAIL":
+            details = fields[3].strip() if len(fields) > 3 else ""
+            failed.append(f"{entry} ({details})" if details else entry)
+    return passed, failed
+
+
+def split_ignored_controls(failed: list[str]) -> tuple[list[str], list[str]]:
+    """Sépare les contrôles bloquants de ceux qui dépendent du nom de la base."""
+    blocking: list[str] = []
+    ignored: list[str] = []
+    for item in failed:
+        target = ignored if item.split(" ", 1)[0] in SQL_CONTROLES_LIES_AU_NOM else blocking
+        target.append(item)
+    return blocking, ignored
 
 
 class TestFailure(RuntimeError):
@@ -414,6 +452,43 @@ def main() -> int:
         if result.returncode:
             raise TestFailure("Requête de vérification SQL impossible: " + result.stderr.strip())
         return result.stdout.strip()
+
+    def verifier_conformite_sql(nom_base: str) -> None:
+        """Joue les contrôles SQL du dépôt sur le schéma jetable (ORD-07).
+
+        Le schéma est créé à partir de `config/database.sql` par le harnais : ces
+        contrôles prouvent que la base sur laquelle la commande s'appuie respecte
+        les invariants du projet. SQL-01 (nom de la base) est ignoré pour un schéma
+        jetable, et `SAE_SQL_CONFORMITE_SOFT=1` rend l'étape non bloquante.
+        """
+        if not SQL_CONFORMITE.is_file():
+            print(orange(f"ATTENTION ORD-07 — {SQL_CONFORMITE} absent; contrôles SQL non exécutés"))
+            return
+        result = sql("", stdin=SQL_CONFORMITE.read_text(encoding="utf-8"))
+        if result.returncode:
+            raise TestFailure(
+                "Contrôles SQL impossibles sur le schéma jetable: "
+                + (result.stderr.strip() or "erreur mysql")
+            )
+        passed, failed = parse_sql_controls(result.stdout)
+        failed, ignores = split_ignored_controls(failed)
+        resume = f"contrôles SQL : {len(passed)} conformes, {len(failed)} en échec"
+        if ignores:
+            resume += f", {len(ignores)} ignoré(s) (nom de base jetable)"
+        print("    " + resume + f"; base cliente sae « {nom_base} »")
+        if not failed:
+            return
+        for item in failed[:10]:
+            print("    - " + item)
+        if len(failed) > 10:
+            print(f"    … {len(failed) - 10} autre(s) contrôle(s) en échec")
+        if os.getenv("SAE_SQL_CONFORMITE_SOFT") == "1":
+            print(orange("ATTENTION ORD-07 — contrôles SQL en échec (SAE_SQL_CONFORMITE_SOFT=1)"))
+            return
+        raise TestFailure(
+            f"ORD-07 — {len(failed)} contrôle(s) SQL en échec sur le schéma jetable: "
+            + ", ".join(item.split(" ", 1)[0] for item in failed)
+        )
 
     def admin_request(path: str, payload: dict) -> tuple[int, dict]:
         body = json.dumps(payload).encode()
@@ -813,6 +888,8 @@ def main() -> int:
                 elif number == 7:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
                     ok=status==200 and services[0].get("statut")=="actif" and bool(r.get("nom_base"))
+                    if ok:
+                        verifier_conformite_sql(str(r.get("nom_base")))
                 elif number == 8:
                     r=services[0].get("ressource",{}); r=json.loads(r) if isinstance(r,str) else r
                     domain=scalar("SELECT CONCAT(nom,'|',extension,'|',statut,'|',renouvellement) FROM domaines WHERE client_id=(SELECT id FROM clients WHERE email='"+email_a+"')")
