@@ -55,6 +55,11 @@ def load_command() -> list[str]:
     return ["modprobe", "-a", *MODULES]
 
 
+def loaded_modules_reader(reader: Callable[[], set[str]] | None) -> Callable[[], set[str]]:
+    """Lecteur de /proc/modules, injectable pour les tests d'ordre."""
+    return loaded_modules if reader is None else reader
+
+
 def loaded_modules(modules_file: Path | None = None) -> set[str]:
     path = Path("/proc/modules") if modules_file is None else Path(modules_file)
     try:
@@ -65,15 +70,16 @@ def loaded_modules(modules_file: Path | None = None) -> set[str]:
 
 
 def release_kvm(runner: Callable[..., object] = run,
-                modules_file: Path | None = None) -> list[str]:
+                reader: Callable[[], set[str]] | None = None) -> list[str]:
     """Décharge les modules kvm, qui tiennent VT-x tant qu'ils sont chargés.
 
     L'ordre va de `kvm_intel`/`kvm_amd` vers `kvm` : ce dernier est référencé par
     les deux premiers et refuse de partir avant eux.
     """
+    read = loaded_modules_reader(reader)
     for module in KVM_MODULES:
         runner(["modprobe", "-r", module], check=False, capture=True)
-    still = sorted(loaded_modules(modules_file) & set(KVM_MODULES))
+    still = sorted(read() & set(KVM_MODULES))
     if still:
         raise VMCommandError(
             "kvm est encore chargé (" + ", ".join(still) + ") : un processus l'utilise. "
@@ -96,7 +102,7 @@ def blacklist_kvm(runner: Callable[..., object] = run,
 
 
 def repair(settings: VMSettings, *, runner: Callable[..., object] = run,
-           modules_file: Path | None = None, require_root: bool = True,
+           reader: Callable[[], set[str]] | None = None, require_root: bool = True,
            unload_kvm: bool = False, blacklist: bool = False,
            blacklist_path: Path | None = None) -> list[str]:
     """Recharge les modules VirtualBox et recrée le réseau host-only.
@@ -118,19 +124,34 @@ def repair(settings: VMSettings, *, runner: Callable[..., object] = run,
             "ou les éteindre, puis relancer."
         )
 
+    read = loaded_modules_reader(reader)
     steps: list[str] = []
     if unload_kvm:
-        steps.extend(release_kvm(runner, modules_file))
+        steps.extend(release_kvm(runner, read))
     if blacklist:
         steps.extend(blacklist_kvm(runner, blacklist_path))
+
+    # Rien ne doit garder /dev/vboxdrv : sinon `modprobe -r` échoue en silence et
+    # le « rechargement » ne recharge rien — l'état périmé survit, et la réparation
+    # se contente de le constater. Aucune VM ne tourne à ce stade (vérifié plus haut).
+    for process in ("VBoxSVC", "VBoxHeadless"):
+        runner(["pkill", "-f", process], check=False, capture=True)
     for command in unload_commands():
         runner(command, check=False, capture=True)
+    still_vbox = sorted(read() & set(MODULES))
+    if still_vbox:
+        raise VMCommandError(
+            "Modules VirtualBox toujours chargés après déchargement ("
+            + ", ".join(still_vbox) + ") : un processus garde /dev/vboxdrv. "
+            "Arrêter les processus VirtualBox (pkill -f 'VBoxSVC|VBoxHeadless'), vérifier "
+            "« sudo fuser -v /dev/vboxdrv », puis relancer."
+        )
     steps.append("modules VirtualBox déchargés (" + ", ".join(UNLOAD_ORDER) + ")")
 
     runner(load_command(), check=True, capture=True)
     steps.append("modules rechargés avec -a : " + ", ".join(MODULES))
 
-    present = loaded_modules(modules_file)
+    present = read()
     missing = [module for module in MODULES if module not in present]
     if missing:
         raise VMCommandError(

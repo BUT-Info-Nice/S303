@@ -732,8 +732,14 @@ sudo python3 -m sae_vm repair --blacklist-kvm   # écrit la liste noire (au red�
 `fuser -v /dev/kvm` et le masquage de `libvirtd`, qui le recharge à chaque démarrage.
 
 La commande refuse de s'exécuter si une VM tourne (le déchargement l'arrêterait),
-vérifie que les trois modules sont réellement revenus, et recrée `vboxnet0` en
-`192.168.56.1/24` puis le monte. Elle ne touche **pas** aux modules `kvm` : savoir
+arrête `VBoxSVC` et `VBoxHeadless` qui gardent `/dev/vboxdrv`, **vérifie que les
+modules sont réellement partis** avant de les recharger, contrôle qu'ils sont
+revenus, et recrée `vboxnet0` en `192.168.56.1/24` puis le monte.
+
+Cette vérification n'est pas décorative : mesuré le 26/12/2026, `modprobe -r` a
+échoué sans bruit sur un module retenu, et la réparation annonçait « modules
+déchargés » alors que l'état périmé survivait — le VMXON échouait ensuite comme
+avant, sans indice sur la cause réelle. Elle ne touche **pas** aux modules `kvm` : savoir
 si KVM était chargé reste ainsi lisible après coup.
 
 ### Empêcher le retour : deux verrous, pas un
