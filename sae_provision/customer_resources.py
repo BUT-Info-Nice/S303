@@ -18,6 +18,10 @@ from pathlib import Path
 from typing import Callable
 
 
+SFTP_REGION_BEGIN = "# BEGIN SAE managed tenant SFTP accounts"
+SFTP_REGION_END = "# END SAE managed tenant SFTP accounts"
+
+
 class ProvisioningError(RuntimeError):
     """A tenant resource could not be safely provisioned."""
 
@@ -75,6 +79,7 @@ class ProvisionConfig:
     zone_file: Path
     server_ip: str
     secret_root: Path
+    ssh_config: Path = Path("/etc/ssh/sshd_config")
     database_cli: str = "mariadb"
     pgsql_cli: str = "psql"
     pgsql_runas: str = "postgres"
@@ -100,7 +105,8 @@ class ProvisionConfig:
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", self.local_zone):
             raise ProvisioningError("Configured local DNS zone is invalid.")
         if any(not path.is_absolute() for path in (self.web_root, self.apache_sites,
-                                                    self.zone_file, self.secret_root)):
+                                                    self.zone_file, self.secret_root,
+                                                    self.ssh_config)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if self.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
@@ -128,6 +134,7 @@ class ProvisionConfig:
                 zone_file=Path(data["zone_file"]),
                 server_ip=str(data["server_ip"]),
                 secret_root=Path(data.get("secret_root", "/etc/sae/tenant-secrets")),
+                ssh_config=Path(data.get("ssh_config", "/etc/ssh/sshd_config")),
                 database_cli=str(data.get("database_cli", "mariadb")),
                 pgsql_cli=str(data.get("pgsql_cli", "psql")),
                 pgsql_runas=str(data.get("pgsql_runas", "postgres")),
@@ -140,7 +147,8 @@ class ProvisionConfig:
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", config.local_zone):
             raise ProvisioningError("Configured local DNS zone is invalid.")
         if any(not p.is_absolute() for p in (config.web_root, config.apache_sites,
-                                              config.zone_file, config.secret_root)):
+                                              config.zone_file, config.secret_root,
+                                              config.ssh_config)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if config.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
@@ -205,7 +213,7 @@ class LocalTenantProvisioner:
             raise ProvisioningError("Only names inside the configured local DNS zone are supported.")
         return name
 
-    def _ensure_account(self, request: ProvisionRequest, home: Path) -> str:
+    def _ensure_account(self, request: ProvisionRequest, home: Path, *, create_home: bool = True) -> str:
         user = self.username(request)
         if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", user):
             raise ProvisioningError("Invalid generated system account name.")
@@ -215,8 +223,9 @@ class LocalTenantProvisioner:
             if len(fields) < 6 or fields[0] != user or fields[5] != str(home):
                 raise ProvisioningError("Refusing to adopt an existing, unowned system account.")
         else:
+            create = ("--create-home",) if create_home else ("--no-create-home",)
             self._run("useradd", "--system", "--user-group", "--home-dir", str(home),
-                      "--create-home", "--shell", "/usr/sbin/nologin", user)
+                      *create, "--shell", "/usr/sbin/nologin", user)
         return user
 
     def _write(self, path: Path, content: str, mode: int = 0o640) -> None:
@@ -229,6 +238,16 @@ class LocalTenantProvisioner:
         temporary.replace(path)
 
     def provision_hosting(self, request: ProvisionRequest) -> dict[str, object]:
+        """Compte d'hébergement + espace web + quota + vhost + DNS + accès SFTP.
+
+        Cahier des charges §4.3 : « un compte et un espace d'hébergement (login /
+        mot de passe fourni au client) ». Le compte système reçoit donc un mot de
+        passe aléatoire, transmis une seule fois au client dans le résultat, et un
+        accès SFTP restreint par chroot (`Match User` dans sshd_config, shell
+        `/usr/sbin/nologin`, `internal-sftp` seul). L'authentification SFTP exige
+        que le répertoire de chroot appartienne à root : seul `public/` est
+        inscriptible par le client, Apache le sert comme DocumentRoot.
+        """
         self._require_root()
         fqdn = self._local_fqdn(request.local_name)
         user = self.username(request)
@@ -236,11 +255,15 @@ class LocalTenantProvisioner:
         document_root = root / "public"
         vhost_name = f"sae-{user}"
         vhost = self.config.apache_sites / f"{vhost_name}.conf"
+        existing = bool(self._run("getent", "passwd", user, check=False))
         if not self.dry_run:
+            # Créés par le helper (root) : le chroot reste root:root 0755, la racine
+            # web appartient au client et au groupe www-data.
             document_root.mkdir(mode=0o750, parents=True, exist_ok=True)
-        user = self._ensure_account(request, root)
-        self._run("chown", "-R", f"{user}:www-data", str(root))
-        self._run("chmod", "2750", str(root))
+        user = self._ensure_account(request, root, create_home=False)
+        self._run("chown", "root:root", str(root))
+        self._run("chmod", "755", str(root))
+        self._run("chown", "-R", f"{user}:www-data", str(document_root))
         self._run("chmod", "2750", str(document_root))
         self._run("setfacl", "-m", f"u:www-data:rwx", str(document_root))
         self._run("setfacl", "-d", "-m", "u:www-data:rwx", str(document_root))
@@ -261,13 +284,125 @@ class LocalTenantProvisioner:
         self._run("a2ensite", vhost_name)
         self._run("systemctl", "reload", "apache2")
         self._add_local_dns(fqdn)
+        self._configure_sftp_access(user, root)
+        needs_password = not existing
+        if existing and not self.dry_run:
+            # Un compte hérité d'une version antérieure peut exister sans mot de
+            # passe utilisable (`L`, `LK`, `NP`) : on lui en attribue un.
+            state = self._run("passwd", "-S", user, check=False).split()
+            if len(state) < 2:
+                raise ProvisioningError(
+                    "Cannot verify the hosting account password state; no secret issued."
+                )
+            needs_password = state[1] != "P"
+        password = ""
+        if needs_password and not self.dry_run:
+            # Le mot de passe initial n'est jamais écrit sur disque, ni journalisé,
+            # ni passé en argument : `chpasswd` le lit sur son entrée standard.
+            password = secrets.token_urlsafe(32)
+            self._run("chpasswd", input_text=f"{user}:{password}\n")
         quota_file = self.config.secret_root / f"{user}.quota"
         if not self.dry_run:
             quota_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             quota_file.write_text(str(request.quota_mb), encoding="ascii")
             quota_file.chmod(0o600)
-        return {"account": user, "document_root": str(document_root), "hostname": fqdn,
-                "quota_mb": request.quota_mb}
+        result: dict[str, object] = {
+            "account": user,
+            "document_root": str(document_root),
+            "hostname": fqdn,
+            "sftp_host": fqdn,
+            "sftp_path": "/public",
+            "quota_mb": request.quota_mb,
+        }
+        if password:
+            result["password"] = password
+        return result
+
+    def _configure_sftp_access(self, user: str, chroot: Path) -> None:
+        """Ouvre un accès SFTP confiné au répertoire de chroot du client."""
+        path = self.config.ssh_config
+        if not self.dry_run and not path.is_file():
+            raise ProvisioningError(
+                "Configured sshd config is missing; refusing to manage tenant SFTP access."
+            )
+        if not self.dry_run:
+            ownership = self._run("stat", "-c", "%u:%a", str(chroot))
+            try:
+                uid, mode = ownership.strip().split(":", 1)
+                mode_value = int(mode, 8)
+            except ValueError as error:
+                raise ProvisioningError(
+                    "Cannot verify the tenant chroot ownership; SFTP access refused."
+                ) from error
+            if uid != "0" or mode_value & 0o022:
+                raise ProvisioningError(
+                    "SFTP chroot directory must be root-owned and not group/world writable."
+                )
+        original = "" if self.dry_run else path.read_text(encoding="utf-8")
+        head, region = self._split_sftp_region(original)
+        blocks = self._parse_sftp_region(region)
+        blocks[user] = (
+            f"Match User {user}\n"
+            f"    ChrootDirectory {chroot}\n"
+            "    ForceCommand internal-sftp -d /public\n"
+            "    PasswordAuthentication yes\n"
+            "    AllowTcpForwarding no\n"
+            "    AllowAgentForwarding no\n"
+            "    X11Forwarding no\n"
+            "    PermitTTY no\n"
+            "    PermitTunnel no\n"
+        )
+        region = (SFTP_REGION_BEGIN + "\n"
+                  + "\n".join(blocks[name] for name in sorted(blocks))
+                  + SFTP_REGION_END + "\n")
+        self._write(path, head + region, 0o644)
+        try:
+            self._run("sshd", "-t")
+        except ProvisioningError:
+            # Un sshd_config invalide bloquerait toutes les connexions : on remet
+            # le fichier d'origine avant de propager l'erreur.
+            if not self.dry_run:
+                self._write(path, original, 0o644)
+            raise
+        self._run("systemctl", "reload", "ssh")
+
+    @staticmethod
+    def _split_sftp_region(text: str) -> tuple[str, str]:
+        """Sépare le fichier sshd du bloc managé (les blocs `Match` restent en fin)."""
+        if SFTP_REGION_BEGIN not in text:
+            head = text if text.endswith("\n") or not text else text + "\n"
+            return head, ""
+        before, tail = text.split(SFTP_REGION_BEGIN, 1)
+        if SFTP_REGION_END not in tail:
+            raise ProvisioningError("Managed SFTP region in sshd config is not terminated.")
+        region, after = tail.split(SFTP_REGION_END, 1)
+        if after.strip():
+            raise ProvisioningError(
+                "The managed SFTP region must stay at the end of the sshd config."
+            )
+        head = before.rstrip("\n")
+        head = (head + "\n") if head else ""
+        return head, region
+
+    @staticmethod
+    def _parse_sftp_region(region: str) -> dict[str, str]:
+        blocks: dict[str, str] = {}
+        current: str | None = None
+        buffer: list[str] = []
+        for line in region.splitlines():
+            if line.startswith("Match User "):
+                if current is not None:
+                    blocks[current] = "\n".join(buffer) + "\n"
+                current = line[len("Match User "):].strip()
+                if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", current):
+                    raise ProvisioningError("Unexpected account in the managed SFTP region.")
+                buffer = [line]
+                continue
+            if current is not None and line.strip():
+                buffer.append(line)
+        if current is not None:
+            blocks[current] = "\n".join(buffer) + "\n"
+        return blocks
 
     def provision_local_domain(self, request: ProvisionRequest) -> dict[str, str]:
         self._require_root()

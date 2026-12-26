@@ -23,6 +23,9 @@ class FakeRunner:
         self.calls.append((tuple(args), input))
         if args[:2] == ("getent", "passwd"):
             result = subprocess.CompletedProcess(args, 2, "", "")
+        elif args[0] == "stat":
+            # Répertoire de chroot simulé : root:root 0755.
+            result = subprocess.CompletedProcess(args, 0, "0:755\n", "")
         else:
             result = subprocess.CompletedProcess(args, 0, "", "")
         return result
@@ -43,6 +46,7 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             zone_file=root / "bind" / "db.dataminer.sae.fr",
             server_ip="192.168.56.10",
             secret_root=root / "secrets",
+            ssh_config=root / "sshd_config",
         )
 
     def test_rejects_unknown_resource_and_malformed_ids(self):
@@ -68,6 +72,7 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
                 "@ IN NS ns.dataminer.sae.fr.\n",
                 encoding="utf-8",
             )
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
             runner = FakeRunner()
             with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
                 result = LocalTenantProvisioner(config, runner=runner).provision(self.request())

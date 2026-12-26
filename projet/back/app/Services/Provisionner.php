@@ -56,23 +56,16 @@ class Provisionner
             if (!is_array($plans) || !$plans) {
                 throw new RuntimeException('Plan de provisionnement absent pour le service.');
             }
-            $credentials = [];
             $results = [];
             foreach ($plans as $plan) {
                 if (!is_array($plan)) {
                     throw new RuntimeException('Plan de provisionnement invalide.');
                 }
-                $result = SystemProvisioningGateway::provision($plan);
-                $results[] = $result;
-                if (isset($result['password'])) {
-                    $credentials[] = $result;
-                }
+                $results[] = SystemProvisioningGateway::provision($plan);
             }
 
-            $safeResults = array_map(static function (array $item): array {
-                unset($item['password']);
-                return $item;
-            }, $results);
+            $credentials = self::credentialsInitiales($results);
+            $safeResults = self::ressourcesSansSecrets($results);
             $resource['provisioned_resources'] = $safeResults;
             $this->serviceModel->update((int) $service['id'], [
                 'ressource' => json_encode($resource, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -88,6 +81,53 @@ class Provisionner
         }
         (new Commande())->update((int) $commande['id'], ['statut' => 'provisionnee']);
         return $activated;
+    }
+
+    /**
+     * Identifiants initiaux destinés au client (CDC §4.3) : boîtes mail
+     * (`address`/`username`) et compte d'hébergement (`account`/`sftp_host`).
+     * Le helper est seul à générer les mots de passe ; cette projection ne fait
+     * que les extraire pour la réponse immédiate à la commande.
+     *
+     * @param array<int, array<string, mixed>> $results
+     * @return array<int, array<string, mixed>>
+     */
+    public static function credentialsInitiales(array $results): array
+    {
+        $credentials = [];
+        foreach ($results as $result) {
+            if (!is_array($result) || !isset($result['password']) || $result['password'] === '') {
+                continue;
+            }
+            $credentials[] = $result;
+        }
+        return $credentials;
+    }
+
+    /**
+     * Résultats persistés dans `services.ressource` : tout secret est retiré,
+     * y compris dans des sous-tableaux, pour qu'aucun mot de passe ne soit
+     * stocké en base ni journalisé.
+     *
+     * @param array<int, array<string, mixed>> $results
+     * @return array<int, array<string, mixed>>
+     */
+    public static function ressourcesSansSecrets(array $results): array
+    {
+        $clean = static function ($value) use (&$clean) {
+            if (!is_array($value)) {
+                return $value;
+            }
+            $copy = [];
+            foreach ($value as $key => $item) {
+                if (is_string($key) && strtolower($key) === 'password') {
+                    continue;
+                }
+                $copy[$key] = $clean($item);
+            }
+            return $copy;
+        };
+        return $clean(array_values($results));
     }
 
     private function provisionnerLigne(int $clientId, array $ligne): ?array

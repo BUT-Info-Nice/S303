@@ -756,7 +756,28 @@ nécessitent une base accessible avec le moteur choisi.
   `engine: "mysql"` ou `engine: "pgsql"` dans le plan envoyé au helper `sae_provision`,
   qui crée la base et le compte avec le client adapté (`mariadb`/`mysql` ou `psql`).
   L'API d'administration expose `sgbd_provisioning = {mysql: true, pgsql: true}`.
-- Configuration du helper (`/etc/sae/customer-provisioning.json`, root, 0600) :
+- **Compte et espace d'hébergement (cahier des charges §4.3, §3.3).** Une commande
+  d'espace web (`HW-*`) crée, en mode `system`, un compte système `saec<client>s<service>`
+  avec un mot de passe aléatoire de 32 caractères, un répertoire
+  `<web_root>/<compte>/public` (DocumentRoot, quota disque de l'offre via `setquota`),
+  un vhost Apache, un enregistrement DNS local **et un accès SFTP chrooté**.
+  - Le mot de passe n'est écrit nulle part : le helper l'envoie par l'entrée standard de
+    `chpasswd`, et l'application ne le renvoie qu'une seule fois, dans la réponse de la
+    commande (`provisioning_credentials`), affichée sur la confirmation de commande.
+    Il n'est jamais persisté dans `services.ressource` (`Provisionner::ressourcesSansSecrets`).
+  - Accès : `sftp://<compte>@<hôte local>:/public` — shell `/usr/sbin/nologin`, région managée
+    `# BEGIN/END SAE managed tenant SFTP accounts` en fin de `sshd_config` (clé
+    `ssh_config` du fichier de configuration du helper, `/etc/ssh/sshd_config` par défaut),
+    avec `ChrootDirectory` sur `<web_root>/<compte>` (obligatoirement `root:root 0755`,
+    sinon le helper refuse), `ForceCommand internal-sftp -d /public`, `PermitTTY no`,
+    `AllowTcpForwarding no` et `PermitTunnel no`. Le helper valide par `sshd -t` puis
+    recharge `ssh`.
+  - Preuve réelle sur machine de labo (root) : `sudo python3
+    projet/tests-manuels/test-provisioning-live.py` vérifie le mot de passe
+    (`passwd -S` → `P`), l'absence de shell, le bloc `sshd`, la racine `root:root 0755`,
+    le vhost HTTP par `curl`, puis une connexion SFTP réelle (listing de `/public`).
+- Configuration du helper (`/etc/sae/customer-provisioning.json`, root, 0600) : `ssh_config`
+  (chemin du `sshd_config`, facultatif),
   `database_cli` (`mariadb` ou `mysql`), `pgsql_cli` (`psql`), `pgsql_runas`
   (compte système qui exécute `psql`, `postgres` par défaut, car Debian
   authentifie ce rôle en `peer` sur la socket locale). Preuve d'exécution des deux

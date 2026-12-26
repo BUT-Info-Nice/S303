@@ -52,3 +52,25 @@ L’orchestrateur Python gère APT, la mise à jour/clonage Git, TCPDF, rsync, s
 - `ssh/cli.py` : orchestration et codes de sortie.
 
 Les shims `.sh` existants sont conservés pour compatibilité, mais ce workflow est implémenté en Python.
+
+## Hébergement : identifiants et accès SFTP
+
+Une requête `hosting` crée le compte système, le répertoire publié, le quota, le vhost
+Apache, l'enregistrement DNS local et un accès SFTP confiné :
+
+- mot de passe aléatoire (`secrets.token_urlsafe(32)`), posé par `chpasswd` sur son
+  entrée standard ; il n'apparaît dans aucun argument, aucun fichier et aucun journal ;
+- shell `/usr/sbin/nologin` ; le résultat renvoie `account`, `sftp_host`, `sftp_path`
+  (`/public`), `document_root`, `quota_mb` et, uniquement à la création, `password` ;
+- bloc `Match User <compte>` isolé dans une région managée en fin de `sshd_config`
+  (`ChrootDirectory` = `<web_root>/<compte>`, `ForceCommand internal-sftp -d /public`,
+  `PermitTTY no`, `AllowTcpForwarding no`, `PermitTunnel no`), validé par `sshd -t`
+  avant rechargement de `ssh` ;
+- le répertoire de chroot doit appartenir à `root` et ne pas être inscriptible par le
+  groupe ou le monde, sinon le provisioning refuse (`SFTP chroot directory must be
+  root-owned and not group/world writable`).
+
+Tests : `python3 -m unittest tests.provisioning.test_hosting_credentials` (création,
+secret, idempotence, coexistence de deux clients, dry-run, refus fail-closed).
+Canari réel sur machine jetable : `projet/tests-manuels/test-provisioning-live.py`.
+

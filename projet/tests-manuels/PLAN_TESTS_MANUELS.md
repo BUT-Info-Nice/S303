@@ -305,6 +305,25 @@ produit sur une machine de labo avec :
 automatique ; `--engine pgsql` ou `--engine mysql` pour un seul moteur, `--garder` pour inspecter ensuite).
 En mode simulation (défaut), aucune base physique n'est créée : `physical_client_databases_supported` reste `false`.
 
+### 7.3.2 Hébergement : compte, mot de passe et accès SFTP — HOST
+
+**Préconditions :** machine de labo jetable (snapshot à restaurer), helper installé
+(`sudo sae_provision.install_server`), `SAE_PROVISIONING_MODE=system`,
+`SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1`, zone DNS locale et `sshd_config` présents.
+Le cahier des charges impose, à la commande payée, « un compte et un espace d'hébergement
+(login / mot de passe fourni au client) » (§4.3) et l'accès aux données par SSH/SFTP (§3.3).
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| HOST-01 | P0 | Compte d'hébergement avec mot de passe initial et accès SFTP | Sur la VM jetable : `sudo python3 projet/tests-manuels/test-provisioning-live.py` (ou commande d'un espace `HW-S` puis lecture de la confirmation de commande). | Le helper crée `saec<client>s<service>` avec un mot de passe aléatoire transmis **une seule fois** (`provisioning_credentials`), sans shell interactif (`/usr/sbin/nologin`), avec répertoire publié `<web_root>/<compte>/public` (propriétaire `<compte>:www-data`, 2750) et chroot `root:root 0755`, quota de l'offre, vhost Apache, enregistrement DNS et bloc `Match User` `internal-sftp -d /public` validé par `sshd -t`. `passwd -S` renvoie `P`, une connexion SFTP liste `/public`, et le mot de passe n'apparaît ni dans `services.ressource`, ni dans un fichier du serveur, ni sur une ligne de commande. |
+
+**Exécution automatisée (sans hôte) :** `python3 -m unittest tests.provisioning.test_hosting_credentials`
+(14 tests : création, secret non exposé, idempotence, deux clients, compte hérité sans mot de passe, dry-run, refus fail-closed et restauration d’un sshd_config refusé) ;
+`php projet/back/tests/run.php` inclut `HostingCredentialsTest` (projection des identifiants
+vers le client et retrait de tout secret avant persistance) ; `./test_all.sh` exécute les
+deux suites. La preuve système reste le canari labo ci-dessus, à coller dans
+`MATRICE_EXECUTION.csv` (cas HOST-01).
+
 ### 7.4 Noms de domaine — DOM
 
 **Préconditions :** API disponible, base accessible.
@@ -748,6 +767,7 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 |---|---|
 | Catalogue et tarifs HT — CDC 4.1 | CAT-01 à CAT-12 |
 | Bases de données vendues par service souscrit, deux déclinaisons MySQL/PostgreSQL — CDC 2/3.1/4.1/4.3/5 | SGBD-01 à SGBD-05 (complété par ORD-07 et la suite `tests/provisioning`) |
+| Compte et espace d'hébergement avec login / mot de passe fourni au client, accès SFTP — CDC 3.1/3.3/4.3 | HOST-01 (complété par `tests.provisioning.test_hosting_credentials` et `HostingCredentialsTest`) |
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
 | Devis et commande — CDC 4.2 | ORD-01 à ORD-26 |
 | Première commande : un mois d’hébergement et de boîtes mail + réservation annuelle du/des domaines — CDC 4.2 | ORD-26 (complété par ORD-03, ORD-05, ORD-08 et ORD-22) |

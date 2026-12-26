@@ -79,6 +79,7 @@ def install_customer_provisioner(root: Path = Path("/")) -> None:
             "web_root": "/var/www/sae/tenants",
             "apache_sites": "/etc/apache2/sites-available",
             "secret_root": "/etc/sae/tenant-secrets",
+            "ssh_config": "/etc/ssh/sshd_config",
             "database_cli": "mariadb",
             "pgsql_cli": "psql",
         }

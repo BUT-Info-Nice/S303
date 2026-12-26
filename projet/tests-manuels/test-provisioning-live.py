@@ -256,6 +256,55 @@ def run_live_suite() -> None:
     require(marker in page, "hosting HTTP response did not contain the unique canary marker")
     print("PASS: live hosting canary (account, quota, vhost, DNS and HTTP verified)")
 
+    # CDC §4.3 : « un compte et un espace d'hébergement (login / mot de passe
+    # fourni au client) », et §3.3 accès par SFTP. Le mot de passe n'est jamais
+    # imprimé ni placé sur une ligne de commande.
+    password = str(hosting.get("password") or "")
+    require(len(password) >= 32, "hosting canary returned no initial password")
+    require(hosting.get("sftp_host") == host_fqdn and hosting.get("sftp_path") == "/public",
+            "hosting result does not expose the restricted SFTP access")
+    chroot = web_root / account
+    chroot_owner = require_command_ok(
+        ["sudo", "stat", "-c", "%U:%G:%a", str(chroot)],
+        "cannot inspect the tenant chroot ownership",
+    )
+    require(chroot_owner == "root:root:755",
+            f"tenant chroot must be root:root 0755, got {chroot_owner}")
+    web_owner = require_command_ok(
+        ["sudo", "stat", "-c", "%U:%G:%a", str(document_root)],
+        "cannot inspect the hosted document root ownership",
+    )
+    require(web_owner == f"{account}:www-data:2750",
+            f"document root ownership mismatch: {web_owner}")
+    passwd_state = require_command_ok(
+        ["sudo", "passwd", "-S", account], "cannot read the hosting account password state"
+    )
+    require(passwd_state.split()[1] == "P", "the hosting account has no usable password")
+    account_entry = require_command_ok(["getent", "passwd", account], "hosting account not found")
+    require(account_entry.split(":")[6] == "/usr/sbin/nologin",
+            "the hosting account must not have an interactive shell")
+    ssh_config = Path(str(config.get("ssh_config", "/etc/ssh/sshd_config")))
+    sshd_text = require_command_ok(["sudo", "cat", str(ssh_config)], "cannot read the sshd config")
+    require(f"Match User {account}" in sshd_text, "no managed SFTP block for the hosting account")
+    require(f"ChrootDirectory {chroot}" in sshd_text, "the SFTP chroot is not pinned to the tenant root")
+    require("ForceCommand internal-sftp -d /public" in sshd_text, "SFTP is not restricted to internal-sftp")
+    require_command_ok(["sudo", "sshd", "-t"], "sshd rejects the managed tenant configuration")
+    print("PASS: live hosting credentials (random password set, no login shell, SFTP block validated)")
+
+    # Preuve SFTP réelle : mot de passe transmis via l'entrée standard de curl
+    # (jamais en argument), listing chrooté sur /public.
+    sftp_config = (f'user = "{account}:{password}"\nlist-only\n'
+                   f'url = "sftp://{host_fqdn}/"\n')
+    sftp = command(["curl", "--fail", "--silent", "--show-error", "--config", "-"],
+                   input_text=sftp_config)
+    if sftp.returncode == 0:
+        require("index.html" in sftp.stdout, "SFTP listing did not show the hosted file")
+        print("PASS: live tenant SFTP login (chrooted /public listed with the initial password)")
+    elif "Unsupported protocol" in (sftp.stderr or "") or "not built-in" in (sftp.stderr or ""):
+        print("SKIP: this curl has no SFTP support; SFTP login not exercised")
+    else:
+        raise LiveTestError("tenant SFTP login failed (initial password or sshd configuration)")
+
     database = call_helper({
         "version": 1, "kind": "database", "client_id": client_id,
         "service_id": service_id, "quota_mb": 0, "local_name": "",

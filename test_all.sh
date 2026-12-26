@@ -383,6 +383,11 @@ run_step "Tests automatiques de l’API" \
 # La suite navigateur ADMIN sert une copie statique des vues PHP de la console.
 # Ce contrôle échoue si une vue a changé sans régénération (page périmée).
 if command -v python3 >/dev/null 2>&1; then
+  # Provisioning : compte d'hébergement (mot de passe + SFTP chrooté), bases
+  # clientes MySQL/PostgreSQL, sauvegardes. Ces tests utilisent des runners
+  # simulés et des racines temporaires : ils ne touchent aucun service.
+  run_step "Tests du provisionnement local (hébergement, SGBD, sauvegardes)" \
+    python3 -m unittest discover -s "$ROOT_DIR/tests/provisioning" -p 'test_*.py'
   run_step "Pages statiques de la console admin (dérivées des vues PHP)" \
     python3 "$ROOT_DIR/tests/browser/generer_admin_statique.py" --check
 fi

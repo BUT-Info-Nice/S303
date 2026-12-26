@@ -127,6 +127,19 @@
           }
           appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
         }
+        if (credential.account && credential.password) {
+          // Cahier des charges §4.3 : le compte et l'espace d'hébergement sont
+          // fournis au client avec leur login et leur mot de passe initial.
+          appendLine(confirmationDetails, 'Compte d’hébergement (login)', credential.account);
+          if (credential.sftp_host) {
+            appendLine(confirmationDetails, 'Accès SFTP',
+              'sftp://' + credential.account + '@' + credential.sftp_host + (credential.sftp_path || ''));
+          }
+          if (credential.document_root) {
+            appendLine(confirmationDetails, 'Racine web publiée', credential.document_root);
+          }
+          appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
+        }
       });
     });
     if (payload.provisioning_pending) {
@@ -135,7 +148,7 @@
       appendLine(confirmationDetails, 'Provisionnement', 'Mode simulation : aucune boîte réelle n’a été créée sur le serveur.');
     } else if ((payload.services || []).some(function (service) {
       return (service.provisioning_credentials || []).some(function (credential) {
-        return Boolean(credential.address && credential.password);
+        return Boolean((credential.address || credential.account) && credential.password);
       });
     })) {
       appendLine(confirmationDetails, 'Sécurité', 'Ces mots de passe initiaux ne seront affichés qu’à cette confirmation. Copiez-les dans un gestionnaire de mots de passe.');
