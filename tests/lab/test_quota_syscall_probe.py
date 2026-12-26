@@ -1,0 +1,106 @@
+"""Mécanique de `sonde-quotactl.py` (sans privilège, sans système de quota).
+
+La sonde existe parce que `setquota` rend 0 sans rien appliquer sur `sae-server` :
+seul `quotactl()` et son `errno` disent la vérité. Ces tests vérifient ce qui peut
+l'être hors hôte : le calcul des commandes, la taille de `dqblk` (structure v2
+64 bits), la traduction des codes et le refus sans root. Ils appellent aussi
+`quotactl()` pour de vrai — sur un système sans quota actif, il doit répondre
+proprement (code -1, `errno` renseigné) et non planter.
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "projet/tests-manuels/sonde-quotactl.py"
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("sonde_quotactl", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+class CommandEncodingTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_module()
+
+    def test_qcmd_follows_the_kernel_encoding(self):
+        # QCMD(cmd, type) = (cmd << 8) | type : le noyau décale, il ne faut pas
+        # passer la constante de quota.h telle quelle (EINVAL, vérifié ci-dessous).
+        self.assertEqual(self.module.qcmd(self.module.Q_GETQUOTA), 0x80000700)
+        self.assertEqual(self.module.qcmd(self.module.Q_SETQUOTA), 0x80000800)
+        self.assertEqual(self.module.qcmd(self.module.Q_GETFMT), 0x80000400)
+        self.assertEqual(self.module.qcmd(self.module.Q_GETINFO), 0x80000500)
+
+    def test_the_quota_type_is_encoded_in_the_low_byte(self):
+        self.assertEqual(self.module.qcmd(self.module.Q_GETQUOTA, 1), 0x80000701)
+
+    def test_dqblk_has_the_64bit_v2_layout(self):
+        import ctypes
+        self.assertEqual(ctypes.sizeof(self.module.Dqblk), 72)
+        self.assertEqual(ctypes.sizeof(self.module.Dqinfo), 24)
+
+    def test_errors_and_formats_are_readable(self):
+        self.assertIn("EPERM", self.module.describe_errno(1))
+        self.assertEqual(self.module.describe_errno(0), "aucune erreur")
+        self.assertIn("v2", self.module.format_name(2))
+        self.assertIn("v1", self.module.format_name(1))
+
+
+class RealSyscallTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_module()
+
+    def test_an_unknown_command_is_rejected_while_ours_is_recognised(self):
+        # Preuve empirique de l'encodage : le noyau répond EINVAL à une commande
+        # inconnue, et autre chose (ESRCH/EPERM/succès) à la nôtre.
+        import ctypes
+        device = self.module.device_for("/")
+        holder = ctypes.c_int(0)
+        _, bogus = self.module.quotactl_raw(0x123456, device, 0, ctypes.byref(holder))
+        self.assertEqual(self.module.errno_name(bogus), "EINVAL")
+        result, ours = self.module.quotactl(self.module.Q_GETFMT, device, 0,
+                                            ctypes.byref(holder))
+        if result != 0:
+            self.assertNotEqual(self.module.errno_name(ours), "EINVAL")
+
+    def test_quotactl_returns_an_errno_instead_of_raising(self):
+        import ctypes
+        device = self.module.device_for("/")
+        self.assertTrue(device.startswith("/"))
+        holder = ctypes.c_int(0)
+        result, code = self.module.quotactl(self.module.Q_GETFMT, device, 0,
+                                            ctypes.byref(holder))
+        # Sur un hôte sans quota actif : -1 et un errno documenté (ESRCH/ENOSYS/
+        # EPERM selon la configuration) ; l'essentiel est que l'appel soit fait
+        # et que l'erreur soit rapportée, jamais masquée.
+        if result != 0:
+            self.assertNotEqual(code, 0)
+            self.assertIn("(", self.module.describe_errno(code))
+
+
+@unittest.skipIf(os.geteuid() == 0, "ce garde concerne l'appelant non privilégié")
+class PrivilegeGuardTests(unittest.TestCase):
+    def test_it_refuses_to_run_without_root(self):
+        result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True,
+                                text=True, timeout=60, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("REFUSÉ", result.stderr)
+        self.assertIn("sudo", result.stderr)
+
+    def test_an_unknown_account_is_named(self):
+        module = load_module()
+        code = module.probe("/dev/inexistant", "compte-qui-nexiste-pas", 51200, False)
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

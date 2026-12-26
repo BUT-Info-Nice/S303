@@ -68,6 +68,23 @@ replays the write on **two throwaway accounts** — a system one (uid < 1000, li
 kernel's own answer through `strace -e quotactl` (ESRCH, EPERM, EINVAL). The two
 accounts are removed on exit unless `--garder-comptes` is given.
 
+When the command lies, the kernel is the only reliable witness: `sonde-quotactl.py`
+calls the same `quotactl()` (via `ctypes`, no `strace` needed) and prints
+`Q_GETFMT`, `Q_GETINFO`, then `Q_GETQUOTA` / `Q_SETQUOTA` / `Q_GETQUOTA` with
+their **errno** — `EPERM`/`EACCES` (quotas off at kernel level), `ESRCH` (no entry
+for this uid), `EINVAL` (format incompatible with the mount), `ENOSYS`. On
+`sae-server` the facts pointed at exactly that last family: `/` is mounted with
+the legacy `quota` option (v1) while `/aquota.user` (v2) is the only file present
+and `/quota.user` is absent — and `quotaon -p` prints "is on" while exiting 1.
+
+```bash
+sudo python3 projet/tests-manuels/sonde-quotactl.py --compte saec9096s7022b
+```
+
+The probe writes the limit (default 51200 KiB blocks), reads it back, and resets
+it unless `--laisser` is given. `diagnostic-quota.sh` runs it on the first
+`saec…` account it finds.
+
 The verdict separates the three cases that matter: the quota subsystem writes
 nothing at all, it only fails for system-range uids (then the helper must quote
 by uid, or the offer must create `<account>b` outside the system range), or it

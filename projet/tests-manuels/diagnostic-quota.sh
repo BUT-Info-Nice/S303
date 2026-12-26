@@ -94,13 +94,25 @@ printf '  version quota : %s\n' "$(quota --version 2>&1 | head -n 1)"
 
 section "Quotas actuels des comptes client (lecture seule)"
 found=0
+FIRST_ACCOUNT=""
 while IFS=: read -r account _ uid _ _ _ _; do
     case "$account" in saec*) ;; *) continue ;; esac
     found=1
+    [[ -n $FIRST_ACCOUNT ]] || FIRST_ACCOUNT=$account
     printf '  %s (uid %s) : %s\n' "$account" "$uid" \
         "$(quota -u "$account" 2>&1 | tr '\n' ' ' | sed 's/  */ /g')"
 done < <(getent passwd)
 (( found )) || note "aucun compte saec… présent"
+
+section "Appel système direct (quotactl, errno du noyau)"
+if [[ -n $FIRST_ACCOUNT ]]; then
+    # `setquota` n'est qu'un emballage de quotactl() : cet appel dit si l'écriture
+    # échoue (et pourquoi) ou si elle réussit sans être relue.
+    python3 "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/sonde-quotactl.py" \
+        --compte "$FIRST_ACCOUNT" --blocs 51200 || true
+else
+    note "aucun compte client : la sonde quotactl se lance avec --compte <nom>"
+fi
 
 if (( ! EXECUTER )); then
     section "Expérience non exécutée"
@@ -168,3 +180,7 @@ note "                               et que quotaon -u / ne renvoie pas d'erreur
 note "seul le compte normal reçoit  → l'écriture échoue pour les comptes système :"
 note "                               le helper doit alors quotater par uid, ou l'offre"
 note "                               doit créer le compte <compte>b hors gamme système."
+note "et surtout : l'errno de Q_SETQUOTA (section quotactl) tranche — EPERM/EACCES"
+note "= quotas inactifs côté noyau, ESRCH = pas d'entrée pour cet uid, EINVAL ="
+note "format incompatible avec le montage (ici : option « quota » v1 annoncée,"
+note "fichier /aquota.user v2 présent, /quota.user absent)."
