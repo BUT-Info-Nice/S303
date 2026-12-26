@@ -157,14 +157,25 @@ def missing_hostonly(rows: Sequence[VmStatus], available: set[str]) -> list[tupl
     return missing
 
 
-def hostonly_warning(missing: Sequence[tuple[str, str]]) -> str:
-    """Le message qui évite un aller-retour avec la fenêtre d'erreur du GUI."""
+def hostonly_warning(missing: Sequence[tuple[str, str]],
+                     *, vboxnetadp_loaded: bool | None = None) -> str:
+    """Le message qui évite un aller-retour avec la fenêtre d'erreur du GUI.
+
+    Mesuré : après un déchargement de `vboxnetadp`, `hostonlyif create` échoue sur
+    `/dev/vboxnetctl: No such file or directory` et le réseau ne peut pas être
+    recréé. Le module manquant est donc nommé, plutôt que découvert à la deuxième
+    tentative.
+    """
     detail = ", ".join(f"{name} (référencé par {vm})" for name, vm in missing)
     first = missing[0][0]
-    return (f"réseau host-only absent sur l'hôte : {detail}. La VM ne démarrera pas "
-            "avant sa création : VBoxManage hostonlyif create, puis "
-            f"VBoxManage hostonlyif ipconfig {first} --ip 192.168.56.1 "
-            "--netmask 255.255.255.0.")
+    message = (f"réseau host-only absent sur l'hôte : {detail}. La VM ne démarrera pas "
+               "avant sa création : VBoxManage hostonlyif create, puis "
+               f"VBoxManage hostonlyif ipconfig {first} --ip 192.168.56.1 "
+               "--netmask 255.255.255.0.")
+    if vboxnetadp_loaded is False:
+        message += (" Le module vboxnetadp n'est pas chargé : hostonlyif create échouera "
+                    "sur /dev/vboxnetctl — sudo modprobe vboxnetadp d'abord.")
+    return message
 
 
 def collect_vms(runner: Callable[..., object] = run) -> list[VmStatus]:

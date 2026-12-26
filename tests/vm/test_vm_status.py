@@ -229,6 +229,18 @@ class HostonlyTests(unittest.TestCase):
         self.assertIn("VBoxManage hostonlyif create", text)
         self.assertIn("192.168.56.1", text)
 
+    def test_a_missing_vboxnetadp_module_is_named(self):
+        # Mesuré : hostonlyif create échoue sur /dev/vboxnetctl quand le module
+        # a été déchargé ; le message doit désigner le module, pas la fenêtre.
+        text = hostonly_warning([("vboxnet0", "sae-client")], vboxnetadp_loaded=False)
+        self.assertIn("sudo modprobe vboxnetadp", text)
+        self.assertIn("/dev/vboxnetctl", text)
+
+    def test_a_loaded_module_adds_no_noise(self):
+        for state in (True, None):
+            text = hostonly_warning([("vboxnet0", "sae-client")], vboxnetadp_loaded=state)
+            self.assertNotIn("modprobe", text)
+
     def test_an_unreadable_list_is_not_taken_for_an_empty_host(self):
         # returncode non nul : on ne doit pas annoncer que tout manque.
         runner = lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="boom")

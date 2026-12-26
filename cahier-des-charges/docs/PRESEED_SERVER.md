@@ -632,7 +632,20 @@ VBoxManage startvm "sae-client" --type gui
 ```
 
 `sae-vm status` signale ce cas sans rien modifier : il compare les réseaux
-référencés par chaque VM (`hostonlyadapterN`) à ceux que l'hôte possède.
+référencés par chaque VM (`hostonlyadapterN`) à ceux que l'hôte possède, et
+nomme le module absent.
+
+Si `hostonlyif create` répond `/dev/vboxnetctl: No such file or directory`, ce
+n'est pas un problème de droits : le module `vboxnetadp` n'est pas chargé. Le
+décharger pour « repartir propre » supprime `vboxnet0`, et le rechargement ne
+recrée pas le réseau :
+
+```bash
+sudo modprobe vboxnetadp
+VBoxManage hostonlyif create
+VBoxManage hostonlyif ipconfig vboxnet0 --ip 192.168.56.1 --netmask 255.255.255.0
+sudo ip link set vboxnet0 up        # sinon Status: Down
+```
 
 Alternative sans rien désactiver : lancer les VM SAE avec le backend QEMU du
 dépôt, qui n'entre pas en conflit avec un KVM déjà utilisé par VirtualBox (ou

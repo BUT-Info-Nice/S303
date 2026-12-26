@@ -60,11 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
 def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
     """Affiche l'état des VM. Lecture seule : aucun démarrage, aucune modification."""
     warning = None
-    if kvm_check:
-        try:
-            warning = kvm_warning(Path("/proc/modules").read_text(encoding="utf-8"))
-        except OSError:
-            warning = None
+    modules: str | None = None
+    try:
+        modules = Path("/proc/modules").read_text(encoding="utf-8")
+    except OSError:
+        modules = None
+    if kvm_check and modules is not None:
+        warning = kvm_warning(modules)
     try:
         rows = collect_vms()
     except FileNotFoundError:
@@ -81,7 +83,8 @@ def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
     if available is not None:
         missing = missing_hostonly(rows, available)
         if missing:
-            warnings.append(hostonly_warning(missing))
+            loaded = None if modules is None else "vboxnetadp" in modules
+            warnings.append(hostonly_warning(missing, vboxnetadp_loaded=loaded))
     print(render(rows, warning=warning, warnings=warnings))
     if any(not row.running for row in rows):
         print("\nUne VM non « running » ne sert rien : la démarrer est une action, "
