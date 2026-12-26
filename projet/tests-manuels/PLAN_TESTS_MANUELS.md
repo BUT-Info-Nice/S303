@@ -324,7 +324,10 @@ vers le client et retrait de tout secret avant persistance) ; `./test_all.sh` ex
 deux suites. La preuve système reste le canari labo ci-dessus, à coller dans
 `MATRICE_EXECUTION.csv` (cas HOST-01).
 
-**Identité de labo.** Le helper en mode test n'exige plus l'adresse figée `192.168.56.50` : il accepte
+**Diagnostic en une passe.** `sudo bash projet/tests-manuels/test-vbox-safe.sh` (lecture seule, aucune
+ressource créée) imprime les faits — adresses, routes, états des services, écoutes, politique — puis
+chaque contrôle avec sa valeur attendue, les préconditions du canari en `INFO`, et la liste des échecs ;
+il ne s'arrête plus au premier. **Identité de labo.** Le helper en mode test n'exige plus l'adresse figée `192.168.56.50` : il accepte
 toute adresse **non publique** (privée, partagée `100.64.0.0/10` ou bouclage) portée par la politique root,
 et refuse une adresse publique. `test-vbox-safe.sh` cherche l'interface qui porte réellement l'adresse
 (`SAE_LAB_IP`, `SAE_LAB_IF` pour forcer un nom de carte, `SAE_LAB_ALLOW_NAT_FREE=1` pour un labo sans NAT

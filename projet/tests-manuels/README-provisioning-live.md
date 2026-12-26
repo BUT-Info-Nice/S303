@@ -60,7 +60,11 @@ First decide explicitly whether to authorize a live provisioning run and
 prepare the services on the disposable VM.
 
 `test-provisioning-all.py --live` first runs `test-provisioning-safe.py`, which
-includes `test-vbox-safe.sh`, which expects the VirtualBox layout by default
+includes `test-vbox-safe.sh`. That script is read-only, **never stops at the
+first failure**: it prints the facts (addresses, routes, service states,
+listeners, policy), every PASS/FAIL with the expected value, optional canary
+preconditions as `INFO`, then the list of failures — one run is enough to know
+what to prepare. It expects the VirtualBox layout by default
 (host-only card `enp0s8` = `192.168.56.10/24`, NAT route on `enp0s3`). The card
 name, the address and the NAT requirement are adapted with `SAE_LAB_IF`,
 `SAE_LAB_IP` and `SAE_LAB_ALLOW_NAT_FREE=1`. On a lab host with another network,
