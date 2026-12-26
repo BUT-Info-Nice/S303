@@ -182,6 +182,11 @@ def quota_overflow_problem(returncode: int, size: int, stderr: str, limit_bytes:
     return None
 
 
+def path_chain(path: Path) -> list[Path]:
+    """Composants de `path`, du plus haut au plus bas, pour localiser un refus d'accès."""
+    return list(reversed([path, *path.parents]))
+
+
 def port_listening(host: str, port: int, timeout: float = 3.0) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
@@ -309,7 +314,7 @@ def root_config() -> dict[str, object]:
     require(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600,
             "root-owned helper policy must have mode 0600")
     reader = "import json,sys; c=json.load(open(sys.argv[1], encoding='utf-8')); " \
-             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root')}))"
+             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root','mail_root')}))"
     output = require_command_ok(["sudo", "python3", "-c", reader, str(POLICY)],
                                 "cannot safely read root-owned helper policy")
     data = json.loads(output)
@@ -435,7 +440,7 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         secret_root / f"{TEST_DB}.json",
         secret_root / f"{mailbox_user}.mail.json",
         secret_root / f"{host_user}.canary-label",
-        Path("/var/mail/sae") / mailbox_user,
+        Path(str(config.get("mail_root", "/var/mail/sae"))) / mailbox_user,
     ):
         require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
                 f"refusing to overwrite existing canary path: {path}")
@@ -462,6 +467,7 @@ def run_live_suite() -> None:
     web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
     apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
     secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
+    mail_root = Path(str(config.get("mail_root", "/var/mail/sae")))
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
 
@@ -646,7 +652,7 @@ def run_live_suite() -> None:
         "version": 1, "kind": "mailbox", "client_id": client_id,
         "service_id": service_id, "quota_mb": 50, "local_name": "", "mailbox_index": 1,
     })
-    mailbox_home = Path("/var/mail/sae") / mailbox_account
+    mailbox_home = mail_root / mailbox_account
     require(mailbox.get("username") == mailbox_account, "mailbox username mismatch")
     require(mailbox.get("address") == f"{mailbox_account}@{LAB_ZONE}", "mailbox address mismatch")
     require_root_path(mailbox_home / "Maildir" / "new", "-d", "mailbox Maildir was not created")
@@ -696,6 +702,21 @@ def run_live_suite() -> None:
         print("SKIP: no SMTP submission port (587/465) listening; SMTP auth not exercised")
     else:
         print(f"PASS: live mailbox SMTP submission auth ({submission})")
+
+    # La boîte doit être atteignable **et** inscriptible par son titulaire : un
+    # répertoire racine non traversable rend la boîte inutilisable, alors que le
+    # helper, Dovecot et `Maildir` semblent tous corrects vus de root.
+    for directory in path_chain(mailbox_home):
+        traversable = command(["sudo", "-n", "-u", mailbox_account, "test", "-x", str(directory)])
+        if traversable.returncode != 0:
+            observed = command(["sudo", "stat", "-c", "%U:%G:%a", str(directory)])
+            raise LiveTestError(
+                f"the mailbox owner cannot traverse {directory} "
+                f"({observed.stdout.strip() or 'stat indisponible'}) : la boîte serait "
+                "inutilisable depuis le compte lui-même")
+    writable = command(["sudo", "-n", "-u", mailbox_account, "test", "-w", str(mailbox_home)])
+    require(writable.returncode == 0,
+            f"the mailbox owner cannot write into {mailbox_home}")
 
     # PROV-42 : un quota appliqué doit refuser le dépassement, pas seulement
     # s'afficher. Écriture sous le quota, puis au-delà, en tant que titulaire.

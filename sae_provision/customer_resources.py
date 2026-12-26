@@ -85,6 +85,7 @@ class ProvisionConfig:
     pgsql_runas: str = "postgres"
     test_mode: bool = False
     test_database_name: str | None = None
+    mail_root: Path = Path("/var/mail/sae")
 
     def __post_init__(self) -> None:
         if type(self.test_mode) is not bool:
@@ -110,7 +111,7 @@ class ProvisionConfig:
             raise ProvisioningError("Configured local DNS zone is invalid.")
         if any(not path.is_absolute() for path in (self.web_root, self.apache_sites,
                                                     self.zone_file, self.secret_root,
-                                                    self.ssh_config)):
+                                                    self.ssh_config, self.mail_root)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if self.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
@@ -144,6 +145,7 @@ class ProvisionConfig:
                 pgsql_runas=str(data.get("pgsql_runas", "postgres")),
                 test_mode=data.get("test_mode", False),
                 test_database_name=data.get("test_database_name"),
+                mail_root=Path(data.get("mail_root", "/var/mail/sae")),
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:
@@ -606,12 +608,21 @@ class LocalTenantProvisioner:
         self._require_root()
         user = self.username(request)
         domain = self.config.local_zone
-        home = Path("/var/mail/sae") / user
+        home = self.config.mail_root / user
         secret_file = self.config.secret_root / f"{user}.mail.json"
         existing = bool(self._run("getent", "passwd", user, check=False))
         password = "" if existing else secrets.token_urlsafe(32)
         if not self.dry_run:
-            home.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+            home.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+            # Racine des boîtes : elle est traversée par chaque titulaire, qui est un
+            # uid non privilégié et n'appartient pas au groupe root. En 0750 root:root,
+            # personne ne pouvait atteindre sa propre boîte (ni le MDA lancé sous
+            # l'identité du destinataire). Les boîtes elles-mêmes restent en 0700
+            # `user:user`, donc rien n'est exposé. Le spool système `/var/mail`
+            # (2775 root:mail chez Debian) n'est jamais modifié.
+            if str(home.parent) != "/var/mail":
+                self._run("chown", "root:root", str(home.parent))
+                self._run("chmod", "755", str(home.parent))
             if secret_file.is_file():
                 # Remove cleartext mailbox secrets left by older helper versions.
                 secret_file.unlink()
@@ -637,7 +648,7 @@ class LocalTenantProvisioner:
     def reset_mailbox_password(self, request: ProvisionRequest) -> dict[str, object]:
         self._require_root()
         user = self.username(request)
-        home = Path("/var/mail/sae") / user
+        home = self.config.mail_root / user
         if not self.dry_run:
             lookup = self._run("getent", "passwd", user, check=False)
             fields = lookup.strip().split(":")

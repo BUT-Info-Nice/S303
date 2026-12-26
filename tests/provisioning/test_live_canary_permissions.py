@@ -37,6 +37,20 @@ class ListingParsingTests(unittest.TestCase):
         self.assertEqual(canary.parse_listing(".\n..\n"), set())
 
 
+class PathChainTests(unittest.TestCase):
+    def test_chain_goes_from_root_down_to_the_mailbox(self):
+        self.assertEqual(
+            canary.path_chain(Path("/var/mail/sae/saec1s2m1")),
+            [Path("/"), Path("/var"), Path("/var/mail"), Path("/var/mail/sae"),
+             Path("/var/mail/sae/saec1s2m1")],
+        )
+
+    def test_chain_ends_with_the_path_itself(self):
+        chain = canary.path_chain(Path("/srv/x"))
+        self.assertEqual(chain[-1], Path("/srv/x"))
+        self.assertEqual(len([p for p in chain if p == Path("/")]), 1)
+
+
 class QuotaOverflowTests(unittest.TestCase):
     LIMIT = 50 * 1024 * 1024
 

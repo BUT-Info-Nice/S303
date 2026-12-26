@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 import tempfile
@@ -228,6 +229,40 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
                     secret_root=root / "secrets",
                 ).pgsql_cli == "psql"
             )
+
+    def test_mail_root_is_traversable_for_the_mailbox_owner(self):
+        # En 0750 root:root, le titulaire (uid non privilégié) ne peut pas atteindre
+        # sa propre boîte : la racine partagée doit rester traversable.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mail_root = root / "mail-sae"
+            config = dataclasses.replace(self.config(root), mail_root=mail_root)
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("mailbox", local_name="", mailbox_index=1)
+                )
+            commands = [call[0] for call in runner.calls]
+            self.assertIn(("chown", "root:root", str(mail_root)), commands)
+            self.assertIn(("chmod", "755", str(mail_root)), commands)
+            self.assertTrue(any(command[:3] == ("chown", "-R", "saec81s7m1:saec81s7m1")
+                                for command in commands))
+
+    def test_standard_mail_spool_is_never_remodelled(self):
+        # `/var/mail` appartient au système (2775 root:mail chez Debian) : si la
+        # politique y place les boîtes, le helper ne doit pas toucher son mode.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = dataclasses.replace(self.config(root), mail_root=Path("/var/mail"))
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0), \
+                 patch("sae_provision.customer_resources.Path.mkdir"):
+                LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("mailbox", local_name="", mailbox_index=1)
+                )
+            commands = [call[0] for call in runner.calls]
+            self.assertNotIn(("chown", "root:root", "/var/mail"), commands)
+            self.assertNotIn(("chmod", "755", "/var/mail"), commands)
 
     def test_mailbox_password_reset_dry_run_never_reaches_host(self):
         with tempfile.TemporaryDirectory() as temporary:

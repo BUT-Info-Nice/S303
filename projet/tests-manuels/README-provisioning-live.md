@@ -94,6 +94,14 @@ deleted. The canary therefore checks, in this order:
   rather than the provisioner;
 - SMTP submission auth on 587/465 is attempted too, but reported as `SKIP` when
   no submission port listens: a shared lab host is not required to run one;
+- the mailbox owner must **traverse** the shared mail root and **write** into its
+  own home. This is checked before the quota probe because the earlier failure
+  mode is silent: the helper created `/var/mail/sae` as `0750 root:root`, so a
+  non-privileged owner (not in group `root`) could not even reach its own
+  mailbox while `getent`, `Maildir` and Dovecot all looked right from root. The
+  helper now keeps the SAE mail root at `0755 root:root` (the `/var/mail` system
+  spool stays untouched) and the canary names the exact component that refuses
+  access, with its `owner:group:mode`;
 - the quota is **provoked**, not just read: a 1 MiB write as the mailbox owner
   must succeed, then a 60 MiB write must fail with a quota error and leave the
   probe file under the 50 MiB limit (2 MiB margin). The probe file is always
