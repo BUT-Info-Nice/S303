@@ -70,6 +70,15 @@ switches the policy check from “`enabled: false`” to “`enabled: true` **an
 “valid request blocked by disabled policy” payload, which would really
 provision. `test-provisioning-all.py --live` sets it for the safe step only.
 
+## Why the SFTP check lists `/public/` explicitly
+
+`ForceCommand internal-sftp -d /public` sets the session's default directory. An
+interactive `sftp` client lists it immediately, but a URL path is absolute inside
+the chroot: `sftp://host/` is the chroot root (which only contains `public`),
+while `sftp://host/public/` is the published directory. The canary therefore
+lists `/public/` for the hosted file **and** the chroot root, which must expose
+nothing but `public` — a direct check of the tenant confinement.
+
 ## Published directory permissions
 
 The helper sets the tenant chroot to `root:root 0755` and the published

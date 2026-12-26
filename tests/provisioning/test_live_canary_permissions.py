@@ -22,6 +22,17 @@ canary = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(canary)
 
 
+class ListingParsingTests(unittest.TestCase):
+    def test_plain_names(self):
+        self.assertEqual(canary.parse_listing("index.html\npublic\n"), {"index.html", "public"})
+
+    def test_blank_lines_and_spaces_are_ignored(self):
+        self.assertEqual(canary.parse_listing("\n  index.html  \n\n"), {"index.html"})
+
+    def test_empty_listing(self):
+        self.assertEqual(canary.parse_listing(""), set())
+
+
 class DocumentRootModeTests(unittest.TestCase):
     def test_expected_modes_are_accepted(self):
         for mode in (0o2750, 0o2770):  # 2770 = 2750 avec mask ACL rwx

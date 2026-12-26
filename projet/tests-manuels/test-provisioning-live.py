@@ -82,6 +82,11 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
     return response["resource"]
 
 
+def parse_listing(text: str) -> set[str]:
+    """Entrées d'un listing `curl --list-only` (une par ligne, vides ignorées)."""
+    return {line.strip() for line in text.splitlines() if line.strip()}
+
+
 def document_root_mode_problem(mode: int) -> str | None:
     """Vérifie les propriétés du répertoire publié, pas une chaîne littérale.
 
@@ -408,28 +413,43 @@ def run_live_suite() -> None:
 
     # Preuve SFTP réelle : mot de passe transmis via l'entrée standard de curl
     # (jamais en argument), listing chrooté sur /public.
-    # `insecure` (--insecure) : le canari se connecte depuis la VM vers elle-même,
-    # root n'a pas de known_hosts pour ce nom ; la vérification de clé d'hôte
-    # n'apporte rien ici, et la preuve porte sur le mot de passe, le chroot et le
-    # contenu listé.
-    sftp_config = (f'user = "{account}:{password}"\nlist-only\ninsecure\n'
-                   f'url = "sftp://{host_fqdn}/"\n')
-    # `--resolve` fixe la correspondance nom → adresse de labo : le résolveur
-    # système de la VM n'est pas BIND (il ne connaît pas la zone du labo), et sans
-    # cela curl sort en « Could not resolve host » au lieu de tester le SFTP.
-    sftp = command(["curl", "--fail", "--silent", "--show-error",
-                    "--resolve", f"{host_fqdn}:22:{LAB_IP}", "--config", "-"],
-                   input_text=sftp_config)
-    if sftp.returncode == 0:
-        require("index.html" in sftp.stdout, "SFTP listing did not show the hosted file")
+    def sftp_listing(path: str) -> subprocess.CompletedProcess[str]:
+        # `insecure` : le canari se connecte depuis la VM vers elle-même, root n'a
+        # pas de known_hosts ; la preuve porte sur le mot de passe, le chroot et le
+        # contenu listé. `--resolve` fixe la correspondance nom → adresse de labo :
+        # le résolveur système de la VM n'est pas BIND et ignore la zone du labo.
+        config = (f'user = "{account}:{password}"\nlist-only\ninsecure\n'
+                  f'url = "sftp://{host_fqdn}/{path}"\n')
+        return command(["curl", "--fail", "--silent", "--show-error",
+                        "--resolve", f"{host_fqdn}:22:{LAB_IP}", "--config", "-"],
+                       input_text=config)
+
+    # Le chemin de l'URL est explicite : `sftp://host/` désigne la racine du chroot
+    # (qui contient `public`), pas le répertoire de démarrage `-d /public` qu'ouvre
+    # une session interactive. On liste donc /public/, puis la racine.
+    published = sftp_listing("public/")
+    if published.returncode == 0:
+        entries = parse_listing(published.stdout)
+        require("index.html" in entries,
+                f"SFTP /public listing did not show the hosted file: {entries}")
         print("PASS: live tenant SFTP login (chrooted /public listed with the initial password)")
-    elif "Unsupported protocol" in (sftp.stderr or "") or "not built-in" in (sftp.stderr or ""):
+    elif ("Unsupported protocol" in (published.stderr or "")
+          or "not built-in" in (published.stderr or "")):
         print("SKIP: this curl has no SFTP support; SFTP login not exercised")
     else:
-        detail = " ".join((sftp.stderr or "").split()).replace(password, "***")[:300]
+        detail = " ".join((published.stderr or "").split()).replace(password, "***")[:300]
         raise LiveTestError(
-            f"tenant SFTP login failed (curl exit {sftp.returncode}, initial password or sshd "
-            f"configuration): {detail or '(stderr vide)'}")
+            f"tenant SFTP login failed (curl exit {published.returncode}, initial password or "
+            f"sshd configuration): {detail or '(stderr vide)'}")
+
+    if published.returncode == 0:
+        # Confinement : la racine du chroot ne doit exposer que `public`.
+        root_listing = sftp_listing("")
+        require(root_listing.returncode == 0,
+                f"SFTP chroot root listing failed (curl exit {root_listing.returncode})")
+        root_entries = parse_listing(root_listing.stdout)
+        require(root_entries == {"public"},
+                f"SFTP chroot root must only expose the published directory, got {root_entries}")
 
     database = call_helper({
         "version": 1, "kind": "database", "client_id": client_id,
