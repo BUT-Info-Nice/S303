@@ -70,6 +70,32 @@ switches the policy check from “`enabled: false`” to “`enabled: true` **an
 “valid request blocked by disabled policy” payload, which would really
 provision. `test-provisioning-all.py --live` sets it for the safe step only.
 
+## Marker page: never bind it to the lab address
+
+The safe script fetches a marker page (`SAE lab HTTP OK`) on a dedicated host,
+`SAE_LAB_MARKER_HOST` (default `labo.dataminer.sae.fr`), through
+`curl --resolve`. Its vhost **must** be `<VirtualHost *:80>` with that
+`ServerName`. An address-scoped vhost (`<VirtualHost 192.168.56.10:80>`) wins
+over every name-based vhost on that IP and would serve the lab page instead of
+the tenant pages created by provisioning — the hosting canary then fails with
+`hosting HTTP response did not contain the unique canary marker`.
+
+## Cleaning up a canary
+
+The canary never cleans up by itself. `projet/tests-manuels/nettoyer-canari.sh`
+removes exactly one canary's resources (system account, chroot, vhost and its
+site link, managed `Match User` block, `<label>-domain`/`<label>-host` records,
+quota/mail secrets). It lists first and only deletes with `--apply`:
+
+```bash
+sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 canari2-1150
+sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 canari2-1150 --apply
+```
+
+It refuses any account outside `saec<client>s<service>[m<index>]`, any home not
+under the tenant root, and restores `sshd_config` or the zone file if the
+reduced version fails `sshd -t` / `named-checkzone`.
+
 ## Host prerequisites the helper checks first
 
 Before touching anything, the helper verifies that the binaries it needs exist

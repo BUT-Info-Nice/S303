@@ -327,12 +327,19 @@ def run_live_suite() -> None:
         )
     finally:
         fixture_path.unlink(missing_ok=True)
-    page = require_command_ok(
-        ["curl", "--fail", "--silent", "--show-error", "--resolve",
-         f"{host_fqdn}:80:{LAB_IP}", f"http://{host_fqdn}/"],
-        "live hosting vhost did not serve its isolated HTTP fixture",
-    )
-    require(marker in page, "hosting HTTP response did not contain the unique canary marker")
+    http = command(["curl", "--silent", "--show-error", "--max-time", "10", "--resolve",
+                    f"{host_fqdn}:80:{LAB_IP}", "--write-out", "\n%{http_code}",
+                    f"http://{host_fqdn}/"])
+    require(http.returncode == 0,
+            "live hosting vhost did not serve its isolated HTTP fixture "
+            f"(curl exit {http.returncode}): {' '.join((http.stderr or '').split())[:200]}")
+    page, _, status = http.stdout.rpartition("\n")
+    require(status.strip() == "200",
+            f"tenant vhost answered HTTP {status.strip()} instead of 200; "
+            f"served page: {page.strip()[:160]!r}")
+    require(marker in page,
+            "hosting HTTP response did not contain the unique canary marker; "
+            f"served page: {page.strip()[:160]!r}")
     print("PASS: live hosting canary (account, quota, vhost, DNS and HTTP verified)")
 
     # CDC §4.3 : « un compte et un espace d'hébergement (login / mot de passe

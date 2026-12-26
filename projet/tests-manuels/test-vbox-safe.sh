@@ -12,6 +12,11 @@ SUDOERS=/etc/sudoers.d/sae-provision-customer
 # (par exemple 100.64.0.4 sur Headscale) ; SAE_LAB_ALLOW_NAT_FREE=1 retire
 # l'exigence de la route NAT 10.0.2.2 propre à VirtualBox.
 HOSTONLY_IP=${SAE_LAB_IP:-192.168.56.10}
+# Hôte virtuel dédié à la page d'épreuve. Il doit être servi par un vhost `*:80`
+# avec ce ServerName : un vhost lié à l'adresse (ex. <VirtualHost 192.168.56.10:80>)
+# intercepterait toutes les requêtes de cette IP et masquerait les vhosts clients
+# créés par le provisioning.
+LAB_MARKER_HOST=${SAE_LAB_MARKER_HOST:-labo.dataminer.sae.fr}
 # Profil du labo. `disposable` (défaut) : hôte jetable, services démarrés à la
 # main et non activés au boot, écoutes strictement confinées à la boucle locale
 # et à l'adresse de labo. `shared` : hôte qui rend aussi d'autres services
@@ -267,14 +272,14 @@ else
     fail "unexpected DNS A answer for dataminer.sae.fr: '${answer}' (attendu $HOSTONLY_IP)"
 fi
 if body=$(curl --fail --silent --show-error --connect-timeout 3 --max-time 8 \
-        --resolve "dataminer.sae.fr:80:$HOSTONLY_IP" http://dataminer.sae.fr/ 2>/dev/null); then
+        --resolve "$LAB_MARKER_HOST:80:$HOSTONLY_IP" "http://$LAB_MARKER_HOST/" 2>/dev/null); then
     if grep -Fq 'SAE lab HTTP OK' <<<"$body"; then
         pass "local HTTP test page"
     else
         fail "unexpected HTTP test page (marqueur 'SAE lab HTTP OK' absent)"
     fi
 else
-    fail "local HTTP request failed (http://dataminer.sae.fr/ via $HOSTONLY_IP:80)"
+    fail "local HTTP request failed (http://$LAB_MARKER_HOST/ via $HOSTONLY_IP:80; vhost *:80 attendu, pas un vhost lié à l'adresse)"
 fi
 
 printf '\n== Préconditions du canari réel (informatif) ==\n'
