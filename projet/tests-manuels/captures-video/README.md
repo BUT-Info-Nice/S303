@@ -66,3 +66,11 @@ aucune vidéo n'est produite et le dossier reste sans nouveau `.webm`.
 Le `--migrate` préalable a appliqué 4 migrations sur la base existante et affiché
 `[OK] 4 migration(s) appliquée(s) sur datamining.` Aucun parcours navigateur, donc
 aucune vidéo : les `.webm` du dossier restent ceux du run ORD-26 avec `--video`.
+
+### Suite complète après le correctif d'hébergement — 26/12/2026 (sans vidéo)
+
+`./test_all.sh` sur `sae-server` : 65 fichiers PHP vérifiés, suite PHP **374/374**
+(HostingCredentialsTest 29/29, IntegrationTest 35/35), API **128/128**, **74 tests** de
+provisionnement local (dont 14 pour le compte d'hébergement), pages admin à jour —
+« étapes exécutées : 5, étapes en échec : 0 ». Aucun parcours navigateur : pas de
+nouvelle vidéo, les `.webm` restent ceux du run ORD-26.
