@@ -57,6 +57,8 @@ les installations pip système, PEP 668) :
     .venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo
     .venv-playwright/bin/python tests/browser/test_first_order_billing.py \
         --admin NOM --headed --slow-mo 250
+    .venv-playwright/bin/python tests/browser/test_first_order_billing.py \
+        --admin-via-sudo --video            # vidéo du parcours, même sans écran
 
 Contrôle statique sans PHP/MySQL/navigateur (vérifie que ce test est toujours aligné
 sur les sélecteurs, les fichiers et la documentation) :
@@ -621,10 +623,16 @@ def run_journey(
     plan: dict,
     invoice_type: str,
     captures: Path,
+    video_dir: Path | None = None,
 ) -> dict:
     """Joue la première commande entièrement à l'écran et retourne les observations."""
     observations: dict = {"plan": plan, "client": client}
-    context = browser.new_context()
+    options: dict = {}
+    if video_dir is not None:
+        video_dir.mkdir(parents=True, exist_ok=True)
+        options["record_video_dir"] = str(video_dir)
+        options["record_video_size"] = {"width": 1280, "height": 800}
+    context = browser.new_context(**options)
     page = context.new_page()
     page_errors: list[str] = []
     page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -735,7 +743,12 @@ def run_journey(
             pass
         raise
     finally:
+        # La vidéo n'est écrite qu'à la fermeture du contexte : le chemin est connu
+        # avant la fermeture, le fichier après.
+        video_path = page.video.path() if page.video is not None else ""
         context.close()
+        if video_path:
+            note(f"vidéo du parcours ({client['slug']}) : {video_path}")
 
 
 # ---------------------------------------------------------------------------
@@ -1482,6 +1495,16 @@ def main() -> int:
         help="Périodicité de facture choisie dans l'interface (défaut : mensuelle).",
     )
     parser.add_argument(
+        "--video",
+        metavar="DOSSIER",
+        nargs="?",
+        const=str(ROOT / "projet/tests-manuels/captures-video"),
+        help=(
+            "Enregistrer le parcours en vidéo (WebM) dans DOSSIER — fonctionne aussi sans "
+            "écran, contrairement à --headed (défaut : projet/tests-manuels/captures-video)."
+        ),
+    )
+    parser.add_argument(
         "--self-check", action="store_true", help="Contrôle statique sans PHP/MySQL/navigateur."
     )
     parser.add_argument(
@@ -1531,6 +1554,10 @@ def main() -> int:
         port = os.getenv("DB_PORT", config["port"])
         dates = php_dates(php)
 
+        video_dir = Path(args.video).expanduser().resolve() if args.video else None
+        if video_dir is not None:
+            video_dir.mkdir(parents=True, exist_ok=True)
+
         db = DisposableDB(admin_cmd, admin_env, mysql, host, port)
         process = None
         with tempfile.TemporaryDirectory(prefix="sae-first-order-") as tmp:
@@ -1542,6 +1569,8 @@ def main() -> int:
                 docroot = build_docroot(runtime)
                 process, base = start_app(php, docroot, runtime, db)
                 note(f"application servie sur {base} (front + API, base jetable)")
+                if video_dir is not None:
+                    note(f"enregistrement vidéo du parcours dans {video_dir}")
                 offers = fetch_offers(base)
                 note(f"catalogue : {len(offers)} offres actives")
 
@@ -1579,6 +1608,7 @@ def main() -> int:
                                 plans[variant],
                                 args.invoice_type,
                                 CAPTURES,
+                                video_dir,
                             )
                             check_cart_ui(observations)
                             check_quote_ui(observations)
