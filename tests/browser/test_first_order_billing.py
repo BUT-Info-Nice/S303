@@ -42,8 +42,11 @@ produit à partir de ce détail.
 
 L'option historique `--strict` reste acceptée (commandes déjà enregistrées) mais n'a
 plus d'effet : les contrôles de périodicité et de facture détaillée sont bloquants.
-`--headed` exige un serveur graphique; sans `DISPLAY`, la sortie est « BLOQUÉ » (code 2),
-à préfixer par `xvfb-run -a` si besoin.
+`--headed` exige un serveur graphique. Sans `DISPLAY`/`WAYLAND_DISPLAY`, le test se relance
+automatiquement sous `xvfb-run -a` (paquet `xvfb`) avec les mêmes arguments : la commande
+enregistrée fonctionne donc telle quelle sur un serveur sans écran. Si `xvfb-run` est absent,
+la sortie est « BLOQUÉ » (code 2) sans créer de ressource — il suffit alors d'installer
+`xvfb` (`sudo apt install -y xvfb`) ou de retirer `--headed` (headless par défaut).
 
 Exécution (depuis la racine du dépôt, dans un environnement virtuel : Debian refuse
 les installations pip système, PEP 668) :
@@ -106,6 +109,11 @@ class CheckFailure(RuntimeError):
 
 class BlockedPrerequisite(RuntimeError):
     """PHP, client MySQL ou Playwright absent (sortie 2)."""
+
+
+# Marqueur posé dans l'environnement avant la relance sous xvfb-run : empêche toute
+# récursion si xvfb-run ne fournit pas de DISPLAY utilisable.
+XVFB_GUARD = "_ORD26_XVFB_WRAPPED"
 
 
 # ---------------------------------------------------------------------------
@@ -1301,6 +1309,16 @@ def self_check() -> int:
 
     plan = PLAN.read_text(encoding="utf-8")
     verify("documentation : cas ORD-26 présent", CASE in plan, str(PLAN))
+    verify(
+        "documentation : --headed sans écran relancé sous xvfb-run",
+        "xvfb-run -a" in plan,
+        str(PLAN),
+    )
+    verify(
+        "--headed : relance automatique sous xvfb-run",
+        "reexec_under_xvfb" in Path(__file__).read_text(encoding="utf-8"),
+        "sinon --headed sort en BLOQUÉ faute de serveur graphique",
+    )
 
     verify(
         "montants : « 1 234,56 » lu correctement",
@@ -1433,6 +1451,36 @@ def collect_printer(observations: dict, results: dict) -> None:
         )
 
 
+def reexec_under_xvfb() -> int | None:
+    """Relance le test sous `xvfb-run -a` quand `--headed` n'a pas de serveur graphique.
+
+    Retourne le code de sortie de la relance, ou None s'il n'y a rien à faire (écran
+    présent, relance déjà effectuée, ou `xvfb-run` introuvable — le prérequis est alors
+    signalé en « BLOQUÉ » par l'appelant).
+    """
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        return None
+    if os.environ.get(XVFB_GUARD):
+        return None
+    xvfb_run = shutil.which("xvfb-run")
+    if not xvfb_run:
+        return None
+    note(
+        "aucun serveur graphique (DISPLAY/WAYLAND_DISPLAY absents) : "
+        "relance de la même commande sous `xvfb-run -a`"
+    )
+    command = [xvfb_run, "-a", sys.executable, *sys.argv]
+    env = {**os.environ, XVFB_GUARD: "1"}
+    try:
+        return subprocess.run(command, env=env, check=False).returncode
+    except OSError as error:
+        raise BlockedPrerequisite(
+            f"--headed : relance sous `xvfb-run -a` impossible ({error}) ; retirez --headed "
+            "(headless par défaut) ou installez xvfb (`sudo apt install -y xvfb`) ; "
+            "aucune ressource créée."
+        ) from error
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -1449,7 +1497,12 @@ def main() -> int:
         "--admin-via-sudo", action="store_true", help="Utiliser sudo mysql sur le socket local."
     )
     parser.add_argument(
-        "--headed", action="store_true", help="Afficher le navigateur (démonstration)."
+        "--headed",
+        action="store_true",
+        help=(
+            "Afficher le navigateur (démonstration). Sans DISPLAY, relance automatique "
+            "sous `xvfb-run -a`."
+        ),
     )
     parser.add_argument(
         "--slow-mo", type=int, default=0, metavar="MS", help="Ralentir les actions Playwright."
@@ -1485,13 +1538,16 @@ def main() -> int:
     try:
         if not php or not mysql:
             raise BlockedPrerequisite("PHP CLI et client mysql requis; aucune ressource créée.")
-        if args.headed and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-            raise BlockedPrerequisite(
-                "--headed sans serveur graphique (DISPLAY/WAYLAND_DISPLAY absents) : "
-                "utilisez `xvfb-run -a .venv-playwright/bin/python "
-                "tests/browser/test_first_order_billing.py --headed` ou retirez --headed "
-                "(headless par défaut); aucune ressource créée."
-            )
+        if args.headed:
+            wrapped = reexec_under_xvfb()
+            if wrapped is not None:
+                return wrapped
+            if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+                raise BlockedPrerequisite(
+                    "--headed sans serveur graphique (DISPLAY/WAYLAND_DISPLAY absents) et "
+                    "`xvfb-run` introuvable : installez-le (`sudo apt install -y xvfb`) ou "
+                    "retirez --headed (headless par défaut); aucune ressource créée."
+                )
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as error:
