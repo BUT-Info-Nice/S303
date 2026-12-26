@@ -156,6 +156,16 @@ returns 0 and changes nothing (2048 written, 51200 still read back); the
 limit (they are simply silent on this host), and a quota that neither the kernel
 nor the commands confirm is refused — never announced.
 
+The whole chain, measured on `saec9096s7022b` (uid 996) on 26/12/2026 — the read
+follows the write, so neither of them is a cache:
+
+```
+limite actuelle          : ['51200', '51200']
+après remise à zéro      : None                          # setquota 0 0 0 0 /
+après setquota 51200 Kio : ['51200', '51200']             # setquota 51200 51200
+confirmation             : (True, "quotactl : 51200 / 51200 relus par le noyau …")
+```
+
 Quick check on a host, without a full canary (any existing tenant account works):
 
 ```
