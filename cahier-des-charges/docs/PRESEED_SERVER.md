@@ -609,6 +609,40 @@ Si `kvm_intel` se charge, VT-x est libre et le détenteur est VirtualBox lui-mê
 (état racine laissé par une VM avortée) : recharger `vboxdrv`. S'il échoue,
 `dmesg` nomme le processeur concerné, et la panne est en dessous de VirtualBox.
 
+### VT-x libre, et VirtualBox refuse quand même
+
+Mesuré le 26/12/2026 : `sudo modprobe kvm_intel` réussit (`SONDE : VT-x accepte
+un VMXON`), donc le noyau a pu exécuter un `VMXON` sur chaque cœur — aucun
+processeur n'est en mode racine, et VT-x fonctionne. `VBoxManage startvm`
+répond pourtant `VERR_VMX_IN_VMX_ROOT_MODE`. Le message n'est donc pas un
+verdict : c'est une étiquette posée par VirtualBox sur un échec d'initialisation
+VT-x dont la cause peut être ailleurs.
+
+Le test qui sépare « cette machine » de « cette VM » tient en trois commandes :
+une VM nue, sans réseau, sans EFI, un seul vCPU.
+
+```bash
+VBoxManage createvm --name "sonde-vtx" --ostype Other_64 --register
+VBoxManage modifyvm "sonde-vtx" --memory 512 --cpus 1 --nic1 none \
+  --firmware bios --audio-driver none --usb off
+VBoxManage startvm "sonde-vtx" --type headless ; echo "rc=$?"
+VBoxManage unregistervm "sonde-vtx" --delete      # après le test
+```
+
+| Résultat | Conclusion | Suite |
+| --- | --- | --- |
+| `rc=0` (VM sans disque, elle reste sur « no bootable medium ») | VT-x fonctionne pour une VM vierge | comparer la configuration de `sae-client` : `showvminfo --machinereadable` |
+| même erreur | la panne est au niveau de la machine | `uname -r`, `mokutil --sb-state`, `/sys/kernel/security/lockdown`, version de VirtualBox |
+
+Dans le premier cas, les champs à comparer entre les deux VM sont
+`HWVirtExProperty`, `paravirtprovider`, `nested-hw-virt`, `cpus`, `firmware` et
+`tpmType` :
+
+```bash
+VBoxManage showvminfo "sae-client" --machinereadable |
+  grep -iE 'hwvirtex|paravirt|nested|cpu|firmware|tpm'
+```
+
 S'il n'y a plus rien à perdre, recharger le module de VirtualBox remet le
 compteur à zéro sans redémarrer la machine. **Cela arrête les VM en cours** :
 sauvegarder leur état d'abord (`VBoxManage controlvm sae-server savestate`).
