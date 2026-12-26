@@ -32,6 +32,10 @@ class ListingParsingTests(unittest.TestCase):
     def test_empty_listing(self):
         self.assertEqual(canary.parse_listing(""), set())
 
+    def test_dot_entries_from_opendir_are_not_content(self):
+        self.assertEqual(canary.parse_listing("..\npublic\n.\n"), {"public"})
+        self.assertEqual(canary.parse_listing(".\n..\n"), set())
+
 
 class DocumentRootModeTests(unittest.TestCase):
     def test_expected_modes_are_accepted(self):

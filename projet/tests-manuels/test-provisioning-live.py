@@ -83,8 +83,13 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
 
 
 def parse_listing(text: str) -> set[str]:
-    """Entrées d'un listing `curl --list-only` (une par ligne, vides ignorées)."""
-    return {line.strip() for line in text.splitlines() if line.strip()}
+    """Entrées d'un listing `curl --list-only`.
+
+    Le serveur SFTP renvoie `.` et `..` pour tout `opendir` : ce sont les entrées
+    synthétiques de la session, pas du contenu, donc elles sont écartées.
+    """
+    return {line.strip() for line in text.splitlines()
+            if line.strip() and line.strip() not in {".", ".."}}
 
 
 def document_root_mode_problem(mode: int) -> str | None:
