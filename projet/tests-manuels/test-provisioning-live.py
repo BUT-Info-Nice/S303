@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Explicitly gated live canaries for a disposable vbox only.
+"""Explicitly gated live canaries for a disposable lab host.
 
 This script performs real system provisioning when all opt-ins and preflights pass.
 It is never included in the safe test runner and must not be run on production.
+
+Lab identity (IP published in the local zone) defaults to the disposable vbox
+layout (192.168.56.10 / dataminer.sae.fr, or 100.64.0.4 on Headscale) and can be adapted to another isolated
+lab host with SAE_LAB_IP / SAE_LAB_ZONE; the address must be configured on a local
+interface, otherwise the suite refuses before any provisioning. The exact NAT
+route of the vbox is only required when SAE_LAB_ALLOW_NAT_FREE is not "1".
 """
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import pwd
@@ -19,8 +26,11 @@ from pathlib import Path
 
 HELPER = "/usr/local/sbin/sae-provision-customer"
 POLICY = Path("/etc/sae/customer-provisioning.json")
-HOSTONLY_IP = "192.168.56.50"
-ZONE = "dataminer.sae.fr"
+DEFAULT_LAB_IP = "192.168.56.10"
+DEFAULT_LAB_ZONE = "dataminer.sae.fr"
+# Renseignés par preflight() : IP et zone réellement utilisées par les canaris.
+LAB_IP = DEFAULT_LAB_IP
+LAB_ZONE = DEFAULT_LAB_ZONE
 TEST_DB = "sae_prov_test"
 CONFIRM_TOKEN = "I_CONFIRM_REAL_PROVISIONING_ON_DISPOSABLE_VBOX"
 
@@ -59,10 +69,46 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
     return response["resource"]
 
 
+def lab_identity(config: dict[str, object]) -> tuple[str, str]:
+    """Identité du labo : la politique root fait foi, SAE_LAB_* ne peut que la confirmer."""
+    policy_address = str(config.get("server_ip") or "")
+    policy_zone = str(config.get("local_zone") or "").rstrip(".").lower()
+    if os.environ.get("SAE_LAB_IP") and policy_address and os.environ["SAE_LAB_IP"] != policy_address:
+        raise LiveTestError(
+            "SAE_LAB_IP differs from the root-owned server_ip; align the policy instead"
+        )
+    if os.environ.get("SAE_LAB_ZONE") and policy_zone \
+            and os.environ["SAE_LAB_ZONE"].rstrip(".").lower() != policy_zone:
+        raise LiveTestError(
+            "SAE_LAB_ZONE differs from the root-owned local_zone; align the policy instead"
+        )
+    address = os.environ.get("SAE_LAB_IP") or policy_address
+    try:
+        ipaddress.ip_address(address)
+    except ValueError as error:
+        raise LiveTestError(
+            "server_ip (policy) or SAE_LAB_IP must be a valid IP address"
+        ) from error
+    zone = (os.environ.get("SAE_LAB_ZONE") or str(config.get("local_zone") or "")).rstrip(".").lower()
+    labels = zone.split(".")
+    if (re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", zone) is None
+            or ".." in zone
+            or any(not label or len(label) > 63 for label in labels)):
+        raise LiveTestError("local_zone (policy) or SAE_LAB_ZONE must be a valid DNS zone")
+    return address, zone
+
+
+def require_local_address(address: str) -> None:
+    """Refuse de continuer si l'IP du labo n'est pas portée par cette machine."""
+    listing = require_command_ok(["ip", "-o", "addr", "show"], "cannot inspect local addresses")
+    require(any(f" {address}/" in line for line in listing.splitlines()),
+            f"{address} is not assigned to a local interface; wrong host for the lab canaries")
+
+
 def assert_dns(fqdn: str) -> None:
-    answer = require_command_ok(["dig", "+short", f"@{HOSTONLY_IP}", fqdn, "A"],
+    answer = require_command_ok(["dig", "+short", f"@{LAB_IP}", fqdn, "A"],
                                 f"DNS lookup failed for {fqdn}")
-    require(answer.splitlines() == [HOSTONLY_IP], f"DNS answer for {fqdn} was not exactly {HOSTONLY_IP}")
+    require(answer.splitlines() == [LAB_IP], f"DNS answer for {fqdn} was not exactly {LAB_IP}")
 
 
 def require_root_path(path: Path, flag: str, message: str) -> None:
@@ -84,8 +130,8 @@ def root_config() -> dict[str, object]:
                                 "cannot safely read root-owned helper policy")
     data = json.loads(output)
     require(data.get("enabled") is True, "live canaries require an explicit enabled=true policy")
-    require(data.get("server_ip") == HOSTONLY_IP, "server_ip must equal the static host-only IP")
-    require(data.get("local_zone") == ZONE, "local_zone must equal dataminer.sae.fr")
+    require(bool(data.get("server_ip")), "server_ip must be set in the root-owned policy")
+    require(bool(data.get("local_zone")), "local_zone must be set in the root-owned policy")
     require(data.get("test_mode") is True and data.get("test_database_name") == TEST_DB,
             "database test mode must target exactly sae_prov_test")
     return data
@@ -129,13 +175,18 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     for service in ("mariadb", "named", "apache2", "postfix", "dovecot"):
         require(command(["systemctl", "is-active", "--quiet", service]).returncode == 0,
                 f"required service is not active: {service}; no live calls made")
-    addr = require_command_ok(["ip", "-4", "-o", "addr", "show", "dev", "enp0s8"],
-                              "cannot inspect host-only interface")
-    require("inet 192.168.56.50/24" in addr, "enp0s8 must be 192.168.56.50/24")
-    require("default via 10.0.2.2 dev enp0s3" in require_command_ok(["ip", "route"], "cannot inspect routes"),
-            "expected NAT default route on enp0s3")
+    global LAB_IP, LAB_ZONE
+    LAB_IP, LAB_ZONE = lab_identity(config)
+    require_local_address(LAB_IP)
+    routes = require_command_ok(["ip", "route"], "cannot inspect routes")
+    if os.environ.get("SAE_LAB_ALLOW_NAT_FREE") == "1":
+        require(any(line.startswith("default") for line in routes.splitlines()),
+                "no default route on this host")
+    else:
+        require("default via 10.0.2.2 dev enp0s3" in routes,
+                "expected NAT default route on enp0s3 (set SAE_LAB_ALLOW_NAT_FREE=1 on another lab host)")
     require_command_ok(["sudo", "named-checkconf"], "named-checkconf failed")
-    require_command_ok(["sudo", "named-checkzone", ZONE,
+    require_command_ok(["sudo", "named-checkzone", LAB_ZONE,
                         str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr"))],
                        "BIND zone validation failed")
     require_command_ok(["sudo", "apache2ctl", "configtest"], "Apache configtest failed")
@@ -149,11 +200,11 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     listeners = require_command_ok(["ss", "-H", "-lntup"], "cannot inspect listening sockets")
     addresses = [line.split()[4] for line in listeners.splitlines() if len(line.split()) >= 5]
     for port, allowed in {
-        "53": {"127.0.0.1:53", f"{HOSTONLY_IP}:53"},
-        "80": {f"{HOSTONLY_IP}:80"},
-        "25": {"127.0.0.1:25", f"{HOSTONLY_IP}:25"},
-        "143": {"127.0.0.1:143", f"{HOSTONLY_IP}:143"},
-        "993": {"127.0.0.1:993", f"{HOSTONLY_IP}:993"},
+        "53": {"127.0.0.1:53", f"{LAB_IP}:53"},
+        "80": {f"{LAB_IP}:80"},
+        "25": {"127.0.0.1:25", f"{LAB_IP}:25"},
+        "143": {"127.0.0.1:143", f"{LAB_IP}:143"},
+        "993": {"127.0.0.1:993", f"{LAB_IP}:993"},
     }.items():
         for address in addresses:
             if address.endswith(f":{port}"):
@@ -189,8 +240,8 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
                 f"refusing to overwrite existing canary path: {path}")
 
-    for fqdn in (f"{label}-domain.{ZONE}", f"{label}-host.{ZONE}"):
-        result = command(["dig", "+short", f"@{HOSTONLY_IP}", fqdn, "A"])
+    for fqdn in (f"{label}-domain.{LAB_ZONE}", f"{label}-host.{LAB_ZONE}"):
+        result = command(["dig", "+short", f"@{LAB_IP}", fqdn, "A"])
         require(result.returncode == 0 and not result.stdout.strip(),
                 f"refusing to reuse DNS name with an existing answer: {fqdn}")
 
@@ -214,7 +265,7 @@ def run_live_suite() -> None:
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
 
-    local_fqdn = f"{label}-domain.{ZONE}"
+    local_fqdn = f"{label}-domain.{LAB_ZONE}"
     domain = call_helper({
         "version": 1, "kind": "local-domain", "client_id": client_id,
         "service_id": service_id, "quota_mb": 0, "local_name": local_fqdn,
@@ -223,7 +274,7 @@ def run_live_suite() -> None:
     assert_dns(local_fqdn)
     print("PASS: live local-domain canary (DNS record created)")
 
-    host_fqdn = f"{label}-host.{ZONE}"
+    host_fqdn = f"{label}-host.{LAB_ZONE}"
     hosting = call_helper({
         "version": 1, "kind": "hosting", "client_id": client_id,
         "service_id": service_id, "quota_mb": 50, "local_name": host_fqdn,
@@ -250,7 +301,7 @@ def run_live_suite() -> None:
         fixture_path.unlink(missing_ok=True)
     page = require_command_ok(
         ["curl", "--fail", "--silent", "--show-error", "--resolve",
-         f"{host_fqdn}:80:{HOSTONLY_IP}", f"http://{host_fqdn}/"],
+         f"{host_fqdn}:80:{LAB_IP}", f"http://{host_fqdn}/"],
         "live hosting vhost did not serve its isolated HTTP fixture",
     )
     require(marker in page, "hosting HTTP response did not contain the unique canary marker")
@@ -335,7 +386,7 @@ def run_live_suite() -> None:
     })
     mailbox_home = Path("/var/mail/sae") / mailbox_account
     require(mailbox.get("username") == mailbox_account, "mailbox username mismatch")
-    require(mailbox.get("address") == f"{mailbox_account}@{ZONE}", "mailbox address mismatch")
+    require(mailbox.get("address") == f"{mailbox_account}@{LAB_ZONE}", "mailbox address mismatch")
     require_root_path(mailbox_home / "Maildir" / "new", "-d", "mailbox Maildir was not created")
     mail_secret = secret_root / f"{mailbox_account}.mail.json"
     require_root_path(mail_secret, "-f", "mailbox secret file missing")

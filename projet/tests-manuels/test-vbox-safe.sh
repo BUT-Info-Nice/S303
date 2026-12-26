@@ -5,6 +5,12 @@ set -Eeuo pipefail
 HELPER=/usr/local/sbin/sae-provision-customer
 CONFIG=/etc/sae/customer-provisioning.json
 SUDOERS=/etc/sudoers.d/sae-provision-customer
+# Identité du labo : 192.168.56.10 sur enp0s8 (montage VirtualBox documenté).
+# SAE_LAB_IF / SAE_LAB_IP permettent un autre nom de carte ou une autre adresse
+# (par exemple 100.64.0.4 sur Headscale) ; SAE_LAB_ALLOW_NAT_FREE=1 retire
+# l'exigence de la route NAT 10.0.2.2 propre à VirtualBox.
+HOSTONLY_IP=${SAE_LAB_IP:-192.168.56.10}
+HOSTONLY_RE=${HOSTONLY_IP//./\\.}
 
 pass() { printf 'PASS: %s\n' "$1"; }
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
@@ -73,9 +79,20 @@ if [[ "$arg_status" -eq 0 ]] || ! grep -qiE 'password|mot de passe' <<<"$arg_out
 fi
 pass "sudoers rejects arbitrary wrapper arguments"
 
-ip -4 -o addr show dev enp0s8 | grep -q 'inet 192\.168\.56\.50/24' || fail "host-only IP is not 192.168.56.50/24"
-ip route | grep -q 'default via 10\.0\.2\.2 dev enp0s3' || fail "default NAT route is missing/changed"
-pass "host-only address and NAT default route"
+# La carte host-only peut être renommée : on cherche l'interface qui porte
+# réellement l'adresse du labo plutôt que de figer enp0s8.
+HOSTONLY_IF=${SAE_LAB_IF:-$(ip -4 -o addr show \
+    | awk -v ip="$HOSTONLY_IP" '$4 ~ ("^" ip "/") {print $2; exit}')}
+[[ -n $HOSTONLY_IF ]] || fail "host-only IP $HOSTONLY_IP is not configured on any interface (ip -4 -o addr show; SAE_LAB_IP/SAE_LAB_IF)"
+ip -4 -o addr show dev "$HOSTONLY_IF" | grep -q "inet $HOSTONLY_RE/" \
+    || fail "host-only IP $HOSTONLY_IP is not configured on $HOSTONLY_IF (ip -4 -o addr show)"
+if [[ ${SAE_LAB_ALLOW_NAT_FREE:-0} == "1" ]]; then
+    ip route | grep -q '^default ' || fail "no default route on this host"
+    pass "host-only address and default route (NAT check waived)"
+else
+    ip route | grep -q 'default via 10\.0\.2\.2 dev enp0s3' || fail "default NAT route is missing/changed"
+    pass "host-only address and NAT default route"
+fi
 
 systemctl is-active --quiet named || fail "named is not active; script will not start services"
 systemctl is-active --quiet apache2 || fail "apache2 is not active; script will not start services"
@@ -89,17 +106,17 @@ pass "service states (BIND/Apache active manually; all remain disabled at boot; 
 
 listeners=$(sudo ss -H -lntup)
 grep -q '127\.0\.0\.1:53' <<<"$listeners" || fail "BIND loopback listener missing"
-grep -q '192\.168\.56\.50:53' <<<"$listeners" || fail "BIND host-only listener missing"
-grep -q '192\.168\.56\.50:80' <<<"$listeners" || fail "Apache host-only listener missing"
+grep -q "$HOSTONLY_RE:53" <<<"$listeners" || fail "BIND host-only listener missing"
+grep -q "$HOSTONLY_RE:80" <<<"$listeners" || fail "Apache host-only listener missing"
 if grep -Eq '(^|[[:space:]])(0\.0\.0\.0|\*|10\.0\.2\.15|\[::\]):(53|80)([[:space:]]|$)' <<<"$listeners"; then
     fail "DNS/HTTP listener found on wildcard or NAT address"
 fi
 pass "DNS/HTTP listeners confined to loopback and host-only"
 
-answer=$(dig +short @192.168.56.50 dataminer.sae.fr A | tail -n 1)
-[[ "$answer" == "192.168.56.50" ]] || fail "unexpected DNS A answer: $answer"
+answer=$(dig +short @"$HOSTONLY_IP" dataminer.sae.fr A | tail -n 1)
+[[ "$answer" == "$HOSTONLY_IP" ]] || fail "unexpected DNS A answer: $answer"
 pass "local DNS answer for dataminer.sae.fr"
-body=$(curl --fail --silent --show-error --resolve dataminer.sae.fr:80:192.168.56.50 http://dataminer.sae.fr/) || fail "local HTTP request failed"
+body=$(curl --fail --silent --show-error --resolve "dataminer.sae.fr:80:$HOSTONLY_IP" http://dataminer.sae.fr/) || fail "local HTTP request failed"
 grep -Fq 'SAE lab HTTP OK' <<<"$body" || fail "unexpected HTTP test page"
 pass "local HTTP test page"
 

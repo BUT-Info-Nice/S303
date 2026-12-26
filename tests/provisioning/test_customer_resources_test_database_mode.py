@@ -38,8 +38,15 @@ class TestDatabaseModeTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ProvisioningError, "exactly sae_prov_test"):
                 ProvisionConfig(**common, test_database_name="sae_c81_s7")
-            with self.assertRaisesRegex(ProvisioningError, "isolated vbox lab"):
-                ProvisionConfig(**{**common, "server_ip": "10.0.2.15"},
+            # Le mode test n'est plus lié à une IP figée : toute adresse non
+            # publique du labo convient (enp0s8 192.168.56.10, Headscale 100.64.0.4),
+            # mais une adresse publique est refusée.
+            for lab_address in ("192.168.56.10", "192.168.56.50", "100.64.0.4", "127.0.0.1"):
+                with self.subTest(lab_address=lab_address):
+                    ProvisionConfig(**{**common, "server_ip": lab_address},
+                                    test_database_name="sae_prov_test")
+            with self.assertRaisesRegex(ProvisioningError, "non-public lab address"):
+                ProvisionConfig(**{**common, "server_ip": "8.8.8.8"},
                                 test_database_name="sae_prov_test")
             with self.assertRaisesRegex(ProvisioningError, "explicit test mode"):
                 ProvisionConfig(**{**common, "test_mode": False},

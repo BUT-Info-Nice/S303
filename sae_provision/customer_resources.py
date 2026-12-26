@@ -92,9 +92,13 @@ class ProvisionConfig:
         if self.test_mode:
             if self.test_database_name != "sae_prov_test":
                 raise ProvisioningError("Test database target must be exactly sae_prov_test.")
-            if self.server_ip != "192.168.56.50" or self.local_zone != "dataminer.sae.fr":
+            try:
+                lab_address = ipaddress.ip_address(self.server_ip)
+            except ValueError as error:
+                raise ProvisioningError("Configured server address is invalid.") from error
+            if lab_address.is_global:
                 raise ProvisioningError(
-                    "Test mode is restricted to the isolated vbox lab address and zone."
+                    "Test mode requires a non-public lab address (private, shared or loopback)."
                 )
         elif self.test_database_name is not None:
             raise ProvisioningError("A test database target requires explicit test mode.")

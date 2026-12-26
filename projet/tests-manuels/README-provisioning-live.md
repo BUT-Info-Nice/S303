@@ -1,4 +1,4 @@
-# Live provisioning canaries (disposable `vbox` only)
+# Live provisioning canaries (disposable lab host only)
 
 These tests **create real operating-system resources**. They are not part of
 `test-provisioning-safe.py` and must never run on a client or production VM.
@@ -9,15 +9,30 @@ The live suite is not executed by the development tests.
 - A live run requires three explicit environment confirmations, unique IDs and a
   unique DNS label. Missing any check refuses before calling the helper.
 - The root-owned policy must already have `enabled: true`,
-  `test_mode: true`, `test_database_name: "sae_prov_test"`,
-  `server_ip: "192.168.56.50"`, and `local_zone: "dataminer.sae.fr"`.
+  `test_mode: true`, `test_database_name: "sae_prov_test"`, plus a `server_ip`
+  and a `local_zone`. The default lab identity is the disposable VirtualBox
+  layout (`192.168.56.10` / `dataminer.sae.fr`); another isolated lab host is
+  selected with `SAE_LAB_IP` / `SAE_LAB_ZONE`. The root-owned policy remains
+  authoritative for the canary: the environment variables only fill a missing
+  policy value or confirm it, and the canary refuses a value that contradicts
+  the policy.
   The installed helper module must exactly match the repository module. The
   script never edits this policy, updates the helper, or turns the opt-in on.
 - In test mode, the helper accepts only the exact database target
-  `sae_prov_test`; a different database target or lab identity is rejected.
+  `sae_prov_test`, and requires the configured `server_ip` to be a **non-public**
+  lab address (private, shared `100.64.0.0/10` or loopback). A public address is
+  refused. The address is no longer a fixed literal: `enp0s8`
+  `192.168.56.10` and the Headscale address `100.64.0.4` are both accepted.
 - The suite preflights BIND, Apache, MariaDB, Postfix, Dovecot, active user
   quotas, network binding, `www-data` traversal of the tenant root,
-  IDs, DNS names and resource paths before the first helper request. Hosting and mailbox canaries request a 50 MiB quota;
+  IDs, DNS names and resource paths before the first helper request.
+- Network binding is checked against the **published lab address**: it must be
+  configured on a local interface (`ip -o addr show`), otherwise the suite
+  stops with `<ip> is not assigned to a local interface; wrong host for the lab
+  canaries`. The exact VirtualBox NAT default route (`default via 10.0.2.2 dev
+  enp0s3`) is only required on the disposable vbox; on another lab host set
+  `SAE_LAB_ALLOW_NAT_FREE=1` and only the presence of a default route is
+  checked. Hosting and mailbox canaries request a 50 MiB quota;
   the suite refuses before provisioning if user quotas are not active on `/`.
 - The database test uses only `sae_prov_test`. It does not query or write the
   application database `datamining`.
@@ -38,11 +53,27 @@ accounts, names, paths, or saved secrets.
 
 ## Preconditions
 
-The current `vbox` state is **not ready for the full live suite**: Postfix and
-Dovecot were left stopped/disabled, and the helper policy is still disabled
-with an empty `server_ip`. Do not change those settings just to make the test
-pass. First decide explicitly whether to authorize a live provisioning run and
+The helper policy is installed disabled by default (`--install-customer-provisioner-only`);
+enabling it, starting Postfix/Dovecot and taking the snapshot are explicit
+operator decisions. Do not change those settings just to make the test pass.
+First decide explicitly whether to authorize a live provisioning run and
 prepare the services on the disposable VM.
+
+`test-provisioning-all.py --live` first runs `test-provisioning-safe.py`, which
+includes `test-vbox-safe.sh`, which expects the VirtualBox layout by default
+(host-only card `enp0s8` = `192.168.56.10/24`, NAT route on `enp0s3`). The card
+name, the address and the NAT requirement are adapted with `SAE_LAB_IF`,
+`SAE_LAB_IP` and `SAE_LAB_ALLOW_NAT_FREE=1`. On a lab host with another network,
+run the canary directly:
+
+```bash
+cd ~/S303
+export SAE_LAB_IP=<address published in the local zone>
+export SAE_LAB_ZONE=<local zone>
+sudo -v
+python3 projet/tests-manuels/test-provisioning-safe.py   # optional on non-vbox hosts
+python3 projet/tests-manuels/test-provisioning-live.py
+```
 
 The helper test mode only changes the database destination. Other resource
 kinds remain real system provisioning when the global `enabled` opt-in is on.

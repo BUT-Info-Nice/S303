@@ -315,7 +315,7 @@ Le cahier des charges impose, à la commande payée, « un compte et un espace d
 
 | ID | Prio | Cas à tester | Étapes | Résultat attendu |
 |---|---|---|---|---|
-| HOST-01 | P0 | Compte d'hébergement avec mot de passe initial et accès SFTP | Sur la VM jetable : `sudo python3 projet/tests-manuels/test-provisioning-live.py` (ou commande d'un espace `HW-S` puis lecture de la confirmation de commande). | Le helper crée `saec<client>s<service>` avec un mot de passe aléatoire transmis **une seule fois** (`provisioning_credentials`), sans shell interactif (`/usr/sbin/nologin`), avec répertoire publié `<web_root>/<compte>/public` (propriétaire `<compte>:www-data`, 2750) et chroot `root:root 0755`, quota de l'offre, vhost Apache, enregistrement DNS et bloc `Match User` `internal-sftp -d /public` validé par `sshd -t`. `passwd -S` renvoie `P`, une connexion SFTP liste `/public`, et le mot de passe n'apparaît ni dans `services.ressource`, ni dans un fichier du serveur, ni sur une ligne de commande. |
+| HOST-01 | P0 | Compte d'hébergement avec mot de passe initial et accès SFTP | Sur la VM jetable : `sudo -E python3 projet/tests-manuels/test-provisioning-live.py` (identité de labo par défaut `192.168.56.10` / `dataminer.sae.fr`, réglable par `SAE_LAB_IP`/`SAE_LAB_ZONE` — l'adresse doit être portée par une interface locale — et `SAE_LAB_ALLOW_NAT_FREE=1` hors VirtualBox) (ou commander un espace `HW-S` puis lire la confirmation de commande). | Le helper crée `saec<client>s<service>` avec un mot de passe aléatoire transmis **une seule fois** (`provisioning_credentials`), sans shell interactif (`/usr/sbin/nologin`), avec répertoire publié `<web_root>/<compte>/public` (propriétaire `<compte>:www-data`, 2750) et chroot `root:root 0755`, quota de l'offre, vhost Apache, enregistrement DNS et bloc `Match User` `internal-sftp -d /public` validé par `sshd -t`. `passwd -S` renvoie `P`, une connexion SFTP liste `/public`, et le mot de passe n'apparaît ni dans `services.ressource`, ni dans un fichier du serveur, ni sur une ligne de commande. |
 
 **Exécution automatisée (sans hôte) :** `python3 -m unittest tests.provisioning.test_hosting_credentials`
 (14 tests : création, secret non exposé, idempotence, deux clients, compte hérité sans mot de passe, dry-run, refus fail-closed et restauration d’un sshd_config refusé) ;
@@ -323,6 +323,16 @@ Le cahier des charges impose, à la commande payée, « un compte et un espace d
 vers le client et retrait de tout secret avant persistance) ; `./test_all.sh` exécute les
 deux suites. La preuve système reste le canari labo ci-dessus, à coller dans
 `MATRICE_EXECUTION.csv` (cas HOST-01).
+
+**Identité de labo.** Le helper en mode test n'exige plus l'adresse figée `192.168.56.50` : il accepte
+toute adresse **non publique** (privée, partagée `100.64.0.0/10` ou bouclage) portée par la politique root,
+et refuse une adresse publique. `test-vbox-safe.sh` cherche l'interface qui porte réellement l'adresse
+(`SAE_LAB_IP`, `SAE_LAB_IF` pour forcer un nom de carte, `SAE_LAB_ALLOW_NAT_FREE=1` pour un labo sans NAT
+VirtualBox). Le canari, lui, suit la politique root (`server_ip`, `local_zone`) : les variables
+`SAE_LAB_IP`/`SAE_LAB_ZONE` ne peuvent que compléter une politique incomplète ou la confirmer, jamais la
+contredire. Sur `sae-server` (Headscale `100.64.0.4`), `test-vbox-safe.sh` valide donc l'adresse mais
+échouera sur les contrôles propres au montage VirtualBox (route NAT) si `SAE_LAB_ALLOW_NAT_FREE` n'est pas
+positionné ; lancer alors `sudo -E SAE_LAB_ALLOW_NAT_FREE=1 python3 projet/tests-manuels/test-provisioning-all.py --live`.
 
 ### 7.4 Noms de domaine — DOM
 
