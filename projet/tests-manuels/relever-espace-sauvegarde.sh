@@ -26,15 +26,18 @@ if [[ ${1:-} == --verifier ]]; then
     [[ -f $HELPER ]] || die "helper absent : $HELPER (installe-le avec --install-customer-provisioner-only)"
     [[ -x $HELPER ]] || die "helper non exécutable : $HELPER"
     [[ -f $POLICY ]] || die "politique absente : $POLICY"
-    python3 - "$POLICY" <<'PY'
+    python3 - "$POLICY" <<'VERIF'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 print(f"politique : enabled={str(data.get('enabled')).lower()} "
       f"test_mode={str(data.get('test_mode')).lower()} "
       f"base={data.get('test_database_name')!r}")
+print(f"backup_root   = {data.get('backup_root')!r} "
+      f"(None → défaut /var/backups/sae/clients)")
+print(f"retention     = {data.get('backup_retention_days')!r} (None → défaut 180 jours)")
 print("rappel : la lecture fonctionne aussi sur une politique au repos ; "
       "seule l'écriture (provisioning) l'exige activée.")
-PY
+VERIF
     printf 'Préconditions présentes. Relevé réel :\n  sudo bash %s <client_id> <service_id>\n' "${BASH_SOURCE[0]}"
     exit 0
 fi
@@ -50,6 +53,37 @@ printf 'Relevé de l’espace de sauvegarde : client %s, service %s, compte atte
 
 # Même identité que l'application : c'est la règle sudoers qui autorise www-data,
 # et c'est donc elle qu'il faut éprouver, pas root.
-sudo -u www-data sudo -n "$HELPER" <<JSON
+reponse=$(sudo -u www-data sudo -n "$HELPER" <<JSON
 {"version":1,"kind":"backup-space","client_id":$1,"service_id":$2}
 JSON
+)
+printf '%s\n' "$reponse"
+
+# Un espace vide et une réponse fausse ne se lisent pas pareil : le 26/12/2026, un
+# relevé `present: false` a fait douter du code alors que le dossier avait
+# simplement été nettoyé deux minutes après le canari. Le relevé dit donc lequel
+# des deux cas il observe, sans conclure à la place de l'opérateur.
+python3 - "$reponse" "$1" "$2" <<'LECTURE'
+import json, sys
+
+raw, client, service = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    resource = json.loads(raw)["resource"]
+except (ValueError, KeyError, TypeError):
+    print("Réponse inexploitable : voir le message du helper ci-dessus.", file=sys.stderr)
+    raise SystemExit(0)
+
+if resource.get("present") is True:
+    dates = ", ".join(str(entry.get("date")) for entry in resource.get("snapshots", [])) or "aucune"
+    print(f"\nEspace présent — instantanés : {dates}")
+    raise SystemExit(0)
+
+print(
+    "\nEspace absent. Trois causes possibles, dans l'ordre de probabilité :\n"
+    "  1. aucune sauvegarde n'a encore tourné pour ce client (le cron passe à 03:30) ;\n"
+    "  2. l'espace a été nettoyé après le canari (`nettoyer-canari.sh`, ou un `rm` manuel) ;\n"
+    f"  3. le client n'a jamais été provisionné : le compte attendu est saec{client}s{service}b.\n"
+    "Un canari recrée l'espace et sa copie `rsync` en une passe.",
+    file=sys.stderr,
+)
+LECTURE
