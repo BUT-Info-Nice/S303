@@ -140,6 +140,11 @@ shared `sae_prov_test.json` is only removed when it names **this** canary's
 account; a secret belonging to another account is kept and reported, because the
 helper now refuses to lend one account's password to another.
 
+The canary also drops its label in `<secret_root>/<account>.canary-label`: the
+label otherwise lives only in the vhost and the zone file, so a cleanup run after
+the vhost is gone could no longer tell which DNS records to remove. The cleanup
+reads that marker when the vhost is absent, then deletes it.
+
 Mailbox accounts are covered too: passing the hosting account also removes every
 `<account>m<index>` mailbox account found under `/var/mail/sae`, with its mail
 tree and its legacy `<account>.mail.json` secret. Passing a mailbox account

@@ -48,6 +48,12 @@ CHROOT=$WEB_ROOT/$ACCOUNT
 VHOST=$APACHE_SITES/sae-$ACCOUNT.conf
 VHOST_NAME=sae-$ACCOUNT
 
+# Compte d'hébergement parent : un compte de boîte mail (…m1) se nettoie aussi via
+# son parent pour le chroot, le vhost et le quota.
+BASE=${ACCOUNT}
+[[ $ACCOUNT =~ ^(saec[0-9]+s[0-9]+)m[1-9][0-9]*$ ]] && BASE=${BASH_REMATCH[1]}
+LABEL_MARKER=$SECRET_ROOT/$BASE.canary-label
+
 # Le label du canari est déduit du ServerName du vhost (<label>-host.<zone>) quand
 # il n'est pas fourni : évite de le recopier à la main et de se tromper.
 if [[ -z $LABEL && -f $VHOST ]]; then
@@ -56,6 +62,19 @@ if [[ -z $LABEL && -f $VHOST ]]; then
     if [[ $base =~ ^(.+)-(host|domain)$ ]]; then
         LABEL=${BASH_REMATCH[1]}
         printf 'Label déduit du vhost %s : %s\n' "$VHOST" "$LABEL"
+    fi
+fi
+
+# Repli : le canari dépose son label à côté de ses secrets, ce qui permet de
+# retrouver les enregistrements DNS même quand le vhost a déjà été supprimé par un
+# premier passage.
+if [[ -z $LABEL && -f $LABEL_MARKER ]]; then
+    candidate=$(head -n 1 "$LABEL_MARKER" | tr -d '[:space:]')
+    if [[ $candidate =~ ^[a-z0-9][a-z0-9-]{0,60}$ ]]; then
+        LABEL=$candidate
+        printf 'Label lu dans %s : %s\n' "$LABEL_MARKER" "$LABEL"
+    else
+        printf 'IGNORÉ  marqueur de label illisible : %s\n' "$LABEL_MARKER"
     fi
 fi
 
@@ -79,8 +98,6 @@ else
 fi
 
 # 1b. Comptes boîte mail du canari (le helper crée <compte>m<index> sous /var/mail/sae)
-BASE=${ACCOUNT}
-[[ $ACCOUNT =~ ^(saec[0-9]+s[0-9]+)m[1-9][0-9]*$ ]] && BASE=${BASH_REMATCH[1]}
 MAIL_ACCOUNTS=()
 if [[ $ACCOUNT != "$BASE" ]]; then
     MAIL_ACCOUNTS+=("$ACCOUNT")
@@ -223,6 +240,11 @@ while IFS= read -r secret; do
     act "secret $secret"
     [[ $APPLY == 1 ]] && rm -f -- "$secret"
 done < <(printf '%s\n' "${secrets[@]}" | awk '!seen[$0]++')
+
+if [[ -f $LABEL_MARKER ]]; then
+    act "marqueur de label $LABEL_MARKER"
+    [[ $APPLY == 1 ]] && rm -f -- "$LABEL_MARKER"
+fi
 
 # Le secret de la base de test partagée n'est retiré que s'il nomme ce canari.
 TEST_SECRET=$SECRET_ROOT/sae_prov_test.json

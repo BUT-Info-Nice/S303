@@ -54,8 +54,8 @@ def require(condition: bool, message: str) -> None:
         raise LiveTestError(message)
 
 
-def require_command_ok(args: list[str], message: str) -> str:
-    result = command(args)
+def require_command_ok(args: list[str], message: str, *, input_text: str | None = None) -> str:
+    result = command(args, input_text=input_text)
     require(result.returncode == 0, message)
     return result.stdout.strip()
 
@@ -323,6 +323,7 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         apache_sites / f"sae-{host_user}.conf",
         secret_root / f"{TEST_DB}.json",
         secret_root / f"{mailbox_user}.mail.json",
+        secret_root / f"{host_user}.canary-label",
         Path("/var/mail/sae") / mailbox_user,
     ):
         require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
@@ -352,6 +353,18 @@ def run_live_suite() -> None:
     secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
+
+    # Le label ne vit que dans le vhost et les enregistrements DNS. Une fois le vhost
+    # supprimé, `nettoyer-canari.sh` ne peut plus le déduire : le canari le dépose
+    # donc dans le dépôt root, à côté de ses secrets, pour que le nettoyage retrouve
+    # toujours les enregistrements DNS à retirer.
+    label_marker = secret_root / f"{account}.canary-label"
+    require_command_ok(
+        ["sudo", "install", "-m", "0600", "-o", "root", "-g", "root", "/dev/null", str(label_marker)],
+        "cannot record the canary label",
+    )
+    require_command_ok(["sudo", "tee", str(label_marker)], "cannot record the canary label",
+                       input_text=label + "\n")
 
     local_fqdn = f"{label}-domain.{LAB_ZONE}"
     domain = call_helper({
