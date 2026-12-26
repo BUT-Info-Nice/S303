@@ -450,6 +450,80 @@ Après libération de VT-x :
 ./cahier-des-charges/scripts/install-vm.sh server
 ```
 
+### Désactiver KVM
+
+KVM n'est pas un « mode » de VirtualBox : c'est un module du noyau qui expose
+VT-x aux processus autorisés à ouvrir `/dev/kvm`. « Désactiver KVM » revient donc
+à trouver qui l'utilise puis, si nécessaire, à décharger le module. La
+désactivation complète n'est justifiée que si les VM SAE doivent tourner sous
+VirtualBox ; dans les autres cas, voir l'alternative en fin de section.
+
+1. Identifier ce qui utilise la virtualisation matérielle :
+
+```bash
+lsmod | grep -E '^kvm'
+sudo fuser -v /dev/kvm 2>/dev/null
+pgrep -af 'qemu-system|libvirtd|virt-manager|virtqemud|box'
+virsh list --all 2>/dev/null
+```
+
+2. Arrêter le consommateur, sans toucher au module :
+
+```bash
+sudo systemctl stop libvirtd.socket libvirtd 2>/dev/null
+sudo systemctl stop virtqemud.socket virtqemud 2>/dev/null
+```
+
+Fermer aussi GNOME Boxes, `virt-manager`, un émulateur Android ou Docker Desktop
+s'ils sont ouverts : ils rouvrent `/dev/kvm` au démarrage suivant.
+
+3. Décharger les modules (`modprobe -r` échoue si un processus tient encore
+l'interface) :
+
+```bash
+sudo modprobe -r kvm_intel kvm     # processeurs Intel
+sudo modprobe -r kvm_amd kvm       # processeurs AMD
+lsmod | grep -E '^kvm'             # doit ne rien afficher
+```
+
+Un message `Module kvm_intel is in use` signifie qu'une VM ou un service tourne
+encore : reprendre à l'étape 1.
+
+4. Rendre la libération permanente, si VirtualBox doit rester l'hyperviseur de
+référence :
+
+```bash
+printf 'blacklist kvm_intel\nblacklist kvm_amd\nblacklist kvm\n' |
+  sudo tee /etc/modprobe.d/blacklist-kvm.conf
+sudo update-initramfs -u
+sudo reboot
+```
+
+Cette liste noire prive **tous** les hyperviseurs de l'accélération matérielle,
+y compris QEMU accéléré et Docker Desktop. Pour revenir en arrière : supprimer le
+fichier, puis `sudo update-initramfs -u && sudo reboot`, ou recharger à chaud
+avec `sudo modprobe kvm_intel` (ou `kvm_amd`).
+
+Vérification avant de démarrer une VM :
+
+```bash
+python3 -m sae_vm status --ssh-check
+VBoxManage startvm "sae-client" --type headless
+```
+
+`sae_vm status` ne signale plus de module `kvm` chargé, et le démarrage ne
+renvoie plus `VERR_VMX_IN_VMX_ROOT_MODE`.
+
+Alternative sans rien désactiver : lancer les VM SAE avec le backend QEMU du
+dépôt, qui n'entre pas en conflit avec un KVM déjà utilisé par VirtualBox (ou
+l'inverse). En émulation logicielle (`QEMU_ACCEL=tcg`, valeur par défaut),
+l'installation est nettement plus lente ; si KVM est libre pour QEMU,
+`QEMU_ACCEL=kvm` l'accélère sans toucher à VirtualBox :
+
+```bash
+python3 -m sae_vm install --backend qemu
+```
+
 ## Attendre la fin de l'installation
 
 Le démarrage de la VM ne signifie pas que l'installation est terminée. Pendant
