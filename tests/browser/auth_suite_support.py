@@ -7,6 +7,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from test_card_isolated_db.terminal import orange, red
@@ -22,9 +23,44 @@ EMAIL = os.getenv("SAE_TEST_EMAIL", "client@webclient.fr")
 PASSWORD = os.getenv("SAE_TEST_PASSWORD", "")
 
 
+EXPECTED_LOGIN_ERROR = (
+    "Identifiants invalides ou accès désactivé. Si votre accès a été suspendu "
+    "par la modération, contactez le support."
+)
+
+
 def skip(case: str, reason: str) -> int:
     print(f"SKIP {case} — {reason}")
     return 0
+
+
+def open_browser(p):
+    """Réutilise un Chromium partagé si l'agrégateur en a lancé un.
+
+    `run_auth_suite.py` démarre un seul navigateur et exporte `AUTH_CDP_URL` :
+    chaque cas s'y connecte au lieu de relancer Chromium (~1 s par cas).
+    Retourne (navigateur, propriétaire) ; seul le propriétaire le ferme.
+    """
+    cdp_url = os.getenv("AUTH_CDP_URL", "").strip()
+    if cdp_url:
+        return p.chromium.connect_over_cdp(cdp_url), False
+    return p.chromium.launch(headless=True), True
+
+
+def remember_alert(case: str, text: str) -> None:
+    """Mémorise le message affiché pour comparer AUTH-03 et AUTH-04.
+
+    L'agrégateur compare les deux fichiers : un identifiant connu et un
+    identifiant inconnu doivent produire exactement le même message.
+    """
+    directory = os.getenv("AUTH_ALERT_STATE_DIR", "").strip()
+    if not directory:
+        return
+    try:
+        Path(directory).mkdir(parents=True, exist_ok=True)
+        (Path(directory) / f"{case}.txt").write_text(text.strip(), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def anonymous_get(path: str) -> tuple[int, dict]:
@@ -126,8 +162,9 @@ def _run(case: str) -> int:
 
     if case == "AUTH-19":
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
+            browser, owns_browser = open_browser(p)
+            context = browser.new_context()
+            page = context.new_page()
             try:
                 response = page.goto(urljoin(BASE + "/", "inscription"), wait_until="domcontentloaded", timeout=35_000)
                 status = response.status if response else "aucune réponse"
@@ -139,7 +176,9 @@ def _run(case: str) -> int:
                     return 1
                 ok("formulaire d’inscription accessible", page.locator("#nom").count() == 1 and page.locator("#email").count() == 1 and page.locator("#password-confirm").count() == 1)
             finally:
-                browser.close()
+                context.close()
+                if owns_browser:
+                    browser.close()
         import subprocess
         from pathlib import Path
         runner = Path(__file__).with_name("test_cat07_isolated_db.py")
@@ -157,33 +196,43 @@ def _run(case: str) -> int:
             status, _ = anonymous_get(path)
             ok(f"{path} anonyme -> HTTP 401", status == 401, f"HTTP {status}")
     elif case in {"AUTH-13", "AUTH-14"}:
-        with sync_playwright() as p:
-            request = p.request.new_context(base_url=BASE)
-            try:
-                csrf_response = request.get("/api/csrf")
-                token = csrf_response.json().get("csrfToken", "") if csrf_response.ok else ""
-                headers = {"Content-Type": "application/json", "Accept": "application/json"}
-                if case == "AUTH-14":
-                    headers["X-CSRF-Token"] = (token + "invalid") if token else "invalid"
-                response = request.post("/api/auth/login", data={"email": "auth-test@example.invalid", "password": "not-a-real-password"}, headers=headers)
-                expected = 403
-                ok("connexion refusée avant toute authentification", response.status == expected, f"HTTP {response.status}; body={response.text()[:200]}")
-            finally:
-                request.dispose()
+        # Requête HTTP pure : inutile de démarrer Chromium pour vérifier le CSRF.
+        from http.cookiejar import CookieJar
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+        token = ""
+        try:
+            with opener.open(urllib.request.Request(BASE + "/api/csrf", headers={"Accept": "application/json"}), timeout=12) as csrf_response:
+                token = json.loads(csrf_response.read().decode("utf-8")).get("csrfToken", "")
+        except urllib.error.HTTPError as error:
+            error.read()
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if case == "AUTH-14":
+            headers["X-CSRF-Token"] = (token + "invalid") if token else "invalid"
+        payload = json.dumps({"email": "auth-test@example.invalid", "password": "not-a-real-password"}).encode()
+        login_request = urllib.request.Request(BASE + "/api/auth/login", data=payload, headers=headers, method="POST")
+        try:
+            with opener.open(login_request, timeout=12) as login_response:
+                status, body = login_response.status, login_response.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as error:
+            status, body = error.code, error.read().decode("utf-8", "replace")
+        ok("connexion refusée avant toute authentification", status == 403, f"HTTP {status}; body={body[:200]}")
     elif case == "AUTH-11":
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
+            browser, owns_browser = open_browser(p)
+            context = browser.new_context()
+            page = context.new_page()
             try:
                 page.goto(urljoin(BASE + "/", "espace-client/tableau-de-bord"), wait_until="domcontentloaded", timeout=35_000)
                 page.locator("#login-form").wait_for(timeout=15_000)
                 ok("accès dashboard anonyme redirigé vers connexion", "session=expired" in page.url or urlsplit(page.url).path.endswith("/espace-client"))
                 ok("aucune donnée client anonyme affichée", page.locator("#client-email").count() == 0)
             finally:
-                browser.close()
+                context.close()
+                if owns_browser:
+                    browser.close()
     elif case in {"AUTH-02", "AUTH-03", "AUTH-04", "AUTH-05", "AUTH-17", "AUTH-18"}:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser, owns_browser = open_browser(p)
             context = browser.new_context()
             page = context.new_page()
             posts: list[str] = []
@@ -225,7 +274,29 @@ def _run(case: str) -> int:
                         raise RuntimeError("Le gestionnaire de connexion n’est pas attaché; soumission GET bloquée pour éviter toute fuite.")
                     alert = page.get_by_role("alert")
                     alert.wait_for(state="visible", timeout=10_000)
-                    ok("erreur d’identifiants générique, sans fuite", "Identifiants invalides." in alert.inner_text() and "invalid-auth-test" not in alert.inner_text())
+                    alert_text = alert.inner_text().strip()
+                    # Message réellement affiché par login.js sur un 401 : il ne dépend ni
+                    # du compte testé ni du message renvoyé par l'API (anti-énumération).
+                    version = which = ""
+                    try:
+                        version = page.evaluate("window.APP_ASSET_VERSION || ''")
+                        which = page.evaluate("document.documentElement.getAttribute('data-app-version') || ''")
+                    except Exception:
+                        pass
+                    generic = alert_text == EXPECTED_LOGIN_ERROR
+                    no_leak = (
+                        "invalid-auth-test" not in alert_text
+                        and EMAIL.lower() not in alert_text.lower()
+                        and "unknown-auth@example.invalid" not in alert_text.lower()
+                        and "401" not in alert_text
+                        and "unknown" not in alert_text.lower()
+                    )
+                    ok(
+                        "erreur d’identifiants générique, sans fuite",
+                        generic and no_leak,
+                        f"message={alert_text!r} (attendu {EXPECTED_LOGIN_ERROR!r}, version={version or which or 'inconnue'})",
+                    )
+                    remember_alert(case, alert_text)
                 elif case == "AUTH-17":
                     ok("aucune option Se souvenir de moi non implémentée", page.get_by_text(re.compile("se souvenir de moi", re.I)).count() == 0 and page.locator('input[type="checkbox"]').count() == 0)
                 else:
@@ -233,12 +304,14 @@ def _run(case: str) -> int:
                     href = forgot.get_attribute("href") or ""
                     ok("mot de passe oublié reste un lien e-mail d’assistance, sans fausse réinitialisation", href.startswith("mailto:") and page.locator("form").count() == 1)
             finally:
-                browser.close()
+                context.close()
+                if owns_browser:
+                    browser.close()
     elif case in {"AUTH-01", "AUTH-08", "AUTH-10", "AUTH-15", "AUTH-16", "AUTH-20"}:
         if not PASSWORD:
             return skip(case, "SAE_TEST_PASSWORD non défini; utilisez l’agrégateur pour saisir le mot de passe une fois")
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser, owns_browser = open_browser(p)
             context = browser.new_context()
             page = context.new_page()
             try:
@@ -327,7 +400,9 @@ def _run(case: str) -> int:
                 else:
                     ok("déconnexion termine la session de test", True)
             finally:
-                browser.close()
+                context.close()
+                if owns_browser:
+                    browser.close()
     else:
         return skip(case, "cas non automatisé dans cette suite")
 

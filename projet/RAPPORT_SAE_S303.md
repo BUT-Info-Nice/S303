@@ -256,7 +256,7 @@ Cette section décrit la stack **effectivement observée dans le dépôt et les 
 | Interface | HTML, CSS et JavaScript natif | Pages de vitrine, catalogue, espace client et console d'administration; appels aux routes API | Interface et code présents. Le comportement dépend aussi des réponses du backend; distinguer les essais mockés des appels réels. |
 | Serveur applicatif | PHP, structure MVC maison | Point d'entrée et routage, contrôleurs, modèles, services et templates PHP | Conforme à la contrainte pédagogique sans framework applicatif. Les responsabilités maison demandent discipline de séparation et tests. |
 | API | Routes JSON servies par PHP | Échanges entre interface et contrôleurs pour les opérations et données | Routes et tests présents; un test avec simulation/mock ne valide pas à lui seul la base ni une intégration externe. |
-| Accès aux données | PDO avec pilote MySQL, MariaDB comme SGBD ciblé | Requêtes préparées et accès aux tables métier | Le DSN observé est `mysql:`. PostgreSQL est une option évoquée par le sujet, pas un moteur démontré interchangeable dans ce projet. |
+| Accès aux données | PDO, MariaDB/MySQL par défaut, PostgreSQL en option (`DB_DRIVER`) | Requêtes préparées et accès aux tables métier via un pseudo-ORM maison (`Core/Dialect`, `Core/QueryBuilder`, `Core/Database`, `Core/Model`, §4.6.1) | Le moteur se choisit par configuration : DSN, port par défaut (3306/5432) et syntaxe SQL suivent le dialecte. Deux schémas équivalents sont versionnés. La compatibilité PostgreSQL est établie au niveau du code et du schéma, pas par une recette complète sur une instance PostgreSQL (voir §4.4). |
 | Modèle de données | Schéma SQL et migrations/scripts du dépôt | Comptes, catalogue, panier/commandes, factures et services applicatifs | Versionner et appliquer les changements de schéma de façon cohérente; ne pas confondre enregistrement d'un service en base et création effective de ressources système. |
 | Documents | TCPDF | Production de factures PDF | Utilisé dans le parcours applicatif; avertissements rapportés à corriger/vérifier. Une facture générée ne prouve pas l'envoi ou le paiement. |
 | Paiement | Simulation dans l'application | Permettre de parcourir le scénario de commande | Aucun prestataire bancaire réel ni transaction financière n'est livré. |
@@ -701,7 +701,15 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 ### 4.4 SGBD MariaDB et outil d’administration choisi
 
-**Choix.** Le sujet propose MySQL ou PostgreSQL comme choix de SGBD. J’ai retenu MariaDB, compatible avec le pilote MySQL utilisé par l’application. Le schéma et les migrations sont écrits pour MariaDB/MySQL; je ne revendique pas une compatibilité PostgreSQL. L’application se connecte avec PDO et un DSN `mysql:`. Les scripts serveur du dépôt prévoient phpMyAdmin; les clients MariaDB/PostgreSQL du preseed client sont des outils distincts et ne rendent pas le backend compatible avec ces deux moteurs.
+**Choix initial.** Le sujet propose MySQL ou PostgreSQL comme choix de SGBD. J’ai retenu MariaDB, compatible avec le pilote MySQL utilisé par l’application. Le schéma et les migrations sont écrits pour MariaDB/MySQL, l’application se connecte avec PDO, et les scripts serveur du dépôt prévoient phpMyAdmin. Les clients MariaDB/PostgreSQL du preseed client sont des outils distincts et ne rendent pas, à eux seuls, le backend compatible avec ces deux moteurs.
+
+**Ajout du 26/12/2026 — le moteur devient un choix de configuration.** Pour ne pas figer le projet sur un DSN `mysql:`, l’accès aux données passe désormais par un **pseudo-ORM maison** (§4.6.1) et par la variable `DB_DRIVER` :
+- `DB_DRIVER=mysql` (défaut) : DSN `mysql:`, port 3306, schéma `back/config/database.sql` ;
+- `DB_DRIVER=pgsql` (alias `postgres`, `postgresql`) : DSN `pgsql:`, port 5432, schéma équivalent `back/config/database.pgsql.sql` (mêmes 13 tables, mêmes colonnes, mêmes données de démonstration).
+
+Le moteur ne change donc plus le code : échappement des identifiants (`` `col` `` / `"col"`), pagination, `LIMIT/OFFSET`, `INSERT … RETURNING` au lieu de `lastInsertId()` et expressions de date (`DATE_FORMAT`/`DATE_TRUNC`, `YEAR`/`EXTRACT`, `DATEDIFF`/soustraction de dates) sont choisis par le dialecte actif.
+
+**Ce qui est prouvé, et ce qui ne l’est pas.** Les tests unitaires vérifient le SQL produit pour les deux moteurs et la parité des deux schémas sans aucune connexion : `QueryBuilderTest` (58 assertions), `SchemaParityTest` (26 assertions, échec si une colonne n’existe que d’un côté), `SgbdTest` (54 assertions). Le provisionnement **physique** des bases clientes reste MySQL : en mode labo, une commande `SGBD-PGSQL` du catalogue est refusée explicitement (PHP et helper Python) plutôt que servie par un moteur différent de celui annoncé. Enfin, l’agent n’a **pas** exécuté l’application sur une instance PostgreSQL réelle (aucun serveur PostgreSQL ni client PHP natif dans son environnement) : la compatibilité PostgreSQL est établie au niveau du code, du schéma et des tests de génération SQL, pas par une recette complète. phpMyAdmin reste l’outil d’administration de MariaDB.
 
 **Vérification dans le dépôt.** Le code PDO, le schéma versionné, les migrations et les scripts d’installation sont présents. Des résultats de tests de base sont rapportés, mais ils ne prouvent pas que phpMyAdmin soit installé et accessible sur chaque VM. Le nombre de tables peut varier selon les migrations appliquées à une base préexistante.
 
@@ -740,6 +748,55 @@ Le DDL déclare huit clés étrangères. Il ne crée pas de tables séparées po
 **Contrôles et tests.** Le dépôt fournit des tests d’API, d’intégration/contrat, de provisioning et des recettes navigateur. La matrice compile plusieurs générations et environnements; une partie des essais d’administration est mockée. Les résultats rapportés doivent donc être associés à leur date, commit et nature de test, pas considérés comme une validation globale du HEAD courant.
 
 **Limites et qualité.** L’audit identifie une séparation MVC perfectible, du SQL encore directement présent dans certains contrôleurs et des effets système qui restent simulés ou limités. `Provisionner` peut inscrire un service applicatif en base sans constituer à lui seul la création effective d’un compte Linux, d’un VirtualHost, d’un DNS, d’une boîte mail ou d’une sauvegarde. Les interfaces et parcours sont détaillés en section 4.13; l’architecture et le modèle sont exposés en section 4.12.
+
+### 4.6.1 Pseudo-ORM maison — ce qui a été créé
+
+**Définition.** Un ORM (*Object-Relational Mapper*) est une couche qui fait correspondre les tables d’une base relationnelle à des objets du langage applicatif, et qui fabrique le SQL à partir d’appels de méthodes plutôt qu’à partir de chaînes écrites à la main. Un ORM complet gère relations, migrations et chargement paresseux. Le terme **pseudo-ORM** désigne ici une version volontairement minimale : elle automatise la construction, la liaison des paramètres et le dialecte des requêtes sur les opérations courantes, mais **ne fait pas** de mapping objet complet ni de relations automatiques. Les requêtes métier complexes restent du SQL explicite, écrit dans les modèles.
+
+**Pourquoi l’écrire, et pourquoi « maison ».** Deux contraintes se rejoignent. D’une part le cahier des charges impose un développement **sans framework applicatif** : on ne peut pas importer Doctrine ou Eloquent. D’autre part l’ajout de PostgreSQL (section 4.4) rendait intenable la duplication : chaque requête écrite deux fois, une par moteur, avec un risque de divergence à chaque évolution. Le pseudo-ORM centralise ce qui dépend du moteur — échappement des identifiants, pagination, expressions de date, `RETURNING` — en un seul endroit, et laisse le reste du code inchangé. C’est aussi un choix pédagogique : le SQL reste visible et relisible, au lieu d’être masqué par une boîte noire.
+
+**Pièces créées.** Quatre classes dans `projet/back/app/Core/`, plus un service de catalogue :
+
+| Fichier | Rôle | Points concrets |
+|---|---|---|
+| `Core/Dialect.php` | Décrit un moteur : ce qui change d’un SGBD à l’autre | `SUPPORTED = ['mysql','pgsql']`; `defaultPort()` (3306/5432); `quoteIdentifier()` (`` `col` `` / `"col"`); `limitOffset()` (`LIMIT n OFFSET m`); `supportsReturning()`; `currentDatabaseSql()` (`DATABASE()` / `current_database()`); `monthBounds()`; `columnOrKeyword()` (une colonne ou un mot-clé comme `CURRENT_DATE`); `yearExpr()` (`YEAR(col)` / `EXTRACT(YEAR …)`); `daysBetween()` (`DATEDIFF(a,b)` / `(a::date - b::date)`); `tablesCatalog()` (`information_schema` lu différemment selon le moteur) |
+| `Core/QueryBuilder.php` | Construit une requête paramétrée | `table()`, `select()`, `where()` (condition + paramètres liés), `whereEquals()` (critères nommés), `orderBy()` (colonne validée), `limit()`, puis `toSelect()` / `toInsert()` / `toUpdate()` / `toDelete()` qui renvoient `[sql, params]` |
+| `Core/Database.php` | Point d’accès PDO unique et opérations transverses | `driver()` et `dsn()` construits depuis `DB_DRIVER` ; `instance()` (PDO partagé, options d’erreur et d’encodage); `quote()` ; `queryBuilder()` ; `insertGetId()` (dernier identifiant via `lastInsertId()` **ou** `INSERT … RETURNING` selon le moteur) ; `upsert()` (repli portable à la place de `ON DUPLICATE KEY UPDATE`, absent de PostgreSQL) |
+| `Core/Model.php` | Classe mère des modèles applicatifs | `find()`, `all()`, `where()`, `create()`, `update()`, `delete()` passent tous par `QueryBuilder` ; `query()` reste disponible pour le SQL métier explicite. Sept modèles en héritent : `Client`, `Commande`, `Facture`, `Avoir`, `Domaine`, `Offre`, `Service`. |
+| `Services/Sgbd.php` | Rappelle quel moteur chaque offre du catalogue vend | `offers()`, `engineForOffer()`, `isCatalogOffer()`, `catalogOffersFor()`, `normalize()`, `label()`, `provisionable()` / `provisionableMap()` (MySQL provisionnable, PostgreSQL non, côté labo) |
+
+**Garde-fous.** Les noms de tables et de colonnes ne sont jamais concaténés depuis une entrée utilisateur : ils passent par `quoteIdentifier()`, qui n’accepte que `[A-Za-z_][A-Za-z0-9_]*` et lève une exception sinon. Les valeurs sont **toujours** liées (`?`) et jamais interpolées. Un `UPDATE` ou un `DELETE` sans clause `WHERE` est refusé par le constructeur : l’erreur est levée à la construction, pas au moment de l’exécution en production. Le tri (`orderBy`) est validé de la même façon, ce qui ferme l’injection par `ORDER BY` que les tests de sécurité vérifient.
+
+**Usage réel (extrait).** L’ajout d’un service commandé s’écrit désormais de la même manière sur les deux moteurs :
+
+```php
+// Provisionner.php — création d’un service commandé, via le modèle Service
+$id = $this->serviceModel->create([
+    'client_id' => $clientId,
+    'offre_id'  => $offre['id'],        // « sgbd-msql » ou « sgbd-pgsql »
+    'nom'       => $nom,
+    'ressource' => json_encode($ressource, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+    'statut'    => $systemMode ? 'en_attente' : 'actif',
+    'renouvellement' => $renouvellement,
+]);
+```
+
+`Model::create()` appelle `Database::insertGetId()` : sur MySQL l’identifiant vient de `lastInsertId()`, sur PostgreSQL de `INSERT … RETURNING id`.
+
+**Lecture filtrée (extrait).** Une même construction renvoie le SQL et ses paramètres, prêts pour `prepare()`/`execute()` :
+
+```php
+[$sql, $params] = Database::queryBuilder('offres')
+    ->where('type = ?', ['base'])
+    ->orderBy('prix_ht', 'ASC')
+    ->toSelect();
+```
+
+**Ce que la bascule a réellement changé dans le code existant.** Les requêtes de l’administration qui dépendaient de fonctions MySQL ont été portées : bornes du mois pour les statistiques (`monthBounds`), extraction de l’année (`yearExpr`), ancienneté des factures (`daysBetween`), nom de la base courante (`currentDatabaseSql`) et inventaire des tables (`tablesCatalog`). `Database::upsert()` remplace `ON DUPLICATE KEY UPDATE` là où le code en avait besoin (par exemple le blocage d’une campagne dans `admin_campaign_controls`), en restant portable. L’amorçage du catalogue et la migration des offres `SGBD-MSQL` / `SGBD-PGSQL` ne sont pas des appels PHP mais deux jeux SQL parallèles, `config/database.sql` et `config/database.pgsql.sql` (plus `config/migrations/`, avec une variante `.pgsql.sql`) ; la migration legacy est écrite pour être rejouable sans doublon, ce que le cas SGBD-05 vérifie. Le détail des offres est en section 4.5.
+
+**Vérifications.** Le lanceur `php projet/back/tests/run.php` exécute 229 assertions et les passe toutes, dont `QueryBuilderTest` 58/58 (SQL produit, échappement des identifiants, `LIMIT/OFFSET`, refus des `UPDATE`/`DELETE` sans `WHERE`, `RETURNING`), `SchemaParityTest` 26/26 (les deux DDL doivent déclarer exactement les mêmes tables et colonnes) et `SgbdTest` 54/54 (catalogue, moteur par offre, règles de provisionnement). Les tests de ces trois classes s’exécutent **sans connexion à une base** : ils valident la génération SQL et la parité des schémas, pas le comportement d’un serveur réel.
+
+**Limites assumées.** (1) Pas de relations automatiques, d’`eager loading`, de migrations automatiques ni de gestion de transactions imbriquées : ce n’est pas un ORM complet. (2) Les requêtes complexes restent en SQL explicite ; elles doivent rester dans le sous-ensemble commun aux deux moteurs, ce qui est une contrainte de relecture et non une garantie du code. (3) Le SQL métier n’est pas vérifié par un analyseur : une requête PostgreSQL invalide ne serait détectée qu’à l’exécution. (4) Le provisionnement physique des bases clientes reste MySQL, et `deploy.sh --seed-sql` comme `tests/sql/run.sh` appellent `mysql`. (5) Aucune recette complète n’a été faite sur une instance PostgreSQL réelle : la compatibilité est établie par le code, le schéma et les tests de génération. Ces limites sont reprises dans l’audit de conformité.
 
 ### 4.7 Service mail — Postfix / Dovecot
 
@@ -1306,7 +1363,7 @@ Dans les captures fournies, la commande `python3 -m unittest discover -s tests/p
 
 #### 4.15.3 Résultats de tests rapportés dans la matrice
 
-La matrice d'exécution contient 211 entrées marquées `Réussi`, issues de plusieurs dates, outils et contextes. Elle recense notamment des cas de site et navigation, API, authentification, panier/commande, facture, console admin, responsive, mail et sauvegarde. Certaines exécutions ont été faites avec Playwright, d'autres avec tests PHP/Python, des jeux simulés, des environnements Docker ou des vérifications manuelles. Cette diversité est utile, mais le statut uniformisé « Réussi » masque la nature de la preuve si on ne lit pas les colonnes `Resultat_reel` et `Anomalie`.
+La matrice d'exécution contient 217 entrées : 212 marquées `Réussi` et 5 marquées `À exécuter` (SGBD-01 à SGBD-05, créées le 26/12/2026 avec les deux déclinaisons SGBD du catalogue et la migration d’un schéma legacy). Ces résultats proviennent de plusieurs dates, outils et contextes. Elle recense notamment des cas de site et navigation, API, authentification, panier/commande, facture, console admin, responsive, mail et sauvegarde. Certaines exécutions ont été faites avec Playwright, d'autres avec tests PHP/Python, des jeux simulés, des environnements Docker ou des vérifications manuelles. Cette diversité est utile, mais le statut uniformisé « Réussi » masque la nature de la preuve si on ne lit pas les colonnes `Resultat_reel` et `Anomalie`.
 
 Exemples de réserves consignées : la console admin comporte des scénarios simulés; des en-têtes de sécurité apparaissent en double dans une réponse; des avertissements TCPDF persistent; le HTTPS strict varie suivant le magasin de confiance du client; les rapports sont rattachés à des états de déploiement distincts. Les validations d'interface et celles de backend ne sont pas interchangeables.
 

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -16,12 +18,74 @@ if str(HERE) not in sys.path:
 from test_card_isolated_db.terminal import orange, red
 
 
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def start_shared_browser():
+    """Démarre un unique Chromium partagé par tous les cas navigateur.
+
+    Sans navigateur partagé, chaque cas relançait Chromium (~1 s de démarrage par
+    cas, soit une quinzaine de secondes sur la suite). Les cas s'y connectent via
+    `AUTH_CDP_URL` et gardent un contexte isolé (cookies séparés).
+    """
+    if os.getenv("AUTH_NO_SHARED_BROWSER") == "1":
+        return None, None, ""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print(orange("INFO Playwright absent : chaque cas lancera son navigateur (ou échouera proprement)."))
+        return None, None, ""
+
+    playwright = browser = None
+    try:
+        import time
+
+        playwright = sync_playwright().start()
+        port = free_port()
+        browser = playwright.chromium.launch(headless=True, args=[f"--remote-debugging-port={port}"])
+        endpoint = f"http://127.0.0.1:{port}"
+        # Ne transmettre l'URL CDP que si l'endpoint répond réellement : sinon les
+        # cas retombent sur leur propre lancement plutôt que d'échouer en série.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen(endpoint + "/json/version", timeout=1) as response:
+                    if response.status == 200:
+                        return playwright, browser, endpoint
+            except (urllib.error.URLError, OSError):
+                time.sleep(0.1)
+        print(orange("INFO endpoint CDP muet : lancement du navigateur par cas."), file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 — repli explicite, la suite reste exécutable
+        print(orange(f"INFO navigateur partagé indisponible ({error}); lancement par cas."), file=sys.stderr)
+
+    # Échec du partage : libérer ce qui a déjà été démarré avant le repli.
+    try:
+        if browser is not None:
+            browser.close()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if playwright is not None:
+            playwright.stop()
+    except Exception:  # noqa: BLE001
+        pass
+    return None, None, ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Lance la suite AUTH et les cas isolés sur une base jetable.")
     admin = parser.add_mutually_exclusive_group()
     admin.add_argument("--admin", metavar="UTILISATEUR", help="Compte MySQL administrateur TCP pour les cas AUTH isolés (mot de passe demandé masqué).")
     admin.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql via socket local pour les cas AUTH isolés.")
     parser.add_argument("--from", "--start-at", dest="start_at", default="AUTH-01", metavar="AUTH-NN", help="Commencer à ce cas inclus (ex. --from AUTH-06).")
+    parser.add_argument(
+        "--no-shared-browser",
+        action="store_true",
+        help="Relancer Chromium pour chaque cas (plus lent) au lieu d'un navigateur partagé.",
+    )
     parser.add_argument(
         "--base",
         metavar="URL",
@@ -64,6 +128,19 @@ def main() -> int:
     # Valeur de démonstration explicite demandée pour les exécutions de recette.
     # Une variable d'environnement préexistante garde la priorité.
     env.setdefault("SAE_TEST_PASSWORD", "sae2026")
+    if args.no_shared_browser:
+        env["AUTH_NO_SHARED_BROWSER"] = "1"
+    alert_dir = tempfile.mkdtemp(prefix="sae-auth-alerts-")
+    env["AUTH_ALERT_STATE_DIR"] = alert_dir
+
+    playwright = browser = None
+    if args.no_shared_browser:
+        print("Navigateur : un lancement par cas (--no-shared-browser).", flush=True)
+    else:
+        playwright, browser, cdp_url = start_shared_browser()
+        if cdp_url:
+            env["AUTH_CDP_URL"] = cdp_url
+            print(f"Navigateur partagé : un seul Chromium pour tous les cas ({cdp_url}).", flush=True)
 
     passed: list[str] = []
     skipped: list[str] = []
@@ -89,6 +166,26 @@ def main() -> int:
             not_delivered.append(case)
         else:
             passed.append(case)
+
+    # Anti-énumération : identifiant connu et identifiant inconnu doivent afficher
+    # exactement le même message d'erreur (les deux cas tournent sous API simulée).
+    messages = {
+        name: (Path(alert_dir) / f"{name}.txt").read_text(encoding="utf-8").strip()
+        for name in ("AUTH-03", "AUTH-04")
+        if (Path(alert_dir) / f"{name}.txt").is_file()
+    }
+    if len(messages) == 2:
+        same = messages["AUTH-03"] == messages["AUTH-04"]
+        label = "message identique pour identifiant connu et inconnu (anti-énumération)"
+        if same:
+            print(f"\nOK  suite AUTH — {label}")
+        else:
+            failed.append(("AUTH-03/04", 1))
+            print(red(f"ÉCHEC suite AUTH — {label} : {messages!r}"), file=sys.stderr)
+    if browser is not None:
+        browser.close()
+    if playwright is not None:
+        playwright.stop()
 
     print("\n===== BILAN AUTH =====")
     print("Réussis : " + (", ".join(passed) if passed else "aucun"))
