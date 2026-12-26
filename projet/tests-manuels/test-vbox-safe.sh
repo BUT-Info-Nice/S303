@@ -391,6 +391,14 @@ run_reject() {
 run_reject "unsupported kind rejected" \
   "Resource type is not supported by the local lab provider." \
   '{"version":1,"kind":"shell","client_id":2147483,"service_id":2147483,"quota_mb":0,"local_name":""}'
+# Suspension : un état inconnu est refusé avant tout effet (le payload est validé
+# avant la politique, donc ce refus vaut aussi politique activée).
+run_reject "suspension with an unknown state rejected" \
+  "Invalid service state." \
+  '{"version":1,"kind":"suspension","client_id":2147483,"service_id":2147483,"state":"pirate"}'
+run_reject "suspended state outside the suspension resource rejected" \
+  "Only the suspension resource may carry a suspended state." \
+  '{"version":1,"kind":"hosting","client_id":2147483,"service_id":2147483,"quota_mb":50,"local_name":"canari-labo.dataminer.sae.fr","state":"suspendu"}'
 if [[ ${SAE_LAB_ALLOW_ENABLED_POLICY:-0} == "1" ]]; then
     # Politique activée pour le canari : cette charge valide PROVISIONNERAIT, on ne
     # l'envoie pas. Les quatre charges invalides restent refusées avant toute

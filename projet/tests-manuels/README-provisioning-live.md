@@ -179,6 +179,34 @@ Expected: `VERDICT : unité des limites = blocs de 1 Kio`, then
 `(True, 'quotactl : 51200 blocs de 1 Kio (=50 Mio) relus par le noyau (uid …)')`
 and `['51200', '51200']`.
 
+### Suspension: the site must actually stop
+
+The canary suspends the tenant it just created, checks three effects, then restores
+it, so a regression cannot hide behind a database column:
+
+```
+PASS: live hosting suspension (HTTPS refused in 403 with a reason, SFTP access closed)
+PASS: live hosting reactivation (site and SFTP access restored)
+```
+
+What the helper rewrites (`kind: "suspension"`, `state: "suspendu"` / `"actif"`):
+
+| Element | Suspended | Restored |
+|---|---|---|
+| vhost `<name>.conf` | `DocumentRoot` = the shared refusal page, `<Directory>` `Require all denied`, `ErrorDocument 403 /suspendu.html`, TLS kept | the tenant document root, `Require all granted` |
+| `sshd_config` | the account's `Match User` block is removed, `sshd -t` then reload | the block is rebuilt as at provisioning |
+| accounts, quota, certificates | untouched | untouched (nothing is recreated) |
+
+The refusal page lives in `<web_root>/../suspended/suspendu.html`, is root-owned and
+contains no client data; it carries the marker `SAE-SERVICE-SUSPENDU` that the
+canary looks for. Backup accounts stay open on purpose: the client keeps reading
+its archives, the suspension covers the hosting service itself.
+
+The application applies the state **before** writing `services.statut`
+(`ServiceState::apply()`), so a helper refusal leaves the status unchanged (502 on
+the admin API) and cancels the third invoice reminder instead of logging a
+suspension that never happened.
+
 ## What a successful live run creates
 
 Using the chosen `SAE_LIVE_CLIENT_ID`, `SAE_LIVE_SERVICE_ID`, and label, the

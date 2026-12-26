@@ -31,6 +31,8 @@ class CustomerResourceDryRunMatrixTests(unittest.TestCase):
             ("mailbox", {}, {"useradd", "chpasswd", "setquota"}),
             ("mailbox-password-reset", {}, {"chpasswd"}),
             ("local-domain", {"local_name": "dryrun.dataminer.sae.fr"}, {"named-checkzone", "rndc"}),
+            # Suspension : le plan réécrit le vhost et recharge Apache, rien de plus.
+            ("suspension", {"state": "suspendu"}, {"apache2ctl", "a2ensite"}),
         )
 
         for index, (kind, overrides, expected_commands) in enumerate(cases, start=1):

@@ -83,6 +83,16 @@ class AdminInvoiceController extends Controller
             $update->execute([$count, $id]);
             $suspended = 0;
             if ($count === 3) {
+                // Troisième relance : suspension réelle. Le système est traité
+                // AVANT l'écriture en base ; si le helper refuse, l'exception
+                // annule la relance entière plutôt que de tracer une suspension
+                // qui n'a pas eu lieu (le site resterait servi).
+                $services = $db->prepare("SELECT id, client_id, ressource FROM services WHERE client_id=? AND statut='actif'");
+                $services->execute([(int) $invoice['client_id']]);
+                $actifs = $services->fetchAll();
+                foreach ($actifs as $service) {
+                    ServiceState::apply($service, 'suspendu');
+                }
                 $suspend = $db->prepare("UPDATE services SET statut='suspendu' WHERE client_id=? AND statut='actif'");
                 $suspend->execute([(int) $invoice['client_id']]);
                 $suspended = $suspend->rowCount();

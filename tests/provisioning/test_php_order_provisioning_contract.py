@@ -102,10 +102,50 @@ class PhpOrderProvisioningContract(unittest.TestCase):
         self.assertIn("$result['backup_password']", self.service)
 
     def test_helper_has_only_local_resource_kinds(self):
-        for kind in ("hosting", "database", "mailbox", "mailbox-password-reset", "local-domain"):
+        for kind in ("hosting", "database", "mailbox", "mailbox-password-reset",
+                     "local-domain", "suspension"):
             self.assertIn(f'"{kind}"', self.helper)
         self.assertNotIn('"registrar"', self.helper)
         self.assertNotIn('"dedicated-server"', self.helper)
+
+    def test_suspension_reaches_the_system_before_the_database_says_so(self):
+        """Suspendre doit agir sur le site, et jamais mentir en base.
+
+        L'écart constaté jusqu'ici : `services.statut` passait à `suspendu` et le
+        site restait servi. Le contrôleur applique donc l'état au système via la
+        passerelle, **avant** l'`UPDATE`, et n'écrit en base que si le helper a
+        accepté.
+        """
+        admin = (ROOT / "projet/back/app/Controllers/AdminManagementController.php").read_text()
+        self.assertIn("private function applyServiceState(", admin)
+        self.assertLess(admin.index("$this->applyServiceState($service, $status);"),
+                        admin.index("UPDATE services SET statut=?"),
+                        "le système doit être traité avant la mise à jour en base")
+        self.assertIn("ServiceState::apply($service, $status);", admin)
+        state = (ROOT / "projet/back/app/Services/ServiceState.php").read_text()
+        self.assertIn("SystemProvisioningGateway::changeState(", state)
+        self.assertIn("'kind' => 'suspension'", state)
+        self.assertIn("'state' => $status", state)
+        self.assertIn("provisioned_resources", state)
+        # Le statut n'est pas modifié quand le helper refuse.
+        self.assertIn("le statut n\'a pas été changé", admin)
+        self.assertIn("public static function changeState(", self.gateway)
+        self.assertIn("Seule la suspension de service est acceptée", self.gateway)
+
+    def test_the_third_reminder_suspends_the_site_and_not_only_the_row(self):
+        """CDC §4.4 : la suspension à la troisième relance doit atteindre le site.
+
+        La relance passait par un simple `UPDATE services SET statut='suspendu'` :
+        la ligne changeait, le site restait servi. Le système est désormais traité
+        avant l'écriture en base, et l'échec annule la relance entière.
+        """
+        invoice = (ROOT / "projet/back/app/Controllers/AdminInvoiceController.php").read_text()
+        self.assertIn("ServiceState::apply($service, 'suspendu');", invoice)
+        self.assertLess(invoice.index("ServiceState::apply($service, 'suspendu');"),
+                        invoice.index("UPDATE services SET statut='suspendu'"),
+                        "le système doit être traité avant la mise à jour en base")
+        self.assertIn("SELECT id, client_id, ressource FROM services WHERE client_id=? "
+                      "AND statut='actif'", invoice)
 
 
 if __name__ == "__main__":

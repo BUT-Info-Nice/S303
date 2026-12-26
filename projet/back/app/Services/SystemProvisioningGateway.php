@@ -10,6 +10,28 @@ final class SystemProvisioningGateway
         return getenv('SAE_PROVISIONING_MODE') === 'system';
     }
 
+    /**
+     * Suspend ou rétablit un service déjà provisionné (site + accès SFTP).
+     *
+     * Ce n'est pas un provisionnement : aucune ressource n'est créée, aucun secret
+     * n'est produit. La passerelle reste néanmoins fail-closed et exige le même
+     * opt-in de labo que le provisioning, pour qu'aucune action système ne parte
+     * sans opt-in explicite.
+     */
+    public static function changeState(array $payload): array
+    {
+        if (!self::enabled()) {
+            throw new RuntimeException('Le provisionnement système est désactivé.');
+        }
+        if (($payload['kind'] ?? null) !== 'suspension') {
+            throw new RuntimeException('Seule la suspension de service est acceptée par ce point d\'entrée.');
+        }
+        if (getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING') !== '1') {
+            throw new RuntimeException('La suspension système est bloquée tant que le paiement est simulé.');
+        }
+        return self::call($payload);
+    }
+
     public static function provision(array $payload, bool $passwordReset = false): array
     {
         if (!self::enabled()) {
@@ -23,6 +45,12 @@ final class SystemProvisioningGateway
         } elseif (getenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING') !== '1') {
             throw new RuntimeException('Le provisionnement est bloqué tant que le paiement est simulé.');
         }
+        return self::call($payload);
+    }
+
+    /** Dialogue avec le helper root (entrée standard uniquement). */
+    private static function call(array $payload): array
+    {
         if (!function_exists('proc_open')) {
             throw new RuntimeException('proc_open doit être disponible pour le provisionneur isolé.');
         }

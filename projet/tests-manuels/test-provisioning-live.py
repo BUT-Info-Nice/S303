@@ -220,6 +220,19 @@ def policy_path(config: dict[str, object], key: str, default: str) -> Path:
     return Path(policy_text(config, key, default))
 
 
+def https_page(fqdn: str, certificate: Path) -> tuple[str, str]:
+    """(statut, corps) de la page d'accueil servie en HTTPS par le site du labo.
+
+    Sans `--fail` : une suspension répond `403`, et c'est précisément le statut
+    qu'on veut lire au lieu d'une erreur `curl`.
+    """
+    result = command(["curl", "--silent", "--show-error", "--max-time", "10",
+                      "--resolve", f"{fqdn}:443:{LAB_IP}", "--cacert", str(certificate),
+                      "--write-out", "\n%{http_code}", f"https://{fqdn}/"])
+    page, _, status = result.stdout.rpartition("\n")
+    return status.strip(), page
+
+
 def redirect_problem(status: str, target: str, fqdn: str) -> str | None:
     """Motif de refus de la redirection HTTP → HTTPS, ou None si elle est correcte."""
     if status.strip() != "301":
@@ -807,6 +820,7 @@ def run_live_suite() -> None:
         require("index.html" in entries,
                 f"SFTP /public listing did not show the hosted file: {entries}")
         print("PASS: live tenant SFTP login (chrooted /public listed with the initial password)")
+
     elif ("Unsupported protocol" in (published.stderr or "")
           or "not built-in" in (published.stderr or "")):
         print("SKIP: this curl has no SFTP support; SFTP login not exercised")
@@ -824,6 +838,53 @@ def run_live_suite() -> None:
         root_entries = parse_listing(root_listing.stdout)
         require(root_entries == {"public"},
                 f"SFTP chroot root must only expose the published directory, got {root_entries}")
+
+        # Suspension (CDC : suspension après relances d'impayé). L'application ne
+        # changeait qu'une colonne `services.statut` : le site continuait d'être
+        # servi. Le canari exige donc les trois effets — site refusé, raison
+        # lisible, accès SFTP fermé — puis le retour à l'identique.
+        suspension = call_helper({
+            "version": 1, "kind": "suspension", "client_id": client_id,
+            "service_id": service_id, "state": "suspendu",
+        })
+        require(suspension.get("suspended") is True,
+                "the helper did not report the service as suspended")
+        require(suspension.get("sftp_access") == "revoked",
+                "the helper did not report the SFTP access as revoked")
+        status, page = https_page(host_fqdn, certificate)
+        require(status == "403",
+                f"suspended tenant answered HTTPS {status or 'nothing'} instead of 403; "
+                f"served page: {page.strip()[:160]!r}")
+        require("SAE-SERVICE-SUSPENDU" in page,
+                "the suspension page did not explain the refusal to the visitor")
+        require(marker not in page,
+                "the suspended site still serves the client's page")
+        refused = sftp_listing("public/")
+        require(refused.returncode != 0,
+                "SFTP login still succeeds while the service is suspended")
+        print("PASS: live hosting suspension (HTTPS refused in 403 with a reason, "
+              "SFTP access closed)")
+
+        reactivation = call_helper({
+            "version": 1, "kind": "suspension", "client_id": client_id,
+            "service_id": service_id, "state": "actif",
+        })
+        require(reactivation.get("suspended") is False,
+                "the helper did not report the service as restored")
+        require(reactivation.get("sftp_access") == "restored",
+                "the helper did not report the SFTP access as restored")
+        status, page = https_page(host_fqdn, certificate)
+        require(status == "200" and marker in page,
+                f"reactivated tenant answered HTTPS {status or 'nothing'} "
+                f"({'marker missing' if marker not in page else 'marker present'}); "
+                f"served page: {page.strip()[:160]!r}")
+        restored = sftp_listing("public/")
+        require(restored.returncode == 0,
+                "SFTP login is still refused after reactivation: "
+                f"{' '.join((restored.stderr or '').split())[:200]}")
+        require("index.html" in parse_listing(restored.stdout),
+                "the reactivated SFTP listing does not show the hosted file")
+        print("PASS: live hosting reactivation (site and SFTP access restored)")
 
     # CDC §3.1, §4.2, §4.3 : l'espace de sauvegarde du client est réservé au
     # provisioning — hors racine web — et lu par un compte dédié, sans shell, dont

@@ -151,13 +151,15 @@ class ProvisionRequest:
     local_name: str = ""
     mailbox_index: int = 1
     engine: str = "mysql"
+    state: str = "actif"
 
     @classmethod
     def from_payload(cls, payload: object) -> "ProvisionRequest":
         if not isinstance(payload, dict) or payload.get("version") != 1:
             raise ProvisioningError("Unsupported provisioning request.")
         kind = payload.get("kind")
-        if kind not in {"hosting", "database", "mailbox", "mailbox-password-reset", "local-domain"}:
+        if kind not in {"hosting", "database", "mailbox", "mailbox-password-reset",
+                        "local-domain", "suspension"}:
             raise ProvisioningError("Resource type is not supported by the local lab provider.")
         client_id = payload.get("client_id")
         service_id = payload.get("service_id")
@@ -177,6 +179,13 @@ class ProvisionRequest:
         engine = payload.get("engine", "mysql")
         if engine not in {"mysql", "pgsql"}:
             raise ProvisioningError("Unsupported database engine.")
+        state = payload.get("state", "actif")
+        if state not in {"actif", "suspendu"}:
+            raise ProvisioningError("Invalid service state.")
+        if state != "actif" and kind != "suspension":
+            raise ProvisioningError("Only the suspension resource may carry a suspended state.")
+        if kind == "suspension" and "state" not in payload:
+            raise ProvisioningError("The suspension resource requires an explicit state.")
         if kind != "database" and engine != "mysql":
             raise ProvisioningError("Unexpected database engine for this resource kind.")
         if kind in {"hosting", "local-domain"}:
@@ -184,7 +193,7 @@ class ProvisionRequest:
                 raise ProvisioningError("Invalid DNS name.")
             if ".." in local_name or any(not label or len(label) > 63 for label in local_name.split(".")):
                 raise ProvisioningError("Invalid DNS label.")
-        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index, engine)
+        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index, engine, state)
 
 
 def policy_text(data: dict[str, object], key: str, default: str) -> str:
@@ -350,6 +359,9 @@ class LocalTenantProvisioner:
         "local-domain": ("named-checkzone", "rndc"),
         "mailbox": ("useradd", "chpasswd", "setquota", "systemctl"),
         "mailbox-password-reset": ("chpasswd",),
+        # Suspension : on ne touche qu'au vhost et au bloc SFTP, donc ni comptes
+        # ni quotas ne sont nécessaires ; Apache et sshd doivent être pilotables.
+        "suspension": ("apache2ctl", "a2enmod", "a2ensite", "chmod", "sshd", "systemctl"),
     }
 
     def _required_commands(self, kind: str) -> tuple[str, ...]:
@@ -627,28 +639,8 @@ class LocalTenantProvisioner:
             self._apply_quota(user, request.quota_mb)
         certificate, key = self._issue_tenant_certificate(fqdn, user)
         self._run("a2enmod", "ssl")
-        self._write(vhost, (
-            # CDC §5 (visibilité `https://`) : le port 80 ne sert plus le site, il
-            # redirige. Pas de HSTS : le certificat est auto-signé et une politique
-            # stricte enfermerait le navigateur du client hors du site.
-            f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
-            f"    Redirect permanent / https://{fqdn}/\n"
-            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
-            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
-            "</VirtualHost>\n"
-            "\n"
-            f"<VirtualHost *:443>\n    ServerName {fqdn}\n"
-            f"    DocumentRoot {document_root}\n"
-            f"    <Directory {document_root}>\n        Options -Indexes +FollowSymLinks\n"
-            "        AllowOverride None\n        Require all granted\n    </Directory>\n"
-            "    SSLEngine on\n"
-            f"    SSLCertificateFile {certificate}\n"
-            f"    SSLCertificateKeyFile {key}\n"
-            "    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1\n"
-            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
-            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
-            "</VirtualHost>\n"
-        ))
+        self._write(vhost, self._active_vhost_text(
+            fqdn, document_root, certificate, key, vhost_name))
         self._run("apache2ctl", "configtest")
         self._run("a2ensite", vhost_name)
         # `configtest` avant activation ne valide pas le site : il n'est chargé
@@ -700,6 +692,175 @@ class LocalTenantProvisioner:
             result["backup_password"] = backup_password
         return result
 
+    def _active_vhost_text(self, fqdn: str, document_root: Path, certificate: Path,
+                           key: Path, vhost_name: str) -> str:
+        """Vhost du site en service : HTTP redirige, HTTPS sert le site.
+
+        CDC §5 (visibilité `https://`) : le port 80 ne sert plus le site, il
+        redirige. Pas de HSTS : le certificat est auto-signé et une politique
+        stricte enfermerait le navigateur du client hors du site.
+        """
+        return (
+            f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
+            f"    Redirect permanent / https://{fqdn}/\n"
+            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
+            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
+            "</VirtualHost>\n"
+            "\n"
+            f"<VirtualHost *:443>\n    ServerName {fqdn}\n"
+            f"    DocumentRoot {document_root}\n"
+            f"    <Directory {document_root}>\n        Options -Indexes +FollowSymLinks\n"
+            "        AllowOverride None\n        Require all granted\n    </Directory>\n"
+            "    SSLEngine on\n"
+            f"    SSLCertificateFile {certificate}\n"
+            f"    SSLCertificateKeyFile {key}\n"
+            "    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1\n"
+            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
+            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
+            "</VirtualHost>\n"
+        )
+
+    def _suspended_vhost_text(self, fqdn: str, page_root: Path, certificate: Path,
+                              key: Path, vhost_name: str) -> str:
+        """Vhost d'un site suspendu : toute requête est refusée, avec une page claire.
+
+        Le site du client n'est plus servi (pas de `DocumentRoot` client, aucune
+        donnée à lui exposée) ; le nom continue de répondre en HTTPS pour que le
+        navigateur du client lise la raison du refus au lieu d'une erreur de
+        connexion. Le refus est un **403** authentique — pas une page 200 « en
+        travaux » — et la page d'explication est la seule ressource autorisée.
+        """
+        return (
+            f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
+            f"    Redirect permanent / https://{fqdn}/\n"
+            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
+            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
+            "</VirtualHost>\n"
+            "\n"
+            f"<VirtualHost *:443>\n    ServerName {fqdn}\n"
+            f"    DocumentRoot {page_root}\n"
+            f"    <Directory {page_root}>\n        Options -Indexes\n"
+            "        AllowOverride None\n        Require all denied\n    </Directory>\n"
+            "    <Files \"suspendu.html\">\n        Require all granted\n    </Files>\n"
+            "    ErrorDocument 403 /suspendu.html\n"
+            "    SSLEngine on\n"
+            f"    SSLCertificateFile {certificate}\n"
+            f"    SSLCertificateKeyFile {key}\n"
+            "    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1\n"
+            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
+            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
+            "</VirtualHost>\n"
+        )
+
+    SUSPENDED_MARKER = "SAE-SERVICE-SUSPENDU"
+
+    def _write_suspended_page(self, page_root: Path) -> Path:
+        """Page d'explication servie aux visiteurs d'un site suspendu (aucune donnée client)."""
+        page = page_root / "suspendu.html"
+        self._write(page, (
+            "<!doctype html>\n<html lang=\"fr\">\n<head>\n"
+            "<meta charset=\"utf-8\">\n<title>Service suspendu</title>\n</head>\n<body>\n"
+            "<h1>Service suspendu</h1>\n"
+            "<p>Cet hébergement est temporairement suspendu. "
+            "Le service est rétabli dès la régularisation de la situation.</p>\n"
+            f"<!-- {self.SUSPENDED_MARKER} -->\n"
+            "</body>\n</html>\n"
+        ), 0o644)
+        return page
+
+    @staticmethod
+    def _vhost_servername(vhost: Path) -> str:
+        """Nom servi par un vhost existant, lu dans le fichier (source de vérité)."""
+        try:
+            text = vhost.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+        for line in text.splitlines():
+            fields = line.split()
+            if len(fields) == 2 and fields[0] == "ServerName":
+                return fields[1]
+        return ""
+
+    def provision_suspension(self, request: ProvisionRequest) -> dict[str, object]:
+        """Suspend ou rétablit le site d'un hébergement déjà provisionné.
+
+        Cahier des charges : la suspension intervient après relances d'impayé ; elle
+        doit avoir un effet **réel** sur le service. Jusqu'ici l'application ne
+        changeait qu'une colonne `services.statut` et le site continuait d'être
+        servi. Ici, le vhost du site est réécrit : en suspension, le nom répond
+        `403` avec une page d'explication (et non le site du client, dont aucune
+        donnée n'est exposée) ; l'accès SFTP du client est retiré du bloc managé de
+        `sshd_config`. Le retour à `actif` réécrit le vhost de service et rétablit
+        l'accès SFTP, sans recréer compte, quota ni certificat.
+
+        Le vhost existant est la source de vérité du nom servi : sans lui, la
+        commande refuse plutôt que d'inventer un nom. Les comptes de sauvegarde
+        restent en place — le client conserve la lecture de ses archives, la
+        suspension portant sur le service d'hébergement lui-même.
+        """
+        self._require_root()
+        account = self.username(request)
+        vhost_name = f"sae-{account}"
+        vhost = self.config.apache_sites / f"{vhost_name}.conf"
+        suspended = request.state == "suspendu"
+        if not self.dry_run and not vhost.is_file():
+            raise ProvisioningError(
+                f"No hosted site to {'suspend' if suspended else 'restore'} for {account}: "
+                f"{vhost} is missing.")
+        fqdn = self._vhost_servername(vhost) if vhost.is_file() else ""
+        if not fqdn:
+            if not self.dry_run:
+                raise ProvisioningError(
+                    "Cannot read the hosted site name from its vhost; no change made.")
+            fqdn = f"{account}.{self.config.local_zone}"
+        certificate = self.config.tls_root / account / "cert.pem"
+        key = self.config.tls_root / account / "key.pem"
+        page_root = self.config.web_root.parent / "suspended"
+        document_root = self.config.web_root / account / "public"
+        if suspended:
+            if not self.dry_run and not (certificate.is_file() and key.is_file()):
+                raise ProvisioningError(
+                    "The tenant certificate is missing; suspension refused rather than "
+                    "serving the name without TLS.")
+            page = self._write_suspended_page(page_root)
+            self._write(vhost, self._suspended_vhost_text(
+                fqdn, page_root, certificate, key, vhost_name))
+            # La page doit être lisible par Apache (le reste du site ne l'est plus).
+            self._run("chmod", "755", str(page_root))
+            self._revoke_sftp_access(account)
+            sftp_state = "revoked"
+        else:
+            if not self.dry_run and not (certificate.is_file() and key.is_file()):
+                raise ProvisioningError(
+                    "The tenant certificate is missing; reactivation refused rather than "
+                    "leaving the site half configured.")
+            if not self.dry_run and not document_root.is_dir():
+                raise ProvisioningError(
+                    "The hosted document root is missing; reactivation refused.")
+            page = page_root / "suspendu.html"
+            self._write(vhost, self._active_vhost_text(
+                fqdn, document_root, certificate, key, vhost_name))
+            self._configure_sftp_access(account, self.config.web_root / account)
+            sftp_state = "restored"
+        self._run("a2enmod", "ssl")
+        self._run("apache2ctl", "configtest")
+        self._run("a2ensite", vhost_name)
+        # `configtest` avant activation ne valide pas le site : on revalide après.
+        self._run("apache2ctl", "configtest")
+        self._run("systemctl", "reload", "apache2")
+        return {
+            "account": account,
+            "hostname": fqdn,
+            "state": request.state,
+            "suspended": suspended,
+            "vhost": str(vhost),
+            "document_root": str(document_root),
+            "https_url": f"https://{fqdn}/",
+            "sftp_access": sftp_state,
+            "suspended_page": str(page),
+            "certificate": str(certificate),
+        }
+
     def _configure_sftp_access(self, user: str, chroot: Path, *, start: str = "/public") -> None:
         """Ouvre un accès SFTP confiné au répertoire de chroot du client."""
         path = self.config.ssh_config
@@ -723,7 +884,32 @@ class LocalTenantProvisioner:
         original = "" if self.dry_run else path.read_text(encoding="utf-8")
         head, region = self._split_sftp_region(original)
         blocks = self._parse_sftp_region(region)
-        blocks[user] = (
+        blocks[user] = self._sftp_block(user, chroot, start)
+        self._write_sftp_region(path, head, blocks, original)
+
+    def _revoke_sftp_access(self, user: str) -> None:
+        """Retire le bloc `Match User` du client : son accès SFTP est fermé.
+
+        La suspension d'un service doit fermer l'accès aux fichiers, pas seulement
+        le site : sans ce retrait, le client continuerait de téléverser dans son
+        espace pendant la suspension. Le bloc est reconstruit à l'identique au
+        retour à `actif` (`_configure_sftp_access`), sans changer le mot de passe.
+        """
+        path = self.config.ssh_config
+        if not self.dry_run and not path.is_file():
+            raise ProvisioningError(
+                "Configured sshd config is missing; refusing to leave tenant SFTP access open.")
+        original = "" if self.dry_run else path.read_text(encoding="utf-8")
+        head, region = self._split_sftp_region(original)
+        blocks = self._parse_sftp_region(region)
+        if user not in blocks:
+            return
+        del blocks[user]
+        self._write_sftp_region(path, head, blocks, original)
+
+    @staticmethod
+    def _sftp_block(user: str, chroot: Path, start: str) -> str:
+        return (
             f"Match User {user}\n"
             f"    ChrootDirectory {chroot}\n"
             f"    ForceCommand internal-sftp -d {start}\n"
@@ -734,6 +920,14 @@ class LocalTenantProvisioner:
             "    PermitTTY no\n"
             "    PermitTunnel no\n"
         )
+
+    def _write_sftp_region(self, path: Path, head: str, blocks: dict[str, str],
+                           original: str) -> None:
+        """Écrit le bloc managé, le valide par `sshd -t`, puis recharge sshd.
+
+        Un `sshd_config` invalide bloquerait toutes les connexions de l'hôte : en
+        cas de refus, le fichier d'origine est remis en place avant de propager.
+        """
         region = (SFTP_REGION_BEGIN + "\n"
                   + "\n".join(blocks[name] for name in sorted(blocks))
                   + SFTP_REGION_END + "\n")
@@ -741,8 +935,6 @@ class LocalTenantProvisioner:
         try:
             self._run("sshd", "-t")
         except ProvisioningError:
-            # Un sshd_config invalide bloquerait toutes les connexions : on remet
-            # le fichier d'origine avant de propager l'erreur.
             if not self.dry_run:
                 self._write(path, original, 0o644)
             raise
@@ -1009,7 +1201,7 @@ class LocalTenantProvisioner:
 
     def provision(self, request: ProvisionRequest) -> dict[str, object]:
         if request.kind not in {"hosting", "database", "mailbox", "mailbox-password-reset",
-                                "local-domain"}:
+                                "local-domain", "suspension"}:
             raise ProvisioningError("Unsupported provisioning kind.")
         # Ordre volontaire : le privilège d'abord (on ne sonde pas le système en
         # tant que simple utilisateur), puis la complétude des outils, et seulement
@@ -1026,6 +1218,8 @@ class LocalTenantProvisioner:
             return self.reset_mailbox_password(request)
         if request.kind == "local-domain":
             return self.provision_local_domain(request)
+        if request.kind == "suspension":
+            return self.provision_suspension(request)
         raise ProvisioningError("Unsupported provisioning kind.")
 
 

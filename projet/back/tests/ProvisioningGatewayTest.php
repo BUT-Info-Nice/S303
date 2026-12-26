@@ -24,9 +24,38 @@ final class ProvisioningGatewayTest extends TestCase
 
             putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1');
             $this->assertTrue(SystemProvisioningGateway::enabled(), 'both explicit opt-ins allow entry to system mode');
+
+            // Suspension : même fail-closed, mais un message propre à l'action.
+            putenv('SAE_PROVISIONING_MODE=');
+            $this->assertStateRejected($this->suspensionPayload('suspendu'),
+                'Le provisionnement système est désactivé.');
+            putenv('SAE_PROVISIONING_MODE=system');
+            $this->assertStateRejected($this->suspensionPayload('suspendu'),
+                'bloquée tant que le paiement est simulé');
+            putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1');
+            $this->assertStateRejected(['version' => 1, 'kind' => 'hosting',
+                'client_id' => 1, 'service_id' => 1],
+                'Seule la suspension de service est acceptée');
         } finally {
             $this->restoreEnv('SAE_PROVISIONING_MODE', $oldMode);
             $this->restoreEnv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING', $oldPaymentOptIn);
+        }
+    }
+
+    private function suspensionPayload(string $state): array
+    {
+        return ['version' => 1, 'kind' => 'suspension', 'client_id' => 9000,
+                'service_id' => 7000, 'state' => $state];
+    }
+
+    private function assertStateRejected(array $payload, string $expectedMessage): void
+    {
+        try {
+            SystemProvisioningGateway::changeState($payload);
+            $this->assertFalse(true, 'changeState must reject before starting the helper');
+        } catch (RuntimeException $error) {
+            $this->assertContains($expectedMessage, $error->getMessage(),
+                'suspension rejection reason; received: ' . $error->getMessage());
         }
     }
 

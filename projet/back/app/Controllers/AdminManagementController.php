@@ -57,10 +57,33 @@ class AdminManagementController extends Controller
     public function serviceStatus(Request $request, array $params): void
     {
         $this->gate($request); $status=(string)$request->input('statut',''); if(!in_array($status,['actif','suspendu'],true))$this->error('Statut de service invalide.',422);
-        $id=(int)($params['id']??0); $q=$this->db()->prepare('UPDATE services SET statut=? WHERE id=?'); $q->execute([$status,$id]);
-        if(!$q->rowCount()){$c=$this->db()->prepare('SELECT id FROM services WHERE id=?');$c->execute([$id]);if(!$c->fetch())$this->error('Service introuvable.',404);}
+        $id=(int)($params['id']??0);
+        $q=$this->db()->prepare('SELECT id, client_id, ressource FROM services WHERE id=?'); $q->execute([$id]); $service=$q->fetch();
+        if(!$service)$this->error('Service introuvable.',404);
+        // Le système d'abord : marquer « suspendu » un site qui reste servi serait
+        // exactement l'écart constaté (colonne à jour, service toujours en ligne).
+        $this->applyServiceState($service, $status);
+        $u=$this->db()->prepare('UPDATE services SET statut=? WHERE id=?'); $u->execute([$status,$id]);
         $this->audit($status==='suspendu'?'service_suspended':'service_reactivated','service',(string)$id);
         $this->json(['service_id'=>$id,'statut'=>$status]);
+    }
+
+    /**
+     * Applique l'état du service au système avant d'écrire en base.
+     *
+     * `ServiceState` ne fait rien en simulation ni pour un service jamais
+     * provisionné ; en mode système il passe par le helper root. Si le helper
+     * refuse, l'API répond 502 et le statut reste inchangé — l'administrateur ne
+     * voit jamais « suspendu » pour un site encore en ligne.
+     */
+    private function applyServiceState(array $service, string $status): void
+    {
+        try {
+            ServiceState::apply($service, $status);
+        } catch (RuntimeException $error) {
+            error_log('[provisioning] suspension refusée: ' . $error->getMessage());
+            $this->error("La modification du service a échoué côté serveur; le statut n'a pas été changé.", 502);
+        }
     }
     public function offers(Request $request, array $params): void
     {

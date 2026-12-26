@@ -1243,14 +1243,17 @@ $renouvellement = date(
 
 Les scénarios `ORD-08` et `ORD-22` de la [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv) sont rapportés réussis pour le renouvellement annuel du domaine; le code de scénario est dans [`test_cart_isolated_db.py`](../tests/browser/test_cart_isolated_db.py). Cela décrit l’enregistrement applicatif de la période; le provisionnement auprès d’un registrar externe n’est pas réalisé par cette opération.
 
-**Troisième relance et suspension.** Dans [`AdminInvoiceController.php`](back/app/Controllers/AdminInvoiceController.php), le nombre de rappels est borné à trois et les services actifs du client sont suspendus au troisième :
+**Troisième relance et suspension.** Dans [`AdminInvoiceController.php`](back/app/Controllers/AdminInvoiceController.php), le nombre de rappels est borné à trois et les services actifs du client sont suspendus au troisième. Jusqu'au 26/12/2026, cette suspension n'était qu'une colonne : le site du client continuait d'être servi, et l'écart était réel (un impayé n'arrêtait rien). Le système est désormais traité **avant** l'écriture en base, par un point unique, [`ServiceState`](back/app/Services/ServiceState.php) :
 
 ```php
-if ($count >= 3) {
-    $this->error('Les trois relances ont déjà été effectuées.', 409);
-}
-$count++;
 if ($count === 3) {
+    $services = $db->prepare(
+        "SELECT id, client_id, ressource FROM services WHERE client_id=? AND statut='actif'"
+    );
+    $services->execute([(int) $invoice['client_id']]);
+    foreach ($services->fetchAll() as $service) {
+        ServiceState::apply($service, 'suspendu');   // helper root, avant la base
+    }
     $suspend = $db->prepare(
         "UPDATE services SET statut='suspendu' WHERE client_id=? AND statut='actif'"
     );
@@ -1258,7 +1261,9 @@ if ($count === 3) {
 }
 ```
 
-Le scénario backend `FACT-14` de la [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv), défini dans [`test_cart_isolated_db.py`](../tests/browser/test_cart_isolated_db.py), vérifie trois réponses positives, un compteur à trois et au moins un service suspendu; son exécution est rapportée réussie le 20 décembre 2026. Le contrôle de l’échéance d’un mois doit rester distingué de cette logique de déclenchement manuel.
+`ServiceState::apply()` ne fait rien en simulation ni pour un service jamais provisionné (comportement historique conservé) ; en mode système, il envoie au helper une demande `kind: "suspension"` avec l'état voulu. Côté serveur, le helper **réécrit le vhost** : en suspension, le nom répond `403` avec une page d'explication (`/suspendu.html`, aucune donnée du client exposée, TLS conservé) au lieu du site, et le bloc `Match User` du client est retiré de `sshd_config` (accès SFTP fermé). Le retour à `actif` réécrit le vhost de service et rétablit le bloc SFTP, sans recréer compte, quota ni certificat ; les comptes de sauvegarde restent en place, la suspension portant sur le service d'hébergement. Si le helper refuse, l'API d'administration répond `502` et le statut reste inchangé, et la relance de facture est annulée (rien n'est tracé qui n'a pas eu lieu). Le vhost existant est la source de vérité du nom servi : sans lui, la commande refuse plutôt que d'inventer un nom ; sans certificat, elle refuse aussi plutôt que de servir le nom sans TLS. Les preuves automatisées sont `tests/provisioning/test_service_suspension.py` (9 tests : refus sans site, vhost de refus et page, retrait puis rétablissement du bloc SFTP, refus sans certificat, restauration d'`sshd_config` si `sshd -t` échoue, idempotence), `ServiceStateTest.php` (simulation, service non provisionné, refus sans opt-in) et le contrat statique de [`test_php_order_provisioning_contract.py`](../tests/provisioning/test_php_order_provisioning_contract.py) qui fige l'ordre « système puis base ». Le canari réel `test-provisioning-live.py` suspend puis rétablit le site du run et exige trois effets mesurés : `403` avec la page d'explication, page du client absente, connexion SFTP refusée — puis `200` et SFTP de nouveau opérationnel.
+
+Le scénario backend `FACT-14` de la [matrice d’exécution](tests-manuels/MATRICE_EXECUTION.csv), défini dans [`test_cart_isolated_db.py`](../tests/browser/test_cart_isolated_db.py), vérifie trois réponses positives, un compteur à trois et au moins un service suspendu. Le contrôle de l’échéance d’un mois doit rester distingué de cette logique de déclenchement manuel.
 
 **Quotas de messagerie.** Le provisionneur attribue 1 024 Mo à une boîte dans son plan local; en revanche, le code cité ne démontre pas la limite de 5 Mo par message ni l’application de quotas par un serveur mail réel. Ces points ne sont donc pas présentés comme validés de bout en bout.
 
