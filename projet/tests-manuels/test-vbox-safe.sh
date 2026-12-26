@@ -45,9 +45,41 @@ env_check() {
 HOSTONLY_RE=${HOSTONLY_IP//./\\\\.}
 
 FAILURES=()
+SUMMARY_PRINTED=0
 pass() { printf 'PASS: %s\n' "$1"; }
 fail() { printf 'FAIL: %s\n' "$1" >&2; FAILURES+=("$1"); }
 info() { printf 'INFO: %s\n' "$1"; }
+
+# Le script annonce « aucun arrêt au premier échec » : un contrôle qui sortirait
+# malgré tout (`set -e`) ne doit pas produire un rapport tronqué. Le bilan est
+# donc imprimé par ce trap, y compris quand le script meurt au milieu ; on y voit
+# alors explicitement l'interruption et son code.
+finish() {
+    local status=$?
+    if (( SUMMARY_PRINTED )); then
+        exit "$status"
+    fi
+    SUMMARY_PRINTED=1
+    printf '\n'
+    if (( ${#FAILURES[@]} )); then
+        printf '%d contrôle(s) en échec :\n' "${#FAILURES[@]}" >&2
+        printf '  - %s\n' "${FAILURES[@]}" >&2
+        if (( status != 0 )); then
+            printf '\n[interrompu] un contrôle a échoué de façon inattendue (code %d) : rapport partiel.\n' \
+                "$status" >&2
+        fi
+        printf '\nAucune ressource n’a été créée. Corrige les points ci-dessus puis relance ce script.\n' >&2
+        exit 1
+    fi
+    if (( status != 0 )); then
+        printf '[interrompu] sortie inattendue (code %d) sans contrôle en échec : rapport partiel.\n' \
+            "$status" >&2
+        exit "$status"
+    fi
+    printf 'ALL SAFE LAB CHECKS PASSED. No resource provisioning was attempted.\n'
+    exit 0
+}
+trap finish EXIT
 
 as_root() {
     if [[ ${EUID} -eq 0 ]]; then "$@"; else sudo -n "$@"; fi
@@ -58,6 +90,62 @@ as_root() {
 as_www_data() {
     if [[ ${EUID} -eq 0 ]]; then sudo -u www-data "$@"; else sudo -n -u www-data "$@"; fi
 }
+
+# Analyse des écoutes : fonction pure, sans aucune commande privilégiée.
+listens_on_lab_address() {
+    local port="$1"
+    grep -qF "$HOSTONLY_IP:$port" <<<"$listeners" && return 0
+    grep -Eq "(^|[[:space:]])(0\.0\.0\.0|\*|\[::\]):$port([[:space:]]|\$)" <<<"$listeners"
+}
+
+# Analyse pure d'une table d'écoutes : aucune commande privilégiée, aucun accès à
+# l'hôte. Partagée par le contrôle complet et par le mode `listeners-only`, pour
+# que les tests du script n'exigent ni root ni une machine dans un état donné.
+check_listeners() {
+    if grep -q '127\.0\.0\.1:53' <<<"$listeners"; then
+        pass "BIND écoute sur la boucle locale"
+    else
+        fail "BIND loopback listener missing"
+    fi
+    if listens_on_lab_address 53; then
+        pass "DNS joignable sur $HOSTONLY_IP:53"
+    else
+        fail "DNS not reachable on $HOSTONLY_IP:53"
+    fi
+    if listens_on_lab_address 80; then
+        pass "HTTP joignable sur $HOSTONLY_IP:80"
+    else
+        fail "HTTP not reachable on $HOSTONLY_IP:80"
+    fi
+
+    offenders=$(grep -Eo '([0-9.]+|\*|\[::\]):(53|80)([[:space:]]|$)' <<<"$listeners" \
+        | grep -Eo '([0-9.]+|\*|\[::\]):(53|80)' \
+        | grep -vE '^(127\.0\.0\.1|'"${HOSTONLY_IP//./\\.}"'):(53|80)$' | sort -u || true)
+    if [[ -n $offenders ]]; then
+        if [[ $LAB_MODE == shared ]]; then
+            info "écoutes DNS/HTTP hors boucle locale et adresse de labo, préexistantes et laissées en l'état : $(tr '\n' ' ' <<<"$offenders")"
+        else
+            fail "DNS/HTTP listener outside loopback/lab address: $(tr '\n' ' ' <<<"$offenders")"
+        fi
+    else
+        pass "DNS/HTTP listeners confined to loopback and lab address"
+    fi
+}
+
+# Mode `SAE_LAB_LISTENERS_ONLY=1` : rejoue uniquement l'analyse d'écoutes sur la
+# table fournie par `SAE_LAB_SS_FILE`. Aucune commande privilégiée n'est lancée et
+# aucun état de l'hôte n'est lu : c'est ce mode que les tests utilisent, y compris
+# sur une machine où `sudo` demande un mot de passe.
+if [[ ${SAE_LAB_LISTENERS_ONLY:-0} == "1" ]]; then
+    if [[ -z ${SAE_LAB_SS_FILE:-} ]]; then
+        printf 'SAE_LAB_LISTENERS_ONLY=1 exige SAE_LAB_SS_FILE (table ss capturée).\n' >&2
+        SUMMARY_PRINTED=1  # erreur d'usage : pas de bilan de contrôles à imprimer
+        exit 2
+    fi
+    listeners=$(cat "$SAE_LAB_SS_FILE")
+    check_listeners
+    exit 0
+fi
 
 printf '== Faits (lecture seule) ==\n'
 ip -4 -o addr show || true
@@ -173,8 +261,15 @@ set +e
 arg_output=$(as_www_data sudo -n "$HELPER" --version </dev/null 2>&1)
 arg_status=$?
 set -e
-if [[ "$arg_status" -eq 0 ]] || ! grep -qiE 'password|mot de passe' <<<"$arg_output"; then
+if [[ "$arg_status" -eq 0 ]]; then
     fail "sudoers accepted arbitrary arguments (exit=$arg_status) $arg_output"
+elif grep -qE '^sudo:' <<<"$arg_output"; then
+    # `sudo` a refusé de s'exécuter (mot de passe requis) : ce n'est pas le
+    # helper qui a rejeté l'argument. Compter cela comme un PASS serait faux
+    # (le message localisé de sudo contient lui-même « mot de passe »).
+    info "refus d'arguments arbitraires non éprouvé (sudo demande un mot de passe ; relancer avec sudo)"
+elif ! grep -qiE 'password|mot de passe' <<<"$arg_output"; then
+    fail "le helper n'a pas rejeté un argument arbitraire : $arg_output"
 else
     pass "sudoers rejects arbitrary wrapper arguments"
 fi
@@ -221,50 +316,13 @@ service_state apache2 active disabled
 service_state postfix inactive disabled
 service_state dovecot inactive disabled
 
-# SAE_LAB_SS_FILE permet de rejouer une table d'écoutes capturée (tests du script).
+
 if [[ -n ${SAE_LAB_SS_FILE:-} ]]; then
     listeners=$(cat "$SAE_LAB_SS_FILE")
 else
     listeners=$(as_root ss -H -lntup 2>/dev/null || true)
 fi
-
-# L'adresse de labo est servie si le port est ouvert explicitement dessus ou sur
-# un joker (0.0.0.0/*/[::] couvre l'adresse).
-listens_on_lab_address() {
-    local port="$1"
-    grep -qF "$HOSTONLY_IP:$port" <<<"$listeners" && return 0
-    grep -Eq "(^|[[:space:]])(0\.0\.0\.0|\*|\[::\]):$port([[:space:]]|\$)" <<<"$listeners"
-}
-
-if grep -q '127\.0\.0\.1:53' <<<"$listeners"; then
-    pass "BIND écoute sur la boucle locale"
-else
-    fail "BIND loopback listener missing"
-fi
-if listens_on_lab_address 53; then
-    pass "DNS joignable sur $HOSTONLY_IP:53"
-else
-    fail "DNS not reachable on $HOSTONLY_IP:53"
-fi
-if listens_on_lab_address 80; then
-    pass "HTTP joignable sur $HOSTONLY_IP:80"
-else
-    fail "HTTP not reachable on $HOSTONLY_IP:80"
-fi
-
-offenders=$(grep -Eo '([0-9.]+|\*|\[::\]):(53|80)([[:space:]]|$)' <<<"$listeners" \
-    | grep -Eo '([0-9.]+|\*|\[::\]):(53|80)' \
-    | grep -vE '^(127\.0\.0\.1|'"${HOSTONLY_IP//./\\.}"'):(53|80)$' | sort -u || true)
-if [[ -n $offenders ]]; then
-    if [[ $LAB_MODE == shared ]]; then
-        info "écoutes DNS/HTTP hors boucle locale et adresse de labo, préexistantes et laissées en l'état : $(tr '\n' ' ' <<<"$offenders")"
-    else
-        fail "DNS/HTTP listener outside loopback/lab address: $(tr '\n' ' ' <<<"$offenders")"
-    fi
-else
-    pass "DNS/HTTP listeners confined to loopback and lab address"
-fi
-
+check_listeners
 answer=$(dig +short +time=2 +tries=1 @"$HOSTONLY_IP" dataminer.sae.fr A 2>/dev/null | tail -n 1 || true)
 if [[ "$answer" == "$HOSTONLY_IP" ]]; then
     pass "local DNS answer for dataminer.sae.fr"
@@ -323,12 +381,3 @@ if data.get("test_mode") is True and data.get("test_database_name") == "sae_prov
 else:
     print("INFO: politique pas encore en mode test (test_mode/test_database_name) : à faire juste avant le canari")
 PY
-
-printf '\n'
-if (( ${#FAILURES[@]} )); then
-    printf '%d contrôle(s) en échec :\n' "${#FAILURES[@]}" >&2
-    printf '  - %s\n' "${FAILURES[@]}" >&2
-    printf '\nAucune ressource n’a été créée. Corrige les points ci-dessus puis relance ce script.\n' >&2
-    exit 1
-fi
-printf 'ALL SAFE LAB CHECKS PASSED. No resource provisioning was attempted.\n'

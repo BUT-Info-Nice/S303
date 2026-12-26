@@ -2,8 +2,14 @@
 
 Régression : la version qui construisait un motif `HOSTONLY_RE` avec des
 antislashs doublés ne matchait jamais l'adresse de labo et faisait échouer deux
-contrôles valides. Le script accepte maintenant `SAE_LAB_SS_FILE` pour rejouer
-une table d'écoutes capturée.
+contrôles valides.
+
+Les tests passaient ensuite par le script complet, donc par l'état de l'hôte :
+sur `sae-server` lancés sans root, `sudo -n` réclamait un mot de passe et le
+script mourait avant les contrôles d'écoute (`F..F.`, sortie tronquée). Le script
+expose désormais `SAE_LAB_LISTENERS_ONLY=1` : il n'analyse que la table fournie
+par `SAE_LAB_SS_FILE`, sans commande privilégiée ni lecture de l'hôte, et son
+bilan est garanti par un trap même si un contrôle interrompt le reste.
 """
 from __future__ import annotations
 
@@ -40,7 +46,9 @@ def run_script(extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
         fixture.write_text(LISTENERS, encoding="utf-8")
         env = {key: value for key, value in os.environ.items() if not key.startswith("SAE_")}
         env.update({"SAE_LAB_SS_FILE": str(fixture), "SAE_LAB_IP": "192.168.56.10",
-                    "SAE_LAB_ALLOW_NAT_FREE": "1", "SAE_LAB_MODE": "disposable"})
+                    "SAE_LAB_ALLOW_NAT_FREE": "1", "SAE_LAB_MODE": "disposable",
+                    # Analyse d'écoutes seule : aucun `sudo`, aucune lecture de l'hôte.
+                    "SAE_LAB_LISTENERS_ONLY": "1"})
         env.update(extra_env)
         return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
                               env=env, timeout=120, check=False)
@@ -87,6 +95,41 @@ class SafeLabListenerTests(unittest.TestCase):
         result = run_script({"SAE_LAB_MODE": "shared", "SAE_LAB_SHARED_ACK": "YES"})
         self.assertIn("INFO: écoutes DNS/HTTP hors boucle locale", result.stdout)
         self.assertNotIn("DNS/HTTP listener outside loopback/lab address", result.stderr)
+
+    def test_listeners_only_requires_a_captured_table(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            env = {key: value for key, value in os.environ.items()
+                   if not key.startswith("SAE_")}
+            env.update({"SAE_LAB_LISTENERS_ONLY": "1"})
+            result = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
+                                    env=env, timeout=60, check=False)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("exige SAE_LAB_SS_FILE", result.stderr)
+        self.assertTrue(temporary)
+
+    def test_summary_is_printed_even_if_a_check_aborts_the_script(self):
+        # Sur sae-server, une sortie prématurée donnait un rapport tronqué : le
+        # bilan est désormais produit par un trap, avec la mention de l'interruption.
+        source = SCRIPT.read_text(encoding="utf-8")
+        marker = "printf '\\n== Contrôles sûrs ==\\n'\n"
+        self.assertIn(marker, source)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            broken = root / "test-vbox-safe-casse.sh"
+            broken.write_text(source.replace(marker, marker + "false\n", 1), encoding="utf-8")
+            fixture = root / "ss.txt"
+            fixture.write_text(LISTENERS, encoding="utf-8")
+            env = {key: value for key, value in os.environ.items()
+                   if not key.startswith("SAE_")}
+            env.update({"SAE_LAB_SS_FILE": str(fixture), "SAE_LAB_IP": "192.168.56.10",
+                        "SAE_LAB_ALLOW_NAT_FREE": "1"})
+            result = subprocess.run(["bash", str(broken)], capture_output=True, text=True,
+                                    env=env, timeout=120, check=False)
+        self.assertEqual(result.returncode, 1)
+        # Interruption avant tout contrôle en échec : le bilan le dit explicitement
+        # au lieu de laisser croire à un rapport complet.
+        self.assertIn("[interrompu]", result.stderr)
+        self.assertIn("rapport partiel", result.stderr)
 
     def test_unknown_mode_is_refused(self):
         result = run_script({"SAE_LAB_MODE": "prod"})

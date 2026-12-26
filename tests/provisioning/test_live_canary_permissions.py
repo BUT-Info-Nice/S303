@@ -140,6 +140,43 @@ class QuotaTableTests(unittest.TestCase):
     def test_prefix_user_is_not_confused_with_the_longer_name(self):
         self.assertIsNone(canary.quota_limits(self.TABLE, "saec1s"))
 
+    def test_overflow_flag_glued_to_a_long_name_is_detached(self):
+        # Régression du 26/12/2026 sur sae-server : `repquota` colle l'indicateur
+        # au nom quand celui-ci dépasse la colonne (`saec9094s7020b--`), et le
+        # compte de sauvegarde (14 caractères) était lu « sans limite » alors que
+        # son quota était bien posé. Le compte d'hébergement (13 caractères) tenait
+        # dans la colonne, d'où un contrôle vert et l'autre rouge.
+        table = (
+            "User            used    soft    hard  grace    used  soft  hard  grace\n"
+            "----------------------------------------------------------------------\n"
+            "saec9094s7020 --       0   51200   51200              1     0     0\n"
+            "saec9094s7020b--       0   51200   51200              0     0     0\n"
+        )
+        self.assertEqual(canary.quota_limits(table, "saec9094s7020"), ["51200", "51200"])
+        self.assertEqual(canary.quota_limits(table, "saec9094s7020b"), ["51200", "51200"])
+        # Un nom plus court ne doit pas absorber le voisin, ni un autre compte.
+        self.assertIsNone(canary.quota_limits(table, "saec9094s7020bb"))
+        self.assertIsNone(canary.quota_limits(table, "saec9094s702"))
+
+
+class QuotaUserTests(unittest.TestCase):
+    # `quota -u` interroge le même fichier de quota, sans mise en colonne.
+    OUTPUT = (
+        "Disk quotas for user saec9094s7020b (uid 999):\n"
+        "     Filesystem  blocks   quota   limit   grace   files   quota   limit   grace\n"
+        "     /dev/sda1       0   51200   51200              0       0       0\n"
+    )
+
+    def test_limits_are_read_from_the_filesystem_line(self):
+        self.assertEqual(canary.quota_user_limits(self.OUTPUT), ["51200", "51200"])
+
+    def test_no_quota_line_is_reported_as_missing(self):
+        self.assertIsNone(canary.quota_user_limits("quota: aucun système de fichiers\n"))
+
+    def test_zero_limits_are_reported_as_zero(self):
+        output = "     /dev/sda1       0       0       0              0       0       0\n"
+        self.assertEqual(canary.quota_user_limits(output), ["0", "0"])
+
 
 class DocumentRootModeTests(unittest.TestCase):
     def test_expected_modes_are_accepted(self):

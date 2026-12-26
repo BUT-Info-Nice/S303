@@ -167,6 +167,15 @@ carries its dedicated `Match User …b` block, a real `rsync` snapshot exists wi
 `index.html` in `0555`/`0440`, and an SFTP login **as `…b`** lists today's
 snapshot and the published file inside it.
 
+The quota is measured twice, because one measurement alone lied: `repquota -u /`
+aligns user names on a fixed column, and a name longer than that column glues the
+overflow flag to the name (`saec9094s7020b--`). The hosting account (13 characters)
+fitted and passed; the backup account (14 characters) was read as "no limit" and
+the canary refused — correctly refusing, on a quota that was actually set. The
+table parser now detaches a `+`/`-` suffix, and the check also asks
+`quota -u <account>`, which queries the same quota file per user with no column
+layout. A refusal prints both measurements as evidence.
+
 ## Why the SFTP check lists `/public/` explicitly
 
 `ForceCommand internal-sftp -d /public` sets the session's default directory. An

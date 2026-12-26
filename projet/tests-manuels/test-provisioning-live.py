@@ -332,18 +332,54 @@ def smtp_submission_login(host: str, usernames: list[str], password: str) -> str
 
 
 def quota_limits(table: str, user: str) -> list[str] | None:
-    """Limites souple/stricte (blocs de 1 Kio) d'un utilisateur dans `repquota -u`."""
+    """Limites souple/stricte (blocs de 1 Kio) d'un utilisateur dans `repquota -u`.
+
+    `repquota` aligne les noms sur une colonne fixe. Un nom plus long que cette
+    colonne colle l'indicateur de dépassement au nom (`saec9094s7020b--`) : la
+    comparaison stricte au premier champ renvoyait alors « aucune limite » pour le
+    compte de sauvegarde, alors que son quota était bien posé. Le suffixe composé
+    uniquement de `+`/`-` est donc détaché avant comparaison.
+    """
     for line in table.splitlines():
         fields = line.split()
-        if not fields or fields[0] != user:
+        if not fields:
             continue
-        values = fields[1:]
-        # repquota insère un indicateur de dépassement (`--`, `+`…) avant les
-        # valeurs, et toutes les versions ne l'affichent pas : on l'écarte.
-        if values and not values[0].lstrip("+-").isdigit():
-            values = values[1:]
-        return values[1:3]
+        name = fields[0]
+        if name == user:
+            values = fields[1:]
+            # Indicateur de dépassement seul (`--`, `+`…), parfois absent : écarté.
+            if values and not values[0].lstrip("+-").isdigit():
+                values = values[1:]
+            return values[1:3]
+        suffix = name[len(user):] if name.startswith(user) else ""
+        if suffix and set(suffix) <= {"+", "-"}:
+            # Indicateur collé au nom : `used`, puis les limites.
+            return fields[2:4]
     return None
+
+
+def quota_user_limits(output: str) -> list[str] | None:
+    """Limites lues dans `quota -u <user>` (interrogation par utilisateur).
+
+    Le nom n'y est pas mis en colonne : c'est une mesure indépendante de la mise
+    en forme de `repquota`, utile pour distinguer « quota absent » de « nom collé
+    à l'indicateur ».
+    """
+    for line in output.splitlines():
+        fields = line.split()
+        if fields and fields[0].startswith("/"):
+            # `<système> <blocs utilisés> <souple> <stricte> …` : les limites suivent.
+            return fields[2:4]
+    return None
+
+
+def quota_for_user(user: str) -> tuple[list[str] | None, str]:
+    """`quota_user_limits` exécuté par `sudo quota -u <user>`, avec sa preuve."""
+    result = command(["sudo", "quota", "-u", user])
+    detail = " ".join((result.stdout + result.stderr).split())[:300]
+    if result.returncode:
+        return None, detail or f"quota -u a échoué (exit {result.returncode})"
+    return quota_user_limits(result.stdout), detail
 
 
 def mailbox_password_state(user: str) -> str:
@@ -649,8 +685,11 @@ def run_live_suite() -> None:
     hosting_table = require_command_ok(["sudo", "repquota", "-u", "/"],
                                        "cannot read the hosting quota table")
     hosting_limits = quota_limits(hosting_table, account)
-    require(hosting_limits == [hosting_blocks, hosting_blocks],
-            f"hosting quota soft/hard is {hosting_limits} KiB instead of {hosting_blocks} KiB")
+    if hosting_limits != [hosting_blocks, hosting_blocks]:
+        per_user, evidence = quota_for_user(account)
+        raise LiveTestError(
+            f"hosting quota soft/hard is {hosting_limits} KiB instead of {hosting_blocks} KiB "
+            f"(quota -u: {per_user} — {evidence})")
     acl = require_command_ok(["sudo", "getfacl", "-p", str(document_root)],
                              "cannot inspect the hosted document root ACL")
     require("user:www-data:rwx" in acl,
@@ -750,9 +789,17 @@ def run_live_suite() -> None:
             "the backup SFTP chroot is not pinned to the client backup space")
     require("ForceCommand internal-sftp -d /" in backup_block,
             "the backup access must open the root of the backup space")
+    # Deux mesures du même fichier de quota : la table `repquota` (tous les
+    # comptes) et l'interrogation par utilisateur `quota -u`, qui ne dépend pas de
+    # l'alignement des colonnes. Le canari n'accepte que si l'une montre bien les
+    # limites de l'offre, et affiche les deux en cas de refus.
     backup_limits = quota_limits(hosting_table, backup_account)
-    require(backup_limits == [hosting_blocks, hosting_blocks],
-            f"backup quota soft/hard is {backup_limits} KiB instead of {hosting_blocks} KiB")
+    backup_per_user, backup_evidence = quota_for_user(backup_account)
+    if backup_limits != [hosting_blocks, hosting_blocks] \
+            and backup_per_user != [hosting_blocks, hosting_blocks]:
+        raise LiveTestError(
+            f"backup quota soft/hard is {backup_limits} KiB instead of {hosting_blocks} KiB "
+            f"(quota -u: {backup_per_user} — {backup_evidence})")
     print("PASS: live client backup space (reserved outside the web root, dedicated "
           "read-only account, quota applied, six-month retention)")
 
