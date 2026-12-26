@@ -1,4 +1,4 @@
-# Live provisioning canaries (disposable `vbox` only)
+# Live provisioning canaries (disposable lab host only)
 
 These tests **create real operating-system resources**. They are not part of
 `test-provisioning-safe.py` and must never run on a client or production VM.
@@ -9,15 +9,30 @@ The live suite is not executed by the development tests.
 - A live run requires three explicit environment confirmations, unique IDs and a
   unique DNS label. Missing any check refuses before calling the helper.
 - The root-owned policy must already have `enabled: true`,
-  `test_mode: true`, `test_database_name: "sae_prov_test"`,
-  `server_ip: "192.168.56.50"`, and `local_zone: "dataminer.sae.fr"`.
+  `test_mode: true`, `test_database_name: "sae_prov_test"`, plus a `server_ip`
+  and a `local_zone`. The default lab identity is the disposable VirtualBox
+  layout (`192.168.56.10` / `dataminer.sae.fr`); another isolated lab host is
+  selected with `SAE_LAB_IP` / `SAE_LAB_ZONE`. The root-owned policy remains
+  authoritative for the canary: the environment variables only fill a missing
+  policy value or confirm it, and the canary refuses a value that contradicts
+  the policy.
   The installed helper module must exactly match the repository module. The
   script never edits this policy, updates the helper, or turns the opt-in on.
 - In test mode, the helper accepts only the exact database target
-  `sae_prov_test`; a different database target or lab identity is rejected.
+  `sae_prov_test`, and requires the configured `server_ip` to be a **non-public**
+  lab address (private, shared `100.64.0.0/10` or loopback). A public address is
+  refused. The address is no longer a fixed literal: `enp0s8`
+  `192.168.56.10` and the Headscale address `100.64.0.4` are both accepted.
 - The suite preflights BIND, Apache, MariaDB, Postfix, Dovecot, active user
   quotas, network binding, `www-data` traversal of the tenant root,
-  IDs, DNS names and resource paths before the first helper request. Hosting and mailbox canaries request a 50 MiB quota;
+  IDs, DNS names and resource paths before the first helper request.
+- Network binding is checked against the **published lab address**: it must be
+  configured on a local interface (`ip -o addr show`), otherwise the suite
+  stops with `<ip> is not assigned to a local interface; wrong host for the lab
+  canaries`. The exact VirtualBox NAT default route (`default via 10.0.2.2 dev
+  enp0s3`) is only required on the disposable vbox; on another lab host set
+  `SAE_LAB_ALLOW_NAT_FREE=1` and only the presence of a default route is
+  checked. Hosting and mailbox canaries request a 50 MiB quota;
   the suite refuses before provisioning if user quotas are not active on `/`.
 - The database test uses only `sae_prov_test`. It does not query or write the
   application database `datamining`.
@@ -36,13 +51,169 @@ filesystem quota and temporary HTTP marker, one MariaDB login scoped to
 quota. These are real resources; the script refuses to overwrite matching
 accounts, names, paths, or saved secrets.
 
+## Lab profiles: `disposable` (default) or `shared`
+
+The safe script assumes a **disposable** lab host: BIND and Apache started by
+hand and not enabled at boot, mail stopped, `53`/`80` confined to loopback and
+the lab address. On a host that also serves the site, mail and Docker, that
+envreality is false, so the checks would fail on legitimate services.
+
+`SAE_LAB_MODE=shared` (with the explicit `SAE_LAB_SHARED_ACK=YES`) keeps every
+provisioning guard — helper, policy, sudoers, `visudo`, the fail-closed payloads,
+the lab address, the local DNS answer and the marker page — and only **reports**
+the pre-existing outliers (service boot states, listeners outside loopback/lab
+address). Nothing is started, stopped or reconfigured by the script.
+
+Because the canary needs an enabled policy, `SAE_LAB_ALLOW_ENABLED_POLICY=1`
+switches the policy check from “`enabled: false`” to “`enabled: true` **and**
+`test_mode: true` **and** `test_database_name: "sae_prov_test"`”, and skips the
+“valid request blocked by disabled policy” payload, which would really
+provision. `test-provisioning-all.py --live` sets it for the safe step only.
+
+## What the mailbox canary asserts
+
+The helper never writes a mailbox password to disk: the credential is returned
+once in the helper response, and cleartext files left by older versions are
+deleted. The canary therefore checks, in this order:
+
+- `Maildir/new` exists under `/var/mail/sae/<account>m1`;
+- **no** `<account>m1.mail.json` is present in the secret root (a cleartext
+  mailbox secret on disk is a failure, not a pass);
+- `/etc/shadow` carries a real `$…` hash for the account (the hash itself is
+  never read out or printed) — a locked placeholder means the mailbox has no
+  usable password;
+- `repquota -u /` shows the requested quota as soft **and** hard limit in 1 KiB
+  blocks (50 MB → `51200`);
+- an **IMAP session over TLS** really opens with the initial password (implicit
+  TLS on 993, then STARTTLS on 143 if it listens), trying both usual login forms
+  — the local account name and the full address — because
+  `auth_username_format` belongs to the mail server, not to provisioning. The
+  certificate is not verified (self-signed lab box), same reasoning as the SFTP
+  check: the point is the password. A failure reports the account uid, shell and
+  home, plus a pointer to `dovecot -n`, so the operator checks the mail server
+  rather than the provisioner;
+- SMTP submission auth on 587/465 is attempted too, but reported as `SKIP` when
+  no submission port listens: a shared lab host is not required to run one;
+- the mailbox owner must **traverse** the shared mail root and **write** into its
+  own home. This is checked before the quota probe because the earlier failure
+  mode is silent: the helper created `/var/mail/sae` as `0750 root:root`, so a
+  non-privileged owner (not in group `root`) could not even reach its own
+  mailbox while `getent`, `Maildir` and Dovecot all looked right from root. The
+  helper now keeps the SAE mail root at `0755 root:root` (the `/var/mail` system
+  spool stays untouched) and the canary names the exact component that refuses
+  access, with its `owner:group:mode`;
+- the quota is **provoked**, not just read: a 1 MiB write as the mailbox owner
+  must succeed, then a 60 MiB write must fail with a quota error and leave the
+  probe file under the 50 MiB limit (2 MiB margin). The probe file is always
+  removed afterwards.
+
+`repquota` inserts a flag column (`--`, `+`…) between the user name and the
+values, and not every version prints it, so the parser tolerates both layouts.
+
+## Why the SFTP check lists `/public/` explicitly
+
+`ForceCommand internal-sftp -d /public` sets the session's default directory. An
+interactive `sftp` client lists it immediately, but a URL path is absolute inside
+the chroot: `sftp://host/` is the chroot root (which only contains `public`),
+while `sftp://host/public/` is the published directory. The canary therefore
+lists `/public/` for the hosted file **and** the chroot root, which must expose
+nothing but `public` — a direct check of the tenant confinement.
+
+## Published directory permissions
+
+The helper sets the tenant chroot to `root:root 0755` and the published
+directory to `<account>:www-data`, `chmod 2750`, plus a named and a default ACL
+entry `www-data:rwx`. Because a directory with a named POSIX ACL exposes the ACL
+**mask** in its group bits, `stat -c %a` reports `2770` even though the helper
+issued `chmod 2750`. The canary therefore checks the properties — setgid, owner
+`rwx`, nothing for other, group or mask `r-x`/`rwx` — and verifies the ACL
+itself with `getfacl`, instead of comparing a literal string.
+
+## Marker page: never bind it to the lab address
+
+The safe script fetches a marker page (`SAE lab HTTP OK`) on a dedicated host,
+`SAE_LAB_MARKER_HOST` (default `labo.dataminer.sae.fr`), through
+`curl --resolve`. Its vhost **must** be `<VirtualHost *:80>` with that
+`ServerName`. An address-scoped vhost (`<VirtualHost 192.168.56.10:80>`) wins
+over every name-based vhost on that IP and would serve the lab page instead of
+the tenant pages created by provisioning — the hosting canary then fails with
+`hosting HTTP response did not contain the unique canary marker`.
+
+## Cleaning up a canary
+
+The canary never cleans up by itself. `projet/tests-manuels/nettoyer-canari.sh`
+removes exactly one canary's resources (system account, chroot, vhost and its
+site link, managed `Match User` block, `<label>-domain`/`<label>-host` records,
+quota/mail secrets). It lists first and only deletes with `--apply`:
+
+```bash
+sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008            # label déduit du vhost
+sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 --apply
+```
+
+The label is read from the tenant vhost `ServerName` (`<label>-host.<zone>`) when
+it is omitted; pass it explicitly only when the vhost is already gone.
+
+Database resources are covered too: the canary's MariaDB account
+(`<account>@localhost`) is dropped with its grants, a PostgreSQL role is dropped
+when it owns nothing (a warning is printed otherwise, since `REASSIGN OWNED` is an
+operator decision), and the tenant secret `<database>.json` is removed. The
+shared `sae_prov_test.json` is only removed when it names **this** canary's
+account; a secret belonging to another account is kept and reported, because the
+helper now refuses to lend one account's password to another.
+
+The canary also drops its label in `<secret_root>/<account>.canary-label`: the
+label otherwise lives only in the vhost and the zone file, so a cleanup run after
+the vhost is gone could no longer tell which DNS records to remove. The cleanup
+reads that marker when the vhost is absent, then deletes it.
+
+Mailbox accounts are covered too: passing the hosting account also removes every
+`<account>m<index>` mailbox account found under `/var/mail/sae`, with its mail
+tree and its legacy `<account>.mail.json` secret. Passing a mailbox account
+(`…m1`) cleans that account and falls back to its hosting parent for the quota
+secret and the vhost.
+
+It refuses any account outside `saec<client>s<service>[m<index>]`, any home not
+under the tenant root, and restores `sshd_config` or the zone file if the
+reduced version fails `sshd -t` / `named-checkzone`.
+
+## Host prerequisites the helper checks first
+
+Before touching anything, the helper verifies that the binaries it needs exist
+for the requested resource kind — hosting: `useradd chpasswd passwd setfacl
+setquota apache2ctl a2ensite sshd systemctl`; local domain:
+`named-checkzone rndc`; database: `mariadb` (or `runuser psql`); mailbox:
+`useradd chpasswd setquota systemctl`. A missing binary (typically `setfacl`
+from the `acl` package) stops the run **before** any account, chroot, vhost or
+record is created. A full lab install pulls `acl` with the other packages.
+
 ## Preconditions
 
-The current `vbox` state is **not ready for the full live suite**: Postfix and
-Dovecot were left stopped/disabled, and the helper policy is still disabled
-with an empty `server_ip`. Do not change those settings just to make the test
-pass. First decide explicitly whether to authorize a live provisioning run and
+The helper policy is installed disabled by default (`--install-customer-provisioner-only`);
+enabling it, starting Postfix/Dovecot and taking the snapshot are explicit
+operator decisions. Do not change those settings just to make the test pass.
+First decide explicitly whether to authorize a live provisioning run and
 prepare the services on the disposable VM.
+
+`test-provisioning-all.py --live` first runs `test-provisioning-safe.py`, which
+includes `test-vbox-safe.sh`. That script is read-only, **never stops at the
+first failure**: it prints the facts (addresses, routes, service states,
+listeners, policy), every PASS/FAIL with the expected value, optional canary
+preconditions as `INFO`, then the list of failures — one run is enough to know
+what to prepare. It expects the VirtualBox layout by default
+(host-only card `enp0s8` = `192.168.56.10/24`, NAT route on `enp0s3`). The card
+name, the address and the NAT requirement are adapted with `SAE_LAB_IF`,
+`SAE_LAB_IP` and `SAE_LAB_ALLOW_NAT_FREE=1`. On a lab host with another network,
+run the canary directly:
+
+```bash
+cd ~/S303
+export SAE_LAB_IP=<address published in the local zone>
+export SAE_LAB_ZONE=<local zone>
+sudo -v
+python3 projet/tests-manuels/test-provisioning-safe.py   # optional on non-vbox hosts
+python3 projet/tests-manuels/test-provisioning-live.py
+```
 
 The helper test mode only changes the database destination. Other resource
 kinds remain real system provisioning when the global `enabled` opt-in is on.

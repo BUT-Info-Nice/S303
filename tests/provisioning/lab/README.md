@@ -29,6 +29,13 @@ python3 -m tests.provisioning.lab.cli --backend virtualbox create --confirm --al
 # À exécuter seulement sur la VM jetable isolée, après examen de cette option
 sudo env PYTHONPATH="$PWD" python3 -m sae_provision.setup_server.cli --install-customer-provisioner-only
 
+# Preuve réelle du provisioning des bases clientes sur une machine de labo (root)
+# Crée base + compte MySQL ET PostgreSQL via le helper, vérifie les droits et
+# l'idempotence, puis nettoie. --activer-config active temporairement le
+# provisioning dans /etc/sae/customer-provisioning.json (restauré ensuite).
+sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config
+sudo tests/provisioning/lab/verifier_sgbd.sh --engine pgsql --garder
+
 # Lancer les tests unitaires sans démarrer de VM
 python3 -m unittest tests.provisioning.lab.test_lab -v
 

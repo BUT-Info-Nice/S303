@@ -56,23 +56,16 @@ class Provisionner
             if (!is_array($plans) || !$plans) {
                 throw new RuntimeException('Plan de provisionnement absent pour le service.');
             }
-            $credentials = [];
             $results = [];
             foreach ($plans as $plan) {
                 if (!is_array($plan)) {
                     throw new RuntimeException('Plan de provisionnement invalide.');
                 }
-                $result = SystemProvisioningGateway::provision($plan);
-                $results[] = $result;
-                if (isset($result['password'])) {
-                    $credentials[] = $result;
-                }
+                $results[] = SystemProvisioningGateway::provision($plan);
             }
 
-            $safeResults = array_map(static function (array $item): array {
-                unset($item['password']);
-                return $item;
-            }, $results);
+            $credentials = self::credentialsInitiales($results);
+            $safeResults = self::ressourcesSansSecrets($results);
             $resource['provisioned_resources'] = $safeResults;
             $this->serviceModel->update((int) $service['id'], [
                 'ressource' => json_encode($resource, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -90,6 +83,53 @@ class Provisionner
         return $activated;
     }
 
+    /**
+     * Identifiants initiaux destinés au client (CDC §4.3) : boîtes mail
+     * (`address`/`username`) et compte d'hébergement (`account`/`sftp_host`).
+     * Le helper est seul à générer les mots de passe ; cette projection ne fait
+     * que les extraire pour la réponse immédiate à la commande.
+     *
+     * @param array<int, array<string, mixed>> $results
+     * @return array<int, array<string, mixed>>
+     */
+    public static function credentialsInitiales(array $results): array
+    {
+        $credentials = [];
+        foreach ($results as $result) {
+            if (!is_array($result) || !isset($result['password']) || $result['password'] === '') {
+                continue;
+            }
+            $credentials[] = $result;
+        }
+        return $credentials;
+    }
+
+    /**
+     * Résultats persistés dans `services.ressource` : tout secret est retiré,
+     * y compris dans des sous-tableaux, pour qu'aucun mot de passe ne soit
+     * stocké en base ni journalisé.
+     *
+     * @param array<int, array<string, mixed>> $results
+     * @return array<int, array<string, mixed>>
+     */
+    public static function ressourcesSansSecrets(array $results): array
+    {
+        $clean = static function ($value) use (&$clean) {
+            if (!is_array($value)) {
+                return $value;
+            }
+            $copy = [];
+            foreach ($value as $key => $item) {
+                if (is_string($key) && strtolower($key) === 'password') {
+                    continue;
+                }
+                $copy[$key] = $clean($item);
+            }
+            return $copy;
+        };
+        return $clean(array_values($results));
+    }
+
     private function provisionnerLigne(int $clientId, array $ligne): ?array
     {
         $offre = (new Offre())->find($ligne['offre_id']);
@@ -103,6 +143,15 @@ class Provisionner
         }
 
         $ressource = $this->ressourcePour($offre, $options);
+        if ($offre['type'] === 'base' && $systemMode && !Sgbd::provisionable((string) ($ressource['type'] ?? Sgbd::MYSQL))) {
+            // Garde-fou générique : aucun moteur annoncé ne doit être servi par un
+            // autre moteur que celui de l'offre. Les deux déclinaisons du catalogue
+            // (MySQL et PostgreSQL) sont provisionnables en mode labo.
+            throw new RuntimeException(
+                'Provisionnement impossible pour le moteur « ' . Sgbd::label((string) $ressource['type'])
+                . ' » : capacité absente du provisionneur local.'
+            );
+        }
         $renouvellement = date(
             'Y-m-d',
             strtotime($offre['type'] === 'domaine' ? '+1 year' : '+1 month')
@@ -137,6 +186,18 @@ class Provisionner
         ]);
         $service = $this->serviceModel->find($id);
 
+        if ($offre['type'] === 'base') {
+            // Une base cliente reçoit un identifiant unique, aligné sur le nom que crée
+            // réellement le provisionneur local (`sae_c<client>_s<service>`) : le service
+            // créé en simulation porte donc déjà le nom de la base qu'il représente.
+            $ressource['nom_base'] = 'sae_c' . $clientId . '_s' . $id;
+            $this->serviceModel->update((int) $id, [
+                'nom' => $this->nomService($offre, $ressource),
+                'ressource' => json_encode($ressource, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            $service = $this->serviceModel->find($id);
+        }
+
         if ($systemMode) {
             $zone = strtolower(trim((string) getenv('SAE_PROVISIONING_LOCAL_ZONE'), '.'));
             if (!$zone || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/', $zone)) {
@@ -163,6 +224,7 @@ class Provisionner
                 $plans[] = [
                     'version' => 1, 'kind' => 'database', 'client_id' => $clientId,
                     'service_id' => (int) $id, 'quota_mb' => 0, 'local_name' => '',
+                    'engine' => Sgbd::engineForOffer($offre['id'] ?? null),
                 ];
             } else {
                 throw new RuntimeException('Type d’offre non pris en charge en mode système.');
@@ -205,7 +267,8 @@ class Provisionner
                     'stockage_go' => $offre['stockage_go'], 'root' => true,
                 ];
             case 'base':
-                return ['type' => 'mysql'];
+                $engine = Sgbd::engineForOffer($offre['id'] ?? null);
+                return ['type' => $engine, 'sgbd' => $engine];
             case 'domaine':
                 return ['extension' => $options['extension'] ?? 'fr'];
             case 'mail':

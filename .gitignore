@@ -5,11 +5,14 @@
 # Captures Playwright destinées au rapport (peuvent contenir des données d'écran)
 /projet/tests-manuels/captures-rapport/*
 !/projet/tests-manuels/captures-rapport/README.md
+/projet/tests-manuels/captures-video/*
+!/projet/tests-manuels/captures-video/README.md
 
 # Environnement Python du CLI
 __pycache__/
 *.py[cod]
 .venv/
+.venv-playwright/
 node_modules/
 /vendor/
 

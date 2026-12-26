@@ -43,12 +43,12 @@ Les définitions ci-dessous précisent le sens des termes techniques dans le con
 - **IDOR (Insecure Direct Object Reference)** : défaut d’autorisation où un utilisateur peut consulter/modifier un objet d’un autre compte en changeant son identifiant.
 - **InnoDB** : moteur transactionnel de tables MySQL/MariaDB utilisé dans le DDL pour les relations et transactions.
 - **JSON** : format textuel structuré d’échange de données; les routes API du projet l’utilisent pour plusieurs réponses et requêtes.
-- **MariaDB** : système de gestion de base relationnelle choisi/configuré pour l’application; l’usage du pilote PDO MySQL ne démontre pas une compatibilité PostgreSQL.
-- **Migration** : changement versionné du schéma ou de données appliqué à une base existante pour faire évoluer sa structure.
+- **MariaDB** : système de gestion de base relationnelle utilisé par défaut pour l’application. Ce n’est plus le seul moteur possible : voir **pseudo-ORM** et **dialecte SQL**.
+- **Migration** : changement versionné du schéma ou de données appliqué à une base existante pour faire évoluer sa structure ; certaines migrations existent en deux variantes (`.sql` pour MySQL, `.pgsql.sql` pour PostgreSQL).
 - **Mock (simulation de dépendance)** : réponse ou composant simulé pour isoler un test; un test mocké ne prouve pas le fonctionnement réel de l’API, de la base ou du service tiers.
 - **MVC (Model–View–Controller)** : organisation séparant l’accès/modèle de données, le rendu visuel et le traitement des requêtes; le projet met en œuvre une variante PHP maison.
 - **NAT (Network Address Translation)** : mode réseau qui permet notamment à la VM d’utiliser la connectivité de l’hôte; il ne crée pas à lui seul un accès entrant public.
-- **PDO (PHP Data Objects)** : interface PHP d’accès à des bases de données, utilisée par les modèles pour communiquer avec MariaDB/MySQL.
+- **PDO (PHP Data Objects)** : interface PHP d’accès aux bases de données, utilisée par les modèles ; le pilote (`mysql:` ou `pgsql:`) est choisi par `DB_DRIVER`.
 - **PDF** : format de document portable; le service `FacturePdf` génère les factures avec TCPDF ou un fallback minimal.
 - **Playwright** : outil d’automatisation des navigateurs; les tests Python concernés simulent des actions réelles de navigateur, tandis que d’autres tests Python peuvent être unitaires ou système.
 - **Preseed** : mécanisme Debian qui fournit à l’installateur des réponses préconfigurées; dans ce projet, les fichiers distinguent serveur et poste client.
@@ -58,7 +58,9 @@ Les définitions ci-dessous précisent le sens des termes techniques dans le con
 - **RPO / RTO** : objectifs de reprise après incident; RPO décrit la perte maximale de données acceptable, RTO le délai cible de remise en service.
 - **SaaS** : logiciel fourni en tant que service hébergé; la démonstration DataMining n’est pas à ce stade un SaaS de production.
 - **Sauvegarde incrémentale** : copie qui réutilise les fichiers inchangés d’un état précédent; le module utilise `rsync` avec `--link-dest` pour les snapshots.
-- **SGBD** : système de gestion de base de données, ici MariaDB/MySQL.
+- **SGBD** : système de gestion de base de données. L’application prend en charge deux moteurs : MariaDB/MySQL (défaut) et PostgreSQL.
+- **Pseudo-ORM** : couche d’accès aux données qui fabrique le SQL à partir d’appels de méthodes (construction de requêtes, liaison des paramètres, vocabulaire du moteur) sans offrir le mapping objet complet d’un ORM. Le projet en fournit un, écrit en PHP, dans `back/app/Core/` ; il n’est pas un framework applicatif.
+- **Dialecte SQL** : ensemble des différences de syntaxe entre deux moteurs (échappement des identifiants, pagination, expressions de date, `INSERT … RETURNING`). La classe `Core/Dialect` les isole ; le reste du code applicatif ne les connaît pas.
 - **SMTP / IMAP** : protocoles courants d’envoi / de consultation de courrier; le dépôt contient des essais et configurations, mais les notifications enregistrées ne prouvent pas un e-mail envoyé.
 - **SQL** : langage de définition et d’interrogation des bases relationnelles; les contrôles de conformité SQL ajoutés sont des requêtes de validation en lecture seule.
 - **SSH / SFTP** : protocole d’administration distante chiffrée / transfert de fichiers au-dessus de SSH.
@@ -74,13 +76,13 @@ Les définitions ci-dessous précisent le sens des termes techniques dans le con
 
 Ce rapport présente la conception, le développement et la validation du projet DataMining : une application de démonstration pour une société fictive d'hébergement, accompagnée d'un environnement de laboratoire constitué de VM Debian. Le périmètre étudié couvre le site public, l'API PHP, le parcours client et administrateur, la persistance MariaDB, ainsi que les essais d'intégration Apache, réseau Tailscale/Headscale, TLS, messagerie et sauvegarde consignés dans le dépôt.
 
-L'application suit une architecture MVC écrite en PHP sans framework applicatif. Les pages publiques sont rendues par des templates PHP; JavaScript natif apporte les interactions et appelle une API JSON. Le parcours panier–devis–commande–facture est livré au niveau applicatif, avec paiement simulé. Le provisionnement système complet décrit comme cible (création effective d'espaces web, domaines DNS publics, boîtes mail et ressources hébergées) n'est pas à confondre avec l'enregistrement d'un service en base : les opérations sont limitées, simulées ou hors du périmètre de l'environnement.
+L'application suit une architecture MVC écrite en PHP sans framework applicatif. Les pages publiques sont rendues par des templates PHP; JavaScript natif apporte les interactions et appelle une API JSON. L’accès aux données passe par un **pseudo-ORM maison** (`Core/Dialect`, `Core/QueryBuilder`, `Core/Database`, `Core/Model`) qui prend en charge **deux SGBD** : MariaDB/MySQL par défaut, PostgreSQL par configuration (`DB_DRIVER=pgsql`), avec deux schémas équivalents versionnés et un provisionnement physique des bases clientes sur les deux moteurs. Le parcours panier–devis–commande–facture est livré au niveau applicatif, avec paiement simulé. Le provisionnement système complet décrit comme cible (création effective d'espaces web, domaines DNS publics, boîtes mail et ressources hébergées) n'est pas à confondre avec l'enregistrement d'un service en base : les opérations sont limitées, simulées ou hors du périmètre de l'environnement.
 
 Les preuves disponibles sont de nature différente : résultats de suites unitaires et de tests navigateur rapportés dans une matrice, captures de parcours, résultats fournis par l'utilisateur et une exécution terminal sur `sae-server`. Lors de cette exécution, 47 tests de provisioning passent, le ping Tailscale vers `100.64.0.3` réussit, Apache valide sa configuration et écoute sur les ports 80 et 443. Les requêtes HTTP `GET /` et `GET /api/offers` répondent toutes deux `200 OK`. La requête HTTPS stricte vers `datamining.sae.fr` répond également `200 OK` et la validation TLS réussit depuis `vbox` comme depuis `sae-server`. Le détail du diagnostic et de la correction est présenté à la section 4.14.6.
 
 Le rapport distingue intention pédagogique, code livré, résultat observé et limite. Les horodatages des VM sont rapportés tels qu’affichés dans les transcriptions (25 décembre 2026); `vbox` et `sae-server` indiquaient une synchronisation NTP active lors des contrôles finaux.
 
-**Mots-clés :** MVC, PHP, API REST, MariaDB, Apache, VirtualBox, Tailscale, TLS, tests, preuve d'intégration.
+**Mots-clés :** MVC, PHP, API REST, pseudo-ORM, MariaDB/MySQL, PostgreSQL, Apache, VirtualBox, Tailscale, TLS, tests, preuve d'intégration.
 
 ## Repères de lecture et terminologie
 
@@ -143,14 +145,14 @@ Le cahier des charges traduit le besoin pédagogique en contraintes, fonctions a
 ### 2.1 Contraintes techniques
 
 1. **PHP et MVC** : le sujet impose PHP et interdit les frameworks applicatifs. Les vues doivent être considérées selon l'interprétation pédagogique retenue dans les audits; le dépôt courant rend les pages au moyen de templates PHP côté serveur, tandis que JavaScript natif traite les interactions/API.
-2. **SGBD** : le sujet cite MySQL ou PostgreSQL; l'implémentation examinée utilise PDO MySQL/MariaDB et un DDL compatible MySQL/MariaDB. PostgreSQL ne doit pas être déclaré supporté sans driver, schéma et tests spécifiques.
+2. **SGBD** : le sujet laisse le choix entre MySQL et PostgreSQL. Le projet l’a traité comme un choix de **configuration** : PDO avec pilote MySQL/MariaDB par défaut ou PostgreSQL (`DB_DRIVER=pgsql`), deux DDL équivalents, un pseudo-ORM qui isole les différences de syntaxe et des tests qui vérifient le SQL produit pour les deux moteurs (§4.6.1 et §4.6.2). Ce qui reste non prouvé est explicite : aucune recette complète n’a été menée sur une instance PostgreSQL réelle.
 3. **Infrastructure** : environnement prévu autour de Debian, Apache, base SQL et deux VM; les captures actuelles et anciennes montrent des plans réseau différents. La recette doit enregistrer les IP observées et le rôle de chaque VM.
 4. **Sécurité** : protéger comptes, sessions, opérations admin et secrets. Un `curl -k` est un contournement de diagnostic, jamais un test strict de confiance.
 5. **Facturation** : séparer prix HT, TVA et TTC, éviter les montants flottants et vérifier le PDF généré.
 6. **Réseau** : Tailscale relie les machines de laboratoire dans les essais rapportés; une adresse privée/Tailnet ne constitue pas du DNS ou un service public.
 7. **Exploitabilité** : toute modification privilégiée doit avoir préconditions, validation, retour arrière et preuve; le générateur courant fait des contrôles en lecture seule.
 
-Ces contraintes proviennent du sujet, des audits et des choix techniques effectivement examinés. Une technologie citée comme alternative par le sujet n’est pas automatiquement supportée par le code : le moteur applicatif livré est MariaDB/MySQL via PDO, et non PostgreSQL interchangeable.
+Ces contraintes proviennent du sujet, des audits et des choix techniques effectivement examinés. Une technologie citée comme alternative par le sujet n’est pas automatiquement supportée par le code : ici, les deux moteurs SQL sont supportés **au niveau du code, du schéma et des tests**, mais la preuve d’exécution reste asymétrique (MySQL exécuté à plusieurs reprises, PostgreSQL vérifié statiquement et par tests de génération SQL, plus un script de recette système à jouer sur le labo).
 
 ### 2.2 Fonctionnalités requises
 
@@ -213,7 +215,7 @@ Le rapport, le code, le schéma SQL/migrations, les scripts VM, les diagrammes, 
 
 ### 2.7 Catalogue cible et règles métier principales
 
-Les références et montants ci-dessous reprennent le catalogue décrit par le cahier des charges présent dans le dépôt. Ils sont des **exigences de cadrage**, pas une vérification que les données du catalogue livré sont identiques.
+Les références et montants ci-dessous reprennent le catalogue décrit par le cahier des charges présent dans le dépôt. Ils sont des **exigences de cadrage** ; la colonne de droite du tableau de livraison (§4.5 et `back/config/database.sql`) indique, elle, ce qui est réellement dans le seed.
 
 | Référence | Service cible | Caractéristiques du sujet | Tarif cible |
 |---|---|---|---:|
@@ -228,6 +230,8 @@ Les références et montants ci-dessous reprennent le catalogue décrit par le c
 | SD-X | Serveur dédié | 8 cœurs / 64 Go RAM | 400 €/mois |
 | DD | Domaine | .fr, .com ou .eu | 10 €/an |
 | Mailing | Campagne | Facturation par paquet de 1 000 messages | Tarif à définir selon le sujet/catalogue |
+
+**Catalogue livré depuis le 26/12/2026.** Le seed contient les onze références du sujet — `hw-s`, `hw-l`, `hw-x`, `hw-xl`, `hw-xxl` (10/50/100/500/1000 Mo, 3/10/30/100/200 boîtes, 5/10/20/50/100 € HT), `sgbd-msql` et `sgbd-pgsql` (10 €/mois), `sd-s`/`sd-l`/`sd-x` (200/300/400 €), `domaine` (10 €/an) — plus le mailing par lot de 1000 (`mail-lot`, 5 €). Les identifiants historiques `m` et `xxl` ont été remplacés par `hw-x` et `hw-xxl`, avec reprise des services, lignes de commande et lignes de facture par la migration `2026-12-26-hw-offers`. Deux réserves subsistent : le « 1 domaine inclus » n’est pas représenté par une colonne de quota (le domaine reste une offre séparée à 10 €/an) et le prix du lot de 1000 mails n’est pas chiffré par le sujet.
 
 Les règles associées au sujet précisent : tarifs affichés hors taxe; TVA de 20 % à présenter sur la facture globale; première commande avec facturation de la période initiale d'hébergement et de boîtes et réservation annuelle du domaine; facture périodique mensuelle ou annuelle selon le service; relance d'un impayé au-delà d'un mois de l'émission, puis suspension au troisième rappel selon le scénario spécifié. Les quotas indiqués sont un maximum de 5 Mo par mail et 1 Go par boîte. Ces règles doivent être testées à partir d'un cas attendu et d'un résultat réel; leur présence dans le cahier des charges ne prouve pas leur application dans la base ou sur le serveur.
 
@@ -256,7 +260,7 @@ Cette section décrit la stack **effectivement observée dans le dépôt et les 
 | Interface | HTML, CSS et JavaScript natif | Pages de vitrine, catalogue, espace client et console d'administration; appels aux routes API | Interface et code présents. Le comportement dépend aussi des réponses du backend; distinguer les essais mockés des appels réels. |
 | Serveur applicatif | PHP, structure MVC maison | Point d'entrée et routage, contrôleurs, modèles, services et templates PHP | Conforme à la contrainte pédagogique sans framework applicatif. Les responsabilités maison demandent discipline de séparation et tests. |
 | API | Routes JSON servies par PHP | Échanges entre interface et contrôleurs pour les opérations et données | Routes et tests présents; un test avec simulation/mock ne valide pas à lui seul la base ni une intégration externe. |
-| Accès aux données | PDO avec pilote MySQL, MariaDB comme SGBD ciblé | Requêtes préparées et accès aux tables métier | Le DSN observé est `mysql:`. PostgreSQL est une option évoquée par le sujet, pas un moteur démontré interchangeable dans ce projet. |
+| Accès aux données | PDO, MariaDB/MySQL par défaut, PostgreSQL en option (`DB_DRIVER`) | Requêtes préparées et accès aux tables métier via un pseudo-ORM maison (`Core/Dialect`, `Core/QueryBuilder`, `Core/Database`, `Core/Model`, §4.6.1) | Le moteur se choisit par configuration : DSN, port par défaut (3306/5432) et syntaxe SQL suivent le dialecte. Deux schémas équivalents sont versionnés. La compatibilité PostgreSQL est établie au niveau du code et du schéma, pas par une recette complète sur une instance PostgreSQL (voir §4.4). |
 | Modèle de données | Schéma SQL et migrations/scripts du dépôt | Comptes, catalogue, panier/commandes, factures et services applicatifs | Versionner et appliquer les changements de schéma de façon cohérente; ne pas confondre enregistrement d'un service en base et création effective de ressources système. |
 | Documents | TCPDF | Production de factures PDF | Utilisé dans le parcours applicatif; avertissements rapportés à corriger/vérifier. Une facture générée ne prouve pas l'envoi ou le paiement. |
 | Paiement | Simulation dans l'application | Permettre de parcourir le scénario de commande | Aucun prestataire bancaire réel ni transaction financière n'est livré. |
@@ -269,7 +273,7 @@ Cette section décrit la stack **effectivement observée dans le dépôt et les 
 | Virtualisation | Oracle VirtualBox | Hébergement des VM et réseaux NAT/host-only | Environnement de démonstration, non équivalent à une plateforme haute disponibilité. |
 | Serveur Web | Apache 2.4 | VirtualHosts, HTTP/HTTPS, ressources statiques et exécution PHP | Configurations et contrôles sont documentés; le résultat dépend du profil et de l'état des VM au moment du test. |
 | Réseau privé | Tailscale; contrôleur Headscale dans les essais/documentation | Connectivité privée entre machines de laboratoire | Connectivité inter-VM rapportée; cela ne publie ni DNS public, ni site accessible au grand public. |
-| Base de données | MariaDB/MySQL | Stockage relationnel de l'application | Pilote MySQL/PDO observé. Les identifiants et secrets ne doivent pas être intégrés au rapport. |
+| Base de données | MariaDB/MySQL par défaut, PostgreSQL en option | Stockage relationnel de l'application, moteur choisi par `DB_DRIVER` | Deux pilotes PDO (`mysql:`, `pgsql:`) et deux DDL versionnés ; le moteur non utilisé n’est pas pour autant une recette. Les identifiants et secrets ne doivent pas être intégrés au rapport. |
 | TLS | Certificat de laboratoire et outils OpenSSL/curl | Chiffrement et diagnostic du certificat/nom/chaîne | La confiance dépend du magasin client : validation stricte réussie depuis `vbox`, échec curl 60 depuis `sae-server`. `curl -k` est uniquement un diagnostic. |
 | Messagerie | Postfix et Dovecot dans les scénarios de service | Transport et accès mail étudiés dans l'infrastructure | Ne pas revendiquer une livraison Internet garantie sans test externe et preuve de réception. |
 | Sauvegarde | Scripts et rsync selon les documents du dépôt | Copie de données et procédure de reprise | L'existence d'un script n'atteste pas une restauration vérifiée ni six mois de rétention effectivement écoulés. |
@@ -278,9 +282,9 @@ Cette section décrit la stack **effectivement observée dans le dépôt et les 
 
 Le code applicatif s'appuie sur Git pour le versionnement, des scripts de configuration/provisionnement documentés et une suite de tests mêlant contrôles applicatifs, tests d'interface et recettes manuelles d'infrastructure. Les outils d'automatisation étudiés incluent Playwright, Selenium et Cypress; leur présence dans l'étude ne signifie pas que chacun est adopté comme dépendance d'exécution. De même, les commandes `curl`, `openssl`, `ip`, `ping` et les utilitaires Apache servent à vérifier des comportements précis, sans constituer à eux seuls une supervision continue.
 
-Le chemin de démonstration visé est : navigateur → Apache/VirtualHost → PHP (pages et API) → PDO/MySQL → réponse à l'interface; les opérations de laboratoire (VM, Tailscale, TLS, messagerie et sauvegarde) sont des couches complémentaires, avec une preuve indépendante pour chaque service. Le provisionnement métier doit être qualifié avec soin : un enregistrement de commande ou de service dans la base peut être livré, tandis que la création automatique d'un compte Unix, d'un site public, d'un DNS réel ou d'une boîte mail peut rester simulée, partielle ou hors périmètre.
+Le chemin de démonstration visé est : navigateur → Apache/VirtualHost → PHP (pages et API) → pseudo-ORM → PDO/MySQL (ou PostgreSQL) → réponse à l'interface; les opérations de laboratoire (VM, Tailscale, TLS, messagerie et sauvegarde) sont des couches complémentaires, avec une preuve indépendante pour chaque service. Le provisionnement métier doit être qualifié avec soin : un enregistrement de commande ou de service dans la base peut être livré, tandis que la création automatique d'un compte Unix, d'un site public, d'un DNS réel ou d'une boîte mail peut rester simulée, partielle ou hors périmètre.
 
-**Synthèse de choix.** Cette stack privilégie les technologies présentes et vérifiables dans le dépôt, satisfait l'exigence PHP/MVC sans framework applicatif et reste adaptée à une démonstration en VM. Ses limites principales sont l'absence de paiement réel, la portée laboratoire de l'infrastructure, le pilote MySQL spécifique, les résultats dépendant de la configuration réseau et les intégrations de provisionnement qui ne doivent pas être extrapolées au-delà des preuves disponibles.
+**Synthèse de choix.** Cette stack privilégie les technologies présentes et vérifiables dans le dépôt, satisfait l'exigence PHP/MVC sans framework applicatif et reste adaptée à une démonstration en VM. Ses limites principales sont l'absence de paiement réel, la portée laboratoire de l'infrastructure, la preuve PostgreSQL encore partielle (code et schéma testés, recette serveur à joindre), les résultats dépendant de la configuration réseau et les intégrations de provisionnement qui ne doivent pas être extrapolées au-delà des preuves disponibles.
 
 #### 2.9.4 Logiciels du cahier des charges et correspondance avec la stack
 
@@ -291,7 +295,7 @@ Le tableau fait correspondre les logiciels et services explicitement cités par 
 | Système serveur Linux et deux VM | Debian 12; VirtualBox; VM cliente + VM serveur | Hôte et invités | Topologie de laboratoire documentée et utilisée; VirtualBox est l'hyperviseur de la recette, pas un service d'application. |
 | Site Web et serveur HTTP | Apache 2.4 + modules PHP; HTML/CSS/JavaScript natif | Serveur | Apache/PHP configurés et contrôlés par `configtest`; le dernier transcript valide la configuration et HTTP sur les chemins testés. |
 | Langage serveur, MVC sans framework | PHP + MVC maison (routeur, contrôleurs, modèles, services, templates) | Serveur / dépôt | Stack implémentée; aucun framework applicatif n'est retenu. |
-| SGBD MySQL ou PostgreSQL | MariaDB, accès PDO via pilote `mysql:` | Serveur; client MariaDB pour diagnostic | MariaDB est le moteur utilisé/configuré. PostgreSQL et `php-pgsql` apparaissent dans le preseed serveur, mais le backend du projet ne démontre pas la compatibilité PostgreSQL. |
+| SGBD MySQL ou PostgreSQL | MariaDB/MySQL par défaut, PostgreSQL via `DB_DRIVER=pgsql` ; PDO `mysql:` ou `pgsql:` | Serveur; clients `mariadb` et `psql` pour diagnostic | Les deux moteurs sont pris en charge par le pseudo-ORM (SQL généré et schémas testés, §4.6.2). MariaDB est le moteur effectivement exécuté dans les recettes rapportées ; PostgreSQL est couvert par tests statiques et par le script de recette `tests/provisioning/lab/verifier_sgbd.sh`. |
 | Administration Web du SGBD | phpMyAdmin | Hébergé serveur, utilisé via navigateur client | Prévu/configuré par les scripts serveur; disponibilité effective à vérifier sur la VM et à protéger par ACL/réseau. Ce n'est pas un logiciel client local. |
 | DNS (Bind) | Bind9 (`bind9`); outils `bind9-utils`/`dnsutils` | Service serveur et diagnostics client | Cité dans le cahier des charges et le preseed; ne pas conclure à une zone publique active. Le nom `datamining.sae.fr` testé via `/etc/hosts` est local, pas DNS public. |
 | Mail et client mail | Postfix + Dovecot; Thunderbird; `mailutils` | Serveur / VM cliente | Paquets présents dans la définition d'installation; essais de recette de messagerie documentés. Livraison externe non garantie; notifications applicatives internes n'envoient pas de courriel. |
@@ -701,7 +705,17 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 ### 4.4 SGBD MariaDB et outil d’administration choisi
 
-**Choix.** Le sujet propose MySQL ou PostgreSQL comme choix de SGBD. J’ai retenu MariaDB, compatible avec le pilote MySQL utilisé par l’application. Le schéma et les migrations sont écrits pour MariaDB/MySQL; je ne revendique pas une compatibilité PostgreSQL. L’application se connecte avec PDO et un DSN `mysql:`. Les scripts serveur du dépôt prévoient phpMyAdmin; les clients MariaDB/PostgreSQL du preseed client sont des outils distincts et ne rendent pas le backend compatible avec ces deux moteurs.
+**Choix initial.** Le sujet propose MySQL ou PostgreSQL comme choix de SGBD. J’ai retenu MariaDB, compatible avec le pilote MySQL utilisé par l’application. Le schéma et les migrations sont écrits pour MariaDB/MySQL, l’application se connecte avec PDO, et les scripts serveur du dépôt prévoient phpMyAdmin. Les clients MariaDB/PostgreSQL du preseed client sont des outils distincts et ne rendent pas, à eux seuls, le backend compatible avec ces deux moteurs.
+
+**Catalogue livré.** Le seed contient les onze références du cahier §4.1 plus le mailing par lot (`mail-lot`) : `hw-s`, `hw-l`, `hw-x`, `hw-xl`, `hw-xxl` (10/50/100/500/1000 Mo, 3/10/30/100/200 boîtes, 5/10/20/50/100 € HT), `sgbd-msql`, `sgbd-pgsql`, `sd-s`, `sd-l`, `sd-x`, `domaine`. Les identifiants historiques `m` et `xxl` sont repris par `hw-x` et `hw-xxl` (migration `2026-12-26-hw-offers`).
+
+**Ajout du 26/12/2026 — le moteur devient un choix de configuration.** Pour ne pas figer le projet sur un DSN `mysql:`, l’accès aux données passe désormais par un **pseudo-ORM maison** (§4.6.1) et par la variable `DB_DRIVER` :
+- `DB_DRIVER=mysql` (défaut) : DSN `mysql:`, port 3306, schéma `back/config/database.sql` ;
+- `DB_DRIVER=pgsql` (alias `postgres`, `postgresql`) : DSN `pgsql:`, port 5432, schéma équivalent `back/config/database.pgsql.sql` (mêmes 13 tables, mêmes colonnes, mêmes données de démonstration).
+
+Le moteur ne change donc plus le code : échappement des identifiants (`` `col` `` / `"col"`), pagination, `LIMIT/OFFSET`, `INSERT … RETURNING` au lieu de `lastInsertId()` et expressions de date (`DATE_FORMAT`/`DATE_TRUNC`, `YEAR`/`EXTRACT`, `DATEDIFF`/soustraction de dates) sont choisis par le dialecte actif.
+
+**Ce qui est prouvé, et ce qui ne l’est pas.** Les tests unitaires vérifient le SQL produit pour les deux moteurs et la parité des deux schémas sans aucune connexion : `QueryBuilderTest` (58 assertions), `SchemaParityTest` (26 assertions, échec si une colonne n’existe que d’un côté), `SgbdTest` (145 assertions). Le **provisionnement physique des bases clientes** couvre lui aussi les deux moteurs : le plan envoyé au helper `sae_provision` porte `engine: "mysql"` ou `engine: "pgsql"`, et le helper crée la base et le compte avec `mariadb`/`mysql` d’un côté, `psql` de l’autre (rôle, base, `GRANT ALL PRIVILEGES ON DATABASE`, `GRANT ALL ON SCHEMA public`), de façon rejouable. Enfin, l’agent n’a **pas** exécuté l’application sur une instance PostgreSQL réelle (aucun serveur PostgreSQL ni client PHP natif dans son environnement) : la compatibilité PostgreSQL est établie au niveau du code, du schéma et des tests de génération SQL ; la preuve d’exécution système se produit sur le labo avec `sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config`, qui crée et vérifie les deux bases puis nettoie. phpMyAdmin reste l’outil d’administration de MariaDB ; les bases PostgreSQL se supervisent avec `psql`.
 
 **Vérification dans le dépôt.** Le code PDO, le schéma versionné, les migrations et les scripts d’installation sont présents. Des résultats de tests de base sont rapportés, mais ils ne prouvent pas que phpMyAdmin soit installé et accessible sur chaque VM. Le nombre de tables peut varier selon les migrations appliquées à une base préexistante.
 
@@ -709,7 +723,7 @@ Ce chapitre présente les réalisations par grands domaines, comme dans un dossi
 
 ### 4.5 Base de données métier DataMining
 
-Dans mon projet, la base `datamining` est construite avec MariaDB/MySQL. Le schéma courant définit 12 tables dans InnoDB avec `utf8mb4`. Le détail de l’architecture, des types, des clés, des relations et des requêtes se trouve dans la note [`BASE_DE_DONNEES.md`](../cahier-des-charges/docs/BASE_DE_DONNEES.md); l’annexe E de ce rapport décrit chaque table champ par champ.
+Dans mon projet, la base `datamining` est construite par défaut avec MariaDB/MySQL (13 tables InnoDB, `utf8mb4`). Un schéma PostgreSQL équivalent est versionné (`config/database.pgsql.sql`, mêmes 13 tables et mêmes colonnes) : le choix du moteur, la parité des schémas et le pseudo-ORM qui porte les deux sont détaillés aux sections 4.6.1 et 4.6.2. Le détail de l’architecture, des types, des clés, des relations et des requêtes se trouve dans la note [`BASE_DE_DONNEES.md`](../cahier-des-charges/docs/BASE_DE_DONNEES.md); l’annexe E de ce rapport décrit chaque table champ par champ.
 
 | Table | Rôle dans l’application | Clés et relations principales |
 |---|---|---|
@@ -720,25 +734,126 @@ Dans mon projet, la base `datamining` est construite avec MariaDB/MySQL. Le sch�
 | `services` | Services applicatifs associés au client | `client_id` référence `clients`; `ressource` contient des données JSON; `offre_id` sans FK |
 | `domaines` | Noms de domaine et renouvellement enregistré | `client_id` référence `clients`; unicité de `(nom, extension)` |
 | `factures` | Montants, dates, échéance, état et rappels | `client_id` référence `clients`; `commande_id` nullable sans FK |
+| `facture_lignes` | Détail facturé : un service, une quantité, une période | `facture_id` référence `factures`; `periode` et `duree_mois` distinguent l’abonnement mensuel du domaine annuel; `offre_id` sans FK |
 | `avoirs` | Avoirs rattachés à une facture | `facture_id` référence `factures` |
 | `client_notifications` | Messages affichés dans l’espace client | `client_id` référence `clients`; leur présence ne signifie pas un e-mail envoyé |
 | `admin_audit_log` | Journal des opérations d’administration | Identifiant d’acteur et détails JSON; pas de FK vers l’acteur |
 | `admin_campaign_controls` | État de blocage d’une campagne | `campaign_id` unique; suivi applicatif, sans transport d’e-mail |
 | `pages_recherche` | Index des pages proposées par la recherche | `label` unique; mots-clés et cible du site |
 
-Le DDL déclare sept clés étrangères. Il ne crée pas de tables séparées pour les boîtes mail, les sauvegardes ou les bases des clients; certaines informations de service sont décrites dans `services.ressource`, et les opérations système correspondantes restent distinctes des données applicatives. Les résultats de tests de commandes et factures sont rapportés dans la matrice; ils ne constituent pas une validation de chaque table ni de toutes les bases déployées.
+Le DDL déclare huit clés étrangères. Il ne crée pas de tables séparées pour les boîtes mail, les sauvegardes ou les bases des clients; certaines informations de service sont décrites dans `services.ressource`, et les opérations système correspondantes restent distinctes des données applicatives. Les résultats de tests de commandes et factures sont rapportés dans la matrice; ils ne constituent pas une validation de chaque table ni de toutes les bases déployées.
 
-### 4.6 Application PHP — interface avec MariaDB
+### 4.6 Application PHP — interface avec la base de données (MySQL/MariaDB et PostgreSQL)
 
 **Objectif.** Relier les pages du client et de l’administration aux règles métier et aux données, tout en respectant l’architecture MVC maison imposée sans framework applicatif.
 
-**Architecture réalisée.** Apache transmet les requêtes au point d’entrée PHP. Le routeur associe chemins et méthodes aux contrôleurs; les contrôleurs valident l’accès et orchestrent les opérations, les modèles/services portent les traitements réutilisables et PDO communique avec MariaDB. Les pages publiques et vues sont rendues par templates PHP; les routes API répondent en JSON aux interactions JavaScript. Les migrations et le DDL versionnent la structure.
+**Architecture réalisée.** Apache transmet les requêtes au point d’entrée PHP. Le routeur associe chemins et méthodes aux contrôleurs; les contrôleurs valident l’accès et orchestrent les opérations, les modèles/services portent les traitements réutilisables et PDO communique avec le moteur configuré (MariaDB/MySQL ou PostgreSQL) à travers le pseudo-ORM décrit ci-dessous. Les pages publiques et vues sont rendues par templates PHP; les routes API répondent en JSON aux interactions JavaScript. Les migrations et le DDL versionnent la structure.
 
 **Fonctions couvertes.** Le code comprend catalogue, authentification/session, espace client, panier, commandes, facturation PDF, vues d’administration, audit et centre de notifications. Les factures sont produites via TCPDF ou un chemin de repli limité selon la configuration. Le paiement est simulé. Les notifications peuvent être enregistrées en base et consultées dans l’application; elles ne déclenchent pas de courriel SMTP actuellement.
 
-**Contrôles et tests.** Le dépôt fournit des tests d’API, d’intégration/contrat, de provisioning et des recettes navigateur. La matrice compile plusieurs générations et environnements; une partie des essais d’administration est mockée. Les résultats rapportés doivent donc être associés à leur date, commit et nature de test, pas considérés comme une validation globale du HEAD courant.
+**Contrôles et tests.** Le dépôt fournit des tests d’API, d’intégration/contrat, de provisioning et des recettes navigateur. La matrice compile plusieurs générations et environnements; une partie des essais d’administration est mockée : la suite ADMIN charge `projet/front/admin/index.html` (copie générée des vues PHP par `tests/browser/generer_admin_statique.py`) et simule `/api/admin/*` par des fixtures. Les résultats rapportés doivent donc être associés à leur date, commit et nature de test, pas considérés comme une validation globale du HEAD courant.
 
 **Limites et qualité.** L’audit identifie une séparation MVC perfectible, du SQL encore directement présent dans certains contrôleurs et des effets système qui restent simulés ou limités. `Provisionner` peut inscrire un service applicatif en base sans constituer à lui seul la création effective d’un compte Linux, d’un VirtualHost, d’un DNS, d’une boîte mail ou d’une sauvegarde. Les interfaces et parcours sont détaillés en section 4.13; l’architecture et le modèle sont exposés en section 4.12.
+
+### 4.6.1 Pseudo-ORM maison — ce qui a été créé
+
+**Définition.** Un ORM (*Object-Relational Mapper*) est une couche qui fait correspondre les tables d’une base relationnelle à des objets du langage applicatif, et qui fabrique le SQL à partir d’appels de méthodes plutôt qu’à partir de chaînes écrites à la main. Un ORM complet gère relations, migrations et chargement paresseux. Le terme **pseudo-ORM** désigne ici une version volontairement minimale : elle automatise la construction, la liaison des paramètres et le dialecte des requêtes sur les opérations courantes, mais **ne fait pas** de mapping objet complet ni de relations automatiques. Les requêtes métier complexes restent du SQL explicite, écrit dans les modèles.
+
+**Pourquoi l’écrire, et pourquoi « maison ».** Deux contraintes se rejoignent. D’une part le cahier des charges impose un développement **sans framework applicatif** : on ne peut pas importer Doctrine ou Eloquent. D’autre part l’ajout de PostgreSQL (section 4.4) rendait intenable la duplication : chaque requête écrite deux fois, une par moteur, avec un risque de divergence à chaque évolution. Le pseudo-ORM centralise ce qui dépend du moteur — échappement des identifiants, pagination, expressions de date, `RETURNING` — en un seul endroit, et laisse le reste du code inchangé. C’est aussi un choix pédagogique : le SQL reste visible et relisible, au lieu d’être masqué par une boîte noire.
+
+**Pièces créées.** Quatre classes dans `projet/back/app/Core/`, plus un service de catalogue :
+
+| Fichier | Rôle | Points concrets |
+|---|---|---|
+| `Core/Dialect.php` | Décrit un moteur : ce qui change d’un SGBD à l’autre | `SUPPORTED = ['mysql','pgsql']`; `defaultPort()` (3306/5432); `quoteIdentifier()` (`` `col` `` / `"col"`); `limitOffset()` (`LIMIT n OFFSET m`); `supportsReturning()`; `currentDatabaseSql()` (`DATABASE()` / `current_database()`); `monthBounds()`; `columnOrKeyword()` (une colonne ou un mot-clé comme `CURRENT_DATE`); `yearExpr()` (`YEAR(col)` / `EXTRACT(YEAR …)`); `daysBetween()` (`DATEDIFF(a,b)` / `(a::date - b::date)`); `tablesCatalog()` (`information_schema` lu différemment selon le moteur) |
+| `Core/QueryBuilder.php` | Construit une requête paramétrée | `table()`, `select()`, `where()` (condition + paramètres liés), `whereEquals()` (critères nommés), `orderBy()` (colonne validée), `limit()`, puis `toSelect()` / `toInsert()` / `toUpdate()` / `toDelete()` qui renvoient `[sql, params]` |
+| `Core/Database.php` | Point d’accès PDO unique et opérations transverses | `driver()` et `dsn()` construits depuis `DB_DRIVER` ; `instance()` (PDO partagé, options d’erreur et d’encodage); `quote()` ; `queryBuilder()` ; `insertGetId()` (dernier identifiant via `lastInsertId()` **ou** `INSERT … RETURNING` selon le moteur) ; `upsert()` (repli portable à la place de `ON DUPLICATE KEY UPDATE`, absent de PostgreSQL) |
+| `Core/Model.php` | Classe mère des modèles applicatifs | `find()`, `all()`, `where()`, `create()`, `update()`, `delete()` passent tous par `QueryBuilder` ; `query()` reste disponible pour le SQL métier explicite. Sept modèles en héritent : `Client`, `Commande`, `Facture`, `Avoir`, `Domaine`, `Offre`, `Service`. |
+| `Services/Sgbd.php` | Rappelle quel moteur chaque offre du catalogue vend | `offers()`, `engineForOffer()`, `isCatalogOffer()`, `catalogOffersFor()`, `normalize()`, `label()`, `provisionable()` / `provisionableMap()` (MySQL et PostgreSQL provisionnables côté labo) |
+
+**Garde-fous.** Les noms de tables et de colonnes ne sont jamais concaténés depuis une entrée utilisateur : ils passent par `quoteIdentifier()`, qui n’accepte que `[A-Za-z_][A-Za-z0-9_]*` et lève une exception sinon. Les valeurs sont **toujours** liées (`?`) et jamais interpolées. Un `UPDATE` ou un `DELETE` sans clause `WHERE` est refusé par le constructeur : l’erreur est levée à la construction, pas au moment de l’exécution en production. Le tri (`orderBy`) est validé de la même façon, ce qui ferme l’injection par `ORDER BY` que les tests de sécurité vérifient.
+
+**Usage réel (extrait).** L’ajout d’un service commandé s’écrit désormais de la même manière sur les deux moteurs :
+
+```php
+// Provisionner.php — création d’un service commandé, via le modèle Service
+$id = $this->serviceModel->create([
+    'client_id' => $clientId,
+    'offre_id'  => $offre['id'],        // « sgbd-msql » ou « sgbd-pgsql »
+    'nom'       => $nom,
+    'ressource' => json_encode($ressource, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+    'statut'    => $systemMode ? 'en_attente' : 'actif',
+    'renouvellement' => $renouvellement,
+]);
+```
+
+`Model::create()` appelle `Database::insertGetId()` : sur MySQL l’identifiant vient de `lastInsertId()`, sur PostgreSQL de `INSERT … RETURNING id`.
+
+**Lecture filtrée (extrait).** Une même construction renvoie le SQL et ses paramètres, prêts pour `prepare()`/`execute()` :
+
+```php
+[$sql, $params] = Database::queryBuilder('offres')
+    ->where('type = ?', ['base'])
+    ->orderBy('prix_ht', 'ASC')
+    ->toSelect();
+```
+
+**Ce que la bascule a réellement changé dans le code existant.** Les requêtes de l’administration qui dépendaient de fonctions MySQL ont été portées : bornes du mois pour les statistiques (`monthBounds`), extraction de l’année (`yearExpr`), ancienneté des factures (`daysBetween`), nom de la base courante (`currentDatabaseSql`) et inventaire des tables (`tablesCatalog`). `Database::upsert()` remplace `ON DUPLICATE KEY UPDATE` là où le code en avait besoin (par exemple le blocage d’une campagne dans `admin_campaign_controls`), en restant portable. L’amorçage du catalogue et la migration des offres `SGBD-MSQL` / `SGBD-PGSQL` ne sont pas des appels PHP mais deux jeux SQL parallèles, `config/database.sql` et `config/database.pgsql.sql` (plus `config/migrations/`, avec une variante `.pgsql.sql`) ; la migration legacy est écrite pour être rejouable sans doublon, ce que le cas SGBD-05 vérifie. Le détail des offres est en section 4.5.
+
+**Vérifications.** Le lanceur `php projet/back/tests/run.php` exécute **374 assertions sur la base de recette** (349 hors base, `IntegrationTest` se limitant alors à ses 10 contrôles sans connexion) et les passe toutes, dont `QueryBuilderTest` 58/58 (SQL produit, échappement des identifiants, `LIMIT/OFFSET`, refus des `UPDATE`/`DELETE` sans `WHERE`, `RETURNING`), `SchemaParityTest` 26/26 (les deux DDL doivent déclarer exactement les mêmes tables et colonnes) et `SgbdTest` 145/145 (catalogue du cahier §4.1, moteur par offre, capacités de provisionnement par moteur, application effective des migrations par `test_all.sh`). Dernière exécution complète (26/12/2026, `./test_all.sh` sur `sae-server`) : 65 fichiers PHP vérifiés, **374/374** côté PHP (dont `HostingCredentialsTest` 29/29 et `IntegrationTest` 35/35), **128/128** côté API, **74 tests** de provisionnement, pages admin à jour — « étapes exécutées : 5, étapes en échec : 0 ». Côté provisioning, `python3 -m unittest discover -s tests/provisioning` exécute **84 tests** et les passe tous (74 lors du run du 26/12, plus 8 tests d'identité de labo du canari réel ajoutés ensuite), dont la création PostgreSQL simulée : rôle (`CREATE ROLE`/`ALTER ROLE`), test d’existence dans `pg_database`, `CREATE DATABASE … OWNER … ENCODING 'UTF8'`, `GRANT` sur la base et sur le schéma `public`, mot de passe conservé au rejeu, et absence de tout client MySQL sur ce chemin. Les tests de ces trois classes s’exécutent **sans connexion à une base** : ils valident la génération SQL et la parité des schémas, pas le comportement d’un serveur réel.
+
+La déclinaison moteur par moteur (syntaxes, configuration, ce qui est vérifié et ce qui ne l’est pas) est détaillée en **§4.6.2**.
+
+**Limites assumées.** (1) Pas de relations automatiques, d’`eager loading`, de migrations automatiques ni de gestion de transactions imbriquées : ce n’est pas un ORM complet. (2) Les requêtes complexes restent en SQL explicite ; elles doivent rester dans le sous-ensemble commun aux deux moteurs, ce qui est une contrainte de relecture et non une garantie du code. (3) Le SQL métier n’est pas vérifié par un analyseur : une requête PostgreSQL invalide ne serait détectée qu’à l’exécution. (4) Le provisionnement physique des bases clientes couvre les deux moteurs, mais les outils de développement du dépôt (`deploy.sh --seed-sql`, `tests/sql/run.sh`, 36 contrôles SQL) restent branchés sur le client MariaDB. (5) Aucune recette complète n’a été faite sur une instance PostgreSQL réelle : la compatibilité est établie par le code, le schéma et les tests de génération, et la preuve d’exécution système reste à joindre via `tests/provisioning/lab/verifier_sgbd.sh`. Ces limites sont reprises dans l’audit de conformité.
+
+### 4.6.2 Prise en charge des deux SGBD (MySQL/MariaDB et PostgreSQL)
+
+**Principe.** Il n’existe qu’**une seule base de code** : mêmes contrôleurs, mêmes modèles, mêmes routes, mêmes règles métier. Le moteur est une donnée de configuration lue par `Core/Database`, et tout ce qui dépend du moteur est isolé dans `Core/Dialect` (§4.6.1). Le cahier des charges cite « MySQL ou PostgreSQL » ; le projet répond donc aux deux, avec deux schémas versionnés, plutôt que de simuler l’un des deux.
+
+**Choix du moteur.** Par variables d’environnement, sans modification de code :
+
+```bash
+# MariaDB/MySQL (défaut)
+DB_DRIVER=mysql DB_HOST=127.0.0.1 DB_PORT=3306 ./test_all.sh --init-db
+# PostgreSQL
+DB_DRIVER=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 ./test_all.sh --init-db
+```
+
+`DB_DRIVER` accepte `mysql` (défaut) et `pgsql` (alias `postgres`, `postgresql`) ; `DB_PORT` prend 3306 ou 5432 par défaut ; `./test_all.sh --init-db` importe le bon schéma (`config/database.sql` ou `config/database.pgsql.sql`) avec `mysql` ou `psql` (`PSQL_BIN`), **puis applique `config/migrations/`** dans l’ordre des noms de fichiers, en ne retenant que le dialecte du moteur (`*.sql` hors `*.pgsql.sql`, ou `*.pgsql.sql`). Sur une base déjà initialisée, `./test_all.sh --migrate` rejoue les seules migrations. Toutes étant idempotentes (upsert, `CREATE TABLE IF NOT EXISTS`, `UPDATE` conditionnel), cette étape remet une base de recette ancienne au catalogue courant — offre `base` supprimée, `hw-*` et `sgbd-*` présentes — sans repartir de zéro ni perdre les données clients. Le contrôle PHP correspondant est `SgbdTest::testApplicationMigrations()` : il échoue si `--init-db` n’enchaîne plus l’import et les migrations.
+
+**Ce qui diffère, et où c’est traité.**
+
+| Point technique | MySQL/MariaDB | PostgreSQL | Traitement et preuve |
+|---|---|---|---|
+| DSN et port par défaut | `mysql:host=…;port=3306;dbname=…;charset=utf8mb4` (ou `unix_socket` si `DB_SOCKET`) | `pgsql:host=…;port=5432;dbname=…` | `Database::dsn()`, `Database::driver()` et `Dialect::defaultPort()` |
+| Échappement des identifiants | `` `colonne` `` | `"colonne"` | `Dialect::quoteIdentifier()` : nom validé par expression régulière, exception sinon |
+| Pagination | `LIMIT n OFFSET m` | `LIMIT n OFFSET m` | `Dialect::limitOffset()` (centralisé, jamais concaténé) |
+| Identifiant d’une insertion | `lastInsertId()` | `INSERT … RETURNING id` | `Database::insertGetId()` ; `Model::create()` en hérite |
+| Upsert | `ON DUPLICATE KEY UPDATE` | `ON CONFLICT … DO UPDATE` | **Interdit dans les modèles** : `Database::upsert()` fait lecture puis écriture, portable |
+| Bornes du mois (statistiques) | `DATE_FORMAT` | `date_trunc` / `to_char` | `Dialect::monthBounds()` |
+| Année d’une date | `YEAR(col)` | `EXTRACT(YEAR FROM col)` | `Dialect::yearExpr()` |
+| Ancienneté d’une facture | `DATEDIFF(a, b)` | `a::date - b::date` | `Dialect::daysBetween()` |
+| Base courante | `DATABASE()` | `current_database()` | `Dialect::currentDatabaseSql()` |
+| Catalogue des tables | `information_schema.tables` | `pg_class`/`pg_namespace` + `pg_total_relation_size` et `pg_indexes_size` | `Dialect::tablesCatalog()`, mêmes clés de sortie (`table_name`, `table_rows`, `data_length`, `index_length`) |
+| Colonnes JSON | `JSON` | `JSONB` | Décodage applicatif identique par `json_decode()`, aucune requête JSON propriétaire |
+| DDL et données de démonstration | `config/database.sql` | `config/database.pgsql.sql` | 13 tables et mêmes colonnes (contrôlé par `SchemaParityTest`) ; mêmes données de démonstration écrites dans les deux scripts |
+| Migrations | `2026-12-26-*.sql` | `2026-12-26-*.pgsql.sql` | Deux variantes quand la syntaxe diffère (`INSERT … ON CONFLICT`, `ON DUPLICATE KEY`) |
+| Bases clientes (provisionnement) | `mariadb`/`mysql` (`CREATE DATABASE`, `CREATE USER`, `GRANT`) | `psql` sous le compte `postgres` (rôle, `CREATE DATABASE … OWNER`, `GRANT` base et schéma `public`) | `sae_provision/customer_resources.py` ; recette `tests/provisioning/lab/verifier_sgbd.sh` |
+
+**Ce qui est identique.** Les modèles (`find`, `all`, `where`, `create`, `update`, `delete`), les contrôleurs, les routes API, le panier, la facturation, l’administration et les règles métier ne contiennent aucune branche par moteur : elles appellent le pseudo-ORM. Les tests d’API et d’intégration s’exécutent avec la même base de cas sur le moteur configuré.
+
+**Ce qui est vérifié, moteur par moteur.**
+
+| Contrôle | MySQL/MariaDB | PostgreSQL | Nature |
+|---|---|---|---|
+| SQL généré (échappement, `LIMIT/OFFSET`, refus `UPDATE`/`DELETE` sans `WHERE`, `RETURNING`) | oui | oui | `QueryBuilderTest`, 58 assertions, **sans base** |
+| Parité des deux DDL (tables, colonnes) | oui | oui | `SchemaParityTest`, 26 assertions, **sans base** |
+| Catalogue, moteur par offre, capacités de provisionnement | oui | oui | `SgbdTest`, 145 assertions, **sans base** |
+| Création d’une base cliente (rôle, base, `GRANT`, idempotence) | oui | oui | `tests/provisioning` (84 tests, runner simulé) |
+| Recette applicative des SGBD vendus (catalogue, une base par service, supervision admin, migration legacy) | oui | **non** | SGBD-01 à SGBD-05, exécutés le 26/12/2026 sur `sae-server` en schémas jetables MySQL |
+| Recette complète de l’application sur une instance réelle | oui (recettes rapportées) | **non** | Aucun serveur PostgreSQL dans l’environnement de l’agent |
+
+**Limites assumées.** (1) La prise en charge PostgreSQL est établie par le code, les deux schémas, la parité et le SQL généré ; elle n’a pas été validée par une exécution complète de l’application sur une instance PostgreSQL, faute d’un tel serveur dans l’environnement de travail — la recette système à joindre est `sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config`. (2) Les outils de développement du dépôt (`tests/sql/run.sh` et ses 36 contrôles, `deploy.sh --seed-sql`) restent branchés sur le client MariaDB. (3) Les requêtes métier écrites en SQL explicite dans les modèles doivent rester dans le sous-ensemble commun aux deux moteurs : c’est une contrainte de relecture, pas une garantie automatique. (4) phpMyAdmin administre MariaDB ; PostgreSQL s’administre en `psql`.
 
 ### 4.7 Service mail — Postfix / Dovecot
 
@@ -748,7 +863,45 @@ Le DDL déclare sept clés étrangères. Il ne crée pas de tables séparées po
 
 **Recettes documentées.** Les rapports décrivent un test Thunderbird vers une boîte locale, des empreintes TLS comparées côté Postfix/Dovecot et des échanges SMTP/IMAP. L’utilisateur a confirmé le retour du dossier Sent après changement de destination depuis `Local Folders` vers le dossier du compte. Les tests n’attestent pas une livraison Internet, une réputation de domaine ou une disponibilité continue.
 
-**Statut applicatif et limites.** Le parcours de commande ne crée pas automatiquement de boîtes mail et le centre de notification client n’envoie pas d’email. L’activation effective de Postfix/Dovecot dépend de la VM et de la configuration; une installation déclarée ne prouve pas le service actif. La validation TLS stricte et la recette finale Thunderbird ont encore des réserves documentées. Voir `RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md` et `NOTE_CERTIFICAT_TLS_THUNDERBIRD.md`.
+**Statut applicatif et limites.** Depuis le 26/12/2026, une commande d'espace web **crée réellement** les boîtes prévues par l'offre (autant que `offres.courriels`) en mode `system` : compte système, `Maildir`, mot de passe initial, quota. Ce qui reste faux serait de dire que le centre de notification client envoie des courriels : il enregistre des notifications internes (§4.8). L'activation effective de Postfix/Dovecot dépend de la VM ; sur l'hôte de labo, elle est mesurée et non supposée (session IMAP sur 993, soumission authentifiée sur 587). La validation TLS stricte et la recette finale Thunderbird gardent leurs réserves documentées (`RAPPORT_INCIDENTS_THUNDERBIRD_SMTP.md`, `NOTE_CERTIFICAT_TLS_THUNDERBIRD.md`). Le détail des mécanismes de quota, des preuves et des limites est en §4.7.1.
+
+### 4.7.1 Messagerie et quotas — réalisation, contrôles et preuves
+
+Cette sous-section détaille la partie « mails et quotas » du cahier des charges (§4.7 : message ≤ 5 Mo, boîte ≤ 1 Go, espace disque selon l'offre) : ce qui est réellement configuré, ce qui est réellement créé par une commande, ce qui a été mesuré, et ce qui reste hors preuve.
+
+**Deux quotas distincts, souvent confondus.** Le projet applique deux limites de nature différente, et il faut les tenir séparées pour lire correctement les résultats :
+
+| Limite | Mécanisme | Valeur appliquée | Défini dans |
+|---|---|---|---|
+| Taille d'un **message** SMTP | Postfix `message_size_limit` | `5242880` octets (5 MiB) | `sae_provision/setup_server/mail.py` |
+| Stockage d'une **boîte**, vue IMAP | plugin Dovecot `quota`, `quota_rule = *:storage=1G` | 1 GiB par boîte | `sae_provision/setup_server/mail.py` |
+| Stockage d'une **boîte**, vue système | `setquota -u <compte> 1024 MiB` souple **et** strict sur `/` | 1024 MiB par boîte | `sae_provision/customer_resources.py` (`provision_mailbox`, `quota_mb = 1024`) |
+| **Espace web** d'un hébergement | `setquota -u <compte>` = `espace_mo` de l'offre × 1024 blocs, plus un fichier `.quota` (0600) pour l'audit | 10 à 1000 Mo selon l'offre | `provision_hosting`, catalogue `offres.espace_mo` |
+| **Activation** des quotas | racine ext4 montée `usrquota,grpquota`, unité `sae-quota.service` (`quotacheck -cugm` puis `quotaon -av`) | — | `sae_provision/setup_server/quotas.py` |
+
+Les deux murs de la boîte (Dovecot 1 GiB et système 1024 MiB) valent la même quantité : si l'un des deux change, l'autre doit suivre, sinon la boîte se remplit jusqu'à la limite la plus basse sans que l'interface IMAP l'annonce. Ce point est explicite ici parce qu'il n'est pas détectable par un test unitaire.
+
+**Ce qu'une commande crée réellement.** En mode `system`, `Provisionner.php` construit un plan de provisioning : un ordre `hosting` (quota = `espace_mo` de l'offre) et, pour chaque boîte prévue par l'offre (`offres.courriels` : 3, 10, 30, 100 ou 200 selon HW-S…HW-XXL), un ordre `mailbox` avec `mailbox_index` de 1 à N et `quota_mb = 1024`. Le helper root crée alors le compte système `saec<client>s<service>m<index>` (shell `/usr/sbin/nologin`, home `/var/mail/sae/<compte>` en 0700), l'arborescence `Maildir/{cur,new,tmp}` en 0700, un mot de passe aléatoire de 32 caractères posé par `chpasswd` **en entrée standard** (jamais en argument, jamais journalisé), puis applique `setquota` sur `/`. Le mot de passe n'est pas écrit sur le disque : il est renvoyé une seule fois dans la réponse du helper, qui supprime au passage les fichiers en clair laissés par les versions antérieures. La réinitialisation passe par l'endpoint dédié `/mailboxes/{service_id}/{mailbox_index}/reset-password`, qui vérifie d'abord que le compte et son `Maildir` sont bien ceux attendus avant de changer le mot de passe.
+
+**Côté serveurs.** Postfix sert le MTA local (`mydestination` inclut la zone du labo, `home_mailbox = Maildir/`) et expose une soumission authentifiée sur le port 587 (`submission/inet`, SASL délégué à Dovecot via `/var/spool/postfix/private/auth`, `smtpd_tls_auth_only = yes`). Dovecot expose IMAP et POP3, avec `ssl = required`, `disable_plaintext_auth = yes` et `auth_mechanisms = plain login` : un client ne peut pas s'authentifier en clair. Les certificats utilisés sont ceux du laboratoire (snakeoil), donc la preuve porte sur l'authentification et le chiffrement, pas sur une chaîne de confiance publique.
+
+**Ce qui a été mesuré sur l'hôte de labo.** Le canari `test-provisioning-live.py` (hôte `sae-server`, profil `SAE_LAB_MODE=shared`) a produit lors du run final du 26/12/2026 (identifiants `9091/7017`, commit `975f7f6`) huit `PASS` successifs puis `LIVE CANARIES COMPLETED` :
+
+| Contrôle | Preuve observée |
+|---|---|
+| Quotas utilisateurs actifs sur `/` | `quotaon -p -u /` contient `is on` ; un quota non actif fait refuser le canari **avant** toute création |
+| Espace web : quota de l'offre appliqué | `repquota -u /` : limites souple **et** stricte = `51200` blocs de 1 Kio pour un hébergement à 50 Mo |
+| Boîte : structure et identité | `Maildir/new` présent, adresse `<compte>@dataminer.sae.fr` conforme, mot de passe réellement haché dans `/etc/shadow` (le hachage n'est jamais lu ni affiché) |
+| Boîte : aucun secret en clair | absence de `<compte>.mail.json` dans le dépôt root ; un fichier présent est traité comme un échec |
+| Boîte : accès réel en IMAP | session authentifiée en TLS implicite sur 993 avec le mot de passe initial |
+| Boîte : authentification d'envoi | authentification SMTP sur la soumission 587, mécanisme SASL servi par Dovecot |
+| Boîte : quota réellement refusé | écriture de 1 Mio acceptée, écriture de 60 Mio refusée par le quota, fichier resté sous la limite ; le noyau accompagne le refus par `sda1: write failed, user block limit reached.` et le fichier de sonde est supprimé |
+
+Ces mesures complètent, sans les remplacer, les contrôles statiques et unitaires déjà versionnés : `tests/provisioning/test_server_service_acceptance.py` vérifie la déclaration Dovecot 1 GiB, la limite Postfix 5 MiB et le bootstrap des quotas (`usrquota`, `grpquota`, `quotacheck -cugm`, `quotaon -av`) ; `tests/provisioning/test_hosting_credentials.py` vérifie que `setquota` reçoit bien `espace_mo × 1024` blocs et que le mot de passe n'est jamais persisté. Les cas MAIL-04 (quota runtime 1 GiB), MAIL-05 (limite SMTP 5 MiB) et MAIL-08 (boîte réelle sur les services de l'hôte) du plan de tests manuels sont couverts respectivement par l'image mail jetable et par le canari.
+
+**Défauts réels trouvés en cherchant cette preuve.** Trois corrections ont porté sur le produit, pas sur les tests. (1) Deux canaris successifs pouvaient se voir attribuer le même mot de passe : le helper relisait le secret stocké sans vérifier à quel compte il appartenait, si bien qu'un secret laissé par un canari interrompu servait de mot de passe au suivant ; il compare désormais les deux et refuse explicitement de prêter le mot de passe d'un client à un autre. (2) La racine des boîtes `/var/mail/sae` était créée en 0750 `root:root` : le titulaire, uid non privilégié absent du groupe `root`, ne pouvait pas traverser la racine partagée pour atteindre **sa propre** boîte, alors que le compte, le `Maildir` et Dovecot semblaient corrects vus de root ; elle est maintenant en 0755 `root:root`, les boîtes restant en 0700 `user:user`, et le spool système `/var/mail` n'est jamais modifié. (3) Une clé de politique présente mais à `null` (`mail_root`) faisait construire des chemins `None/...` silencieusement faux : les clés absentes, vides **ou** nulles retombent désormais sur leur défaut, des deux côtés (helper et canari).
+
+**Limites et réserves, à ne pas confondre avec des preuves.** La réception d'un message depuis Internet, la réputation du domaine et SPF/DKIM/DMARC ne sont pas démontrés : la preuve s'arrête à la soumission authentifiée et à l'accès IMAP sur l'hôte de labo. L'offre `mail-lot` (envoi par blocs de 1000) n'est pas provisionnée localement, le provisioning local refusant explicitement les ressources confiées à un fournisseur externe. Rien n'automatise la suppression d'une boîte ni la libération de son quota : le nettoyage d'un canari est un geste d'exploitant explicite (`nettoyer-canari.sh <compte> --apply`), par conception. Le quota est appliqué **par uid** : il protège chaque boîte et chaque espace web, pas la somme consommée par un client. Enfin, l'activation des quotas suppose une racine ext4 ; sur un autre système de fichiers, le bootstrap le signale et les canaris refusent de démarrer plutôt que de créer des ressources sans quota.
 
 ### 4.8 Envoi automatique de mails et tâches planifiées
 
@@ -1123,13 +1276,14 @@ Les captures reçues couvrent synthèse, clients, services, catalogue, paiements
 
 Le code applicatif sait enregistrer un service et relier celui-ci à une commande. Des composants de provisionnement et une passerelle système existent, avec contrôles d'opt-in et garde-fous. Les tests du dépôt vérifient notamment qu'un mode dry-run n'appelle pas l'hôte et que des opérations dangereuses demandent une confirmation.
 
-La cible pédagogique plus ambitieuse comprend création d'espace d'hébergement, base client, enregistrement DNS, VirtualHost, boîte mail et espace de sauvegarde. La documentation d'architecture précise que le flux de commande ne crée pas automatiquement toutes ces ressources externes; certains types sont refusés ou limités faute de fournisseur opérationnel. Le rapport ne qualifie donc pas le provisionnement système complet de livré.
+En mode `system`, la commande payée déclenche réellement la création locale suivante : compte et espace d'hébergement (compte système sans shell, **mot de passe aléatoire fourni une seule fois au client**, répertoire publié, quota de l'offre, vhost Apache, enregistrement DNS local, **accès SFTP chrooté**), boîtes mail du quota de l'offre (1 Go chacune, mot de passe initial unique) et base cliente sur le moteur commandé (MySQL ou PostgreSQL). Deux éléments restent hors de cette livraison : l'**espace de sauvegarde par client** (seule la sauvegarde globale quotidienne existe) et les ressources confiées à un fournisseur externe (domaines, serveurs dédiés, mailing), explicitement refusées par le provisioning local. Le code et les tests couvrent ces créations hors hôte (runner simulé) ; la preuve d'exécution sur la VM de labo reste à joindre via `test-provisioning-live.py`, qui vérifie mot de passe, absence de shell, bloc `sshd`, chroot et connexion SFTP réelle.
 
 | Niveau | État présenté dans ce rapport |
 |---|---|
 | Modélisation et enregistrement applicatif d'un service | Présent dans le backend; tests unitaires/dry-run rapportés |
 | Paiement externe | Non livré comme paiement réel; simulé dans le parcours |
-| Création par la commande d'un hébergement public, zone DNS publique et comptes externes | Non démontrée; cible/limite d'intégration |
+| Création par la commande d'un hébergement local (compte + mot de passe + SFTP + vhost + DNS), des boîtes et de la base cliente | Livrée en code, testée hors hôte et **prouvée sur l'hôte de labo** : canari complet du 26/12/2026 sur `sae-server` (compte réel, SFTP réel, vhost + DNS + HTTP, base `sae_prov_test`, boîte mail réelle) |
+| Hébergement public sur Internet, domaines et serveurs dédiés | Non démontré; hors périmètre (fournisseur externe) |
 | Outils et scripts d'administration locale | Présents, protégés par conditions et tests; déploiement à vérifier dans le contexte exact |
 
 ### 4.14 Infrastructure et exploitation de laboratoire
@@ -1305,9 +1459,9 @@ Dans les captures fournies, la commande `python3 -m unittest discover -s tests/p
 
 #### 4.15.3 Résultats de tests rapportés dans la matrice
 
-La matrice d'exécution contient 211 entrées marquées `Réussi`, issues de plusieurs dates, outils et contextes. Elle recense notamment des cas de site et navigation, API, authentification, panier/commande, facture, console admin, responsive, mail et sauvegarde. Certaines exécutions ont été faites avec Playwright, d'autres avec tests PHP/Python, des jeux simulés, des environnements Docker ou des vérifications manuelles. Cette diversité est utile, mais le statut uniformisé « Réussi » masque la nature de la preuve si on ne lit pas les colonnes `Resultat_reel` et `Anomalie`.
+La matrice d'exécution contient 218 entrées au 26/12/2026, **toutes marquées `Réussi`** : le cas HOST-01 (compte d'hébergement avec mot de passe initial et accès SFTP) a été clos par un **canari complet** exécuté sur `sae-server` le 26/12/2026 (profil `SAE_LAB_MODE=shared`), qui a enchaîné six `PASS` — domaine local, hébergement (compte, quota appliqué, vhost, DNS, HTTP 200 avec marqueur), identifiants, **connexion SFTP réelle avec le mot de passe initial**, base `sae_prov_test`, **boîte mail réelle** (`Maildir`, mot de passe haché, quota, aucun secret en clair) — jusqu'à `LIVE CANARIES COMPLETED`. Un run final (commit `975f7f6`) y ajoute l'usage effectif : session IMAP authentifiée sur 993, authentification de soumission SMTP sur 587, et refus du dépassement de quota (1 Mio accepté, 60 Mio coupés). Les refus rencontrés pendant la séquence de mise au point étaient des défauts de l'outillage de test, corrigés un à un et couverts par des tests, jamais des gardes relâchées. Les cinq derniers cas (SGBD-01 à SGBD-05, deux déclinaisons SGBD du catalogue et migration d’un schéma legacy) ont été exécutés ce jour-là sur `sae-server` : suite `run_sgbd_suite.py --admin-via-sudo` verte, schémas jetables `dm_sgbd_*` créés puis supprimés, base partagée intacte. Ces résultats proviennent de plusieurs dates, outils et contextes. Elle recense notamment des cas de site et navigation, API, authentification, panier/commande, facture, console admin, responsive, mail et sauvegarde. Certaines exécutions ont été faites avec Playwright, d'autres avec tests PHP/Python, des jeux simulés, des environnements Docker ou des vérifications manuelles. Cette diversité est utile, mais le statut uniformisé « Réussi » masque la nature de la preuve si on ne lit pas les colonnes `Resultat_reel` et `Anomalie`.
 
-Exemples de réserves consignées : la console admin comporte des scénarios simulés; des en-têtes de sécurité apparaissent en double dans une réponse; des avertissements TCPDF persistent; le HTTPS strict varie suivant le magasin de confiance du client; les rapports sont rattachés à des états de déploiement distincts. Les validations d'interface et celles de backend ne sont pas interchangeables.
+Exemples de réserves consignées : la console admin comporte des scénarios simulés (la suite ADMIN sert une copie statique des vues PHP et une API en fixtures, ce qui valide l’interface et les appels d’API, pas la persistance réelle); des en-têtes de sécurité apparaissent en double dans une réponse; des avertissements TCPDF persistent; le HTTPS strict varie suivant le magasin de confiance du client; les rapports sont rattachés à des états de déploiement distincts. Les validations d'interface et celles de backend ne sont pas interchangeables.
 
 #### 4.15.4 Procédure de reproduction documentée
 
@@ -1472,6 +1626,7 @@ Le schéma courant `projet/back/config/database.sql` crée la base MariaDB/MySQL
 | `services` | Ressources applicatives associées à un client | `client_id`, `offre_id`, `ressource`, `statut`, renouvellement | L’enregistrement ne crée pas automatiquement la ressource système externe |
 | `domaines` | Noms associés à un compte | nom + extension uniques, état et renouvellement | Le registre public et le DNS externe ne sont pas intégrés |
 | `factures` | Montants, numéros, états et PDF | `client_id`, `commande_id`, `numero` unique, HT/TTC, échéance | FK client; `commande_id` n’est pas déclaré FK dans ce schéma |
+| `facture_lignes` | Détail facturé, service par service | `facture_id`, `offre_id`, `description`, `qte`, prix unitaire et total HT, `periode`, `duree_mois` | FK facture en cascade; `offre_id` reste une référence logique; 12 mois pour un domaine, 1 mois pour un abonnement |
 | `avoirs` | Avoir rattaché à une facture | `facture_id`, numéro, montants, motif | FK facture avec suppression en cascade |
 | `client_notifications` | Messages internes visibles par le client | `client_id`, titre, texte, `read_at` | Cette table ne représente pas une livraison SMTP |
 | `admin_audit_log` | Trace d’actions opérateur | acteur, action, entité, id et détails JSON | Journal d’audit; pas de FK sur les objets afin de conserver des traces indépendantes |
@@ -1486,6 +1641,7 @@ Le schéma exprime notamment les cardinalités suivantes :
 
 - `clients 1 — N commandes`, `clients 1 — N services`, `clients 1 — N domaines`, `clients 1 — N factures` et `clients 1 — N client_notifications`;
 - `commandes 1 — N commande_lignes`;
+- `factures 1 — N facture_lignes`, chaque ligne portant sa propre période (`mensuel`/`annuel`) et sa durée en mois;
 - `factures 1 — N avoirs` dans le modèle logique, même si les règles métier de production peuvent limiter le nombre d’avoirs;
 - `offres` est référencé par son identifiant fonctionnel dans les lignes de commande et services, sans contrainte FK actuellement définie dans le DDL observé;
 - `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont des données auxiliaires dont les liens vers l’application ne sont pas matérialisés comme des FK métier.
@@ -1537,7 +1693,7 @@ php projet/back/tests/run.php
 python3 -m unittest discover -s tests/provisioning -p 'test_*.py' -v
 ```
 
-Le générateur de fixtures `generate_admin_demo_data.php` est en mode sans écriture par défaut; l’option `--sql` produit une sortie SQL. Son option d’application (`--apply`) peut modifier la base `datamining` et exige des variables d’environnement explicites. **Ne jamais l’exécuter sur une base de production ou une base partagée**; la valeur de nom `datamining` ne rend pas, à elle seule, une base sûre. La commande `./test_all.sh --init-db` importe le schéma dans la base configurée et peut écraser/initialiser un état de test : elle est réservée à une base jetable après vérification du host et du nom. Ne pas placer de mot de passe dans l’historique shell ou les arguments d’un processus.
+Le générateur de fixtures `generate_admin_demo_data.php` est en mode sans écriture par défaut; l’option `--sql` produit une sortie SQL. Son option d’application (`--apply`) peut modifier la base `datamining` et exige des variables d’environnement explicites. **Ne jamais l’exécuter sur une base de production ou une base partagée**; la valeur de nom `datamining` ne rend pas, à elle seule, une base sûre. La commande `./test_all.sh --init-db` importe le schéma dans la base configurée, puis applique `config/migrations/` (rejouables), et peut écraser/initialiser un état de test : elle est réservée à une base jetable après vérification du host et du nom ; `./test_all.sh --migrate` se limite aux migrations. Ne pas placer de mot de passe dans l’historique shell ou les arguments d’un processus.
 
 Une exécution professionnelle conserve au minimum la commande, version PHP/Python, version du commit, nom logique de l’environnement, schéma/fixture, date UTC, code de retour, résumé des tests et emplacement des journaux expurgés. Un exemple de commande n’est pas une preuve qu’elle a été exécutée; les résultats antérieurs sont cités comme rapportés avec leur contexte.
 
@@ -1697,11 +1853,11 @@ Pour chaque route, le cas de contrat compare méthode, URL, code HTTP, type/stru
 
 **Portée actuelle des tests.** Le dépôt possède tests PHP (`SecurityTest`, `IntegrationTest`, `ProvisioningGatewayTest`, `ServerRenderedPagesTest`, `ApiContractTest`), suites navigateur Python par domaines fonctionnels, scripts CLI/provisioning, matrices et un plan de recette manuelle. Les rapports consignent différents nombres et résultats selon date/contexte : 47 tests provisioning dans une preuve terminal antérieure; un résultat utilisateur de 128 assertions API et sous-suites AUTH/CART/ORD/FACT; 20 scénarios dans le lanceur API actuel selon README. Ces chiffres ne sont pas interchangeables et ne sont pas revalidés par la seule écriture de ce chapitre. Le plan manuel précise également que ses cas de campagne démarrent « Non exécuté » tant qu’une preuve n’est pas ajoutée.
 
-**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 30 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining. Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30).
+**Tests SQL de conformité.** Une suite dédiée a été ajoutée dans [`back/tests/sql/test_conformite.sql`](back/tests/sql/test_conformite.sql), avec un lanceur [`run.sh`](back/tests/sql/run.sh). Elle contient 36 contrôles en lecture seule, adaptés aux tables réellement présentes dans DataMining. Les groupes vérifient : base et structure attendues (SQL-01 à 04); catalogue, types/périodes, prix, quotas et indicateurs binaires (SQL-05 à 09); comptes clients (SQL-10 à 11); commandes et lignes, références et rapprochement du HT avec les lignes (SQL-12 à 18); services/domaines et orphelins (SQL-19 à 21); factures, dates, montants, avoirs et cumul des avoirs (SQL-22 à 28); contraintes FK et index uniques (SQL-29 à 30); rapprochement du détail `facture_lignes` avec le montant HT facturé (SQL-31); puis les contrôles du catalogue SGBD : présence des deux déclinaisons (SQL-32), absence de l’offre générique `base` (SQL-33), lignes de facture rattachées à une offre existante (SQL-34), service SGBD porteur d’un moteur connu (SQL-35) et cohérence moteur/offre (SQL-36).
 
-Chaque requête retourne un identifiant, un nom de contrôle, `PASS` ou `FAIL` et un détail exploitable; le lanceur renvoie un code non nul en cas de requête SQL en erreur, de résultat `FAIL` ou si le nombre attendu de lignes de test change. Le lancement est : `DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='…' projet/back/tests/sql/run.sh`. Le script vise par défaut la base `datamining` et refuse une autre valeur de `DB_NAME`, sauf autorisation explicite pour un schéma jetable. Il ne doit être exécuté que sur la base de recette/dev que l’on a vérifiée. Il ne modifie aucune donnée, mais la connexion doit disposer de droits de lecture sur les tables et métadonnées. La commande ne doit jamais exposer le secret dans un historique ou un rapport.
+Chaque requête retourne un identifiant, un nom de contrôle, `PASS` ou `FAIL` et un détail exploitable; le lanceur déduit le nombre attendu de contrôles du fichier SQL (31 aujourd’hui), renvoie un code non nul en cas de requête SQL en erreur, de résultat `FAIL` ou si ce nombre change, et ignore explicitement SQL-01 (nom de la base de recette) quand il vise un schéma jetable autorisé par `ALLOW_NON_DATAMINING_TEST_DB=1`. Ces mêmes contrôles sont rejoués par le cas ORD-07 sur son schéma jetable, avec SQL-01 signalé comme non applicable. Le lancement est : `DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='…' projet/back/tests/sql/run.sh`. Le script vise par défaut la base `datamining` et refuse une autre valeur de `DB_NAME`, sauf autorisation explicite pour un schéma jetable. Il ne doit être exécuté que sur la base de recette/dev que l’on a vérifiée. Il ne modifie aucune donnée, mais la connexion doit disposer de droits de lecture sur les tables et métadonnées. La commande ne doit jamais exposer le secret dans un historique ou un rapport.
 
-Ces tests de cohérence sont une couche de diagnostic, pas une preuve de couverture exhaustive ni de conformité à toutes les exigences. Les contrôles de rapprochement financier tolèrent un écart de 0,02 € pour signaler sans imposer une politique d’arrondi absente du schéma. Une anomalie sur données historiques doit être investiguée, non masquée en supprimant la ligne. Les contrôles FK reflètent les sept relations déclarées dans le schéma; les références `offre_id` et `factures.commande_id` qui ne sont pas toutes protégées par FK sont vérifiées par des anti-jointures SQL. Certains seuils (présence d’au moins une offre active, validité métier des états et cohérence de dates) sont des règles de recette proposées à confronter au jeu de données légitime.
+Ces tests de cohérence sont une couche de diagnostic, pas une preuve de couverture exhaustive ni de conformité à toutes les exigences. Les contrôles de rapprochement financier tolèrent un écart de 0,02 € pour signaler sans imposer une politique d’arrondi absente du schéma. Une anomalie sur données historiques doit être investiguée, non masquée en supprimant la ligne. Les contrôles FK reflètent les huit relations déclarées dans le schéma; les références `offre_id` et `factures.commande_id` qui ne sont pas toutes protégées par FK sont vérifiées par des anti-jointures SQL. Certains seuils (présence d’au moins une offre active, validité métier des états et cohérence de dates) sont des règles de recette proposées à confronter au jeu de données légitime.
 
 Avant d’intégrer ce contrôle dans une CI, il faut l’exécuter sur une base temporaire MariaDB/MySQL initialisée avec le DDL et migrations du commit candidat, documenter versions moteur et script, publier le résumé et traiter les résultats. **La suite n’a pas été exécutée dans l’environnement de rédaction, faute de client MySQL/MariaDB disponible**; aucun résultat PASS n’est donc revendiqué ici.
 
@@ -1717,7 +1873,7 @@ Cette section suit le chemin réel entre la finalisation d’une commande et le 
 
 Dans `OrderController::create`, le backend, après authentification et vérification CSRF, ouvre une transaction. Il crée la commande et ses lignes, applique le statut de démo, crée les services applicatifs, puis appelle `Facture::createFromCommande`. Le modèle [`Facture.php`](back/app/Models/Facture.php) construit numéro `F-AAAA-NNNN`, date d’émission, échéance à 30 jours et montant TTC à partir du montant HT et de la constante `TVA_RATE` (20 %). La facture est ensuite marquée `payee` dans le flux de démonstration; ce statut n’est pas un reçu bancaire.
 
-Le contrôleur appelle ensuite le générateur en lui passant les données de facture, le client et un tableau de lignes. Dans le chemin actuel de création de commande, le tableau fourni contient une ligne de synthèse « Commande {référence} » avec quantité 1 et tout le montant HT. **Le PDF n’affiche donc pas nécessairement le détail original de chaque offre commandée**, malgré sa structure de tableau multi-lignes. Les routes de régénération ont aussi des libellés de synthèse (« Service facturé » ou « Facture numéro »). C’est une limite fonctionnelle à corriger si le document doit détailler chaque article : charger `commande_lignes` avec l’offre, conserver le prix unitaire/quantité historiques et transmettre une ligne PDF par élément réel.
+Le contrôleur transforme ensuite les lignes de la commande en détail facturé et le transmet à `Facture::createFromCommande`, qui écrit la facture et ses lignes `facture_lignes` dans la même transaction. Chaque ligne reprend l’offre, la quantité, le prix unitaire HT figé à la commande, un libellé explicite (« … — abonnement mensuel » ou « … — réservation annuelle »), la `periode` et la `duree_mois` (1 pour un abonnement, 12 pour un domaine). `Facture::lignesPourPdf()` relit ce détail, le reconstruit depuis `commande_lignes` si une facture ancienne n’a pas de lignes, et ne retombe sur une ligne de synthèse que si la commande d’origine est absente. Le PDF présente donc une ligne par service facturé, y compris la réservation annuelle du domaine au milieu d’abonnements mensuels. Les routes de régénération du PDF (`InvoiceController` et `AdminInvoiceController`) utilisent le même détail, ce qui évite de réintroduire un document de synthèse.
 
 ##### 4.17.9.2 Étapes de `FacturePdf::generer`
 
@@ -2090,7 +2246,7 @@ php projet/back/tests/run-api.php
 ### Contrôle SQL et données de démonstration
 
 ```bash
-# 30 contrôles de cohérence SQL en lecture seule; DB de recette vérifiée
+# 36 contrôles de cohérence SQL en lecture seule; DB de recette vérifiée
 DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='secret-de-test' \
   projet/back/tests/sql/run.sh
 
@@ -2155,7 +2311,7 @@ De nombreux liens et références sont déjà consignés dans les documents spé
 
 ## Annexe E — dictionnaire complet de la base de données
 
-Cette annexe explique les **12 tables** du schéma principal `projet/back/config/database.sql`, leurs champs et leurs liens. Le schéma utilise le moteur InnoDB et l’encodage `utf8mb4`; les migrations complémentaires sont indiquées en fin. Les valeurs d’ENUM, les contraintes et les cascades présentées sont celles du DDL observé, pas une garantie que toutes les bases de VM ont déjà appliqué le même état.
+Cette annexe explique les **13 tables** du schéma principal `projet/back/config/database.sql`, leurs champs et leurs liens. Le schéma utilise le moteur InnoDB et l’encodage `utf8mb4`; les migrations complémentaires sont indiquées en fin. Les valeurs d’ENUM, les contraintes et les cascades présentées sont celles du DDL observé, pas une garantie que toutes les bases de VM ont déjà appliqué le même état.
 
 ### E.1 `clients` — comptes clients
 
@@ -2185,29 +2341,33 @@ Cette annexe explique les **12 tables** du schéma principal `projet/back/config
 
 **Rôle :** numéro, titulaire, montants, état et dates. `id` PK; `commande_id` entier nullable sans FK déclarée; `client_id` FK vers clients avec cascade; `numero` (40) unique; `montant_ht`, `montant_ttc` DECIMAL(10,2); `type` ENUM `mensuelle`, `ponctuelle`, `annuelle`; `statut` ENUM `payee`, `impayee`, `en_attente`; `date_emission`, `echeance`; `rappel_count` entier défaut 0; `pdf_path` facultatif; `created_at` automatique. Une facture au statut payé dans la démo n’est pas une preuve d’opération bancaire.
 
-### E.8 `avoirs` — notes de crédit
+### E.8 `facture_lignes` — détail facturé par service et par période
+
+**Rôle :** détailler le contenu d’une facture. `id` PK; `facture_id` FK vers `factures.id` avec `ON DELETE CASCADE`; `offre_id` (30) identifie logiquement `offres.id` sans FK; `description` (240) est le libellé imprimé, périodicité comprise; `qte` entière défaut 1; `prix_unitaire_ht` et `total_ht` DECIMAL(10,2); `periode` ENUM `mensuel`/`annuel`; `duree_mois` entier défaut 1 (12 pour une réservation annuelle); `options` texte JSON facultatif; `created_at` automatique. Cette table distingue explicitement la réservation annuelle d’un nom de domaine du mois d’hébergement facturé avec elle. Les factures créées avant le 26/12/2026 n’ont pas de lignes : le PDF les régénère à partir de `commande_lignes`, ou d’une ligne de synthèse si la commande a disparu.
+
+### E.9 `avoirs` — notes de crédit
 
 **Rôle :** enregistrer un avoir associé à une facture. `id` PK; `facture_id` FK vers `factures.id` avec cascade; `numero` (40) unique; `montant_ht`, `montant_ttc` DECIMAL(10,2); `motif` obligatoire (500); `created_at` auto. L’existence de cette table ne garantit pas à elle seule le contrôle transactionnel du cumul de plusieurs avoirs; ce contrôle est un test métier requis.
 
-### E.9 `client_notifications` — notifications internes
+### E.10 `client_notifications` — notifications internes
 
 **Rôle :** messages affichés dans l’espace client. `id` BIGINT PK; `client_id` FK avec cascade; `title` (160), `message` (2 000), `created_at`, `read_at` nullable. Index non uniques accélèrent la recherche par client/date et client/état lu. Ce mécanisme stocke des notifications dans l’application; il n’envoie pas par lui-même un courriel.
 
-### E.10 `admin_audit_log` — journal d’audit administratif
+### E.11 `admin_audit_log` — journal d’audit administratif
 
 **Rôle :** tracer des actions de gestion. `id` BIGINT PK; `actor` (120), `action` (80), `entity` (80) requis; `entity_id` (120) facultatif; `details` JSON nullable; `created_at` automatique. Index sur date et entité/id. Aucun FK n’est posé vers les tables suivies afin de ne pas faire dépendre la conservation du journal de la durée de vie de l’objet cible. Éviter d’y stocker mots de passe, cookies ou secrets.
 
-### E.11 `admin_campaign_controls` — contrôles de campagne
+### E.12 `admin_campaign_controls` — contrôles de campagne
 
 **Rôle :** enregistrer l’identifiant d’une campagne bloquée et le motif. `id` BIGINT PK; `campaign_id` (120) unique; `reason` (1 000); `status` ENUM limité à `blocked`, défaut `blocked`; `created_at`, `updated_at` avec mise à jour automatique. Cette table représente un contrôle d’état; elle ne fournit ni transport de mailing ni gestion d’une campagne d’e-mailing opérationnelle.
 
-### E.12 `pages_recherche` — index de recherche du site
+### E.13 `pages_recherche` — index de recherche du site
 
 **Rôle :** alimenter la recherche globale de pages. `id` PK; `label` (120) unique; `keywords` texte nullable; `href` (255); `actif` booléen défaut 1. Ce sont des éléments de navigation indexés, non des offres commerciales ni un moteur de recherche externe.
 
-### E.13 Relations, migrations et limites du DDL
+### E.14 Relations, migrations et limites du DDL
 
-Les relations principales sont `clients → commandes/services/domaines/factures/client_notifications`, `commandes → commande_lignes` et `factures → avoirs`. Elles sont protégées par les FK déclarées, avec les cascades décrites ci-dessus. Les relations `commande_lignes.offre_id → offres.id`, `services.offre_id → offres.id` et `factures.commande_id → commandes.id` sont seulement conventionnelles dans le schéma examiné; les données orphelines doivent être détectées par requêtes de contrôle. Les tables `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont auxiliaires, sans lien FK métier.
+Les relations principales sont `clients → commandes/services/domaines/factures/client_notifications`, `commandes → commande_lignes`, `factures → facture_lignes` et `factures → avoirs`. Elles sont protégées par les FK déclarées, avec les cascades décrites ci-dessus. Les relations `commande_lignes.offre_id → offres.id`, `services.offre_id → offres.id` et `factures.commande_id → commandes.id` sont seulement conventionnelles dans le schéma examiné; les données orphelines doivent être détectées par requêtes de contrôle. Les tables `admin_audit_log`, `admin_campaign_controls` et `pages_recherche` sont auxiliaires, sans lien FK métier.
 
 Le schéma initial ne contient pas nécessairement les tables ajoutées après coup. Migrations relatives notamment à l’administration/audit, aux notifications client et aux avoirs sont sous `projet/back/migrations/` et `projet/back/config/migrations/`. Avant recette, vérifier l’ordre et le statut de chaque migration au lieu de supposer que `database.sql` seul représente l’état de toute base existante.
 

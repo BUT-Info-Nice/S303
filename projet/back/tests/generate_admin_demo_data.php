@@ -44,11 +44,11 @@ $clients = [
 // Fixtures supplémentaires pour que le compte client de démonstration affiche un tableau de bord réaliste.
 $dashboardServices = [
     ['hw-s', 'Hébergement web — site principal', ['espace_mo' => 102400, 'espace_utilise_mo' => 68420, 'courriels' => 20, 'courriels_utilises' => 13], 'actif'],
-    ['m', 'Hébergement web — portfolio', ['espace_mo' => 51200, 'espace_utilise_mo' => 32800, 'courriels' => 10, 'courriels_utilises' => 8], 'actif'],
+    ['hw-x', 'Hébergement web — portfolio', ['espace_mo' => 51200, 'espace_utilise_mo' => 32800, 'courriels' => 10, 'courriels_utilises' => 8], 'actif'],
     ['sd-s', 'Serveur dédié — production', ['cpus' => 2, 'ram_go' => 8, 'stockage_go' => 100], 'actif'],
     ['domaine', 'Domaine client-demo.fr', null, 'actif'],
     ['mail-lot', 'Lot de courriels — campagne printemps', null, 'suspendu'],
-    ['base', 'Base de données — boutique', null, 'en_attente'],
+    ['sgbd-msql', 'Base de données MySQL — boutique', ['type' => 'mysql', 'sgbd' => 'mysql', 'nom_base' => 'sae_c1_s6'], 'en_attente'],
 ];
 $dashboardInvoices = [
     ['DEMO-CLIENT-2026-001', 49.00, 'payee', 0, 55, 0],

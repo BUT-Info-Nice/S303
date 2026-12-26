@@ -237,7 +237,7 @@ Liste toutes les offres actives du catalogue.
 
 #### `GET /api/offers/{id}`
 
-Détail d'une offre (ex. `hw-s`, `xxl`, `sd-s`).
+Détail d'une offre (ex. `hw-s`, `hw-xxl`, `sd-s`).
 
 **Réponse (200) :** `{ "offer": { ... } }`
 **Erreur :** `404` si introuvable.
@@ -290,7 +290,11 @@ Vérifie le nom demandé et les domaines déjà enregistrés localement. Le nom 
 
 ### 4.5 Panier (en session)
 
-Le panier est stocké côté serveur dans la session du client.
+Le panier est stocké côté serveur dans la session du client. Chaque ligne porte la
+périodicité **de l'offre** (celle du catalogue), pas celle de la facture : la première
+commande facture un mois d'hébergement et de boîtes mail, mais la réservation annuelle
+du/des noms de domaine (cahier des charges §4.2). Les lignes enregistrées avant cette
+évolution sont complétées à la lecture (`CartController::avecPeriodicite`).
 
 #### `GET /api/cart`
 
@@ -298,15 +302,20 @@ Le panier est stocké côté serveur dans la session du client.
 ```json
 {
   "cart": {
-    "hw-s_": {
-      "offre_id": "hw-s",
-      "qte": 1,
-      "prix_ht": 5.0,
-      "options": []
-    }
+    "hw-s_": { "offre_id": "hw-s", "qte": 1, "prix_ht": 5.0, "periode": "mensuel", "duree_mois": 1, "options": [] },
+    "domaine_[]": { "offre_id": "domaine", "qte": 1, "prix_ht": 10.0, "periode": "annuel", "duree_mois": 12, "options": [] }
   }
 }
 ```
+
+| Champ | Type | Rôle |
+|---|---|---|
+| `offre_id` | string | identifiant de l'offre du catalogue |
+| `qte` | int | quantité commandée |
+| `prix_ht` | float | prix unitaire HT de la période (mois ou année) |
+| `periode` | `mensuel` \| `annuel` | périodicité de l'offre, affichée telle quelle dans le panier |
+| `duree_mois` | int | 1 pour un abonnement mensuel, 12 pour une réservation annuelle |
+| `options` | array | options de la ligne (extension du domaine…) |
 
 #### `POST /api/cart`
 
@@ -340,7 +349,12 @@ Crée une commande à partir du panier, **provisionne automatiquement** tous les
 1. Crée la commande (statut `en_attente`) + ses lignes.
 2. Simule le paiement → statut `payee`.
 3. **Provisionne automatiquement** chaque ligne (espace, serveur, base, domaine, mail) sans intervention manuelle.
-4. Génère la facture PDF (TCPDF, TVA 20 %), rattachée à la commande.
+   Pour les offres SGBD (`sgbd-msql` / `sgbd-pgsql`), la ressource du service porte le moteur
+   (`{"type":"mysql","sgbd":"mysql"}` ou `{"type":"pgsql","sgbd":"pgsql"}`) et un nom de base
+   `sae_c<client>_s<service>` : une base par unité commandée, pas une base par client.
+4. Crée la facture et son **détail** dans `facture_lignes` : une ligne par service, avec
+   `periode` et `duree_mois` (un mois d'abonnement, douze mois pour un domaine), puis
+   génère le PDF (TCPDF, TVA 20 %) à partir de ce détail, rattaché à la commande.
 5. Vide le panier.
 
 **Réponse (200) :**
@@ -423,7 +437,18 @@ Liste les factures du client connecté.
 
 #### `GET /api/invoices/{id}`
 
-Détail d'une facture. **Erreur `404` si rattachée à un autre client.**
+Détail d'une facture et de ses lignes. **Erreur `404` si rattachée à un autre client.**
+
+```json
+{
+  "invoice": { "id": 1, "numero": "F-2026-0001", "montant_ht": "25.00", "montant_ttc": "30.00", "type": "mensuelle" },
+  "lignes": [
+    { "offre_id": "hw-s", "description": "HW-S — abonnement mensuel", "qte": 1, "prix_unitaire_ht": 5.0, "total_ht": 5.0, "periode": "mensuel", "duree_mois": 1 },
+    { "offre_id": "base", "description": "Base de données — abonnement mensuel", "qte": 1, "prix_unitaire_ht": 10.0, "total_ht": 10.0, "periode": "mensuel", "duree_mois": 1 },
+    { "offre_id": "domaine", "description": "Nom de domaine — réservation annuelle", "qte": 1, "prix_unitaire_ht": 10.0, "total_ht": 10.0, "periode": "annuel", "duree_mois": 12 }
+  ]
+}
+```
 
 #### `GET /api/invoices/{id}/pdf`
 
@@ -530,19 +555,39 @@ API.auth.login(email, pass).catch(err => {
 
 ---
 
+### 5.4 Console d'administration et pages statiques de recette
+
+La console réelle est rendue par PHP (`back/app/Views/pages/admin.php` et `admin-factures.php`). La suite
+navigateur ADMIN l'exerce sans serveur PHP : elle sert `projet/front/admin/index.html` et `factures.html`, deux
+copies HTML **générées** depuis ces vues par `python3 tests/browser/generer_admin_statique.py`. Le générateur
+supprime les blocs PHP, retire le bloc de jeton de démonstration, réécrit les liens `/admin` → `/admin/index.html`
+et `/admin/factures` → `/admin/factures.html`, et vérifie que chaque identifiant DOM utilisé par `admin.js` et
+`factures.js` existe dans la page. Après toute modification d'une vue, régénérer puis vérifier :
+
+```bash
+python3 tests/browser/generer_admin_statique.py
+python3 tests/browser/generer_admin_statique.py --check   # rejoué par ./test_all.sh et run_admin_suite.py --self-check
+```
+
+Ces pages ne remplacent pas la console : elles ne contiennent aucun jeton et n'ont de sens qu'avec l'API simulée
+de la suite (`tests/browser/test_admin_isolated_ui/`).
+
 ## 6. Données de référence
 
 ### 6.1 Offres du catalogue
 
 | ID | Type | Nom | Prix HT | Ressources |
 |---|---|---|---|---|
-| `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 courriels |
-| `m` | espace | M | 20 €/mois | 100 Mo, 20 courriels, 1 base |
-| `xxl` | espace | XXL | 100 €/mois | 1000 Mo, 200 courriels, 5 bases |
+| `hw-s` | espace | HW-S | 5 €/mois | 10 Mo, 3 boîtes mail |
+| `hw-l` | espace | HW-L | 10 €/mois | 50 Mo, 10 boîtes mail |
+| `hw-x` | espace | HW-X | 20 €/mois | 100 Mo, 30 boîtes mail |
+| `hw-xl` | espace | HW-XL | 50 €/mois | 500 Mo, 100 boîtes mail |
+| `hw-xxl` | espace | HW-XXL | 100 €/mois | 1000 Mo, 200 boîtes mail |
 | `sd-s` | serveur | SD-S | 200 €/mois | 2 cœurs, 8 Go RAM, 100 Go SSD |
 | `sd-l` | serveur | SD-L | 300 €/mois | 4 cœurs, 16 Go RAM, 200 Go SSD |
 | `sd-x` | serveur | SD-X | 400 €/mois | 8 cœurs, 64 Go RAM, 500 Go SSD |
-| `base` | base | Base de données | 10 €/mois | MySQL/PostgreSQL |
+| `sgbd-msql` | base | SGBD-MSQL | 10 €/mois | MySQL, une base et un compte SGBD par unité |
+| `sgbd-pgsql` | base | SGBD-PGSQL | 10 €/mois | PostgreSQL, une base et un compte SGBD par unité |
 | `domaine` | domaine | Nom de domaine | 10 €/an | .fr / .com / .eu |
 | `mail-lot` | mail | Envoi mails par lots | 5 € | par 1000 |
 
@@ -564,8 +609,15 @@ API.auth.login(email, pass).catch(err => {
 
 ### 7.1 Prérequis
 
-- PHP 8+ avec PDO MySQL
-- Base MariaDB/MySQL — importer `back/config/database.sql`
+- PHP 8+ avec PDO (extension `pdo_mysql` ou `pdo_pgsql` selon le moteur retenu)
+- Base MariaDB/MySQL — `./test_all.sh --init-db` importe `back/config/database.sql`
+  (option PostgreSQL : `DB_DRIVER=pgsql ./test_all.sh --init-db` importe `back/config/database.pgsql.sql`, voir §9)
+- `--init-db` applique ensuite **toutes** les migrations de `back/config/migrations/`
+  (bon dialecte, ordre des noms, rejouables)
+- Base déjà initialisée à mettre à niveau : `./test_all.sh --migrate` (migrations seules).
+  C'est ce qu'il faut lancer si un test d'intégration signale « offre SGBD-MSQL absente »
+  ou « l'offre générique `base` doit avoir été supprimée » : la base porte encore l'ancien
+  catalogue, le seed du dépôt est à jour mais n'efface rien de lui-même
 - Apache pointant le docroot sur `back/public/` (le `.htaccess` redirige tout vers `index.php`)
 - **TCPDF** pour les PDF de factures : `composer require tecnickcom/tcpdf` (sinon la facture reste en base sans PDF)
 
@@ -612,3 +664,122 @@ Elle couvre notamment les codes HTTP, le JSON/UTF-8, le CSRF, l’IDOR, les inje
 - **Stack :** `cahier-des-charges/docs/STACK.md`
 - **Code source back :** `back/public/index.php` (routage), `back/app/Controllers/*` (contrôleurs)
 - **Client JS :** `front/assets/js/api.js`
+
+---
+
+## 9. Pseudo-ORM & choix du SGBD (MySQL ou PostgreSQL)
+
+L'application n'utilise aucun framework : un « pseudo-ORM » maison isole les
+différences de syntaxe entre **MySQL/MariaDB** (défaut) et **PostgreSQL**.
+
+### 9.1 Changer de moteur
+
+Le moteur se choisit **sans modifier le code**, avec la variable
+d'environnement `DB_DRIVER` (lue par `back/config/config.php`) :
+
+```bash
+# MySQL / MariaDB (défaut)
+DB_DRIVER=mysql DB_HOST=127.0.0.1 DB_NAME=datamining DB_USER=sae DB_PASS=sae2026 php -S 0.0.0.0:8080 -t back/public
+
+# PostgreSQL
+DB_DRIVER=pgsql DB_PORT=5432 DB_HOST=127.0.0.1 DB_NAME=datamining DB_USER=sae DB_PASS=sae2026 php -S 0.0.0.0:8080 -t back/public
+```
+
+- valeurs acceptées : `mysql` (alias `mariadb`, `pdo_mysql`) et `pgsql`
+  (alias `postgres`, `postgresql`, `pdo_pgsql`) ; toute autre valeur lève
+  une exception explicite ;
+- `DB_PORT` reste prioritaire ; à défaut le port du moteur s'applique
+  (``3306`` en MySQL, ``5432`` en PostgreSQL) ;
+- variables de connexion inchangées : `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`.
+
+### 9.2 Pièces du pseudo-ORM
+
+| Fichier | Rôle |
+|---|---|
+| `back/app/Core/Dialect.php` | tout ce qui dépend du moteur : échappement des identifiants (`\`col\`` ou `"col"`), port par défaut, `LIMIT/OFFSET`, `RETURNING`, base courante, bornes du mois, différence de dates, catalogue des tables |
+| `back/app/Core/QueryBuilder.php` | génération de `SELECT/INSERT/UPDATE/DELETE` avec paramètres liés ; refus d'un `UPDATE`/`DELETE` sans condition et de tout identifiant hors `[A-Za-z_][A-Za-z0-9_]*` |
+| `back/app/Core/Database.php` | connexion PDO unique, DSN construit depuis `DB_DRIVER`, `quote()`, `insertGetId()` (RETURNING en PostgreSQL, `lastInsertId()` en MySQL), `upsert()` portable |
+| `back/app/Core/Model.php` | base des modèles : `find()`, `all()`, `where()`, `create()`, `update()`, `delete()` passent par le constructeur de requêtes |
+
+Les colonnes et tables ne sont **jamais** concaténées depuis une entrée
+utilisateur : `Dialect::quoteIdentifier()` refuse tout identifiant non simple.
+
+### 9.3 Schémas
+
+| Moteur | Fichier | Import |
+|---|---|---|
+| MySQL / MariaDB | `back/config/database.sql` | `mysql < back/config/database.sql` |
+| PostgreSQL | `back/config/database.pgsql.sql` | `createdb datamining && psql -d datamining -f back/config/database.pgsql.sql` |
+
+Les deux scripts créent les **13 mêmes tables** avec les mêmes colonnes et les
+mêmes données de démonstration : `SERIAL`/`BIGSERIAL` remplacent
+`AUTO_INCREMENT`, `SMALLINT` remplace `TINYINT(1)`, les `ENUM` deviennent des
+`VARCHAR` + `CHECK`, `JSON` devient `JSONB`, et `ON UPDATE CURRENT_TIMESTAMP`
+est remplacé par le trigger `set_updated_at()`. La parité est vérifiée
+automatiquement par `back/tests/SchemaParityTest.php` : ajouter une colonne d'un
+seul côté fait échouer la suite.
+
+### 9.4 Vérifier
+
+```bash
+php back/tests/run.php   # SecurityTest, ProvisioningGatewayTest, QueryBuilderTest, SchemaParityTest
+```
+
+`QueryBuilderTest` (58 assertions) et `SchemaParityTest` (26 assertions) ne se
+connectent à aucune base : ils valident le SQL produit pour les deux moteurs et
+la cohérence des schémas. Les tests marqués « avec base » (`IntegrationTest`)
+nécessitent une base accessible avec le moteur choisi.
+
+### 9.5 Limites connues
+
+- `deploy.sh --seed-sql` reste **MySQL uniquement** : il exécute
+  `back/config/database.sql` et le générateur `generate_admin_demo_data.php`,
+  tous deux écrits pour MySQL. Sur PostgreSQL, importer
+  `database.pgsql.sql` puis alimenter les données de démonstration à la main.
+- Le provisionnement physique (`SAE_PROVISIONING_MODE=system`) crée les bases
+  clientes sur le moteur commandé : MySQL/MariaDB pour `SGBD-MSQL`, PostgreSQL
+  pour `SGBD-PGSQL` (client `mariadb`/`mysql` d'un côté, `psql` de l'autre) ;
+  l'option `DB_DRIVER=pgsql` concerne, elle, la base de l'application.
+- Le type `JSONB` renvoie du texte JSON : les colonnes `ressource` et `details`
+  sont décodées avec `json_decode()` dans les deux moteurs, sans changement.
+- `back/tests/sql/run.sh` (36 contrôles SQL) s'appuie sur le client MariaDB et
+  reste réservé au schéma MySQL ; les tests unitaires du pseudo-ORM et de parité
+  des schémas, eux, ne demandent aucune base.
+- `./test_all.sh --init-db` importe le bon schéma selon `DB_DRIVER`
+  (`database.sql` ou `database.pgsql.sql`, `PSQL_BIN` en PostgreSQL), puis applique
+  `back/config/migrations/` ; `./test_all.sh --migrate` rejoue les seules migrations
+  sur une base existante.
+- Les bases **clientes** vendues (`SGBD-MSQL` / `SGBD-PGSQL`) sont un autre sujet que le
+  moteur de l'application : une unité commandée crée un service `type = base` dont la
+  ressource porte `{"type":"mysql"}` ou `{"type":"pgsql"}` et un nom `sae_c<client>_s<service>`.
+  En mode labo, les deux moteurs sont réellement provisionnés : la commande porte
+  `engine: "mysql"` ou `engine: "pgsql"` dans le plan envoyé au helper `sae_provision`,
+  qui crée la base et le compte avec le client adapté (`mariadb`/`mysql` ou `psql`).
+  L'API d'administration expose `sgbd_provisioning = {mysql: true, pgsql: true}`.
+- **Compte et espace d'hébergement (cahier des charges §4.3, §3.3).** Une commande
+  d'espace web (`HW-*`) crée, en mode `system`, un compte système `saec<client>s<service>`
+  avec un mot de passe aléatoire de 32 caractères, un répertoire
+  `<web_root>/<compte>/public` (DocumentRoot, quota disque de l'offre via `setquota`),
+  un vhost Apache, un enregistrement DNS local **et un accès SFTP chrooté**.
+  - Le mot de passe n'est écrit nulle part : le helper l'envoie par l'entrée standard de
+    `chpasswd`, et l'application ne le renvoie qu'une seule fois, dans la réponse de la
+    commande (`provisioning_credentials`), affichée sur la confirmation de commande.
+    Il n'est jamais persisté dans `services.ressource` (`Provisionner::ressourcesSansSecrets`).
+  - Accès : `sftp://<compte>@<hôte local>:/public` — shell `/usr/sbin/nologin`, région managée
+    `# BEGIN/END SAE managed tenant SFTP accounts` en fin de `sshd_config` (clé
+    `ssh_config` du fichier de configuration du helper, `/etc/ssh/sshd_config` par défaut),
+    avec `ChrootDirectory` sur `<web_root>/<compte>` (obligatoirement `root:root 0755`,
+    sinon le helper refuse), `ForceCommand internal-sftp -d /public`, `PermitTTY no`,
+    `AllowTcpForwarding no` et `PermitTunnel no`. Le helper valide par `sshd -t` puis
+    recharge `ssh`.
+  - Preuve réelle sur machine de labo (root) : `sudo python3
+    projet/tests-manuels/test-provisioning-live.py` vérifie le mot de passe
+    (`passwd -S` → `P`), l'absence de shell, le bloc `sshd`, la racine `root:root 0755`,
+    le vhost HTTP par `curl`, puis une connexion SFTP réelle (listing de `/public`).
+- Configuration du helper (`/etc/sae/customer-provisioning.json`, root, 0600) : `ssh_config`
+  (chemin du `sshd_config`, facultatif),
+  `database_cli` (`mariadb` ou `mysql`), `pgsql_cli` (`psql`), `pgsql_runas`
+  (compte système qui exécute `psql`, `postgres` par défaut, car Debian
+  authentifie ce rôle en `peer` sur la socket locale). Preuve d'exécution des deux
+  moteurs sur une machine de labo :
+  `sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config`.

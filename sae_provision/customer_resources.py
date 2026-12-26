@@ -18,6 +18,10 @@ from pathlib import Path
 from typing import Callable
 
 
+SFTP_REGION_BEGIN = "# BEGIN SAE managed tenant SFTP accounts"
+SFTP_REGION_END = "# END SAE managed tenant SFTP accounts"
+
+
 class ProvisioningError(RuntimeError):
     """A tenant resource could not be safely provisioned."""
 
@@ -30,6 +34,7 @@ class ProvisionRequest:
     quota_mb: int = 0
     local_name: str = ""
     mailbox_index: int = 1
+    engine: str = "mysql"
 
     @classmethod
     def from_payload(cls, payload: object) -> "ProvisionRequest":
@@ -53,12 +58,28 @@ class ProvisionRequest:
         local_name = payload.get("local_name", "")
         if not isinstance(local_name, str) or len(local_name) > 253:
             raise ProvisioningError("Invalid local name.")
+        engine = payload.get("engine", "mysql")
+        if engine not in {"mysql", "pgsql"}:
+            raise ProvisioningError("Unsupported database engine.")
+        if kind != "database" and engine != "mysql":
+            raise ProvisioningError("Unexpected database engine for this resource kind.")
         if kind in {"hosting", "local-domain"}:
             if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", local_name):
                 raise ProvisioningError("Invalid DNS name.")
             if ".." in local_name or any(not label or len(label) > 63 for label in local_name.split(".")):
                 raise ProvisioningError("Invalid DNS label.")
-        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index)
+        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index, engine)
+
+
+def policy_text(data: dict[str, object], key: str, default: str) -> str:
+    """Valeur textuelle d'une politique, en retombant sur le défaut si la clé vaut null.
+
+    Une clé absente **et** une clé présente à `null` donnent le défaut : `dict.get`
+    ne couvre que le premier cas, et le second produisait un chemin `None/...`
+    silencieusement faux.
+    """
+    value = data.get(key)
+    return default if value is None or value == "" else str(value)
 
 
 @dataclass(frozen=True)
@@ -69,9 +90,13 @@ class ProvisionConfig:
     zone_file: Path
     server_ip: str
     secret_root: Path
+    ssh_config: Path = Path("/etc/ssh/sshd_config")
     database_cli: str = "mariadb"
+    pgsql_cli: str = "psql"
+    pgsql_runas: str = "postgres"
     test_mode: bool = False
     test_database_name: str | None = None
+    mail_root: Path = Path("/var/mail/sae")
 
     def __post_init__(self) -> None:
         if type(self.test_mode) is not bool:
@@ -79,9 +104,13 @@ class ProvisionConfig:
         if self.test_mode:
             if self.test_database_name != "sae_prov_test":
                 raise ProvisioningError("Test database target must be exactly sae_prov_test.")
-            if self.server_ip != "192.168.56.50" or self.local_zone != "dataminer.sae.fr":
+            try:
+                lab_address = ipaddress.ip_address(self.server_ip)
+            except ValueError as error:
+                raise ProvisioningError("Configured server address is invalid.") from error
+            if lab_address.is_global:
                 raise ProvisioningError(
-                    "Test mode is restricted to the isolated vbox lab address and zone."
+                    "Test mode requires a non-public lab address (private, shared or loopback)."
                 )
         elif self.test_database_name is not None:
             raise ProvisioningError("A test database target requires explicit test mode.")
@@ -92,10 +121,15 @@ class ProvisionConfig:
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", self.local_zone):
             raise ProvisioningError("Configured local DNS zone is invalid.")
         if any(not path.is_absolute() for path in (self.web_root, self.apache_sites,
-                                                    self.zone_file, self.secret_root)):
+                                                    self.zone_file, self.secret_root,
+                                                    self.ssh_config, self.mail_root)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if self.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
+        if self.pgsql_cli != "psql":
+            raise ProvisioningError("Only the approved local PostgreSQL client is supported.")
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", self.pgsql_runas):
+            raise ProvisioningError("Invalid PostgreSQL administrator account.")
 
     @classmethod
     def from_file(cls, path: Path = Path("/etc/sae/customer-provisioning.json")) -> "ProvisionConfig":
@@ -110,15 +144,19 @@ class ProvisionConfig:
             raise ProvisioningError("System provisioning is disabled in the root-owned config.")
         try:
             config = cls(
-                web_root=Path(data.get("web_root", "/var/www/sae/tenants")),
-                apache_sites=Path(data.get("apache_sites", "/etc/apache2/sites-available")),
+                web_root=Path(policy_text(data, "web_root", "/var/www/sae/tenants")),
+                apache_sites=Path(policy_text(data, "apache_sites", "/etc/apache2/sites-available")),
                 local_zone=str(data["local_zone"]).rstrip(".").lower(),
                 zone_file=Path(data["zone_file"]),
                 server_ip=str(data["server_ip"]),
-                secret_root=Path(data.get("secret_root", "/etc/sae/tenant-secrets")),
-                database_cli=str(data.get("database_cli", "mariadb")),
+                secret_root=Path(policy_text(data, "secret_root", "/etc/sae/tenant-secrets")),
+                ssh_config=Path(policy_text(data, "ssh_config", "/etc/ssh/sshd_config")),
+                database_cli=policy_text(data, "database_cli", "mariadb"),
+                pgsql_cli=policy_text(data, "pgsql_cli", "psql"),
+                pgsql_runas=policy_text(data, "pgsql_runas", "postgres"),
                 test_mode=data.get("test_mode", False),
                 test_database_name=data.get("test_database_name"),
+                mail_root=Path(policy_text(data, "mail_root", "/var/mail/sae")),
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:
@@ -126,10 +164,15 @@ class ProvisionConfig:
         if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", config.local_zone):
             raise ProvisioningError("Configured local DNS zone is invalid.")
         if any(not p.is_absolute() for p in (config.web_root, config.apache_sites,
-                                              config.zone_file, config.secret_root)):
+                                              config.zone_file, config.secret_root,
+                                              config.ssh_config)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if config.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
+        if config.pgsql_cli != "psql":
+            raise ProvisioningError("Only the approved local PostgreSQL client is supported.")
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", config.pgsql_runas):
+            raise ProvisioningError("Invalid PostgreSQL administrator account.")
         return config
 
 
@@ -175,6 +218,46 @@ class LocalTenantProvisioner:
             raise ProvisioningError(f"System operation failed ({args[0]}): {detail}")
         return result.stdout or ""
 
+    # Binaires exigés par chaque type de ressource. Un hôte incomplet (paquet `acl`
+    # manquant, par exemple) doit être refusé AVANT la moindre création, sinon le
+    # compte ou le chroot restent à moitié provisionnés.
+    REQUIRED_COMMANDS = {
+        "hosting": ("useradd", "chpasswd", "passwd", "setfacl", "setquota",
+                    "apache2ctl", "a2ensite", "sshd", "systemctl"),
+        "local-domain": ("named-checkzone", "rndc"),
+        "mailbox": ("useradd", "chpasswd", "setquota", "systemctl"),
+        "mailbox-password-reset": ("chpasswd",),
+    }
+
+    def _required_commands(self, kind: str) -> tuple[str, ...]:
+        if kind == "database":
+            needed = [self.config.database_cli]
+            if self.config.database_cli == "psql":
+                needed.extend(("runuser", "psql"))
+            return tuple(dict.fromkeys(needed))
+        return self.REQUIRED_COMMANDS.get(kind, ())
+
+    def _require_commands(self, kind: str) -> None:
+        missing: list[str] = []
+        for command in self._required_commands(kind):
+            if self.dry_run:
+                continue
+            try:
+                result = self.runner(["sh", "-c", 'command -v -- "$1" >/dev/null 2>&1', "sh", command],
+                                     text=True, capture_output=True, check=False)
+            except OSError as error:
+                raise ProvisioningError(
+                    f"Required system command unavailable: {command}") from error
+            if result.returncode:
+                missing.append(command)
+        if missing:
+            raise ProvisioningError(
+                "Required system commands unavailable before any change: "
+                + ", ".join(missing)
+                + " (install them first; the lab image expects acl, quota, openssh-server, "
+                  "apache2 and bind9-utils)"
+            )
+
     def _require_root(self) -> None:
         if not self.dry_run and os.geteuid() != 0:
             raise ProvisioningError("The isolated system provisioner must run as root.")
@@ -187,7 +270,7 @@ class LocalTenantProvisioner:
             raise ProvisioningError("Only names inside the configured local DNS zone are supported.")
         return name
 
-    def _ensure_account(self, request: ProvisionRequest, home: Path) -> str:
+    def _ensure_account(self, request: ProvisionRequest, home: Path, *, create_home: bool = True) -> str:
         user = self.username(request)
         if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", user):
             raise ProvisioningError("Invalid generated system account name.")
@@ -197,8 +280,9 @@ class LocalTenantProvisioner:
             if len(fields) < 6 or fields[0] != user or fields[5] != str(home):
                 raise ProvisioningError("Refusing to adopt an existing, unowned system account.")
         else:
+            create = ("--create-home",) if create_home else ("--no-create-home",)
             self._run("useradd", "--system", "--user-group", "--home-dir", str(home),
-                      "--create-home", "--shell", "/usr/sbin/nologin", user)
+                      *create, "--shell", "/usr/sbin/nologin", user)
         return user
 
     def _write(self, path: Path, content: str, mode: int = 0o640) -> None:
@@ -211,6 +295,16 @@ class LocalTenantProvisioner:
         temporary.replace(path)
 
     def provision_hosting(self, request: ProvisionRequest) -> dict[str, object]:
+        """Compte d'hébergement + espace web + quota + vhost + DNS + accès SFTP.
+
+        Cahier des charges §4.3 : « un compte et un espace d'hébergement (login /
+        mot de passe fourni au client) ». Le compte système reçoit donc un mot de
+        passe aléatoire, transmis une seule fois au client dans le résultat, et un
+        accès SFTP restreint par chroot (`Match User` dans sshd_config, shell
+        `/usr/sbin/nologin`, `internal-sftp` seul). L'authentification SFTP exige
+        que le répertoire de chroot appartienne à root : seul `public/` est
+        inscriptible par le client, Apache le sert comme DocumentRoot.
+        """
         self._require_root()
         fqdn = self._local_fqdn(request.local_name)
         user = self.username(request)
@@ -218,11 +312,15 @@ class LocalTenantProvisioner:
         document_root = root / "public"
         vhost_name = f"sae-{user}"
         vhost = self.config.apache_sites / f"{vhost_name}.conf"
+        existing = bool(self._run("getent", "passwd", user, check=False))
         if not self.dry_run:
+            # Créés par le helper (root) : le chroot reste root:root 0755, la racine
+            # web appartient au client et au groupe www-data.
             document_root.mkdir(mode=0o750, parents=True, exist_ok=True)
-        user = self._ensure_account(request, root)
-        self._run("chown", "-R", f"{user}:www-data", str(root))
-        self._run("chmod", "2750", str(root))
+        user = self._ensure_account(request, root, create_home=False)
+        self._run("chown", "root:root", str(root))
+        self._run("chmod", "755", str(root))
+        self._run("chown", "-R", f"{user}:www-data", str(document_root))
         self._run("chmod", "2750", str(document_root))
         self._run("setfacl", "-m", f"u:www-data:rwx", str(document_root))
         self._run("setfacl", "-d", "-m", "u:www-data:rwx", str(document_root))
@@ -243,13 +341,125 @@ class LocalTenantProvisioner:
         self._run("a2ensite", vhost_name)
         self._run("systemctl", "reload", "apache2")
         self._add_local_dns(fqdn)
+        self._configure_sftp_access(user, root)
+        needs_password = not existing
+        if existing and not self.dry_run:
+            # Un compte hérité d'une version antérieure peut exister sans mot de
+            # passe utilisable (`L`, `LK`, `NP`) : on lui en attribue un.
+            state = self._run("passwd", "-S", user, check=False).split()
+            if len(state) < 2:
+                raise ProvisioningError(
+                    "Cannot verify the hosting account password state; no secret issued."
+                )
+            needs_password = state[1] != "P"
+        password = ""
+        if needs_password and not self.dry_run:
+            # Le mot de passe initial n'est jamais écrit sur disque, ni journalisé,
+            # ni passé en argument : `chpasswd` le lit sur son entrée standard.
+            password = secrets.token_urlsafe(32)
+            self._run("chpasswd", input_text=f"{user}:{password}\n")
         quota_file = self.config.secret_root / f"{user}.quota"
         if not self.dry_run:
             quota_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             quota_file.write_text(str(request.quota_mb), encoding="ascii")
             quota_file.chmod(0o600)
-        return {"account": user, "document_root": str(document_root), "hostname": fqdn,
-                "quota_mb": request.quota_mb}
+        result: dict[str, object] = {
+            "account": user,
+            "document_root": str(document_root),
+            "hostname": fqdn,
+            "sftp_host": fqdn,
+            "sftp_path": "/public",
+            "quota_mb": request.quota_mb,
+        }
+        if password:
+            result["password"] = password
+        return result
+
+    def _configure_sftp_access(self, user: str, chroot: Path) -> None:
+        """Ouvre un accès SFTP confiné au répertoire de chroot du client."""
+        path = self.config.ssh_config
+        if not self.dry_run and not path.is_file():
+            raise ProvisioningError(
+                "Configured sshd config is missing; refusing to manage tenant SFTP access."
+            )
+        if not self.dry_run:
+            ownership = self._run("stat", "-c", "%u:%a", str(chroot))
+            try:
+                uid, mode = ownership.strip().split(":", 1)
+                mode_value = int(mode, 8)
+            except ValueError as error:
+                raise ProvisioningError(
+                    "Cannot verify the tenant chroot ownership; SFTP access refused."
+                ) from error
+            if uid != "0" or mode_value & 0o022:
+                raise ProvisioningError(
+                    "SFTP chroot directory must be root-owned and not group/world writable."
+                )
+        original = "" if self.dry_run else path.read_text(encoding="utf-8")
+        head, region = self._split_sftp_region(original)
+        blocks = self._parse_sftp_region(region)
+        blocks[user] = (
+            f"Match User {user}\n"
+            f"    ChrootDirectory {chroot}\n"
+            "    ForceCommand internal-sftp -d /public\n"
+            "    PasswordAuthentication yes\n"
+            "    AllowTcpForwarding no\n"
+            "    AllowAgentForwarding no\n"
+            "    X11Forwarding no\n"
+            "    PermitTTY no\n"
+            "    PermitTunnel no\n"
+        )
+        region = (SFTP_REGION_BEGIN + "\n"
+                  + "\n".join(blocks[name] for name in sorted(blocks))
+                  + SFTP_REGION_END + "\n")
+        self._write(path, head + region, 0o644)
+        try:
+            self._run("sshd", "-t")
+        except ProvisioningError:
+            # Un sshd_config invalide bloquerait toutes les connexions : on remet
+            # le fichier d'origine avant de propager l'erreur.
+            if not self.dry_run:
+                self._write(path, original, 0o644)
+            raise
+        self._run("systemctl", "reload", "ssh")
+
+    @staticmethod
+    def _split_sftp_region(text: str) -> tuple[str, str]:
+        """Sépare le fichier sshd du bloc managé (les blocs `Match` restent en fin)."""
+        if SFTP_REGION_BEGIN not in text:
+            head = text if text.endswith("\n") or not text else text + "\n"
+            return head, ""
+        before, tail = text.split(SFTP_REGION_BEGIN, 1)
+        if SFTP_REGION_END not in tail:
+            raise ProvisioningError("Managed SFTP region in sshd config is not terminated.")
+        region, after = tail.split(SFTP_REGION_END, 1)
+        if after.strip():
+            raise ProvisioningError(
+                "The managed SFTP region must stay at the end of the sshd config."
+            )
+        head = before.rstrip("\n")
+        head = (head + "\n") if head else ""
+        return head, region
+
+    @staticmethod
+    def _parse_sftp_region(region: str) -> dict[str, str]:
+        blocks: dict[str, str] = {}
+        current: str | None = None
+        buffer: list[str] = []
+        for line in region.splitlines():
+            if line.startswith("Match User "):
+                if current is not None:
+                    blocks[current] = "\n".join(buffer) + "\n"
+                current = line[len("Match User "):].strip()
+                if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", current):
+                    raise ProvisioningError("Unexpected account in the managed SFTP region.")
+                buffer = [line]
+                continue
+            if current is not None and line.strip():
+                buffer.append(line)
+        if current is not None:
+            blocks[current] = "\n".join(buffer) + "\n"
+        return blocks
 
     def provision_local_domain(self, request: ProvisionRequest) -> dict[str, str]:
         self._require_root()
@@ -291,6 +501,12 @@ class LocalTenantProvisioner:
         self._run("rndc", "reload", zone)
 
     def provision_database(self, request: ProvisionRequest) -> dict[str, str]:
+        """Crée la base cliente et son compte SGBD sur le moteur commandé.
+
+        Deux déclinaisons sont vendues au catalogue : `SGBD-MSQL` (MySQL/MariaDB)
+        et `SGBD-PGSQL` (PostgreSQL). Le moteur vient de la requête validée et
+        détermine le client utilisé (`mariadb`/`mysql` ou `psql`) et le SQL émis.
+        """
         self._require_root()
         db_name = (
             self.config.test_database_name
@@ -305,8 +521,17 @@ class LocalTenantProvisioner:
             try:
                 saved = json.loads(secret_file.read_text(encoding="utf-8"))
                 secret = saved["password"]
+                stored_user = saved.get("username")
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise ProvisioningError("Stored tenant database secret is unreadable.") from error
+            # Un secret existant n'est repris que par le compte qu'il nomme : sinon
+            # le mot de passe d'un tenant serait réutilisé pour un autre. Cela arrive
+            # sur la base de test partagée quand un canari interrompu a laissé son
+            # secret derrière lui — l'exploitant nettoie avec nettoyer-canari.sh.
+            if stored_user != user:
+                raise ProvisioningError(
+                    f"Stored database secret belongs to another account ({stored_user}); "
+                    "refusing to reuse it.")
         else:
             secret = secrets.token_urlsafe(32)
         if self.config.test_mode:
@@ -316,33 +541,99 @@ class LocalTenantProvisioner:
             raise ProvisioningError("Invalid generated database identifier.")
         if not re.fullmatch(r"saec[0-9]+s[0-9]+", user):
             raise ProvisioningError("Invalid generated database user.")
-        # Values used as SQL identifiers are generated from validated numeric IDs;
-        # the password alphabet is URL-safe and SQL-escaped as a literal.
-        sql_secret = secret.replace("\\", "\\\\").replace("'", "\\'")
         if not self.dry_run:
             secret_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             secret_file.write_text(json.dumps({"username": user, "password": secret}), encoding="utf-8")
             secret_file.chmod(0o600)
-        sql = (
-            f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
-            f"CREATE USER IF NOT EXISTS '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
-            f"ALTER USER '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
-            f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{user}'@'localhost';\nFLUSH PRIVILEGES;\n"
-        )
-        self._run(self.config.database_cli, "--protocol=socket", "-uroot", input_text=sql)
+        if request.engine == "pgsql":
+            self._provision_postgres_database(db_name, user, secret)
+        else:
+            # Values used as SQL identifiers are generated from validated numeric IDs;
+            # the password alphabet is URL-safe and SQL-escaped as a literal.
+            sql_secret = secret.replace("\\", "\\\\").replace("'", "\\'")
+            sql = (
+                f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+                f"CREATE USER IF NOT EXISTS '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
+                f"ALTER USER '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
+                f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{user}'@'localhost';\nFLUSH PRIVILEGES;\n"
+            )
+            self._run(self.config.database_cli, "--protocol=socket", "-uroot", input_text=sql)
         # The password is returned once to the trusted caller; it is never logged.
-        return {"database": db_name, "username": user, "password": secret}
+        return {"database": db_name, "username": user, "password": secret, "engine": request.engine}
+
+    def _provision_postgres_database(self, db_name: str, user: str, secret: str) -> None:
+        """Rôle et base PostgreSQL, en SQL paramétré par littéraux échappés.
+
+        Les identifiants sont des noms générés à partir d'IDs numériques validés
+        (`sae_c<client>_s<service>`, `saec<client>s<service>`), donc sans caractère
+        exotique; ils sont malgré tout quotés. Le mot de passe est aléatoire URL-safe
+        (pas de guillemet ni d'antislash) et échappé en littéral SQL.
+        """
+        if "'" in secret or "\\" in secret:
+            raise ProvisioningError("Generated database secret contains unsupported characters.")
+        if not re.fullmatch(r"sae_c[0-9]+_s[0-9]+", db_name) and not (
+            self.config.test_mode and db_name == "sae_prov_test"
+        ):
+            raise ProvisioningError("Invalid generated database identifier.")
+        # Debian authentifie `postgres` en peer sur la socket locale : psql est donc
+        # exécuté sous le compte système `postgres` (runuser) plutôt qu'en root.
+        psql = ("runuser", "-u", self.config.pgsql_runas, "--", self.config.pgsql_cli)
+        # Rôle : créé s'il manque, mot de passe réaligné sinon (idempotent).
+        role_sql = (
+            "DO $$\n"
+            "BEGIN\n"
+            f"  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{user}') THEN\n"
+            f'    CREATE ROLE "{user}" LOGIN PASSWORD \'{secret}\';\n'
+            "  ELSE\n"
+            f'    ALTER ROLE "{user}" WITH LOGIN PASSWORD \'{secret}\';\n'
+            "  END IF;\n"
+            "END\n"
+            "$$;\n"
+        )
+        self._run(*psql, "-v", "ON_ERROR_STOP=1", "-d", "postgres", input_text=role_sql)
+        # CREATE DATABASE ne connaît pas IF NOT EXISTS : vérifier le catalogue.
+        exists = self._run(
+            *psql, "-tA", "-d", "postgres",
+            "-c", f"SELECT 1 FROM pg_database WHERE datname = '{db_name}'",
+            check=False,
+        )
+        if not exists.strip():
+            self._run(
+                *psql, "-v", "ON_ERROR_STOP=1", "-d", "postgres", input_text=(
+                    f'CREATE DATABASE "{db_name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0;\n'
+                ),
+            )
+        self._run(
+            *psql, "-v", "ON_ERROR_STOP=1", "-d", "postgres", input_text=(
+                f'GRANT ALL PRIVILEGES ON DATABASE "{db_name}" TO "{user}";\n'
+            ),
+        )
+        # Depuis PostgreSQL 15, le schéma public n'est plus inscriptible par défaut.
+        self._run(
+            *psql, "-v", "ON_ERROR_STOP=1", "-d", db_name, input_text=(
+                f'GRANT ALL ON SCHEMA public TO "{user}";\n'
+            ),
+        )
 
     def provision_mailbox(self, request: ProvisionRequest) -> dict[str, object]:
         self._require_root()
         user = self.username(request)
         domain = self.config.local_zone
-        home = Path("/var/mail/sae") / user
+        home = self.config.mail_root / user
         secret_file = self.config.secret_root / f"{user}.mail.json"
         existing = bool(self._run("getent", "passwd", user, check=False))
         password = "" if existing else secrets.token_urlsafe(32)
         if not self.dry_run:
-            home.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+            home.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+            # Racine des boîtes : elle est traversée par chaque titulaire, qui est un
+            # uid non privilégié et n'appartient pas au groupe root. En 0750 root:root,
+            # personne ne pouvait atteindre sa propre boîte (ni le MDA lancé sous
+            # l'identité du destinataire). Les boîtes elles-mêmes restent en 0700
+            # `user:user`, donc rien n'est exposé. Le spool système `/var/mail`
+            # (2775 root:mail chez Debian) n'est jamais modifié.
+            if str(home.parent) != "/var/mail":
+                self._run("chown", "root:root", str(home.parent))
+                self._run("chmod", "755", str(home.parent))
             if secret_file.is_file():
                 # Remove cleartext mailbox secrets left by older helper versions.
                 secret_file.unlink()
@@ -368,7 +659,7 @@ class LocalTenantProvisioner:
     def reset_mailbox_password(self, request: ProvisionRequest) -> dict[str, object]:
         self._require_root()
         user = self.username(request)
-        home = Path("/var/mail/sae") / user
+        home = self.config.mail_root / user
         if not self.dry_run:
             lookup = self._run("getent", "passwd", user, check=False)
             fields = lookup.strip().split(":")
@@ -389,6 +680,14 @@ class LocalTenantProvisioner:
         }
 
     def provision(self, request: ProvisionRequest) -> dict[str, object]:
+        if request.kind not in {"hosting", "database", "mailbox", "mailbox-password-reset",
+                                "local-domain"}:
+            raise ProvisioningError("Unsupported provisioning kind.")
+        # Ordre volontaire : le privilège d'abord (on ne sonde pas le système en
+        # tant que simple utilisateur), puis la complétude des outils, et seulement
+        # ensuite la moindre modification.
+        self._require_root()
+        self._require_commands(request.kind)
         if request.kind == "hosting":
             return self.provision_hosting(request)
         if request.kind == "database":

@@ -19,6 +19,11 @@ projet/
 │   ├── client/
 │   │   ├── login.html     # Connexion
 │   │   └── dashboard.html # Espace client (tableau de bord)
+│   ├── admin/
+│   │   ├── admin.js       # Console admin (jeton, synthèse, clients, catalogue, bases)
+│   │   ├── factures.js    # Factures et avoirs
+│   │   ├── index.html     # Copie statique générée de Views/pages/admin.php (suite navigateur)
+│   │   └── factures.html   # Copie statique générée de Views/pages/admin-factures.php
 │   └── assets/
 │       ├── css/
 │       │   ├── design-system.css   # Le DA en CSS (tous les composants)
@@ -32,14 +37,15 @@ projet/
     │   ├── index.php      # Point d'entrée + routeur
     │   └── .htaccess      # Apache
     ├── app/
-    │   ├── Core/          # Router, Controller, Model, Database, Request, Response, View, Auth, Security
+    │   ├── Core/          # Router, Controller, Model, Database (PDO), Dialect + QueryBuilder (pseudo-ORM MySQL/PostgreSQL), Request, Response, View, Auth, Security
     │   ├── Controllers/   # Auth, Offer, Service, Cart, Order, Dashboard, Invoice
 │   ├── Models/        # Client, Offre, Commande, Service, Domaine, Facture
 │   ├── Views/pages/   # Templates PHP rendus côté serveur
 │   └── Services/      # Provisionner (services enregistrés en base, système simulé), FacturePdf (TCPDF + fallback PDF minimal)
     └── config/
-        ├── config.php     # Configuration
-        └── database.sql   # Schéma base de données + données de démo
+        ├── config.php             # Configuration (DB_DRIVER = mysql | pgsql)
+        ├── database.sql           # Schéma MySQL/MariaDB + données de démo
+        └── database.pgsql.sql     # Schéma PostgreSQL équivalent (13 mêmes tables)
 ```
 
 ## Routes MVC et relations front ↔ back
@@ -90,7 +96,7 @@ La vue de l’architecture d’information dans [`DA.md`](../cahier-des-charges/
 - **MVC sans framework** : les pages HTML sont rendues par des templates PHP du backend (`PageController` → `View::render`); l’API JSON reste disponible sous `/api/*`.
 - **Commande et paiement** : le parcours marque le paiement comme simulé ; il n'intègre aucun prestataire ni donnée de carte.
 - **Provisionnement** : `Provisionner.php` enregistre des lignes de services en base, mais les commandes système sont commentées. Il ne crée pas réellement de comptes, boîtes mail, bases d'hébergement, zones DNS ou vhosts.
-- **Factures** : données de facture en base ; PDF complet avec TCPDF, génération PDF minimal intégrée si TCPDF est absent. Les statuts applicatifs ne prouvent pas un encaissement réel; le fallback minimal n'est pas le modèle graphique complet. L'envoi client consigne une notification dans `back/storage/notifications/factures.jsonl` (ce n'est pas un transport SMTP).
+- **Factures** : données de facture en base, avec détail par service et par période dans `facture_lignes` (migration `back/config/migrations/2026-12-26-facture-lignes.sql` à appliquer aux bases existantes); PDF complet avec TCPDF, génération PDF minimal intégrée si TCPDF est absent. Le PDF reprend une ligne par service facturé (un mois d'hébergement, douze mois pour un domaine); les factures antérieures sans détail sont reconstruites depuis `commande_lignes`. Les statuts applicatifs ne prouvent pas un encaissement réel; le fallback minimal n'est pas le modèle graphique complet. L'envoi client consigne une notification dans `back/storage/notifications/factures.jsonl` (ce n'est pas un transport SMTP).
 - **Console d’administration** : configurer `FACTURE_ADMIN_TOKEN` côté serveur avec un secret aléatoire (`openssl rand -hex 32`) et, facultativement, `FACTURE_ADMIN_ACTOR` pour nommer l’opérateur dans l’audit. Ouvrir `/admin` et saisir le jeton; le jeton reste en mémoire et est envoyé par Bearer à l’API. Ne jamais l’inclure dans le dépôt. Appliquer `back/migrations/20261222_facturation_avoirs.sql` (avoirs) et `back/migrations/20261220_admin_console.sql` (journal et blocage de campagnes) aux bases existantes. La console précise ses limites : les notifications administratives apparaissent dans le centre de notifications de l’Espace client (sans transport SMTP); le blocage de campagne ne pilote aucune passerelle externe, et la base client reste une ressource logique dans le schéma partagé. Appliquer aussi `back/migrations/20261220_client_notifications.sql` aux bases existantes.
 - **Infrastructure** : le script d’installation prévoit une sauvegarde rsync quotidienne et une rétention d’environ 180 jours, ainsi que des quotas mail. Leur mise en œuvre effective doit être vérifiée sur la VM déployée ; le dépôt ne prouve pas qu’un serveur de production est actif.
 
@@ -115,7 +121,7 @@ Le serveur prévu est un HP EliteDesk 805 G6 sous Debian 13, distinct des VM de 
 
 ### Déploiement manuel
 
-1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL.
+1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL, ou `back/config/database.pgsql.sql` dans PostgreSQL puis lancer l'application avec `DB_DRIVER=pgsql` (voir [`DOC.md`](DOC.md) §9). Base existante : appliquer `back/config/migrations/2026-12-26-sgbd-offers.sql` — le catalogue vend désormais deux déclinaisons distinctes, `SGBD-MSQL` et `SGBD-PGSQL` (10 €/mois, une base et un compte SGBD par unité commandée), à la place de l'offre générique `base`.
 2. **Back** : pointer le docroot d'Apache sur `back/public/`. Le fichier `.htaccess` redirige tout vers `index.php`.
 3. **TCPDF** (factures PDF) : `composer require tecnickcom/tcpdf` dans `back/` (la génération de PDF est dégradée sans lui, la facture reste en base).
 4. **Front** : servir le dossier `front/` (Apache ou un serveur statique). Le `apiBase` par défaut est `/api` (même host). En dev local, déclarer `window.DATAMINING_CONFIG = { apiBase: 'http://localhost:8080/api' }`.

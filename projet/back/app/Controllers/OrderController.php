@@ -85,13 +85,19 @@ class OrderController extends Controller
             }
 
             $factureModel = new Facture();
-            $facture = $factureModel->createFromCommande($client['id'], $commande['id'], (float) $commande['total_ht'], $invoiceType);
+            $lignesFacture = $this->lignesFacture($lignes);
+            $facture = $factureModel->createFromCommande(
+                $client['id'],
+                $commande['id'],
+                (float) $commande['total_ht'],
+                $invoiceType,
+                $lignesFacture
+            );
             $factureModel->update($facture['id'], ['statut' => 'payee']);
+            $facture = $factureModel->find($facture['id']);
             $pdfError = null;
             try {
-                $pdf = (new FacturePdf())->generer($facture, $client, [
-                    ['description' => 'Commande ' . $commande['reference'], 'qte' => 1, 'prix_ht' => (float) $commande['total_ht'], 'total_ht' => (float) $commande['total_ht']],
-                ]);
+                $pdf = (new FacturePdf())->generer($facture, $client, $factureModel->lignesPourPdf($facture));
                 $factureModel->update($facture['id'], ['pdf_path' => $pdf]);
             } catch (Throwable $e) {
                 // The order and invoice remain committed, but report PDF failure explicitly.
@@ -153,5 +159,39 @@ class OrderController extends Controller
             $this->error('Commande introuvable.', 404);
         }
         $this->json(['order' => $order]);
+    }
+
+    /**
+     * Détail facturé d'une commande : une ligne par offre, avec sa périodicité.
+     *
+     * Le cahier des charges (§4.2) impose « un mois d'hébergement, un mois de boîtes
+     * mail, la réservation annuelle du/des noms de domaine » : la facture doit donc
+     * distinguer les abonnements mensuels des domaines facturés pour douze mois.
+     */
+    private function lignesFacture(array $lignes): array
+    {
+        $offreModel = new Offre();
+        $factureModel = new Facture();
+        $detail = [];
+        foreach ($lignes as $ligne) {
+            $offre = $offreModel->find((string) $ligne['offre_id']);
+            if (!$offre) {
+                continue;
+            }
+            $qte = max(1, (int) ($ligne['qte'] ?? 1));
+            $prix = (float) $ligne['prix_ht'];
+            $annuel = ($offre['periode'] ?? 'mensuel') === 'annuel';
+            $detail[] = [
+                'offre_id' => (string) $offre['id'],
+                'description' => $factureModel->descriptionLigne($offre),
+                'qte' => $qte,
+                'prix_unitaire_ht' => $prix,
+                'total_ht' => round($prix * $qte, 2),
+                'periode' => $annuel ? 'annuel' : 'mensuel',
+                'duree_mois' => $annuel ? 12 : 1,
+                'options' => is_array($ligne['options'] ?? null) ? $ligne['options'] : null,
+            ];
+        }
+        return $detail;
     }
 }

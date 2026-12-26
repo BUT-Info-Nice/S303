@@ -41,16 +41,23 @@
     table.appendChild(head);
     var body = document.createElement('tbody');
     var total = 0;
+    // Repli : la périodicité de la facture ne sert que si l'API n'en fournit pas
+    // (chaque ligne porte désormais la sienne : mensuelle ou annuelle).
     var periodicityNode = document.getElementById('invoice-type');
-    var periodicity = periodicityNode && periodicityNode.selectedOptions.length
+    var fallbackPeriodicity = periodicityNode && periodicityNode.selectedOptions.length
       ? periodicityNode.selectedOptions[0].textContent : 'Ponctuelle';
+    function linePeriodicity(item) {
+      if (item.periode === 'annuel') { return 'Annuelle (12 mois)'; }
+      if (item.periode === 'mensuel') { return 'Mensuelle'; }
+      return fallbackPeriodicity;
+    }
     Object.entries(cart || {}).forEach(function (entry) {
       var itemId = entry[0];
       var item = entry[1];
       var row = document.createElement('tr');
       var lineTotal = Number(item.qte || 0) * Number(item.prix_ht || 0);
       total += lineTotal;
-      [item.offre_id, String(item.qte), periodicity, money(lineTotal) + ' HT'].forEach(function (value) {
+      [item.offre_id, String(item.qte), linePeriodicity(item), money(lineTotal) + ' HT'].forEach(function (value) {
         var cell = document.createElement('td');
         cell.textContent = value;
         row.appendChild(cell);
@@ -120,6 +127,19 @@
           }
           appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
         }
+        if (credential.account && credential.password) {
+          // Cahier des charges §4.3 : le compte et l'espace d'hébergement sont
+          // fournis au client avec leur login et leur mot de passe initial.
+          appendLine(confirmationDetails, 'Compte d’hébergement (login)', credential.account);
+          if (credential.sftp_host) {
+            appendLine(confirmationDetails, 'Accès SFTP',
+              'sftp://' + credential.account + '@' + credential.sftp_host + (credential.sftp_path || ''));
+          }
+          if (credential.document_root) {
+            appendLine(confirmationDetails, 'Racine web publiée', credential.document_root);
+          }
+          appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
+        }
       });
     });
     if (payload.provisioning_pending) {
@@ -128,7 +148,7 @@
       appendLine(confirmationDetails, 'Provisionnement', 'Mode simulation : aucune boîte réelle n’a été créée sur le serveur.');
     } else if ((payload.services || []).some(function (service) {
       return (service.provisioning_credentials || []).some(function (credential) {
-        return Boolean(credential.address && credential.password);
+        return Boolean((credential.address || credential.account) && credential.password);
       });
     })) {
       appendLine(confirmationDetails, 'Sécurité', 'Ces mots de passe initiaux ne seront affichés qu’à cette confirmation. Copiez-les dans un gestionnaire de mots de passe.');

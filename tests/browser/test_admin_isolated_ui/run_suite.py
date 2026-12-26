@@ -17,7 +17,21 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--from', '--start-at', dest='start_at', metavar='ADMIN-NN')
     group.add_argument('--tests', '--only', nargs='+', metavar='ADMIN-NN')
+    parser.add_argument(
+        '--self-check',
+        action='store_true',
+        help="Ne lance aucun navigateur : vérifie seulement que les pages statiques de la console sont à jour.",
+    )
     args = parser.parse_args()
+    if args.self_check:
+        check = subprocess.run(
+            [sys.executable, str(BROWSER / 'generer_admin_statique.py'), '--check'], check=False
+        )
+        if check.returncode:
+            print(red('ÉCHEC self-check ADMIN — pages statiques périmées'), file=sys.stderr)
+            return 1
+        print('OK self-check ADMIN — console statique dérivée des vues PHP')
+        return 0
     def number(value: str) -> int:
         try: n = int(value.upper().removeprefix('ADMIN-'))
         except ValueError: n = 0

@@ -33,15 +33,26 @@ class PreseedTests(unittest.TestCase):
             self.assertIn("second ; third", path.read_text())
 
     def test_certificate_requires_current_expected_san_and_ca(self):
+        def result(stdout: str):
+            return type("Result", (), {"stdout": stdout})()
+
         with tempfile.TemporaryDirectory() as tmp:
             cert = Path(tmp) / "public.crt"
             cert.touch()
+            # SAN ne couvrant pas le nom attendu -> refus explicite.
             with patch("sae_vm.iso_builder.run") as command:
-                command.side_effect = [None, None,
-                                       type("Result", (), {"stdout": "DNS:dataminer.sae.fr"})(),
-                                       type("Result", (), {"stdout": "CA:TRUE"})()]
+                command.side_effect = [None, None, result("DNS:autre.example.fr"), result("CA:TRUE")]
                 with self.assertRaisesRegex(ValueError, "dataminer.sae.fr"):
                     _validate_certificate(settings(cert))
+            # SAN correct mais autorité non-CA -> refus explicite.
+            with patch("sae_vm.iso_builder.run") as command:
+                command.side_effect = [None, None, result("DNS:dataminer.sae.fr"), result("CA:FALSE")]
+                with self.assertRaisesRegex(ValueError, "CA:TRUE"):
+                    _validate_certificate(settings(cert))
+            # Certificat conforme : la validation ne lève pas.
+            with patch("sae_vm.iso_builder.run") as command:
+                command.side_effect = [None, None, result("DNS:dataminer.sae.fr"), result("CA:TRUE")]
+                _validate_certificate(settings(cert))
 
 
 if __name__ == "__main__":

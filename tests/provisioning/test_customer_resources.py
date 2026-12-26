@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 import tempfile
@@ -7,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from sae_provision import customer_resources
 from sae_provision.customer_resources import (
     LocalTenantProvisioner,
     ProvisionConfig,
@@ -23,9 +25,25 @@ class FakeRunner:
         self.calls.append((tuple(args), input))
         if args[:2] == ("getent", "passwd"):
             result = subprocess.CompletedProcess(args, 2, "", "")
+        elif args[0] == "stat":
+            # Répertoire de chroot simulé : root:root 0755.
+            result = subprocess.CompletedProcess(args, 0, "0:755\n", "")
         else:
             result = subprocess.CompletedProcess(args, 0, "", "")
         return result
+
+
+class PolicyNullTests(unittest.TestCase):
+    def test_null_and_absent_keys_fall_back_to_the_default(self):
+        for data in ({"mail_root": None}, {"mail_root": ""}, {}):
+            self.assertEqual(
+                customer_resources.policy_text(data, "mail_root", "/var/mail/sae"),
+                "/var/mail/sae")
+
+    def test_explicit_value_wins(self):
+        self.assertEqual(
+            customer_resources.policy_text({"mail_root": "/srv/mail"}, "mail_root", "/var/mail/sae"),
+            "/srv/mail")
 
 
 class CustomerResourceProvisioningTests(unittest.TestCase):
@@ -43,6 +61,7 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             zone_file=root / "bind" / "db.dataminer.sae.fr",
             server_ip="192.168.56.10",
             secret_root=root / "secrets",
+            ssh_config=root / "sshd_config",
         )
 
     def test_rejects_unknown_resource_and_malformed_ids(self):
@@ -68,6 +87,7 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
                 "@ IN NS ns.dataminer.sae.fr.\n",
                 encoding="utf-8",
             )
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
             runner = FakeRunner()
             with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
                 result = LocalTenantProvisioner(config, runner=runner).provision(self.request())
@@ -99,6 +119,165 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             sql_call = next(call for call in runner.calls if call[0][0] == "mariadb")
             self.assertIn("CREATE DATABASE IF NOT EXISTS `sae_c81_s7`", sql_call[1])
 
+    def test_stored_secret_is_reused_only_by_the_account_it_names(self):
+        # La base de test est partagée : un secret laissé par un canari interrompu
+        # ne doit jamais servir de mot de passe à un autre compte.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.secret_root.mkdir(parents=True, exist_ok=True)
+            secret_file = config.secret_root / "sae_c81_s7.json"
+            secret_file.write_text(json.dumps({"username": "saec99s9", "password": "autre-tenant"}),
+                                   encoding="utf-8")
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                with self.assertRaises(ProvisioningError) as caught:
+                    LocalTenantProvisioner(config, runner=runner).provision(self.request("database"))
+            self.assertIn("another account", str(caught.exception))
+            self.assertEqual(json.loads(secret_file.read_text(encoding="utf-8"))["username"], "saec99s9")
+            self.assertFalse([call for call in runner.calls if call[0][0] == "mariadb"])
+
+    def test_stored_secret_is_reused_for_the_same_account(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.secret_root.mkdir(parents=True, exist_ok=True)
+            secret_file = config.secret_root / "sae_c81_s7.json"
+            secret_file.write_text(json.dumps({"username": "saec81s7", "password": "mot-de-passe-conserve"}),
+                                   encoding="utf-8")
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner).provision(self.request("database"))
+            self.assertEqual(result["password"], "mot-de-passe-conserve")
+
+    def test_database_engine_selects_the_declinaison_provisioned(self):
+        # Les deux déclinaisons vendues (SGBD-MSQL, SGBD-PGSQL) sont réellement
+        # provisionnables : le moteur validé choisit le client SQL utilisé.
+        self.assertEqual(self.request("database").engine, "mysql")
+        self.assertEqual(self.request("database", engine="mysql").engine, "mysql")
+        self.assertEqual(self.request("database", engine="pgsql").engine, "pgsql")
+        with self.assertRaises(ProvisioningError):
+            self.request("database", engine="oracle")
+        # Le moteur n'a de sens que pour une ressource de type base.
+        with self.assertRaises(ProvisioningError):
+            self.request("hosting", engine="pgsql")
+
+    def test_postgres_database_creates_role_database_and_grants(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("database", engine="pgsql")
+                )
+            self.assertEqual(result["engine"], "pgsql")
+            self.assertEqual(result["database"], "sae_c81_s7")
+            self.assertEqual(result["username"], "saec81s7")
+            secret_file = config.secret_root / "sae_c81_s7.json"
+            self.assertEqual(secret_file.stat().st_mode & 0o777, 0o600)
+            stored = json.loads(secret_file.read_text(encoding="utf-8"))
+            self.assertEqual(stored["password"], result["password"])
+            psql_calls = [call for call in runner.calls if call[0][:1] == ("runuser",)]
+            self.assertGreaterEqual(len(psql_calls), 4)
+            self.assertTrue(all(call[0][:5] == ("runuser", "-u", "postgres", "--", "psql") for call in psql_calls))
+            role_sql = psql_calls[0][1] or ""
+            self.assertIn('CREATE ROLE "saec81s7" LOGIN PASSWORD', role_sql)
+            self.assertIn("ALTER ROLE", role_sql)
+            self.assertIn("pg_roles", role_sql)
+            catalog_checks = " ".join(
+                " ".join(call[0]) + " " + (call[1] or "") for call in psql_calls
+            )
+            self.assertIn("pg_database", catalog_checks)
+            self.assertIn("SELECT 1 FROM pg_database WHERE datname = 'sae_c81_s7'", catalog_checks)
+            create_sql = next(
+                (call[1] or "") for call in psql_calls
+                if (call[1] or "").startswith('CREATE DATABASE "sae_c81_s7"')
+            )
+            self.assertIn('OWNER "saec81s7"', create_sql)
+            self.assertIn("ENCODING 'UTF8'", create_sql)
+            grants = " ".join((call[1] or "") for call in psql_calls)
+            self.assertIn('GRANT ALL PRIVILEGES ON DATABASE "sae_c81_s7" TO "saec81s7"', grants)
+            self.assertIn('GRANT ALL ON SCHEMA public TO "saec81s7"', grants)
+            # Le schéma public est accordé en se connectant à la base cliente.
+            self.assertTrue(any(call[0][-1] == "sae_c81_s7" for call in psql_calls))
+            self.assertFalse(any("-U" in call[0] for call in psql_calls), "auth peer : pas de -U root")
+            # Aucun client MySQL n'est sollicité pour une base PostgreSQL.
+            self.assertFalse([call for call in runner.calls if call[0][0] in {"mariadb", "mysql"}])
+            self.assertTrue(all("shell" not in call[0] for call in runner.calls))
+
+    def test_postgres_identifiers_and_client_are_restricted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with self.assertRaises(ProvisioningError):
+                LocalTenantProvisioner(
+                    ProvisionConfig(
+                        web_root=root / "www" / "tenants",
+                        apache_sites=root / "apache" / "sites-available",
+                        local_zone="dataminer.sae.fr",
+                        zone_file=root / "bind" / "db.dataminer.sae.fr",
+                        server_ip="192.168.56.10",
+                        secret_root=root / "secrets",
+                        pgsql_cli="sqlite3",
+                    )
+                )
+            with self.assertRaises(ProvisioningError):
+                LocalTenantProvisioner(
+                    ProvisionConfig(
+                        web_root=root / "www" / "tenants",
+                        apache_sites=root / "apache" / "sites-available",
+                        local_zone="dataminer.sae.fr",
+                        zone_file=root / "bind" / "db.dataminer.sae.fr",
+                        server_ip="192.168.56.10",
+                        secret_root=root / "secrets",
+                        pgsql_runas="postgres;rm -rf /",
+                    )
+                )
+            self.assertTrue(
+                ProvisionConfig(
+                    web_root=root / "www" / "tenants",
+                    apache_sites=root / "apache" / "sites-available",
+                    local_zone="dataminer.sae.fr",
+                    zone_file=root / "bind" / "db.dataminer.sae.fr",
+                    server_ip="192.168.56.10",
+                    secret_root=root / "secrets",
+                ).pgsql_cli == "psql"
+            )
+
+    def test_mail_root_is_traversable_for_the_mailbox_owner(self):
+        # En 0750 root:root, le titulaire (uid non privilégié) ne peut pas atteindre
+        # sa propre boîte : la racine partagée doit rester traversable.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mail_root = root / "mail-sae"
+            config = dataclasses.replace(self.config(root), mail_root=mail_root)
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("mailbox", local_name="", mailbox_index=1)
+                )
+            commands = [call[0] for call in runner.calls]
+            self.assertIn(("chown", "root:root", str(mail_root)), commands)
+            self.assertIn(("chmod", "755", str(mail_root)), commands)
+            self.assertTrue(any(command[:3] == ("chown", "-R", "saec81s7m1:saec81s7m1")
+                                for command in commands))
+
+    def test_standard_mail_spool_is_never_remodelled(self):
+        # `/var/mail` appartient au système (2775 root:mail chez Debian) : si la
+        # politique y place les boîtes, le helper ne doit pas toucher son mode.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = dataclasses.replace(self.config(root), mail_root=Path("/var/mail"))
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0), \
+                 patch("sae_provision.customer_resources.Path.mkdir"):
+                LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("mailbox", local_name="", mailbox_index=1)
+                )
+            commands = [call[0] for call in runner.calls]
+            self.assertNotIn(("chown", "root:root", "/var/mail"), commands)
+            self.assertNotIn(("chmod", "755", "/var/mail"), commands)
+
     def test_mailbox_password_reset_dry_run_never_reaches_host(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -112,6 +291,25 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             self.assertIn(("chpasswd",), provisioner.commands)
             self.assertEqual(runner.calls, [])
             self.assertEqual(list(root.iterdir()), [])
+
+    def test_missing_system_command_is_refused_before_any_change(self):
+        class MissingAclRunner(FakeRunner):
+            def __call__(self, args, **kwargs):
+                if args[:2] == ["sh", "-c"] and args[-1] == "setfacl":
+                    self.calls.append((tuple(args), kwargs.get("input")))
+                    return subprocess.CompletedProcess(args, 1, "", "")
+                return super().__call__(args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            runner = MissingAclRunner()
+            provisioner = LocalTenantProvisioner(self.config(Path(temporary)), runner=runner)
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                with self.assertRaisesRegex(ProvisioningError, "unavailable before any change: setfacl"):
+                    provisioner.provision(self.request("hosting"))
+            executed = [call[0][0] for call in runner.calls]
+            self.assertNotIn("useradd", executed,
+                             "a missing system command must be detected before creating anything")
+            self.assertEqual(list(Path(temporary).iterdir()), [])
 
     def test_system_execution_requires_root_and_dry_run_never_invokes_host(self):
         with tempfile.TemporaryDirectory() as temporary:

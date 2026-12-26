@@ -22,9 +22,10 @@ class IntegrationTest extends TestCase
             $this->testPasswordVerify();
             $this->testIdorInvoice();
             $this->testCommandeReferenceUnique();
+            $this->testCatalogueSgbd();
         } else {
             echo "⚠️  Base de données non connectée — tests d'intégration DB désactivés.\n";
-            echo "   Lancez `mysql ... < config/database.sql` puis relancez les tests.\n\n";
+            echo "   Lancez `mysql ... < config/database.sql` (ou `psql -f config/database.pgsql.sql` avec DB_DRIVER=pgsql) puis relancez les tests.\n\n";
         }
 
         $this->testValidationController();
@@ -125,6 +126,33 @@ class IntegrationTest extends TestCase
     }
 
     // ---------------- Validation côté contrôleur ----------------
+
+    // ---------------- Catalogue SGBD (CDC §4.1) ----------------
+
+    private function testCatalogueSgbd(): void
+    {
+        $bases = (new Offre())->byType('base');
+        $byId = [];
+        foreach ($bases as $offre) {
+            $byId[(string) $offre['id']] = $offre;
+        }
+        // Lecture seule : on vérifie le catalogue réellement chargé, pas de données créées.
+        $this->assertArrayHasKey('sgbd-msql', $byId, 'catalogue en base : offre SGBD-MSQL absente (migration 2026-12-26-sgbd-offers). Relancez ./test_all.sh --init-db (ou --migrate sur une base déjà initialisée).');
+        $this->assertArrayHasKey('sgbd-pgsql', $byId, 'catalogue en base : offre SGBD-PGSQL absente (migration 2026-12-26-sgbd-offers). Relancez ./test_all.sh --init-db (ou --migrate sur une base déjà initialisée).');
+        $this->assertFalse(isset($byId['base']), 'catalogue en base : l’offre générique `base` doit avoir été supprimée (migration 2026-12-26-sgbd-offers). Relancez ./test_all.sh --init-db (ou --migrate sur une base déjà initialisée).');
+        foreach ($byId as $id => $offre) {
+            $this->assertTrue((int) $offre['bases'] >= 1, 'une base incluse pour ' . $id);
+            if (!Sgbd::isCatalogOffer($id)) {
+                // Les offres de base synthétiques (démonstration, ajout admin) ne
+                // portent pas le tarif du cahier des charges : seul le catalogue
+                // SGBD est comparé aux 10 €/mois.
+                continue;
+            }
+            $this->assertSame('10.00', number_format((float) $offre['prix_ht'], 2, '.', ''), 'prix HT de ' . $id);
+            $this->assertSame('mensuel', (string) $offre['periode'], 'période de ' . $id);
+            $this->assertSame(Sgbd::label(Sgbd::engineForOffer($id)), (string) $offre['nom'], 'libellé de ' . $id);
+        }
+    }
 
     private function testValidationController(): void
     {

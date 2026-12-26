@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,9 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run(label: str, script: Path, *args: str) -> int:
+def run(label: str, script: Path, *args: str, extra_env: dict[str, str] | None = None) -> int:
     print(f"\n=== {label} ===", flush=True)
-    result = subprocess.run([sys.executable, str(script), *args], cwd=ROOT, check=False)
+    env = {**os.environ, **(extra_env or {})}
+    result = subprocess.run([sys.executable, str(script), *args], cwd=ROOT, env=env, check=False)
     if result.returncode:
         print(f"FAILED: {label} (exit {result.returncode})", file=sys.stderr)
         return result.returncode
@@ -28,9 +30,13 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    # Avec --live, la politique peut déjà être activée en mode test pour le
+    # canari : l'étape sûre vérifie alors « enabled=True + sae_prov_test » au lieu
+    # de « enabled=False », et n'envoie aucune charge valide.
     status = run(
         "safe unit, dry-run, fail-closed, DNS and HTTP checks",
         ROOT / "projet/tests-manuels/test-provisioning-safe.py",
+        extra_env={"SAE_LAB_ALLOW_ENABLED_POLICY": "1"} if args.live else None,
     )
     if status:
         return status

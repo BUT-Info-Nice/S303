@@ -18,7 +18,19 @@ class InvoiceController extends Controller
         if (!$facture || $facture['client_id'] != $client['id']) {
             $this->error('Facture introuvable.', 404);
         }
-        $this->json(['invoice' => $facture]);
+        $modele = new Facture();
+        $this->json([
+            'invoice' => $facture,
+            'lignes' => array_map(static fn(array $ligne): array => [
+                'offre_id' => $ligne['offre_id'],
+                'description' => $ligne['description'],
+                'qte' => (int) $ligne['qte'],
+                'prix_unitaire_ht' => (float) $ligne['prix_unitaire_ht'],
+                'total_ht' => (float) $ligne['total_ht'],
+                'periode' => $ligne['periode'],
+                'duree_mois' => (int) $ligne['duree_mois'],
+            ], $modele->lignes($id)),
+        ]);
     }
 
     public function send(Request $request, array $params): void
@@ -35,10 +47,8 @@ class InvoiceController extends Controller
         }
         $pdfPath = (string) ($invoice['pdf_path'] ?? '');
         if ($pdfPath === '' || !is_file($pdfPath)) {
-            $pdfPath = (new FacturePdf())->generer($invoice, $client, [
-                ['description' => 'Facture ' . $invoice['numero'], 'qte' => 1,
-                 'prix_ht' => (float) $invoice['montant_ht'], 'total_ht' => (float) $invoice['montant_ht']],
-            ]);
+            $factureModel = new Facture();
+            $pdfPath = (new FacturePdf())->generer($invoice, $client, $factureModel->lignesPourPdf($invoice));
             (new Facture())->update($id, ['pdf_path' => $pdfPath]);
         }
         $event = (new FactureNotification())->record([

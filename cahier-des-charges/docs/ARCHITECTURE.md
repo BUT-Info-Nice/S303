@@ -148,7 +148,7 @@ Le guide opérationnel complet est disponible dans [`projet/TAILSCALE.md`](../..
 
 ## 7. Modèle de données réellement livré
 
-Le script `projet/back/config/database.sql` définit 12 tables dans l’état courant du dépôt (dont extensions admin, notifications et avoirs); les bases de recette déployées à des dates antérieures peuvent en avoir moins. Le schéma, clés, migrations, relations, limites transactionnelles et écarts sont détaillés dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md). Comparer la version de base au commit réellement déployé avant d’associer une recette au schéma courant.
+Le script `projet/back/config/database.sql` définit 13 tables dans l’état courant du dépôt (dont extensions admin, notifications, avoirs et détail de facture `facture_lignes`); les bases de recette déployées à des dates antérieures peuvent en avoir moins. Le schéma, clés, migrations, relations, limites transactionnelles et écarts sont détaillés dans [`BASE_DE_DONNEES.md`](./BASE_DE_DONNEES.md). Comparer la version de base au commit réellement déployé avant d’associer une recette au schéma courant.
 
 ```mermaid
 erDiagram
@@ -157,6 +157,7 @@ erDiagram
   CLIENTS ||--o{ SERVICES : "client_id"
   CLIENTS ||--o{ DOMAINES : "client_id"
   CLIENTS ||--o{ FACTURES : "client_id"
+  FACTURES ||--o{ FACTURE_LIGNES : "facture_id"
 ```
 
 | Table réelle | Contenu |
@@ -167,13 +168,14 @@ erDiagram
 | `services` | Services provisionnés et ressources JSON. |
 | `domaines` | Domaines, extension, état et échéance. |
 | `factures` | Numéro, dates, montants, état, chemin PDF et compteur de relances. |
+| `facture_lignes` | Détail facturé : service, quantité, prix unitaire, total, `periode` et `duree_mois` (domaine annuel / abonnement mensuel). |
 | `avoirs` | Avoirs liés aux factures. |
 | `client_notifications` | Notifications in-app (pas un transport e-mail). |
 | `admin_audit_log` | Journal des actions d’administration. |
 | `admin_campaign_controls` | Signalements/blocages locaux de campagnes (pas une passerelle mailing). |
 | `pages_recherche` | Entrées de l’index de recherche du site. |
 
-Le diagramme ne représente que les clés étrangères SQL déclarées. Les références aux offres et le lien `factures.commande_id` ne sont pas des FK. Les entités `ligne_facture`, `boite_mail`, `sgbd` et `backup` n’existent pas comme tables dans le schéma livré ; elles relèvent de fonctionnalités de la cible ou de l’infrastructure.
+Le diagramme ne représente que les clés étrangères SQL déclarées. Les références aux offres et le lien `factures.commande_id` ne sont pas des FK. Le détail de facture est porté par `facture_lignes` (nom au pluriel, avec `periode` et `duree_mois`) ; les entités `ligne_facture`, `boite_mail`, `sgbd` et `backup` n’existent pas comme tables dans le schéma livré et relèvent de fonctionnalités de la cible ou de l’infrastructure.
 
 ---
 

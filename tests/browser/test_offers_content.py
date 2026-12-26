@@ -22,16 +22,19 @@ except ImportError as error:  # pragma: no cover - depends on optional browser-t
 
 EXPECTED_OFFERS = {
     "hw-s": ("espace", "HW-S", 5, 10, 3, 0),
-    "m": ("espace", "M", 20, 100, 20, 1),
-    "xxl": ("espace", "XXL", 100, 1000, 200, 5),
+    "hw-l": ("espace", "HW-L", 10, 50, 10, 0),
+    "hw-x": ("espace", "HW-X", 20, 100, 30, 0),
+    "hw-xl": ("espace", "HW-XL", 50, 500, 100, 0),
+    "hw-xxl": ("espace", "HW-XXL", 100, 1000, 200, 0),
     "sd-s": ("serveur", "SD-S", 200, 0, 0, 0),
     "sd-l": ("serveur", "SD-L", 300, 0, 0, 0),
     "sd-x": ("serveur", "SD-X", 400, 0, 0, 0),
-    "base": ("base", "Base de données", 10, 0, 0, 1),
+    "sgbd-msql": ("base", "SGBD-MSQL", 10, 0, 0, 1),
+    "sgbd-pgsql": ("base", "SGBD-PGSQL", 10, 0, 0, 1),
     "domaine": ("domaine", "Nom de domaine", 10, 0, 0, 0),
     "mail-lot": ("mail", "Envoi mails par lots", 5, 0, 0, 0),
 }
-FEATURED_IDS = ("hw-s", "xxl", "sd-x")
+FEATURED_IDS = ("hw-s", "hw-xxl", "sd-x")
 EXPECTED_PERIODS = {offer_id: ("annuel" if offer_id == "domaine" else "mensuel") for offer_id in EXPECTED_OFFERS}
 
 
@@ -244,7 +247,7 @@ def main() -> int:
                     for feature in (str(raw.get("description") or ""),):
                         if feature and feature not in text:
                             errors.append(f"Carte {offer_id}: caractéristique {feature!r} absente.")
-                    if offer_id in {"hw-s", "xxl"}:
+                    if offer_id in {"hw-s", "hw-xxl"}:
                         required = [
                             f"{format_number(page, raw['espace_mo'])} Mo d'espace web",
                             f"{format_number(page, raw['courriels'])} adresses courriel",
@@ -320,7 +323,7 @@ def main() -> int:
                 else:
                     checks += 1
                     print("OK  mention tarifs HT et TVA 20 % en sus")
-                for service_id in ("base", "domaine"):
+                for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine"):
                     raw = by_id[service_id]
                     badge = page.locator(f"[data-offer-price='{service_id}']")
                     expected_badge = f"{format_number(page, raw['prix_ht'])} € HT/{period_suffix(service_id)}"
@@ -431,12 +434,18 @@ def main() -> int:
                 "courriels": spec[4],
                 "bases": spec[5],
                 "periode": EXPECTED_PERIODS[oid],
-                "featured": 1 if oid in {"xxl", "sd-l"} else 0,
+                "featured": 1 if oid in {"hw-xxl", "sd-l"} else 0,
                 "description": {
-                    "hw-s": "Espace web de base", "m": "Espace web intermédiaire",
-                    "xxl": "Espace web haute capacité", "sd-s": "Serveur dédié petit",
+                    "hw-s": "Espace web 10 Mo · 3 boîtes mail · 1 domaine",
+                    "hw-l": "Espace web 50 Mo · 10 boîtes mail · 1 domaine",
+                    "hw-x": "Espace web 100 Mo · 30 boîtes mail · 1 domaine",
+                    "hw-xl": "Espace web 500 Mo · 100 boîtes mail · 1 domaine",
+                    "hw-xxl": "Espace web 1000 Mo · 200 boîtes mail · 1 domaine",
+                    "sd-s": "Serveur dédié petit",
                     "sd-l": "Serveur dédié moyen", "sd-x": "Serveur dédié puissant",
-                    "base": "MySQL ou PostgreSQL", "domaine": ".fr / .com / .eu",
+                    "sgbd-msql": "Base de données MySQL — compte SGBD et accès phpMyAdmin",
+                    "sgbd-pgsql": "Base de données PostgreSQL — compte SGBD dédié",
+                    "domaine": ".fr / .com / .eu",
                     "mail-lot": "Par bloc de 1000",
                 }[oid],
             }
@@ -484,12 +493,12 @@ def main() -> int:
             print("OK  panne API — cartes et tableau affichent des erreurs explicites")
         else:
             errors.append("Panne API : message d’erreur du tableau absent.")
-        for service_id in ("base", "domaine"):
+        for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine"):
             if clean(outage_page.locator(f"[data-offer-price='{service_id}']").inner_text()) != "Indisponible":
                 errors.append(f"Panne API : prix du service {service_id} non signalé indisponible.")
         if all(
             clean(outage_page.locator(f"[data-offer-price='{service_id}']").inner_text()) == "Indisponible"
-            for service_id in ("base", "domaine")
+            for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine")
         ):
             checks += 1
 
@@ -512,7 +521,7 @@ def main() -> int:
             errors.append("Catalogue vide : message du tableau absent.")
         if all(
             clean(empty_page.locator(f"[data-offer-price='{service_id}']").inner_text()) == "Indisponible"
-            for service_id in ("base", "domaine")
+            for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine")
         ):
             checks += 1
         else:

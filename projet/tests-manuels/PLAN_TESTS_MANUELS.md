@@ -1,8 +1,8 @@
 # Plan de tests manuels — DataMining
 
 **Projet :** SAE S3.01 — Société de Data Mining  
-**Version du plan :** 1.3<br>
-**Mis à jour :** 2026-12-20
+**Version du plan :** 1.4<br>
+**Mis à jour :** 2026-12-26
 **Statut :** prêt à exécuter  
 **Suite associée :** [`MATRICE_EXECUTION.csv`](./MATRICE_EXECUTION.csv)
 
@@ -151,8 +151,10 @@ Gravités d’anomalie :
 | Domaine pris | `test-pris.fr`, à enregistrer en base avant le test |
 | Domaine invalide | `test.invalid` |
 | Offre HW-S | `hw-s`, 5,00 € HT/mois |
-| Offre M | `m`, 20,00 € HT/mois |
-| Offre XXL | `xxl`, 100,00 € HT/mois |
+| Offre HW-L | `hw-l`, 10,00 € HT/mois |
+| Offre HW-X | `hw-x`, 20,00 € HT/mois |
+| Offre HW-XL | `hw-xl`, 50,00 € HT/mois |
+| Offre HW-XXL | `hw-xxl`, 100,00 € HT/mois |
 | Serveur SD-S | `sd-s`, 200,00 € HT/mois |
 | Base de données | `base`, 10,00 € HT/mois |
 | Domaine | `domaine`, 10,00 € HT/an |
@@ -245,7 +247,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 
 | ID | Page et priorité | Étapes manuelles spécifiques | Résultat attendu |
 |---|---|---|---|
-| PAGE-01 | Accueil — P1 | Avec l’API nominale, relever les cartes (identifiants `hw-s`, `xxl`, `sd-x`), prix HT, périodes, caractéristiques et statistiques; suivre les deux CTA du hero et les CTA de chaque carte. Sur recette, répéter API en erreur et liste vide. Vérifier la carte de sauvegarde présentée comme information statique. | Les seules offres retournées sont celles attendues; aucune valeur manquante n’est inventée; CTA destination exacte et aucune commande créée. Erreur/vide remplacent proprement les cartes/statistiques. |
+| PAGE-01 | Accueil — P1 | Avec l’API nominale, relever les cartes (identifiants `hw-s`, `hw-xxl`, `sd-x`), prix HT, périodes, caractéristiques et statistiques; suivre les deux CTA du hero et les CTA de chaque carte. Sur recette, répéter API en erreur et liste vide. Vérifier la carte de sauvegarde présentée comme information statique. | Les seules offres retournées sont celles attendues; aucune valeur manquante n’est inventée; CTA destination exacte et aucune commande créée. Erreur/vide remplacent proprement les cartes/statistiques. |
 | PAGE-02 | Offres / Tarification — P1 | Vérifier cartes mises en avant, tableau et catégories; comparer chaque cellule au JSON `GET /api/offers`; vérifier unités HT/mois ou HT/an, mention TVA, liens Choisir/CTA; tester offres manquantes/inactives et API indisponible sur recette. | Le tableau représente les offres admissibles sans doublon/valeur `undefined`; tarifs et périodicités concordent avec l’API; CTA aboutit à la destination prévue sans panier/commande cachés. |
 | PAGE-03 | Serveurs dédiés — P1 | Comparer la grille à `GET /api/offers` filtré `type=serveur`; vérifier ressources nulles affichées « Non renseigné »; ouvrir Configurer pour chaque offre, vérifier le nom dans la modale; essayer Annuler, clic sur le fond, Échap, puis Continuer. Tester liste vide et erreur API sur recette. | Aucune offre non serveur; nom et ressources correspondent à l’API; les trois fermetures ferment sans navigation; Continuer mène à Connexion; aucune configuration n’est enregistrée/transmise. Erreur/vide lisible. |
 | PAGE-04 | Domaines & mail — P1 | Comparer le prix/période de domaine à l’API; soumettre champ vide, espaces, domaine valide libre, domaine déjà présent, extension invalide, caractères spéciaux et charge de test (`<script>`, SQL inerte) sur recette; observer bouton pendant la requête; simuler API en erreur et tarif absent. | Message distinct pour entrée vide, disponible, pris, invalide et erreur; bouton désactivé pendant l’appel puis réactivé; texte d’entrée rendu comme texte, jamais exécuté; le résultat local ne prétend pas vérifier un registre externe ni réserver un domaine. |
@@ -274,6 +276,71 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | CAT-10 | P1 | Indisponibilité de l’API | Couper l’API puis recharger l’accueil, Tarifs et Serveurs. | Une erreur explicite s’affiche ; aucune carte, prix ou caractéristique de fallback n’est inventé. |
 | CAT-11 | P1 | Cohérence des serveurs | Comparer SD-S, SD-L et SD-X à `GET /api/offers`. | Les prix sont identiques à l’API ; une caractéristique absente est affichée « Non renseigné », jamais remplacée par une valeur inventée. |
 | CAT-12 | P1 | Cohérence globale du catalogue | Comparer API, pages, README, DOC et cahier des charges. | Les références, prix, périodicités et caractéristiques ne se contredisent pas. |
+
+### 7.3.1 SGBD vendus au service — SGBD
+
+**Préconditions :** base migrée (`projet/back/config/migrations/2026-12-26-sgbd-offers.sql`) contenant
+`sgbd-msql` et `sgbd-pgsql`, API disponible, compte de recette. Le cahier des charges vend une base **par
+service SGBD souscrit** (§2, §3.1, §4.3), avec deux déclinaisons distinctes à 10 €/mois (§4.1) et une
+supervision administrative des bases clients (§5).
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| SGBD-01 | P1 | Deux déclinaisons au catalogue | Ouvrir la page Offres et appeler `GET /api/offers` ; comparer les offres de `type = base`. | `SGBD-MSQL` (MySQL) et `SGBD-PGSQL` (PostgreSQL) sont deux offres actives distinctes, 10 €/mois, une base incluse ; aucune offre générique `base` ne subsiste et les deux prix sont affichés sur la page Offres. |
+| SGBD-02 | P1 | Une unité de chaque déclinaison | Depuis `/espace-client/commande`, ajouter `SGBD-MSQL` puis `SGBD-PGSQL`, demander le devis, puis commander. | Deux services `type = base` sont créés avec des moteurs `mysql` et `pgsql`, deux noms de base `sae_c<client>_s<service>` distincts ; la facture vaut 20,00 € HT avec deux lignes de détail. |
+| SGBD-03 | P1 | Deux unités du même SGBD | Ajouter deux fois `SGBD-MSQL` au panier puis commander. | Deux services MySQL et **deux bases distinctes** pour le même client (une base par service, pas une base par client) ; facture 20,00 € HT. |
+| SGBD-04 | P1 | Supervision admin par moteur | Après une commande `SGBD-MSQL` + `SGBD-PGSQL`, appeler `GET /api/admin/databases` avec le jeton d’administration. | Chaque service expose son moteur et son nom de base logique, tous deux `provisionnable: true` ; `sgbd_provisioning` vaut `{mysql: true, pgsql: true}` ; `physical_client_databases_supported` reste `false` (en mode simulation, aucune base physique n'est créée). |
+
+| SGBD-05 | P2 | Migration d’une base existante | Sur un schéma « legacy » contenant encore l’offre `base` et un service, une ligne de commande et une ligne de facture qui la référencent, appliquer `projet/back/config/migrations/2026-12-26-sgbd-offers.sql`, puis l’appliquer une seconde fois. | Les deux déclinaisons SGBD existent, l’offre `base` a disparu, les trois enregistrements historiques pointent vers `sgbd-msql` ; la seconde application ne produit aucune erreur ni doublon (migration idempotente). |
+
+**Exécution automatisée :** `python3 tests/browser/run_sgbd_suite.py --admin-via-sudo` (ou cas par cas
+`python3 tests/browser/test_sgbd01.py --admin-via-sudo`). Chaque cas crée une base MySQL jetable à partir de
+`config/database.sql`, lance son API PHP locale, puis supprime la base et le compte temporaires.
+**Provisionnement physique des deux moteurs :** en mode `SAE_PROVISIONING_MODE=system`, le plan envoyé au helper
+`sae_provision` porte `engine: "mysql"` ou `engine: "pgsql"` selon l'offre commandée. Le helper crée la base et le
+compte avec `mariadb`/`mysql` d'un côté, `psql` (exécuté sous le compte système `postgres`, auth peer) de l'autre,
+puis accorde les droits (`GRANT ALL PRIVILEGES ON DATABASE` et `GRANT ALL ON SCHEMA public`). La preuve système se
+produit sur une machine de labo avec :
+`sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config` (les deux moteurs, idempotence rejouée, nettoyage
+automatique ; `--engine pgsql` ou `--engine mysql` pour un seul moteur, `--garder` pour inspecter ensuite).
+En mode simulation (défaut), aucune base physique n'est créée : `physical_client_databases_supported` reste `false`.
+
+### 7.3.2 Hébergement : compte, mot de passe et accès SFTP — HOST
+
+**Préconditions :** machine de labo jetable (snapshot à restaurer), helper installé
+(`sudo sae_provision.install_server`), `SAE_PROVISIONING_MODE=system`,
+`SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1`, zone DNS locale et `sshd_config` présents.
+Le cahier des charges impose, à la commande payée, « un compte et un espace d'hébergement
+(login / mot de passe fourni au client) » (§4.3) et l'accès aux données par SSH/SFTP (§3.3).
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| HOST-01 | P0 | Compte d'hébergement avec mot de passe initial et accès SFTP | Sur la VM jetable : `sudo -E python3 projet/tests-manuels/test-provisioning-live.py` (identité de labo par défaut `192.168.56.10` / `dataminer.sae.fr`, réglable par `SAE_LAB_IP`/`SAE_LAB_ZONE` — l'adresse doit être portée par une interface locale — et `SAE_LAB_ALLOW_NAT_FREE=1` hors VirtualBox) (ou commander un espace `HW-S` puis lire la confirmation de commande). | Le helper crée `saec<client>s<service>` avec un mot de passe aléatoire transmis **une seule fois** (`provisioning_credentials`), sans shell interactif (`/usr/sbin/nologin`), avec répertoire publié `<web_root>/<compte>/public` (propriétaire `<compte>:www-data`, `chmod 2750` + ACL `www-data` — `stat %a` affiche alors le mask de l'ACL, `2770`) et chroot `root:root 0755`, quota de l'offre, vhost Apache, enregistrement DNS et bloc `Match User` `internal-sftp -d /public` validé par `sshd -t`. `passwd -S` renvoie `P`, une connexion SFTP liste `/public`, et le mot de passe n'apparaît ni dans `services.ressource`, ni dans un fichier du serveur, ni sur une ligne de commande. |
+
+**Exécution automatisée (sans hôte) :** `python3 -m unittest tests.provisioning.test_hosting_credentials`
+(14 tests : création, secret non exposé, idempotence, deux clients, compte hérité sans mot de passe, dry-run, refus fail-closed et restauration d’un sshd_config refusé) ;
+`php projet/back/tests/run.php` inclut `HostingCredentialsTest` (projection des identifiants
+vers le client et retrait de tout secret avant persistance) ; `./test_all.sh` exécute les
+deux suites. La preuve système est le canari labo ci-dessus, collée dans
+`MATRICE_EXECUTION.csv` (cas HOST-01).
+
+**Diagnostic en une passe.** `sudo bash projet/tests-manuels/test-vbox-safe.sh` (lecture seule, aucune
+ressource créée) imprime les faits — adresses, routes, états des services, écoutes, politique — puis
+chaque contrôle avec sa valeur attendue, les préconditions du canari en `INFO`, et la liste des échecs ;
+il ne s'arrête plus au premier. **Page d'épreuve.** Servie sur `labo.dataminer.sae.fr` (variable `SAE_LAB_MARKER_HOST`) par un vhost
+`<VirtualHost *:80>` : un vhost lié à l'adresse (`<VirtualHost 192.168.56.10:80>`) masquerait les vhosts
+clients créés par le provisioning sur la même IP. **Profil de labo.** `SAE_LAB_MODE=disposable` (défaut) exige l'hôte jetable confiné ; `SAE_LAB_MODE=shared`
+avec `SAE_LAB_SHARED_ACK=YES` conserve toutes les gardes de provisioning, l'adresse de labo, la réponse DNS
+et la page d'épreuve, et se contente de **rapporter** les écarts d'environnement préexistants (services
+activés au boot, écoutes hors boucle locale/labo). **Identité de labo.** Le helper en mode test n'exige plus l'adresse figée `192.168.56.50` : il accepte
+toute adresse **non publique** (privée, partagée `100.64.0.0/10` ou bouclage) portée par la politique root,
+et refuse une adresse publique. `test-vbox-safe.sh` cherche l'interface qui porte réellement l'adresse
+(`SAE_LAB_IP`, `SAE_LAB_IF` pour forcer un nom de carte, `SAE_LAB_ALLOW_NAT_FREE=1` pour un labo sans NAT
+VirtualBox). Le canari, lui, suit la politique root (`server_ip`, `local_zone`) : les variables
+`SAE_LAB_IP`/`SAE_LAB_ZONE` ne peuvent que compléter une politique incomplète ou la confirmer, jamais la
+contredire. Sur `sae-server` (Headscale `100.64.0.4`), `test-vbox-safe.sh` valide donc l'adresse mais
+échouera sur les contrôles propres au montage VirtualBox (route NAT) si `SAE_LAB_ALLOW_NAT_FREE` n'est pas
+positionné ; lancer alors `sudo -E SAE_LAB_ALLOW_NAT_FREE=1 python3 projet/tests-manuels/test-provisioning-all.py --live`.
 
 ### 7.4 Noms de domaine — DOM
 
@@ -353,7 +420,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ORD-04 | P0 | Quantités et totaux | Mettre deux fois `hw-s` au panier puis commander. | Total HT 10,00 € et TTC 12,00 € ; deux unités sont provisionnées ou la règle est explicitement documentée. |
 | ORD-05 | P0 | Provisionnement espace web | Commander `hw-s`. | Un service actif contient 10 Mo, 3 courriels et les ressources attendues. |
 | ORD-06 | P0 | Provisionnement serveur | Commander `sd-s`. | Le service contient CPU, RAM, stockage et accès root conformes à l’offre. |
-| ORD-07 | P0 | Provisionnement base de données | Commander `base`. | Un service de base actif est créé avec un identifiant unique. |
+| ORD-07 | P0 | Provisionnement base de données | Commander `base`. | Un service de base actif est créé avec un identifiant unique (`nom_base` = `sae_c<client>_s<service>`, aligné sur la base créée par le provisionneur local) ; le cas exécute en plus les contrôles SQL du dépôt (`projet/back/tests/sql/test_conformite.sql`) sur son schéma jetable, SQL-01 (nom de la base de recette) étant ignoré et signalé. |
 | ORD-08 | P0 | Provisionnement domaine | Commander `domaine` avec une extension. | Le service et l’enregistrement de domaine sont créés avec renouvellement annuel. |
 | ORD-09 | P1 | Provisionnement mailing | Commander `mail-lot` avec un lot. | Le service de mailing contient le lot demandé. |
 | ORD-10 | P0 | Commande multi-services | Ajouter espace, base, domaine et serveur, puis commander. | Tous les services sont créés sans intervention manuelle. |
@@ -372,6 +439,11 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ORD-23 | P1 | Génération d’un devis | Préparer un panier et demander un devis. | Un devis récapitulatif est généré avant la commande ; sinon `Non livré`. |
 | ORD-24 | P1 | Écran de confirmation | Terminer une commande depuis l’interface. | Un récapitulatif affiche référence, montants, services et facture ; sinon `Non livré`. |
 | ORD-25 | P0 | Visibilité des services | Après commande, ouvrir l’espace client. | Les nouveaux services apparaissent avec le bon statut. |
+| ORD-26 | P0 | Première commande complète (interface) | Depuis `/espace-client/commande`, choisir la périodicité, ajouter au panier un espace web (selon taille), le SGBD et le/les nom(s) de domaine, demander le devis, puis commander. | La première commande facture un mois d’hébergement, un mois de boîtes mail et la réservation annuelle du/des domaines : montants HT/TVA/TTC conformes au catalogue, domaine au prix annuel non proratisé, échéances +1 mois (mensuel) et +1 an (domaine), facture payée, PDF généré et tableau de bord à jour. |
+
+**ORD-26 — parcours navigateur automatisé (base jetable).** Ce cas est joué par un vrai navigateur Chromium sur l’application PHP servie localement (front controller + assets du front), avec un schéma MySQL et un compte SQL jetables `dm_first_*` supprimés en `finally`. Il crée deux clients isolés (petite puis grande taille d’hébergement) pour prouver que le montant dépend de l’espace, du SGBD et de la taille. Prérequis : PHP CLI, client `mysql`, et un environnement virtuel Python (`python3 -m venv .venv-playwright`, puis `.venv-playwright/bin/pip install -e '.[browser-test]'` et `.venv-playwright/bin/python -m playwright install chromium`). Options utiles : `--headed` et `--slow-mo MS` pour une démonstration visible, `--video [DOSSIER]` pour enregistrer le parcours en WebM sans écran (défaut `projet/tests-manuels/captures-video`, ignoré par Git), `--invoice-type` pour la périodicité de facture, `--self-check` pour le contrôle statique sans PHP/MySQL/navigateur, `--keep-db` pour conserver le schéma jetable en cas de diagnostic. `--headed` exige un serveur graphique : sans `DISPLAY`/`WAYLAND_DISPLAY`, le test se relance automatiquement, avec les mêmes arguments, sous `xvfb-run -a` (paquet `xvfb`) ; si `xvfb-run` est absent il sort en code 2 « BLOQUÉ » sans créer de ressource, et il suffit alors d’installer `xvfb` ou de retirer `--headed` (headless par défaut). `--strict` reste accepté pour les commandes déjà enregistrées mais n'a plus d'effet : la périodicité par ligne et la facture détaillée sont vérifiées sans condition. Codes de sortie : 0 succès, 1 échec, 2 prérequis bloqués.
+
+Depuis le 26/12/2026, les deux écarts constatés à la première exécution sont bloquants et donc corrigés dans le code : chaque ligne du panier affiche la périodicité de son offre (`CartController` renvoie `periode` et `duree_mois`, le domaine annuel s'affiche donc « Annuelle (12 mois) » et non « Mensuelle »), et la facture est détaillée en base dans `facture_lignes` — une ligne par service, avec `periode` et `duree_mois` (12 mois pour un domaine, 1 mois pour un abonnement) — reprise à l'identique par le PDF. Le test vérifie en base, pour la facture de la commande courante : la présence du détail, une entrée par service et par période, la durée, la somme des lignes égale au HT facturé, et l'existence d'un PDF valide. Une base antérieure doit appliquer `projet/back/config/migrations/2026-12-26-facture-lignes.sql`.
 
 ### 7.8 Espace client et tableau de bord — CLI
 
@@ -445,6 +517,14 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ADMIN-15 | P1 | Supervision des bases | Consulter les bases clients et leur état. | Les informations affichées correspondent aux bases réelles. |
 | ADMIN-16 | P2 | Traçabilité des actions | Effectuer une action administrative sensible. | Un journal horodaté identifie l’action et son auteur. |
 
+**Exécution automatisée :** `python3 tests/browser/run_admin_suite.py` (tous les cas), `--from ADMIN-07`, `--tests ADMIN-12
+ADMIN-15`, ou `--self-check` (contrôle documentaire sans navigateur). La suite sert la console depuis un serveur statique
+local, avec l’API entièrement simulée : elle charge `projet/front/admin/index.html` et `factures.html`, deux copies HTML
+**générées** depuis les vues PHP (`admin.php`, `admin-factures.php`) par `python3 tests/browser/generer_admin_statique.py`.
+Ce générateur vérifie aussi que chaque identifiant DOM utilisé par `admin.js`/`factures.js` existe dans la page ; le
+contrôle est rejoué par `./test_all.sh`. Conséquence : un scénario ADMIN validé ici démontre le comportement de
+l’interface et des appels d’API, pas la persistance réelle (les réponses sont des fixtures).
+
 ### 7.11 Messagerie, quotas et sauvegardes — MAIL/BACKUP
 
 **Préconditions :** recette Docker isolée pour les tests locaux; `sae-client` et `sae-server` séparées pour le contrôle réseau. Aucun email externe ni compte permanent ne doit être utilisé. Les tests Docker n’attestent pas le fonctionnement du daemon de l’hôte.
@@ -512,13 +592,66 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | REG-17 | ⚪ Non exécuté | Nettoyage contrôlé des données isolées | Après REG-01, supprimer les fichiers PDF du parcours et le client de campagne dans le schéma jetable; vérifier les tables métier et un client sentinelle hors campagne. | Aucune donnée liée à la campagne ne reste; la sentinelle demeure inchangée; le schéma et l’utilisateur SQL jetables sont supprimés en `finally`. |
 | REG-18 | ⚪ Non exécuté | Migration sur schéma legacy non vide | Créer un schéma isolé à partir du DDL livré en retirant les champs/tables ajoutés par les migrations; ajouter un client, une commande et une facture sentinelles; appliquer les migrations dans l’ordre puis comparer les données. | Migrations terminent; les données préexistantes restent identiques; `rappel_count` est initialisé à 0 et les tables nouvelles attendues existent; schéma jetable supprimé ensuite. |
 
-#### Commandes d’exécution REG
+#### Installation de l’environnement de test (Debian, PEP 668)
 
-Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
+Prérequis système, à faire une fois par machine de recette (Debian/Ubuntu). `php-cli` fournit
+le serveur `php -S` utilisé par les tests navigateur, `php-mysql` l’extension PDO MySQL, et
+`mariadb-client` le client `mysql` qui crée/supprime les schémas jetables. `xvfb` n’est utile
+que pour une démonstration `--headed` : sans écran, le test se relance de lui-même sous
+`xvfb-run -a`, donc sans `xvfb` ces options sortent en « BLOQUÉ » (code 2) :
 
 ```bash
-python -m pip install -e '.[browser-test]'  # une fois par environnement
-python tests/browser/run_reg_suite.py --admin-via-sudo
+sudo apt update
+sudo apt install -y php-cli php-mysql mariadb-client python3 python3-venv python3-pip git rsync xvfb
+
+# Vérifications immédiates
+php -v && php -m | grep -i pdo_mysql && mysql --version
+sudo mysql -e "SELECT VERSION();"        # doit répondre sans mot de passe (utilisé par --admin-via-sudo)
+```
+
+Environnement Python isolé : Debian refuse `pip` hors venv (PEP 668), donc jamais de
+`sudo pip` ni de `--break-system-packages`. `python3 -m venv` échoue si `python3-venv`
+n’est pas installé (paquet ci-dessus) :
+
+```bash
+cd ~/S303
+python3 -m venv .venv-playwright
+.venv-playwright/bin/pip install --upgrade pip
+.venv-playwright/bin/pip install -e '.[browser-test]'
+```
+
+Navigateur Chromium de Playwright : l’installation des binaires se fait **sans** `sudo`
+(dossier `~/.cache/ms-playwright`), seule l’installation des bibliothèques système
+demande les droits root :
+
+```bash
+.venv-playwright/bin/python -m playwright install chromium
+sudo .venv-playwright/bin/python -m playwright install-deps chromium
+.venv-playwright/bin/python -m playwright --version
+python tests/browser/test_first_order_billing.py --self-check   # contrôle statique sans PHP/MySQL/navigateur
+```
+
+Mise à jour du code et, pour une base déjà déployée, du détail de facture :
+
+```bash
+git fetch origin && git switch arena/b1f02202-s303 && git pull --ff-only
+sudo mysql datamining < projet/back/config/migrations/2026-12-26-facture-lignes.sql
+```
+
+Les schémas de test (`dm_first_*`, `dm_reg_*`, `dm_cart_*`…) sont créés puis supprimés par
+les runners ; l’environnement de test n’a besoin d’aucune base préchargée. Les options
+`--admin NOM` remplacent `--admin-via-sudo` quand `sudo mysql` n’est pas disponible.
+
+#### Commandes d’exécution REG
+
+Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 et ORD-26 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande. L’environnement (venv, Chromium, paquets Debian) est décrit dans « Installation de l’environnement de test » ci-dessus :
+
+```bash
+# Campagne automatisée (adapter --admin NOM si sudo mysql n'est pas disponible)
+.venv-playwright/bin/python tests/browser/run_reg_suite.py --admin-via-sudo
+
+# Même campagne en navigateur visible (démonstration) :
+.venv-playwright/bin/python tests/browser/run_reg_suite.py --admin-via-sudo --headed --slow-mo 300
 ```
 
 Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--admin NOM_UTILISATEUR` à la place; le mot de passe est demandé de manière masquée. Les bases temporaires sont créées par les runners isolés. Ne jamais exécuter sur la base de production.
@@ -526,8 +659,8 @@ Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--ad
 Pour exécuter les composants individuellement ou diagnostiquer un cas, utiliser :
 
 ```bash
-# Dépendances Python des tests navigateur (une fois par environnement)
-python -m pip install -e '.[browser-test]'
+# Environnement déjà décrit plus haut ; pour abréger les commandes :
+source .venv-playwright/bin/activate   # ensuite « python » pointe sur le venv
 
 # Contrats API et contrôles backend (PHP requis)
 php projet/back/tests/run-api.php
@@ -535,11 +668,45 @@ php projet/back/tests/run-api.php
 # AUTH isolés; --admin-via-sudo utilise sudo mysql et crée des schémas jetables
 python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06
 
+# cas AUTH navigateur : cibler une instance qui répond (--base ou SAE_BASE_URL)
+# routes actuelles /espace-client et /inscription; sans instance joignable, BLOQUÉ AUTH (code 2)
+python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-17 --base http://127.0.0.1:8080
+
 # Scénarios CART isolés (les tests peuvent créer/supprimer leurs propres fixtures)
 python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11
 
 # Scénarios de commande isolés
 python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
+
+# Un cas ORD isolé (ORD-01 à ORD-25) : chaque cas a son lanceur de premier niveau,
+# options --admin/--admin-via-sudo transmises au harnais partagé
+python tests/browser/test_ord07.py --admin-via-sudo      # provisionnement base + contrôles SQL
+
+# ORD-26 : première commande (un mois d'hébergement + boîtes mail + domaine annuel)
+# parcours Playwright complet sur base jetable; --self-check ne demande ni PHP ni MySQL
+python tests/browser/test_first_order_billing.py --admin-via-sudo
+python tests/browser/test_first_order_billing.py --self-check
+# sans activation du venv (Debian PEP 668) :
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo
+
+# démonstration visible : sans écran, relance automatique sous xvfb-run (paquet xvfb)
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py \
+    --admin-via-sudo --headed --slow-mo 300
+
+# démonstration enregistrée : vidéo WebM du parcours, sans écran ni xvfb
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py \
+    --admin-via-sudo --video --slow-mo 300
+
+# option historique sans effet : facture détaillée + périodicité par ligne sont
+# déjà bloquantes (la commande reste valable, code de sortie identique)
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo --strict
+
+# Contrôles SQL du dépôt (lecture seule) : 36 contrôles, nombre attendu déduit du fichier
+# sur la base de recette `datamining`
+DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='secret-de-test' projet/back/tests/sql/run.sh
+# sur un schéma jetable, autorisation explicite et SQL-01 (nom de base) ignoré
+DB_NAME=dm_verif ALLOW_NON_DATAMINING_TEST_DB=1 DB_USER=utilisateur DB_PASS='…' \
+    projet/back/tests/sql/run.sh
 
 # FACT ciblés, dont contrôle PDF/autorisation selon le scénario
 python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
@@ -561,8 +728,8 @@ sudo /usr/local/sbin/sae-backup.sh
 
 | Cas REG | Commande / mode d’exécution |
 |---|---|
-| REG-01, REG-17 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-01 REG-17`. Lance le vrai front Playwright, proxy /api vers le PHP local, puis vérifie la commande, le service, la facture et le PDF dans la même base jetable; contrôle ensuite le nettoyage et la préservation d’une ligne sentinelle. |
-| REG-02, REG-08, REG-09, REG-10, REG-15, REG-16 | `python tests/browser/test_reg_checkout_ui.py --tests REG-02 REG-08 REG-09 REG-10 REG-15 REG-16` + `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-01`. |
+| REG-01, REG-17 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-01 REG-17`. Lance le vrai front Playwright : le proxy sert les assets statiques du front et transmet au serveur PHP local aussi bien les pages (rendues par `PageController`, aucun HTML statique) que `/api`; vérifie ensuite la commande, le service, la facture et le PDF dans la même base jetable, puis le nettoyage et la préservation d’une ligne sentinelle. |
+| REG-02, REG-08, REG-09, REG-10, REG-15, REG-16 | `python tests/browser/test_reg_checkout_ui.py --tests REG-02 REG-08 REG-09 REG-10 REG-15 REG-16` + `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-01`. La première commande exige **PHP CLI** (la page de commande est rendue côté serveur par `back/app/Views/pages/checkout.php`, elle n'existe pas en HTML statique sous `projet/front`) et ne crée aucune base : toutes les réponses `/api/**` sont des fixtures interceptées par Playwright. Sans PHP, la suite sort en code 2 « BLOQUÉ » plutôt que d'attendre un sélecteur absent. Les actions du panier sont contrôlées en taille (42 px) et en rayon (10 px) ; leur `display` est accepté en `flex` ou `inline-flex`, car `#add-offer` est un élément de `.form-inline` (conteneur flex) et un élément flex est blockifié par le navigateur. |
 | REG-03 | `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-01` (suite AUTH complète). |
 | REG-04, REG-06 | `php projet/back/tests/run-api.php` puis `python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06`; contrôles commande sans CSRF : `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-17`. |
 | REG-05, REG-14 | `python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11`, `python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16`, puis `python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09`. Fournir les deux comptes/fixtures A et B selon les prérequis du test. |
@@ -573,7 +740,7 @@ sudo /usr/local/sbin/sae-backup.sh
 | REG-17 | Inclus avec REG-01 dans `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17`; la base et le compte test sont jetables, un client sentinelle vérifie la préservation des données hors campagne. |
 | REG-18 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`; crée un schéma isolé legacy non vide, applique les migrations du dépôt et vérifie tables, colonnes et données préexistantes. Aucune VM ni base partagée n’est touchée. |
 
-**Lecture des commandes :** les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
+**Lecture des commandes :** les cas AUTH navigateur ciblent `SAE_BASE_URL` (défaut `http://dataminer.sae.fr`) via les routes actuelles `/espace-client`, `/espace-client/tableau-de-bord` et `/inscription`; si l’hôte ne répond pas (DNS, service arrêté, vhost absent), `run_auth_suite.py` sort en orange « BLOQUÉ AUTH » (code 2) sans traceback et la campagne marque l’étape AUTH comme bloquée. Utiliser `--base URL` (suite AUTH ou `run_reg_suite.py --base URL`) ou `SAE_BASE_URL=…` vers une instance qui sert la branche courante; les cas AUTH-01/08/10/15/16/20 exigent en plus un compte de recette présent dans la base ciblée (`SAE_TEST_EMAIL`, `SAE_TEST_PASSWORD`). Depuis le 26/12/2026, la suite AUTH partage un seul Chromium entre tous les cas navigateur (l’agrégateur le lance avec `--remote-debugging-port` et chaque cas s’y connecte par `AUTH_CDP_URL`, en gardant un contexte isolé par cas) ; `--no-shared-browser` rétablit un lancement par cas pour comparer les durées. AUTH-13/14 n’ouvrent plus de navigateur (requête HTTP directe avec cookie de CSRF), et AUTH-03/04 comparent désormais le message réellement affiché par `login.js` sur un 401 — « Identifiants invalides ou accès désactivé. Si votre accès a été suspendu par la modération, contactez le support. » — puis vérifient dans le bilan que les deux messages sont identiques (anti-énumération). `--headed` (et `--slow-mo MS`) est reconnu par `run_reg_suite.py` et par les composants navigateur qui l'exposent (`test_first_order_billing.py`, `test_reg_lifecycle.py`, `test_reg_checkout_ui.py`); sans `DISPLAY`/`WAYLAND_DISPLAY`, le test se relance automatiquement sous `xvfb-run -a` (paquet `xvfb`) et, si `xvfb-run` manque, sort en orange « BLOQUÉ » (code 2) sans créer de ressource. La campagne applique l'option à REG UI checkout, ORD-26 et REG-01/17/18; les suites AUTH/CART/ORD/FACT restent headless. Les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
 
 ### 7.14 Tests API automatisés — API
 
@@ -617,8 +784,11 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 | Exigence / source | Tests principaux |
 |---|---|
 | Catalogue et tarifs HT — CDC 4.1 | CAT-01 à CAT-12 |
+| Bases de données vendues par service souscrit, deux déclinaisons MySQL/PostgreSQL — CDC 2/3.1/4.1/4.3/5 | SGBD-01 à SGBD-05 (complété par ORD-07 et la suite `tests/provisioning`) |
+| Compte et espace d'hébergement avec login / mot de passe fourni au client, accès SFTP — CDC 3.1/3.3/4.3 | HOST-01 (complété par `tests.provisioning.test_hosting_credentials` et `HostingCredentialsTest`) |
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
-| Devis et commande — CDC 4.2 | ORD-01 à ORD-25 |
+| Devis et commande — CDC 4.2 | ORD-01 à ORD-26 |
+| Première commande : un mois d’hébergement et de boîtes mail + réservation annuelle du/des domaines — CDC 4.2 | ORD-26 (complété par ORD-03, ORD-05, ORD-08 et ORD-22) |
 | Paiement simulé — CDC 3.2 | ORD-01, ORD-02, ORD-19 |
 | Provisionnement automatique — CDC 4.3 | ORD-05 à ORD-10 |
 | Factures PDF — CDC 4.4 | FACT-01 à FACT-12 |

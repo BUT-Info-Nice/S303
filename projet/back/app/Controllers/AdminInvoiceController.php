@@ -38,10 +38,8 @@ class AdminInvoiceController extends Controller
         }
         $pdfPath = (string) ($invoice['pdf_path'] ?? '');
         if ($pdfPath === '' || !is_file($pdfPath)) {
-            $pdfPath = (new FacturePdf())->generer($invoice, $client, [
-                ['description' => 'Facture ' . $invoice['numero'], 'qte' => 1,
-                 'prix_ht' => (float) $invoice['montant_ht'], 'total_ht' => (float) $invoice['montant_ht']],
-            ]);
+            $factureModel = new Facture();
+            $pdfPath = (new FacturePdf())->generer($invoice, $client, $factureModel->lignesPourPdf($invoice));
             (new Facture())->update($id, ['pdf_path' => $pdfPath]);
         }
         $realDir = realpath(INVOICE_DIR);

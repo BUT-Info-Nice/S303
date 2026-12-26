@@ -1,16 +1,33 @@
 #!/usr/bin/env python3
-"""Explicitly gated live canaries for a disposable vbox only.
+"""Explicitly gated live canaries for a disposable lab host.
 
 This script performs real system provisioning when all opt-ins and preflights pass.
 It is never included in the safe test runner and must not be run on production.
+
+Lab identity (IP published in the local zone) defaults to the disposable vbox
+layout (192.168.56.10 / dataminer.sae.fr, or 100.64.0.4 on Headscale) and can be adapted to another isolated
+lab host with SAE_LAB_IP / SAE_LAB_ZONE; the address must be configured on a local
+interface, otherwise the suite refuses before any provisioning. The exact NAT
+route of the vbox is only required when SAE_LAB_ALLOW_NAT_FREE is not "1".
+
+On a host that also serves other things (site, mail, Docker), set
+SAE_LAB_MODE=shared with SAE_LAB_SHARED_ACK=YES: pre-existing listeners outside
+loopback/lab address are then reported instead of blocking, while the helper
+guards, the lab address, the local DNS answer and the marker page stay
+mandatory.
 """
 from __future__ import annotations
 
 import hashlib
+import imaplib
+import ipaddress
 import json
 import os
 import pwd
 import re
+import smtplib
+import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -19,8 +36,11 @@ from pathlib import Path
 
 HELPER = "/usr/local/sbin/sae-provision-customer"
 POLICY = Path("/etc/sae/customer-provisioning.json")
-HOSTONLY_IP = "192.168.56.50"
-ZONE = "dataminer.sae.fr"
+DEFAULT_LAB_IP = "192.168.56.10"
+DEFAULT_LAB_ZONE = "dataminer.sae.fr"
+# Renseignés par preflight() : IP et zone réellement utilisées par les canaris.
+LAB_IP = DEFAULT_LAB_IP
+LAB_ZONE = DEFAULT_LAB_ZONE
 TEST_DB = "sae_prov_test"
 CONFIRM_TOKEN = "I_CONFIRM_REAL_PROVISIONING_ON_DISPOSABLE_VBOX"
 
@@ -38,8 +58,8 @@ def require(condition: bool, message: str) -> None:
         raise LiveTestError(message)
 
 
-def require_command_ok(args: list[str], message: str) -> str:
-    result = command(args)
+def require_command_ok(args: list[str], message: str, *, input_text: str | None = None) -> str:
+    result = command(args, input_text=input_text)
     require(result.returncode == 0, message)
     return result.stdout.strip()
 
@@ -49,7 +69,14 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
         ["sudo", "-n", "-u", "www-data", "sudo", "-n", HELPER],
         input_text=json.dumps(request, separators=(",", ":")) + "\n",
     )
-    require(result.returncode == 0, f"helper rejected/failed a live canary (exit {result.returncode}); output withheld")
+    if result.returncode != 0:
+        # stderr ne contient qu'un message d'erreur (les secrets ne sortent que par
+        # le JSON de succès sur stdout, lui seul reste masqué).
+        detail = " ".join((result.stderr or "").split())[:500] or "(stderr vide)"
+        raise LiveTestError(
+            f"helper rejected/failed a live canary (exit {result.returncode}); "
+            f"stderr: {detail}; stdout withheld (credentials)"
+        )
     try:
         response = json.loads(result.stdout)
     except ValueError as error:
@@ -59,14 +86,237 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
     return response["resource"]
 
 
+def parse_listing(text: str) -> set[str]:
+    """Entrées d'un listing `curl --list-only`.
+
+    Le serveur SFTP renvoie `.` et `..` pour tout `opendir` : ce sont les entrées
+    synthétiques de la session, pas du contenu, donc elles sont écartées.
+    """
+    return {line.strip() for line in text.splitlines()
+            if line.strip() and line.strip() not in {".", ".."}}
+
+
+def document_root_mode_problem(mode: int) -> str | None:
+    """Vérifie les propriétés du répertoire publié, pas une chaîne littérale.
+
+    Le répertoire porte une ACL nommée pour www-data ; sur un système de fichiers
+    POSIX ACL, les bits de groupe rendus par `stat %a` sont alors le **mask** de
+    l'ACL, d'où un affichage `2770` là où le helper pose `chmod 2750`. Ce qui doit
+    rester vrai : setgid, propriétaire rwx, aucun droit pour les autres, groupe ou
+    mask r-x/rwx.
+    """
+    if not mode & 0o2000:
+        return "document root is not setgid (expected 2xxx)"
+    if (mode & 0o700) != 0o700:
+        return "document root owner lacks rwx"
+    if mode & 0o007:
+        return "document root is accessible to other users"
+    if (mode & 0o070) not in {0o050, 0o070}:
+        return "document root group/mask is neither r-x nor rwx"
+    return None
+
+
+def lab_identity(config: dict[str, object]) -> tuple[str, str]:
+    """Identité du labo : la politique root fait foi, SAE_LAB_* ne peut que la confirmer."""
+    policy_address = str(config.get("server_ip") or "")
+    policy_zone = str(config.get("local_zone") or "").rstrip(".").lower()
+    if os.environ.get("SAE_LAB_IP") and policy_address and os.environ["SAE_LAB_IP"] != policy_address:
+        raise LiveTestError(
+            "SAE_LAB_IP differs from the root-owned server_ip; align the policy instead"
+        )
+    if os.environ.get("SAE_LAB_ZONE") and policy_zone \
+            and os.environ["SAE_LAB_ZONE"].rstrip(".").lower() != policy_zone:
+        raise LiveTestError(
+            "SAE_LAB_ZONE differs from the root-owned local_zone; align the policy instead"
+        )
+    address = os.environ.get("SAE_LAB_IP") or policy_address
+    try:
+        ipaddress.ip_address(address)
+    except ValueError as error:
+        raise LiveTestError(
+            "server_ip (policy) or SAE_LAB_IP must be a valid IP address"
+        ) from error
+    zone = (os.environ.get("SAE_LAB_ZONE") or str(config.get("local_zone") or "")).rstrip(".").lower()
+    labels = zone.split(".")
+    if (re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", zone) is None
+            or ".." in zone
+            or any(not label or len(label) > 63 for label in labels)):
+        raise LiveTestError("local_zone (policy) or SAE_LAB_ZONE must be a valid DNS zone")
+    return address, zone
+
+
+def require_local_address(address: str) -> None:
+    """Refuse de continuer si l'IP du labo n'est pas portée par cette machine."""
+    listing = require_command_ok(["ip", "-o", "addr", "show"], "cannot inspect local addresses")
+    require(any(f" {address}/" in line for line in listing.splitlines()),
+            f"{address} is not assigned to a local interface; wrong host for the lab canaries")
+
+
 def assert_dns(fqdn: str) -> None:
-    answer = require_command_ok(["dig", "+short", f"@{HOSTONLY_IP}", fqdn, "A"],
+    answer = require_command_ok(["dig", "+short", f"@{LAB_IP}", fqdn, "A"],
                                 f"DNS lookup failed for {fqdn}")
-    require(answer.splitlines() == [HOSTONLY_IP], f"DNS answer for {fqdn} was not exactly {HOSTONLY_IP}")
+    require(answer.splitlines() == [LAB_IP], f"DNS answer for {fqdn} was not exactly {LAB_IP}")
 
 
 def require_root_path(path: Path, flag: str, message: str) -> None:
     require_command_ok(["sudo", "test", flag, str(path)], message)
+
+
+def require_root_absent(path: Path, message: str) -> None:
+    result = command(["sudo", "test", "!", "-e", str(path)])
+    require(result.returncode == 0, f"{message}: {path}")
+
+
+def quota_overflow_problem(returncode: int, size: int, stderr: str, limit_bytes: int) -> str | None:
+    """Motif de refus d'un dépassement de quota, ou None si le comportement est correct.
+
+    Attendu : l'écriture échoue avec une erreur de quota et le fichier reste sous la
+    limite (marge de 2 Mio pour les blocs partiels).
+    """
+    if returncode == 0:
+        return "writing past the mailbox quota succeeded"
+    if "quota" not in stderr.lower():
+        return f"the refusal was not reported as a quota error: {stderr[:160]!r}"
+    if size > limit_bytes + 2 * 1024 * 1024:
+        return f"the probe file reached {size} bytes, beyond the {limit_bytes}-byte limit"
+    return None
+
+
+def policy_text(config: dict[str, object], key: str, default: str) -> str:
+    """Valeur textuelle d'une politique, en retombant sur le défaut si la clé vaut null.
+
+    Une clé absente **et** une clé présente à `null` doivent donner le défaut :
+    `dict.get` ne couvre que le premier cas, et le second faisait chercher des
+    chemins sous `None/...` sans que rien ne le signale.
+    """
+    value = config.get(key)
+    return default if value is None or value == "" else str(value)
+
+
+def policy_path(config: dict[str, object], key: str, default: str) -> Path:
+    return Path(policy_text(config, key, default))
+
+
+def path_chain(path: Path) -> list[Path]:
+    """Composants de `path`, du plus haut au plus bas, pour localiser un refus d'accès."""
+    return list(reversed([path, *path.parents]))
+
+
+def port_listening(host: str, port: int, timeout: float = 3.0) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def unverified_tls_context() -> ssl.SSLContext:
+    """Le labo se sert de certificats auto-signés : on teste le mot de passe, pas la PKI."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def imap_login(host: str, usernames: list[str], password: str) -> tuple[str, str]:
+    """Ouvre une session IMAP authentifiée ; renvoie (utilisateur accepté, note).
+
+    Essaie les ports 993 (TLS implicite) puis 143 (STARTTLS, si le port écoute) et
+    les deux formes de login usuelles (compte local, adresse complète) : le nom
+    d'utilisateur accepté par Dovecot dépend de `auth_username_format`, qui n'est pas
+    du ressort du provisioning. Aucune session ouverte par cette fonction ne sert
+    ensuite : elle est refermée immédiatement.
+    """
+    failures: list[str] = []
+    for port, implicit in ((993, True), (143, False)):
+        if not port_listening(host, port):
+            failures.append(f"{port}: port fermé")
+            continue
+        for username in usernames:
+            client = None
+            note = ""
+            try:
+                if implicit:
+                    client = imaplib.IMAP4_SSL(host, port, ssl_context=unverified_tls_context(),
+                                               timeout=10)
+                else:
+                    client = imaplib.IMAP4(host, port, timeout=10)
+                    client.starttls(unverified_tls_context())
+                client.login(username, password)
+                try:
+                    client.select("INBOX", readonly=True)
+                except imaplib.IMAP4.error as error:
+                    note = f" INBOX non sélectionnable ({error})"
+                return username, f"port {port}{note}"
+            except (imaplib.IMAP4.error, OSError, ssl.SSLError) as error:
+                failures.append(f"{port} as {username}: {error}")
+            finally:
+                if client is not None:
+                    try:
+                        client.logout()
+                    except (imaplib.IMAP4.error, OSError):
+                        pass
+    raise LiveTestError(
+        "mailbox IMAP login failed with the initial password "
+        f"({'; '.join(failures)[:400] or 'aucun port IMAP joignable'})")
+
+
+def smtp_submission_login(host: str, usernames: list[str], password: str) -> str | None:
+    """Authentifie l'envoi sur le port de soumission, ou None s'il n'est pas offert."""
+    for port in (587, 465):
+        if not port_listening(host, port):
+            continue
+        last: object = "aucune tentative"
+        last_user = last_port = "?"
+        for username in usernames:
+            client = None
+            try:
+                if port == 465:
+                    client = smtplib.SMTP_SSL(host, port, timeout=10,
+                                              context=unverified_tls_context())
+                else:
+                    client = smtplib.SMTP(host, port, timeout=10)
+                    client.starttls(context=unverified_tls_context())
+                client.login(username, password)
+                return f"port {port} as {username}"
+            except (smtplib.SMTPException, OSError, ssl.SSLError) as error:
+                last = error
+                last_user = username
+                last_port = port
+            finally:
+                if client is not None:
+                    try:
+                        client.quit()
+                    except (smtplib.SMTPException, OSError):
+                        pass
+        raise LiveTestError(
+            f"SMTP submission login failed on port {last_port} as {last_user}: {last}")
+    return None
+
+
+def quota_limits(table: str, user: str) -> list[str] | None:
+    """Limites souple/stricte (blocs de 1 Kio) d'un utilisateur dans `repquota -u`."""
+    for line in table.splitlines():
+        fields = line.split()
+        if not fields or fields[0] != user:
+            continue
+        values = fields[1:]
+        # repquota insère un indicateur de dépassement (`--`, `+`…) avant les
+        # valeurs, et toutes les versions ne l'affichent pas : on l'écarte.
+        if values and not values[0].lstrip("+-").isdigit():
+            values = values[1:]
+        return values[1:3]
+    return None
+
+
+def mailbox_password_state(user: str) -> str:
+    """`set` si /etc/shadow porte un vrai hachage ; le hachage n'est jamais exposé."""
+    result = command(["sudo", "getent", "shadow", user])
+    fields = (result.stdout or "").strip().split(":")
+    if result.returncode != 0 or len(fields) < 2 or fields[0] != user:
+        return "missing"
+    hashed = fields[1]
+    return "set" if hashed.startswith("$") and len(hashed) > 20 else "locked"
 
 
 def require_root_secret_mode(path: Path, mode: str, message: str) -> None:
@@ -79,13 +329,13 @@ def root_config() -> dict[str, object]:
     require(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600,
             "root-owned helper policy must have mode 0600")
     reader = "import json,sys; c=json.load(open(sys.argv[1], encoding='utf-8')); " \
-             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root')}))"
+             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root','mail_root')}))"
     output = require_command_ok(["sudo", "python3", "-c", reader, str(POLICY)],
                                 "cannot safely read root-owned helper policy")
     data = json.loads(output)
     require(data.get("enabled") is True, "live canaries require an explicit enabled=true policy")
-    require(data.get("server_ip") == HOSTONLY_IP, "server_ip must equal the static host-only IP")
-    require(data.get("local_zone") == ZONE, "local_zone must equal dataminer.sae.fr")
+    require(bool(data.get("server_ip")), "server_ip must be set in the root-owned policy")
+    require(bool(data.get("local_zone")), "local_zone must be set in the root-owned policy")
     require(data.get("test_mode") is True and data.get("test_database_name") == TEST_DB,
             "database test mode must target exactly sae_prov_test")
     return data
@@ -125,39 +375,59 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         "installed helper runtime module is missing",
     ).split()[0]
     require(installed_digest == source_digest,
-            "installed helper runtime is stale; refresh it with the isolated helper-only installer first")
+            "installed helper runtime is stale; refresh it with "
+            "`sudo python3 -m sae_provision.setup_server.cli --install-customer-provisioner-only` "
+            "(the installer never overwrites an existing policy)")
     for service in ("mariadb", "named", "apache2", "postfix", "dovecot"):
         require(command(["systemctl", "is-active", "--quiet", service]).returncode == 0,
                 f"required service is not active: {service}; no live calls made")
-    addr = require_command_ok(["ip", "-4", "-o", "addr", "show", "dev", "enp0s8"],
-                              "cannot inspect host-only interface")
-    require("inet 192.168.56.50/24" in addr, "enp0s8 must be 192.168.56.50/24")
-    require("default via 10.0.2.2 dev enp0s3" in require_command_ok(["ip", "route"], "cannot inspect routes"),
-            "expected NAT default route on enp0s3")
+    global LAB_IP, LAB_ZONE
+    LAB_IP, LAB_ZONE = lab_identity(config)
+    require_local_address(LAB_IP)
+    routes = require_command_ok(["ip", "route"], "cannot inspect routes")
+    if os.environ.get("SAE_LAB_ALLOW_NAT_FREE") == "1":
+        require(any(line.startswith("default") for line in routes.splitlines()),
+                "no default route on this host")
+    else:
+        require("default via 10.0.2.2 dev enp0s3" in routes,
+                "expected NAT default route on enp0s3 (set SAE_LAB_ALLOW_NAT_FREE=1 on another lab host)")
     require_command_ok(["sudo", "named-checkconf"], "named-checkconf failed")
-    require_command_ok(["sudo", "named-checkzone", ZONE,
-                        str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr"))],
+    require_command_ok(["sudo", "named-checkzone", LAB_ZONE,
+                        str(policy_path(config, "zone_file", "/etc/bind/db.dataminer.sae.fr"))],
                        "BIND zone validation failed")
     require_command_ok(["sudo", "apache2ctl", "configtest"], "Apache configtest failed")
     require_command_ok(["sudo", "postfix", "check"], "Postfix configuration check failed")
     require_command_ok(["sudo", "doveconf", "-n"], "Dovecot configuration check failed")
-    quota_state = require_command_ok(["sudo", "quotaon", "-p", "-u", "/"],
-                                     "cannot safely inspect user-quota state")
+    # `quotaon -p` écrit selon les versions sur stdout ou stderr et peut sortir avec
+    # un statut non nul alors que les quotas sont actifs : le texte fait foi.
+    quota_result = command(["sudo", "quotaon", "-p", "-u", "/"])
+    quota_state = f"{quota_result.stdout}\n{quota_result.stderr}"
     require(re.search(r"\bis\s+on\b", quota_state, re.IGNORECASE) is not None,
             "user quotas on / are not confirmed active; no live calls made")
 
     listeners = require_command_ok(["ss", "-H", "-lntup"], "cannot inspect listening sockets")
     addresses = [line.split()[4] for line in listeners.splitlines() if len(line.split()) >= 5]
+    shared_lab = os.environ.get("SAE_LAB_MODE") == "shared"
+    if shared_lab:
+        require(os.environ.get("SAE_LAB_SHARED_ACK") == "YES",
+                "SAE_LAB_MODE=shared requires SAE_LAB_SHARED_ACK=YES")
+    outside: list[str] = []
     for port, allowed in {
-        "53": {"127.0.0.1:53", f"{HOSTONLY_IP}:53"},
-        "80": {f"{HOSTONLY_IP}:80"},
-        "25": {"127.0.0.1:25", f"{HOSTONLY_IP}:25"},
-        "143": {"127.0.0.1:143", f"{HOSTONLY_IP}:143"},
-        "993": {"127.0.0.1:993", f"{HOSTONLY_IP}:993"},
+        "53": {"127.0.0.1:53", f"{LAB_IP}:53"},
+        "80": {f"{LAB_IP}:80"},
+        "25": {"127.0.0.1:25", f"{LAB_IP}:25"},
+        "143": {"127.0.0.1:143", f"{LAB_IP}:143"},
+        "993": {"127.0.0.1:993", f"{LAB_IP}:993"},
     }.items():
         for address in addresses:
-            if address.endswith(f":{port}"):
-                require(address in allowed, f"service port {port} is listening outside loopback/host-only")
+            if address.endswith(f":{port}") and address not in allowed:
+                if shared_lab:
+                    outside.append(f"{port}/{address}")
+                else:
+                    require(False, f"service port {port} is listening outside loopback/host-only")
+    if outside:
+        print("INFO: écoutes hors boucle locale et adresse de labo, préexistantes sur cet hôte "
+              "partagé et laissées en l'état : " + ", ".join(sorted(set(outside))))
 
     host_user = f"saec{client_id}s{service_id}"
     mailbox_user = f"{host_user}m1"
@@ -172,25 +442,26 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     except KeyError:
         pass
 
-    web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
+    web_root = policy_path(config, "web_root", "/var/www/sae/tenants")
     require_command_ok(
         ["sudo", "-n", "-u", "www-data", "test", "-x", str(web_root)],
         "web_root must exist and be traversable by www-data before any live canary",
     )
-    apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
-    secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
+    apache_sites = policy_path(config, "apache_sites", "/etc/apache2/sites-available")
+    secret_root = policy_path(config, "secret_root", "/etc/sae/tenant-secrets")
     for path in (
         web_root / host_user,
         apache_sites / f"sae-{host_user}.conf",
         secret_root / f"{TEST_DB}.json",
         secret_root / f"{mailbox_user}.mail.json",
-        Path("/var/mail/sae") / mailbox_user,
+        secret_root / f"{host_user}.canary-label",
+        policy_path(config, "mail_root", "/var/mail/sae") / mailbox_user,
     ):
         require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
                 f"refusing to overwrite existing canary path: {path}")
 
-    for fqdn in (f"{label}-domain.{ZONE}", f"{label}-host.{ZONE}"):
-        result = command(["dig", "+short", f"@{HOSTONLY_IP}", fqdn, "A"])
+    for fqdn in (f"{label}-domain.{LAB_ZONE}", f"{label}-host.{LAB_ZONE}"):
+        result = command(["dig", "+short", f"@{LAB_IP}", fqdn, "A"])
         require(result.returncode == 0 and not result.stdout.strip(),
                 f"refusing to reuse DNS name with an existing answer: {fqdn}")
 
@@ -207,14 +478,27 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
 
 def run_live_suite() -> None:
     config, client_id, service_id, label = preflight()
-    zone_file = Path(str(config.get("zone_file", "/etc/bind/db.dataminer.sae.fr")))
-    web_root = Path(str(config.get("web_root", "/var/www/sae/tenants")))
-    apache_sites = Path(str(config.get("apache_sites", "/etc/apache2/sites-available")))
-    secret_root = Path(str(config.get("secret_root", "/etc/sae/tenant-secrets")))
+    zone_file = Path(str(policy_path(config, "zone_file", "/etc/bind/db.dataminer.sae.fr")))
+    web_root = policy_path(config, "web_root", "/var/www/sae/tenants")
+    apache_sites = policy_path(config, "apache_sites", "/etc/apache2/sites-available")
+    secret_root = policy_path(config, "secret_root", "/etc/sae/tenant-secrets")
+    mail_root = policy_path(config, "mail_root", "/var/mail/sae")
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
 
-    local_fqdn = f"{label}-domain.{ZONE}"
+    # Le label ne vit que dans le vhost et les enregistrements DNS. Une fois le vhost
+    # supprimé, `nettoyer-canari.sh` ne peut plus le déduire : le canari le dépose
+    # donc dans le dépôt root, à côté de ses secrets, pour que le nettoyage retrouve
+    # toujours les enregistrements DNS à retirer.
+    label_marker = secret_root / f"{account}.canary-label"
+    require_command_ok(
+        ["sudo", "install", "-m", "0600", "-o", "root", "-g", "root", "/dev/null", str(label_marker)],
+        "cannot record the canary label",
+    )
+    require_command_ok(["sudo", "tee", str(label_marker)], "cannot record the canary label",
+                       input_text=label + "\n")
+
+    local_fqdn = f"{label}-domain.{LAB_ZONE}"
     domain = call_helper({
         "version": 1, "kind": "local-domain", "client_id": client_id,
         "service_id": service_id, "quota_mb": 0, "local_name": local_fqdn,
@@ -223,7 +507,7 @@ def run_live_suite() -> None:
     assert_dns(local_fqdn)
     print("PASS: live local-domain canary (DNS record created)")
 
-    host_fqdn = f"{label}-host.{ZONE}"
+    host_fqdn = f"{label}-host.{LAB_ZONE}"
     hosting = call_helper({
         "version": 1, "kind": "hosting", "client_id": client_id,
         "service_id": service_id, "quota_mb": 50, "local_name": host_fqdn,
@@ -248,13 +532,112 @@ def run_live_suite() -> None:
         )
     finally:
         fixture_path.unlink(missing_ok=True)
-    page = require_command_ok(
-        ["curl", "--fail", "--silent", "--show-error", "--resolve",
-         f"{host_fqdn}:80:{HOSTONLY_IP}", f"http://{host_fqdn}/"],
-        "live hosting vhost did not serve its isolated HTTP fixture",
+    http = command(["curl", "--silent", "--show-error", "--max-time", "10", "--resolve",
+                    f"{host_fqdn}:80:{LAB_IP}", "--write-out", "\n%{http_code}",
+                    f"http://{host_fqdn}/"])
+    require(http.returncode == 0,
+            "live hosting vhost did not serve its isolated HTTP fixture "
+            f"(curl exit {http.returncode}): {' '.join((http.stderr or '').split())[:200]}")
+    page, _, status = http.stdout.rpartition("\n")
+    require(status.strip() == "200",
+            f"tenant vhost answered HTTP {status.strip()} instead of 200; "
+            f"served page: {page.strip()[:160]!r}")
+    require(marker in page,
+            "hosting HTTP response did not contain the unique canary marker; "
+            f"served page: {page.strip()[:160]!r}")
+    print("PASS: live hosting canary (account, quota applied, vhost, DNS and HTTP verified)")
+
+    # CDC §4.3 : « un compte et un espace d'hébergement (login / mot de passe
+    # fourni au client) », et §3.3 accès par SFTP. Le mot de passe n'est jamais
+    # imprimé ni placé sur une ligne de commande.
+    password = str(hosting.get("password") or "")
+    require(len(password) >= 32, "hosting canary returned no initial password")
+    require(hosting.get("sftp_host") == host_fqdn and hosting.get("sftp_path") == "/public",
+            "hosting result does not expose the restricted SFTP access")
+    chroot = web_root / account
+    chroot_owner = require_command_ok(
+        ["sudo", "stat", "-c", "%U:%G:%a", str(chroot)],
+        "cannot inspect the tenant chroot ownership",
     )
-    require(marker in page, "hosting HTTP response did not contain the unique canary marker")
-    print("PASS: live hosting canary (account, quota, vhost, DNS and HTTP verified)")
+    require(chroot_owner == "root:root:755",
+            f"tenant chroot must be root:root 0755, got {chroot_owner}")
+    web_owner = require_command_ok(
+        ["sudo", "stat", "-c", "%U:%G:%a", str(document_root)],
+        "cannot inspect the hosted document root ownership",
+    )
+    owner, group, mode = web_owner.split(":")
+    require(f"{owner}:{group}" == f"{account}:www-data",
+            f"document root owner/group mismatch: {owner}:{group}")
+    problem = document_root_mode_problem(int(mode, 8))
+    require(problem is None, f"document root mode {mode}: {problem}")
+    # Quota réellement appliqué au compte (blocs de 1 Kio, comme le helper) :
+    # la réponse du helper ne suffit pas, elle ne prouve qu'une intention.
+    hosting_blocks = str(50 * 1024)
+    hosting_table = require_command_ok(["sudo", "repquota", "-u", "/"],
+                                       "cannot read the hosting quota table")
+    hosting_limits = quota_limits(hosting_table, account)
+    require(hosting_limits == [hosting_blocks, hosting_blocks],
+            f"hosting quota soft/hard is {hosting_limits} KiB instead of {hosting_blocks} KiB")
+    acl = require_command_ok(["sudo", "getfacl", "-p", str(document_root)],
+                             "cannot inspect the hosted document root ACL")
+    require("user:www-data:rwx" in acl,
+            "document root lacks the www-data ACL entry")
+    require("default:user:www-data:rwx" in acl,
+            "document root lacks the www-data default ACL entry")
+    passwd_state = require_command_ok(
+        ["sudo", "passwd", "-S", account], "cannot read the hosting account password state"
+    )
+    require(passwd_state.split()[1] == "P", "the hosting account has no usable password")
+    account_entry = require_command_ok(["getent", "passwd", account], "hosting account not found")
+    require(account_entry.split(":")[6] == "/usr/sbin/nologin",
+            "the hosting account must not have an interactive shell")
+    ssh_config = policy_path(config, "ssh_config", "/etc/ssh/sshd_config")
+    sshd_text = require_command_ok(["sudo", "cat", str(ssh_config)], "cannot read the sshd config")
+    require(f"Match User {account}" in sshd_text, "no managed SFTP block for the hosting account")
+    require(f"ChrootDirectory {chroot}" in sshd_text, "the SFTP chroot is not pinned to the tenant root")
+    require("ForceCommand internal-sftp -d /public" in sshd_text, "SFTP is not restricted to internal-sftp")
+    require_command_ok(["sudo", "sshd", "-t"], "sshd rejects the managed tenant configuration")
+    print("PASS: live hosting credentials (random password set, no login shell, SFTP block validated)")
+
+    # Preuve SFTP réelle : mot de passe transmis via l'entrée standard de curl
+    # (jamais en argument), listing chrooté sur /public.
+    def sftp_listing(path: str) -> subprocess.CompletedProcess[str]:
+        # `insecure` : le canari se connecte depuis la VM vers elle-même, root n'a
+        # pas de known_hosts ; la preuve porte sur le mot de passe, le chroot et le
+        # contenu listé. `--resolve` fixe la correspondance nom → adresse de labo :
+        # le résolveur système de la VM n'est pas BIND et ignore la zone du labo.
+        config = (f'user = "{account}:{password}"\nlist-only\ninsecure\n'
+                  f'url = "sftp://{host_fqdn}/{path}"\n')
+        return command(["curl", "--fail", "--silent", "--show-error",
+                        "--resolve", f"{host_fqdn}:22:{LAB_IP}", "--config", "-"],
+                       input_text=config)
+
+    # Le chemin de l'URL est explicite : `sftp://host/` désigne la racine du chroot
+    # (qui contient `public`), pas le répertoire de démarrage `-d /public` qu'ouvre
+    # une session interactive. On liste donc /public/, puis la racine.
+    published = sftp_listing("public/")
+    if published.returncode == 0:
+        entries = parse_listing(published.stdout)
+        require("index.html" in entries,
+                f"SFTP /public listing did not show the hosted file: {entries}")
+        print("PASS: live tenant SFTP login (chrooted /public listed with the initial password)")
+    elif ("Unsupported protocol" in (published.stderr or "")
+          or "not built-in" in (published.stderr or "")):
+        print("SKIP: this curl has no SFTP support; SFTP login not exercised")
+    else:
+        detail = " ".join((published.stderr or "").split()).replace(password, "***")[:300]
+        raise LiveTestError(
+            f"tenant SFTP login failed (curl exit {published.returncode}, initial password or "
+            f"sshd configuration): {detail or '(stderr vide)'}")
+
+    if published.returncode == 0:
+        # Confinement : la racine du chroot ne doit exposer que `public`.
+        root_listing = sftp_listing("")
+        require(root_listing.returncode == 0,
+                f"SFTP chroot root listing failed (curl exit {root_listing.returncode})")
+        root_entries = parse_listing(root_listing.stdout)
+        require(root_entries == {"public"},
+                f"SFTP chroot root must only expose the published directory, got {root_entries}")
 
     database = call_helper({
         "version": 1, "kind": "database", "client_id": client_id,
@@ -284,14 +667,94 @@ def run_live_suite() -> None:
         "version": 1, "kind": "mailbox", "client_id": client_id,
         "service_id": service_id, "quota_mb": 50, "local_name": "", "mailbox_index": 1,
     })
-    mailbox_home = Path("/var/mail/sae") / mailbox_account
+    mailbox_home = mail_root / mailbox_account
     require(mailbox.get("username") == mailbox_account, "mailbox username mismatch")
-    require(mailbox.get("address") == f"{mailbox_account}@{ZONE}", "mailbox address mismatch")
+    require(mailbox.get("address") == f"{mailbox_account}@{LAB_ZONE}", "mailbox address mismatch")
     require_root_path(mailbox_home / "Maildir" / "new", "-d", "mailbox Maildir was not created")
+    require(mailbox.get("quota_mb") == 50, "mailbox result does not carry the requested quota")
+    require(len(str(mailbox.get("password") or "")) >= 32,
+            "mailbox canary returned no initial password")
+    # Le helper ne persiste plus de mot de passe de boîte mail : le secret est
+    # renvoyé une seule fois dans la réponse, et les fichiers en clair laissés par
+    # les versions antérieures sont supprimés. Le canari vérifie donc l'absence de
+    # fichier, pas sa présence.
     mail_secret = secret_root / f"{mailbox_account}.mail.json"
-    require_root_path(mail_secret, "-f", "mailbox secret file missing")
-    require_root_secret_mode(mail_secret, "600", "mailbox secret is not root-owned mode 0600")
-    print("PASS: live mailbox canary (Maildir verified; credential withheld)")
+    require_root_absent(mail_secret, "a cleartext mailbox secret was written to disk")
+    # Le compte doit réellement porter un mot de passe haché (sans jamais lire ni
+    # afficher le hachage lui-même).
+    require(mailbox_password_state(mailbox_account) == "set",
+            "mailbox account has no usable password hash in /etc/shadow")
+    # Le quota demandé doit être appliqué, en blocs de 1 Kio comme le helper.
+    blocks = str(50 * 1024)
+    quota_line = require_command_ok(["sudo", "repquota", "-u", "/"],
+                                    "cannot read the mailbox quota table")
+    limits = quota_limits(quota_line, mailbox_account)
+    require(limits == [blocks, blocks],
+            f"mailbox quota soft/hard is {limits} KiB instead of {blocks} KiB")
+    # PROV-40 : l'adresse et le mot de passe doivent ouvrir une vraie session de
+    # messagerie. Le mot de passe n'est jamais journalisé ; seule la forme de login
+    # acceptée par le serveur est affichée.
+    mail_password = str(mailbox.get("password") or "")
+    mail_usernames = [mailbox_account, f"{mailbox_account}@{LAB_ZONE}"]
+    try:
+        imap_user, imap_note = imap_login(LAB_IP, mail_usernames, mail_password)
+    except LiveTestError as error:
+        # Le diagnostic utile est côté serveur de messagerie : identité réellement
+        # attribuée au compte, que Dovecot filtre (`first_valid_uid`, `passdb`).
+        identity = pwd.getpwnam(mailbox_account)
+        raise LiveTestError(
+            f"{error} — compte uid {identity.pw_uid}, shell {identity.pw_shell}, "
+            f"home {identity.pw_dir} ; si l'authentification est refusée, contrôler "
+            "`dovecot -n` (first_valid_uid, passdb, mail_location) plutôt que le provisioning"
+        ) from error
+    require(imap_user in mail_usernames, "IMAP accepted an unexpected login")
+    print(f"PASS: live mailbox IMAP over TLS as {imap_user} ({imap_note})")
+
+    # Le port de soumission n'est pas garanti sur un hôte de labo partagé : son
+    # absence est signalée, pas transformée en échec du provisioning.
+    submission = smtp_submission_login(LAB_IP, mail_usernames, mail_password)
+    if submission is None:
+        print("SKIP: no SMTP submission port (587/465) listening; SMTP auth not exercised")
+    else:
+        print(f"PASS: live mailbox SMTP submission auth ({submission})")
+
+    # La boîte doit être atteignable **et** inscriptible par son titulaire : un
+    # répertoire racine non traversable rend la boîte inutilisable, alors que le
+    # helper, Dovecot et `Maildir` semblent tous corrects vus de root.
+    for directory in path_chain(mailbox_home):
+        traversable = command(["sudo", "-n", "-u", mailbox_account, "test", "-x", str(directory)])
+        if traversable.returncode != 0:
+            observed = command(["sudo", "stat", "-c", "%U:%G:%a", str(directory)])
+            raise LiveTestError(
+                f"the mailbox owner cannot traverse {directory} "
+                f"({observed.stdout.strip() or 'stat indisponible'}) : la boîte serait "
+                "inutilisable depuis le compte lui-même")
+    writable = command(["sudo", "-n", "-u", mailbox_account, "test", "-w", str(mailbox_home)])
+    require(writable.returncode == 0,
+            f"the mailbox owner cannot write into {mailbox_home}")
+
+    # PROV-42 : un quota appliqué doit refuser le dépassement, pas seulement
+    # s'afficher. Écriture sous le quota, puis au-delà, en tant que titulaire.
+    limit_bytes = 50 * 1024 * 1024
+    probe = mailbox_home / "quota-probe.bin"
+    try:
+        inside = command(["sudo", "-n", "-u", mailbox_account, "dd", "if=/dev/zero",
+                          f"of={probe}", "bs=1M", "count=1", "status=none"])
+        require(inside.returncode == 0,
+                "a 1 MiB write inside the mailbox quota failed: "
+                f"{' '.join((inside.stderr or '').split())[:200]}")
+        beyond = command(["sudo", "-n", "-u", mailbox_account, "dd", "if=/dev/zero",
+                          f"of={probe}", "bs=1M", "count=60", "status=none"])
+        size = int(require_command_ok(["sudo", "stat", "-c", "%s", str(probe)],
+                                      "cannot measure the quota probe file"))
+        problem = quota_overflow_problem(beyond.returncode, size,
+                                         (beyond.stderr or ""), limit_bytes)
+        require(problem is None, problem or "")
+    finally:
+        command(["sudo", "rm", "-f", str(probe)])
+    print("PASS: live mailbox quota refuses the overflow (1 MiB accepted, 60 MiB cut short)")
+    print("PASS: live mailbox canary (Maildir, password hash, IMAP login and quota verified; "
+          "credential withheld)")
 
     print("\nLIVE CANARIES COMPLETED. Resources remain on the disposable VM; revert its snapshot to clean up.")
 

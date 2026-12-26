@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS `clients` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------
--- Offertes (catalogue)
+-- Offertes (catalogue) — cahier des charges §4.1 : SGBD-MSQL et SGBD-PGSQL sont
+-- deux déclinaisons distinctes (10 €/mois chacune), une base par unité commandée.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `offres` (
   `id` VARCHAR(30) PRIMARY KEY,
@@ -117,6 +118,22 @@ CREATE TABLE IF NOT EXISTS `factures` (
   CONSTRAINT fk_facture_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Détail facturé par service et par période (un mois d'abonnement, un an de domaine).
+CREATE TABLE IF NOT EXISTS `facture_lignes` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `facture_id` INT NOT NULL,
+  `offre_id` VARCHAR(30) NOT NULL,
+  `description` VARCHAR(240) NOT NULL,
+  `qte` INT NOT NULL DEFAULT 1,
+  `prix_unitaire_ht` DECIMAL(10,2) NOT NULL,
+  `total_ht` DECIMAL(10,2) NOT NULL,
+  `periode` ENUM('mensuel','annuel') NOT NULL DEFAULT 'mensuel',
+  `duree_mois` INT NOT NULL DEFAULT 1,
+  `options` TEXT DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_facture_ligne_facture FOREIGN KEY (`facture_id`) REFERENCES factures(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Credit notes issued against invoices.
 CREATE TABLE IF NOT EXISTS `avoirs` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -185,13 +202,16 @@ INSERT IGNORE INTO `clients` (`nom`, `email`, `mot_de_passe`, `telephone`) VALUE
   ('Client Alpha', 'client@webclient.fr', '$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy', '0600000000');
 
 INSERT IGNORE INTO `offres` (`id`, `type`, `nom`, `description`, `prix_ht`, `periode`, `espace_mo`, `courriels`, `bases`, `featured`) VALUES
-  ('hw-s', 'espace', 'HW-S', 'Espace web de base', 5.00, 'mensuel', 10, 3, 0, 0),
-  ('m', 'espace', 'M', 'Espace web intermédiaire', 20.00, 'mensuel', 100, 20, 1, 0),
-  ('xxl', 'espace', 'XXL', 'Espace web haute capacité', 100.00, 'mensuel', 1000, 200, 5, 1),
+  ('hw-s', 'espace', 'HW-S', 'Espace web 10 Mo · 3 boîtes mail · 1 domaine', 5.00, 'mensuel', 10, 3, 0, 0),
+  ('hw-l', 'espace', 'HW-L', 'Espace web 50 Mo · 10 boîtes mail · 1 domaine', 10.00, 'mensuel', 50, 10, 0, 0),
+  ('hw-x', 'espace', 'HW-X', 'Espace web 100 Mo · 30 boîtes mail · 1 domaine', 20.00, 'mensuel', 100, 30, 0, 0),
+  ('hw-xl', 'espace', 'HW-XL', 'Espace web 500 Mo · 100 boîtes mail · 1 domaine', 50.00, 'mensuel', 500, 100, 0, 0),
+  ('hw-xxl', 'espace', 'HW-XXL', 'Espace web 1000 Mo · 200 boîtes mail · 1 domaine', 100.00, 'mensuel', 1000, 200, 0, 1),
   ('sd-s', 'serveur', 'SD-S', 'Serveur dédié petit', 200.00, 'mensuel', 0, 0, 0, 0),
   ('sd-l', 'serveur', 'SD-L', 'Serveur dédié moyen', 300.00, 'mensuel', 0, 0, 0, 1),
   ('sd-x', 'serveur', 'SD-X', 'Serveur dédié puissant', 400.00, 'mensuel', 0, 0, 0, 0),
-  ('base', 'base', 'Base de données', 'MySQL ou PostgreSQL', 10.00, 'mensuel', 0, 0, 1, 0),
+  ('sgbd-msql', 'base', 'SGBD-MSQL', 'Base de données MySQL — compte SGBD et accès phpMyAdmin', 10.00, 'mensuel', 0, 0, 1, 0),
+  ('sgbd-pgsql', 'base', 'SGBD-PGSQL', 'Base de données PostgreSQL — compte SGBD dédié', 10.00, 'mensuel', 0, 0, 1, 0),
   ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 'annuel', 0, 0, 0, 0),
   ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 'mensuel', 0, 0, 0, 0);
 

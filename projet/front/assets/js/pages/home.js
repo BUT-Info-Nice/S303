@@ -5,7 +5,7 @@
   H.api = window.API;
   H.grid = document.getElementById('offers-grid');
   H.statsStatus = document.getElementById('home-stats-status');
-  H.HOME_OFFER_IDS = ['hw-s', 'xxl', 'sd-x'];
+  H.HOME_OFFER_IDS = ['hw-s', 'hw-xxl', 'sd-x'];
   function start() {
     H.loadOffers();
   }
