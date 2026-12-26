@@ -34,7 +34,7 @@ header('Pragma: no-cache');
     </script>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-  <link rel="stylesheet" href="/assets/css/design-system.css?v=cart-icon-stack-2"><link rel="stylesheet" href="/assets/css/pages.css">
+  <link rel="stylesheet" href="/assets/css/design-system.css?v=tab-indicator-z-1"><link rel="stylesheet" href="/assets/css/pages.css">
   <style>
     body.admin-body{min-height:100vh;background:var(--bg);}
     .admin-layout{min-height:100vh;display:grid;place-items:center;padding:clamp(18px,5vw,64px);background:radial-gradient(ellipse at 12% 8%,rgba(37,99,235,.10),transparent 34%),radial-gradient(ellipse at 92% 88%,rgba(79,70,229,.08),transparent 30%),var(--bg)}

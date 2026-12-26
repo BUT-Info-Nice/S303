@@ -17,7 +17,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="/assets/css/design-system.css?v=cart-icon-stack-2" />
+    <link rel="stylesheet" href="/assets/css/design-system.css?v=tab-indicator-z-1" />
     <link rel="stylesheet" href="/assets/css/pages.css?v=contact-stretch-1" />
   </head>
   <body>
