@@ -82,6 +82,26 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
     return response["resource"]
 
 
+def document_root_mode_problem(mode: int) -> str | None:
+    """Vérifie les propriétés du répertoire publié, pas une chaîne littérale.
+
+    Le répertoire porte une ACL nommée pour www-data ; sur un système de fichiers
+    POSIX ACL, les bits de groupe rendus par `stat %a` sont alors le **mask** de
+    l'ACL, d'où un affichage `2770` là où le helper pose `chmod 2750`. Ce qui doit
+    rester vrai : setgid, propriétaire rwx, aucun droit pour les autres, groupe ou
+    mask r-x/rwx.
+    """
+    if not mode & 0o2000:
+        return "document root is not setgid (expected 2xxx)"
+    if (mode & 0o700) != 0o700:
+        return "document root owner lacks rwx"
+    if mode & 0o007:
+        return "document root is accessible to other users"
+    if (mode & 0o070) not in {0o050, 0o070}:
+        return "document root group/mask is neither r-x nor rwx"
+    return None
+
+
 def lab_identity(config: dict[str, object]) -> tuple[str, str]:
     """Identité du labo : la politique root fait foi, SAE_LAB_* ne peut que la confirmer."""
     policy_address = str(config.get("server_ip") or "")
@@ -360,8 +380,17 @@ def run_live_suite() -> None:
         ["sudo", "stat", "-c", "%U:%G:%a", str(document_root)],
         "cannot inspect the hosted document root ownership",
     )
-    require(web_owner == f"{account}:www-data:2750",
-            f"document root ownership mismatch: {web_owner}")
+    owner, group, mode = web_owner.split(":")
+    require(f"{owner}:{group}" == f"{account}:www-data",
+            f"document root owner/group mismatch: {owner}:{group}")
+    problem = document_root_mode_problem(int(mode, 8))
+    require(problem is None, f"document root mode {mode}: {problem}")
+    acl = require_command_ok(["sudo", "getfacl", "-p", str(document_root)],
+                             "cannot inspect the hosted document root ACL")
+    require("user:www-data:rwx" in acl,
+            "document root lacks the www-data ACL entry")
+    require("default:user:www-data:rwx" in acl,
+            "document root lacks the www-data default ACL entry")
     passwd_state = require_command_ok(
         ["sudo", "passwd", "-S", account], "cannot read the hosting account password state"
     )

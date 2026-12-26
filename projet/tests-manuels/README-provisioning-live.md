@@ -70,6 +70,16 @@ switches the policy check from “`enabled: false`” to “`enabled: true` **an
 “valid request blocked by disabled policy” payload, which would really
 provision. `test-provisioning-all.py --live` sets it for the safe step only.
 
+## Published directory permissions
+
+The helper sets the tenant chroot to `root:root 0755` and the published
+directory to `<account>:www-data`, `chmod 2750`, plus a named and a default ACL
+entry `www-data:rwx`. Because a directory with a named POSIX ACL exposes the ACL
+**mask** in its group bits, `stat -c %a` reports `2770` even though the helper
+issued `chmod 2750`. The canary therefore checks the properties — setgid, owner
+`rwx`, nothing for other, group or mask `r-x`/`rwx` — and verifies the ACL
+itself with `getfacl`, instead of comparing a literal string.
+
 ## Marker page: never bind it to the lab address
 
 The safe script fetches a marker page (`SAE lab HTTP OK`) on a dedicated host,
