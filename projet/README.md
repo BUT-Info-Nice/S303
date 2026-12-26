@@ -116,7 +116,7 @@ Le serveur prévu est un HP EliteDesk 805 G6 sous Debian 13, distinct des VM de 
 
 ### Déploiement manuel
 
-1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL, ou `back/config/database.pgsql.sql` dans PostgreSQL puis lancer l'application avec `DB_DRIVER=pgsql` (voir [`DOC.md`](DOC.md) §9).
+1. **Base de données** : importer `back/config/database.sql` dans MariaDB/MySQL, ou `back/config/database.pgsql.sql` dans PostgreSQL puis lancer l'application avec `DB_DRIVER=pgsql` (voir [`DOC.md`](DOC.md) §9). Base existante : appliquer `back/config/migrations/2026-12-26-sgbd-offers.sql` — le catalogue vend désormais deux déclinaisons distinctes, `SGBD-MSQL` et `SGBD-PGSQL` (10 €/mois, une base et un compte SGBD par unité commandée), à la place de l'offre générique `base`.
 2. **Back** : pointer le docroot d'Apache sur `back/public/`. Le fichier `.htaccess` redirige tout vers `index.php`.
 3. **TCPDF** (factures PDF) : `composer require tecnickcom/tcpdf` dans `back/` (la génération de PDF est dégradée sans lui, la facture reste en base).
 4. **Front** : servir le dossier `front/` (Apache ou un serveur statique). Le `apiBase` par défaut est `/api` (même host). En dev local, déclarer `window.DATAMINING_CONFIG = { apiBase: 'http://localhost:8080/api' }`.

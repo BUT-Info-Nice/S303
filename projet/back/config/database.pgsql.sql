@@ -239,7 +239,8 @@ INSERT INTO offres (id, type, nom, description, prix_ht, periode, espace_mo, cou
   ('sd-s', 'serveur', 'SD-S', 'Serveur dédié petit', 200.00, 'mensuel', 0, 0, 0, 0),
   ('sd-l', 'serveur', 'SD-L', 'Serveur dédié moyen', 300.00, 'mensuel', 0, 0, 0, 1),
   ('sd-x', 'serveur', 'SD-X', 'Serveur dédié puissant', 400.00, 'mensuel', 0, 0, 0, 0),
-  ('base', 'base', 'Base de données', 'MySQL ou PostgreSQL', 10.00, 'mensuel', 0, 0, 1, 0),
+  ('sgbd-msql', 'base', 'SGBD-MSQL', 'Base de données MySQL — compte SGBD et accès phpMyAdmin', 10.00, 'mensuel', 0, 0, 1, 0),
+  ('sgbd-pgsql', 'base', 'SGBD-PGSQL', 'Base de données PostgreSQL — compte SGBD dédié', 10.00, 'mensuel', 0, 0, 1, 0),
   ('domaine', 'domaine', 'Nom de domaine', '.fr / .com / .eu', 10.00, 'annuel', 0, 0, 0, 0),
   ('mail-lot', 'mail', 'Envoi mails par lots', 'Par bloc de 1000', 5.00, 'mensuel', 0, 0, 0, 0)
 ON CONFLICT (id) DO NOTHING;

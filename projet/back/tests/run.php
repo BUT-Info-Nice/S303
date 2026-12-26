@@ -25,6 +25,7 @@ require __DIR__ . '/SecurityTest.php';
 require __DIR__ . '/ProvisioningGatewayTest.php';
 require __DIR__ . '/QueryBuilderTest.php';
 require __DIR__ . '/SchemaParityTest.php';
+require __DIR__ . '/SgbdTest.php';
 // Tests d'intégration (avec base de données si disponible)
 require __DIR__ . '/IntegrationTest.php';
 
@@ -37,6 +38,7 @@ $suites = [
     new ProvisioningGatewayTest(),
     new QueryBuilderTest(),
     new SchemaParityTest(),
+    new SgbdTest(),
     new IntegrationTest(),
 ];
 

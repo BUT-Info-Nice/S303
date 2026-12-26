@@ -27,7 +27,8 @@ EXPECTED_OFFERS = {
     "sd-s": ("serveur", "SD-S", 200, 0, 0, 0),
     "sd-l": ("serveur", "SD-L", 300, 0, 0, 0),
     "sd-x": ("serveur", "SD-X", 400, 0, 0, 0),
-    "base": ("base", "Base de données", 10, 0, 0, 1),
+    "sgbd-msql": ("base", "SGBD-MSQL", 10, 0, 0, 1),
+    "sgbd-pgsql": ("base", "SGBD-PGSQL", 10, 0, 0, 1),
     "domaine": ("domaine", "Nom de domaine", 10, 0, 0, 0),
     "mail-lot": ("mail", "Envoi mails par lots", 5, 0, 0, 0),
 }
@@ -320,7 +321,7 @@ def main() -> int:
                 else:
                     checks += 1
                     print("OK  mention tarifs HT et TVA 20 % en sus")
-                for service_id in ("base", "domaine"):
+                for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine"):
                     raw = by_id[service_id]
                     badge = page.locator(f"[data-offer-price='{service_id}']")
                     expected_badge = f"{format_number(page, raw['prix_ht'])} € HT/{period_suffix(service_id)}"
@@ -436,7 +437,9 @@ def main() -> int:
                     "hw-s": "Espace web de base", "m": "Espace web intermédiaire",
                     "xxl": "Espace web haute capacité", "sd-s": "Serveur dédié petit",
                     "sd-l": "Serveur dédié moyen", "sd-x": "Serveur dédié puissant",
-                    "base": "MySQL ou PostgreSQL", "domaine": ".fr / .com / .eu",
+                    "sgbd-msql": "Base de données MySQL — compte SGBD et accès phpMyAdmin",
+                    "sgbd-pgsql": "Base de données PostgreSQL — compte SGBD dédié",
+                    "domaine": ".fr / .com / .eu",
                     "mail-lot": "Par bloc de 1000",
                 }[oid],
             }
@@ -484,12 +487,12 @@ def main() -> int:
             print("OK  panne API — cartes et tableau affichent des erreurs explicites")
         else:
             errors.append("Panne API : message d’erreur du tableau absent.")
-        for service_id in ("base", "domaine"):
+        for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine"):
             if clean(outage_page.locator(f"[data-offer-price='{service_id}']").inner_text()) != "Indisponible":
                 errors.append(f"Panne API : prix du service {service_id} non signalé indisponible.")
         if all(
             clean(outage_page.locator(f"[data-offer-price='{service_id}']").inner_text()) == "Indisponible"
-            for service_id in ("base", "domaine")
+            for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine")
         ):
             checks += 1
 
@@ -512,7 +515,7 @@ def main() -> int:
             errors.append("Catalogue vide : message du tableau absent.")
         if all(
             clean(empty_page.locator(f"[data-offer-price='{service_id}']").inner_text()) == "Indisponible"
-            for service_id in ("base", "domaine")
+            for service_id in ("sgbd-msql", "sgbd-pgsql", "domaine")
         ):
             checks += 1
         else:

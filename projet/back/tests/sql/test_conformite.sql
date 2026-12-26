@@ -178,3 +178,39 @@ FROM factures f
 JOIN (SELECT facture_id, SUM(total_ht) AS total FROM facture_lignes GROUP BY facture_id) l
   ON l.facture_id = f.id
 WHERE ROUND(l.total, 2) <> ROUND(f.montant_ht, 2);
+
+SELECT 'SQL-32' AS id, 'Déclinaisons SGBD du catalogue présentes (CDC §4.1)' AS controle,
+       IF(COUNT(*) = 2, 'PASS', 'FAIL') AS resultat,
+       CONCAT('déclinaisons=', COUNT(*), '/2') AS details
+FROM offres
+WHERE id IN ('sgbd-msql', 'sgbd-pgsql')
+  AND type = 'base' AND actif = 1 AND prix_ht = 10.00 AND periode = 'mensuel' AND bases >= 1;
+
+SELECT 'SQL-33' AS id, 'Offre générique base supprimée du catalogue' AS controle,
+       IF(COUNT(*) = 0, 'PASS', 'FAIL') AS resultat,
+       CONCAT('offres génériques restantes=', COUNT(*)) AS details
+FROM offres WHERE id = 'base';
+
+SELECT 'SQL-34' AS id, 'Lignes de facture rattachées à une offre existante' AS controle,
+       IF(COUNT(*) = 0, 'PASS', 'FAIL') AS resultat,
+       CONCAT('lignes orphelines=', COUNT(*)) AS details
+FROM facture_lignes fl
+LEFT JOIN offres o ON o.id = fl.offre_id
+WHERE o.id IS NULL;
+
+SELECT 'SQL-35' AS id, 'Service SGBD du catalogue porteur d''un moteur connu' AS controle,
+       IF(COUNT(*) = 0, 'PASS', 'FAIL') AS resultat,
+       CONCAT('services sans moteur=', COUNT(*)) AS details
+FROM services s
+JOIN offres o ON o.id = s.offre_id
+WHERE o.id IN ('sgbd-msql', 'sgbd-pgsql')
+  AND (s.ressource IS NULL
+       OR JSON_UNQUOTE(JSON_EXTRACT(s.ressource, '$.type')) NOT IN ('mysql', 'pgsql'));
+
+SELECT 'SQL-36' AS id, 'Moteur du service cohérent avec son offre SGBD' AS controle,
+       IF(COUNT(*) = 0, 'PASS', 'FAIL') AS resultat,
+       CONCAT('incohérents=', COUNT(*)) AS details
+FROM services s
+JOIN offres o ON o.id = s.offre_id
+WHERE (o.id = 'sgbd-msql' AND JSON_UNQUOTE(JSON_EXTRACT(s.ressource, '$.type')) <> 'mysql')
+   OR (o.id = 'sgbd-pgsql' AND JSON_UNQUOTE(JSON_EXTRACT(s.ressource, '$.type')) <> 'pgsql');

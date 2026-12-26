@@ -48,7 +48,7 @@ $dashboardServices = [
     ['sd-s', 'Serveur dédié — production', ['cpus' => 2, 'ram_go' => 8, 'stockage_go' => 100], 'actif'],
     ['domaine', 'Domaine client-demo.fr', null, 'actif'],
     ['mail-lot', 'Lot de courriels — campagne printemps', null, 'suspendu'],
-    ['base', 'Base de données — boutique', null, 'en_attente'],
+    ['sgbd-msql', 'Base de données MySQL — boutique', ['type' => 'mysql', 'sgbd' => 'mysql', 'nom_base' => 'sae_c1_s6'], 'en_attente'],
 ];
 $dashboardInvoices = [
     ['DEMO-CLIENT-2026-001', 49.00, 'payee', 0, 55, 0],

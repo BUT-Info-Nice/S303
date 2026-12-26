@@ -349,6 +349,9 @@ Crée une commande à partir du panier, **provisionne automatiquement** tous les
 1. Crée la commande (statut `en_attente`) + ses lignes.
 2. Simule le paiement → statut `payee`.
 3. **Provisionne automatiquement** chaque ligne (espace, serveur, base, domaine, mail) sans intervention manuelle.
+   Pour les offres SGBD (`sgbd-msql` / `sgbd-pgsql`), la ressource du service porte le moteur
+   (`{"type":"mysql","sgbd":"mysql"}` ou `{"type":"pgsql","sgbd":"pgsql"}`) et un nom de base
+   `sae_c<client>_s<service>` : une base par unité commandée, pas une base par client.
 4. Crée la facture et son **détail** dans `facture_lignes` : une ligne par service, avec
    `periode` et `duree_mois` (un mois d'abonnement, douze mois pour un domaine), puis
    génère le PDF (TCPDF, TVA 20 %) à partir de ce détail, rattaché à la commande.
@@ -564,7 +567,8 @@ API.auth.login(email, pass).catch(err => {
 | `sd-s` | serveur | SD-S | 200 €/mois | 2 cœurs, 8 Go RAM, 100 Go SSD |
 | `sd-l` | serveur | SD-L | 300 €/mois | 4 cœurs, 16 Go RAM, 200 Go SSD |
 | `sd-x` | serveur | SD-X | 400 €/mois | 8 cœurs, 64 Go RAM, 500 Go SSD |
-| `base` | base | Base de données | 10 €/mois | MySQL/PostgreSQL |
+| `sgbd-msql` | base | SGBD-MSQL | 10 €/mois | MySQL, une base et un compte SGBD par unité |
+| `sgbd-pgsql` | base | SGBD-PGSQL | 10 €/mois | PostgreSQL, une base et un compte SGBD par unité |
 | `domaine` | domaine | Nom de domaine | 10 €/an | .fr / .com / .eu |
 | `mail-lot` | mail | Envoi mails par lots | 5 € | par 1000 |
 
@@ -589,6 +593,8 @@ API.auth.login(email, pass).catch(err => {
 - PHP 8+ avec PDO (extension `pdo_mysql` ou `pdo_pgsql` selon le moteur retenu)
 - Base MariaDB/MySQL — importer `back/config/database.sql`
   (option PostgreSQL : importer `back/config/database.pgsql.sql`, voir §9)
+- Base existante : appliquer `back/config/migrations/2026-12-26-sgbd-offers.sql` (ou son équivalent
+  `.pgsql.sql`) pour remplacer l'ancienne offre générique `base` par `sgbd-msql` et `sgbd-pgsql`
 - Apache pointant le docroot sur `back/public/` (le `.htaccess` redirige tout vers `index.php`)
 - **TCPDF** pour les PDF de factures : `composer require tecnickcom/tcpdf` (sinon la facture reste en base sans PDF)
 
@@ -717,3 +723,9 @@ nécessitent une base accessible avec le moteur choisi.
   des schémas, eux, ne demandent aucune base.
 - `./test_all.sh --init-db` importe le bon schéma selon `DB_DRIVER`
   (`database.sql` ou `database.pgsql.sql`) et utilise `PSQL_BIN` en PostgreSQL.
+- Les bases **clientes** vendues (`SGBD-MSQL` / `SGBD-PGSQL`) sont un autre sujet que le
+  moteur de l'application : une unité commandée crée un service `type = base` dont la
+  ressource porte `{"type":"mysql"}` ou `{"type":"pgsql"}` et un nom `sae_c<client>_s<service>`.
+  En mode labo, seule la création MySQL est implémentée : une commande `SGBD-PGSQL` est
+  refusée explicitement (PHP et helper `sae_provision`), et l'API d'administration expose
+  `sgbd_provisioning = {mysql: true, pgsql: false}`.

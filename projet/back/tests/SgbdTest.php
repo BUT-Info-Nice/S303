@@ -1,0 +1,141 @@
+<?php
+/**
+ * SgbdTest.php — déclinaisons SGBD du catalogue (cahier des charges §4.1).
+ *
+ * Vérifie sans base de données :
+ *  - le mapping offre → moteur (`sgbd-msql` → mysql, `sgbd-pgsql` → pgsql) ;
+ *  - les libellés et la capacité réelle de provisionnement (MySQL seul) ;
+ *  - le catalogue des deux schémas (MySQL et PostgreSQL) : deux déclinaisons
+ *    distinctes à 10 €/mois, une base par unité, plus d'offre générique `base` ;
+ *  - les migrations qui reprennent les enregistrements historiques.
+ */
+class SgbdTest extends TestCase
+{
+    public function run(): void
+    {
+        $this->setUp();
+        $this->testMappingOffres();
+        $this->testLibellesEtNormalisation();
+        $this->testProvisionnementReel();
+        $this->testCatalogue();
+        $this->testMigrations();
+        $this->tearDown();
+    }
+
+    private function testMappingOffres(): void
+    {
+        $this->assertSame('mysql', Sgbd::engineForOffer('sgbd-msql'), 'SGBD-MSQL porte MySQL');
+        $this->assertSame('pgsql', Sgbd::engineForOffer('sgbd-pgsql'), 'SGBD-PGSQL porte PostgreSQL');
+        $this->assertSame(['sgbd-msql', 'sgbd-pgsql'], Sgbd::offers(), 'deux déclinaisons, MySQL puis PostgreSQL');
+        $this->assertTrue(Sgbd::isCatalogOffer('sgbd-pgsql'), 'sgbd-pgsql est une offre du catalogue');
+        $this->assertFalse(Sgbd::isCatalogOffer('base'), 'l’offre générique `base` n’existe plus');
+        // Une offre de base créée hors catalogue reste provisionnable en MySQL.
+        $this->assertSame('mysql', Sgbd::engineForOffer('offre-base-maison'), 'offre hors catalogue → MySQL');
+        $this->assertSame('mysql', Sgbd::engineForOffer(null), 'offre inconnue → MySQL');
+        $this->assertSame(['sgbd-msql'], Sgbd::catalogOffersFor('mysql'), 'offres MySQL');
+        $this->assertSame(['sgbd-pgsql'], Sgbd::catalogOffersFor('postgres'), 'offres PostgreSQL (alias)');
+    }
+
+    private function testLibellesEtNormalisation(): void
+    {
+        $this->assertSame('SGBD-MSQL', Sgbd::label('mysql'), 'libellé MySQL');
+        $this->assertSame('SGBD-PGSQL', Sgbd::label('pgsql'), 'libellé PostgreSQL');
+        $this->assertSame('SGBD-MSQL', Sgbd::label('MariaDB'), 'alias MariaDB');
+        $this->assertSame('SGBD-PGSQL', Sgbd::label('postgresql'), 'alias postgresql');
+
+        $raised = false;
+        try {
+            Sgbd::normalize('oracle');
+        } catch (InvalidArgumentException $error) {
+            $raised = true;
+        }
+        $this->assertTrue($raised, 'moteur hors périmètre refusé');
+    }
+
+    private function testProvisionnementReel(): void
+    {
+        $this->assertTrue(Sgbd::provisionable('mysql'), 'MySQL est provisionnable en mode labo');
+        $this->assertFalse(Sgbd::provisionable('pgsql'), 'PostgreSQL n’est pas provisionné par le labo');
+        $this->assertSame(['mysql' => true, 'pgsql' => false], Sgbd::provisionableMap(), 'capacités exposées par l’API admin');
+    }
+
+    private function testCatalogue(): void
+    {
+        $mysql = $this->offersFrom(__DIR__ . '/../config/database.sql');
+        $pgsql = $this->offersFrom(__DIR__ . '/../config/database.pgsql.sql');
+
+        $this->assertSame(array_keys($mysql), array_keys($pgsql), 'mêmes offres dans les deux schémas');
+        $this->assertCount(10, $mysql, 'catalogue : 10 offres (9 + déclinaison PostgreSQL)');
+        $this->assertFalse(isset($mysql['base']), 'l’offre générique `base` est supprimée du seed');
+
+        foreach (['sgbd-msql' => 'mysql', 'sgbd-pgsql' => 'pgsql'] as $offerId => $engine) {
+            $this->assertArrayHasKey($offerId, $mysql, 'offre « ' . $offerId . ' » présente dans le seed MySQL');
+            $this->assertArrayHasKey($offerId, $pgsql, 'offre « ' . $offerId . ' » présente dans le seed PostgreSQL');
+            $this->assertSame('base', $mysql[$offerId]['type'], $offerId . ' : type base');
+            $this->assertSame('10.00', $mysql[$offerId]['prix_ht'], $offerId . ' : 10 €/mois (CDC §4.1)');
+            $this->assertSame('mensuel', $mysql[$offerId]['periode'], $offerId . ' : période mensuelle');
+            $this->assertSame('1', $mysql[$offerId]['bases'], $offerId . ' : une base par unité');
+            $this->assertSame(Sgbd::label($engine), $mysql[$offerId]['nom'], $offerId . ' : nom commercial');
+            $this->assertSame($mysql[$offerId], $pgsql[$offerId], 'ligne identique dans les deux schémas');
+        }
+
+        // Toute offre de type base du seed doit porter un moteur connu.
+        foreach ($mysql as $offerId => $offer) {
+            if ($offer['type'] !== 'base') {
+                continue;
+            }
+            $this->assertTrue(Sgbd::isCatalogOffer($offerId), 'offre de base « ' . $offerId . ' » reconnue par Sgbd');
+        }
+    }
+
+    private function testMigrations(): void
+    {
+        $migrations = [
+            __DIR__ . '/../config/migrations/2026-12-26-sgbd-offers.sql' => "ON DUPLICATE KEY UPDATE",
+            __DIR__ . '/../config/migrations/2026-12-26-sgbd-offers.pgsql.sql' => "ON CONFLICT (id) DO UPDATE",
+        ];
+        foreach ($migrations as $path => $upsert) {
+            $this->assertTrue(is_file($path), 'migration présente : ' . basename($path));
+            $sql = (string) file_get_contents($path);
+            $this->assertContains($upsert, $sql, basename($path) . ' : upsert idempotent');
+            $this->assertContains("'sgbd-msql'", $sql, basename($path) . ' : ajoute SGBD-MSQL');
+            $this->assertContains("'sgbd-pgsql'", $sql, basename($path) . ' : ajoute SGBD-PGSQL');
+            // Reprise des trois tables qui référencent l'ancienne offre générique.
+            foreach (['services', 'commande_lignes', 'facture_lignes'] as $table) {
+                $this->assertTrue(
+                    (bool) preg_match('/UPDATE\s+`?' . $table . '`?\s+SET\s+`?offre_id`?\s*=\s*\'sgbd-msql\'/', $sql),
+                    basename($path) . ' : reprise historique de la table ' . $table
+                );
+            }
+            $this->assertTrue(
+                (bool) preg_match('/DELETE FROM\s+`?offres`?\s+WHERE\s+`?id`?\s*=\s*\'base\'/', $sql),
+                basename($path) . ' : suppression de l’offre générique `base`'
+            );
+        }
+    }
+
+    /**
+     * Offres de démonstration lues dans un script de schéma, sans connexion.
+     *
+     * @return array<string, array{type: string, nom: string, prix_ht: string, periode: string, bases: string}>
+     */
+    private function offersFrom(string $path): array
+    {
+        $raw = (string) file_get_contents($path);
+        $offers = [];
+        $pattern = "/^\s*\('([a-z0-9-]+)', '([a-z]+)', '((?:[^']|'')*)', '((?:[^']|'')*)', ([0-9.]+), '([a-z]+)', (\d+), (\d+), (\d+), (\d+)'?\)/m";
+        if (!preg_match_all($pattern, $raw, $matches, PREG_SET_ORDER)) {
+            return $offers;
+        }
+        foreach ($matches as $match) {
+            $offers[$match[1]] = [
+                'type' => $match[2],
+                'nom' => $match[3],
+                'prix_ht' => $match[5],
+                'periode' => $match[6],
+                'bases' => $match[9],
+            ];
+        }
+        return $offers;
+    }
+}

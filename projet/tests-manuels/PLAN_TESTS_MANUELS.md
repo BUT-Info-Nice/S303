@@ -275,6 +275,28 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | CAT-11 | P1 | Cohérence des serveurs | Comparer SD-S, SD-L et SD-X à `GET /api/offers`. | Les prix sont identiques à l’API ; une caractéristique absente est affichée « Non renseigné », jamais remplacée par une valeur inventée. |
 | CAT-12 | P1 | Cohérence globale du catalogue | Comparer API, pages, README, DOC et cahier des charges. | Les références, prix, périodicités et caractéristiques ne se contredisent pas. |
 
+### 7.3.1 SGBD vendus au service — SGBD
+
+**Préconditions :** base migrée (`projet/back/config/migrations/2026-12-26-sgbd-offers.sql`) contenant
+`sgbd-msql` et `sgbd-pgsql`, API disponible, compte de recette. Le cahier des charges vend une base **par
+service SGBD souscrit** (§2, §3.1, §4.3), avec deux déclinaisons distinctes à 10 €/mois (§4.1) et une
+supervision administrative des bases clients (§5).
+
+| ID | Prio | Cas à tester | Étapes | Résultat attendu |
+|---|---|---|---|---|
+| SGBD-01 | P1 | Deux déclinaisons au catalogue | Ouvrir la page Offres et appeler `GET /api/offers` ; comparer les offres de `type = base`. | `SGBD-MSQL` (MySQL) et `SGBD-PGSQL` (PostgreSQL) sont deux offres actives distinctes, 10 €/mois, une base incluse ; aucune offre générique `base` ne subsiste et les deux prix sont affichés sur la page Offres. |
+| SGBD-02 | P1 | Une unité de chaque déclinaison | Depuis `/espace-client/commande`, ajouter `SGBD-MSQL` puis `SGBD-PGSQL`, demander le devis, puis commander. | Deux services `type = base` sont créés avec des moteurs `mysql` et `pgsql`, deux noms de base `sae_c<client>_s<service>` distincts ; la facture vaut 20,00 € HT avec deux lignes de détail. |
+| SGBD-03 | P1 | Deux unités du même SGBD | Ajouter deux fois `SGBD-MSQL` au panier puis commander. | Deux services MySQL et **deux bases distinctes** pour le même client (une base par service, pas une base par client) ; facture 20,00 € HT. |
+| SGBD-04 | P1 | Supervision admin par moteur | Après une commande `SGBD-MSQL` + `SGBD-PGSQL`, appeler `GET /api/admin/databases` avec le jeton d’administration. | Chaque service expose son moteur et son nom de base logique ; `sgbd_provisioning` vaut `{mysql: true, pgsql: false}` ; `physical_client_databases_supported` reste `false`. |
+
+| SGBD-05 | P2 | Migration d’une base existante | Sur un schéma « legacy » contenant encore l’offre `base` et un service, une ligne de commande et une ligne de facture qui la référencent, appliquer `projet/back/config/migrations/2026-12-26-sgbd-offers.sql`, puis l’appliquer une seconde fois. | Les deux déclinaisons SGBD existent, l’offre `base` a disparu, les trois enregistrements historiques pointent vers `sgbd-msql` ; la seconde application ne produit aucune erreur ni doublon (migration idempotente). |
+
+**Exécution automatisée :** `python3 tests/browser/run_sgbd_suite.py --admin-via-sudo` (ou cas par cas
+`python3 tests/browser/test_sgbd01.py --admin-via-sudo`). Chaque cas crée une base MySQL jetable à partir de
+`config/database.sql`, lance son API PHP locale, puis supprime la base et le compte temporaires.
+**Limite assumée :** en mode `SAE_PROVISIONING_MODE=system`, la création physique n’existe qu’en MySQL ; une
+commande `SGBD-PGSQL` y est refusée explicitement (le moteur est vendu et enregistré, pas provisionné).
+
 ### 7.4 Noms de domaine — DOM
 
 **Préconditions :** API disponible, base accessible.
@@ -626,7 +648,7 @@ python tests/browser/test_first_order_billing.py --self-check
 # déjà bloquantes (la commande reste valable, code de sortie identique)
 .venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo --strict
 
-# Contrôles SQL du dépôt (lecture seule) : 31 contrôles, nombre attendu déduit du fichier
+# Contrôles SQL du dépôt (lecture seule) : 36 contrôles, nombre attendu déduit du fichier
 # sur la base de recette `datamining`
 DB_HOST=127.0.0.1 DB_USER=utilisateur DB_PASS='secret-de-test' projet/back/tests/sql/run.sh
 # sur un schéma jetable, autorisation explicite et SQL-01 (nom de base) ignoré
@@ -709,6 +731,7 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 | Exigence / source | Tests principaux |
 |---|---|
 | Catalogue et tarifs HT — CDC 4.1 | CAT-01 à CAT-12 |
+| Bases de données vendues par service souscrit, deux déclinaisons MySQL/PostgreSQL — CDC 2/3.1/4.1/4.3/5 | SGBD-01 à SGBD-05 (complété par ORD-07 et la suite `tests/provisioning`) |
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
 | Devis et commande — CDC 4.2 | ORD-01 à ORD-26 |
 | Première commande : un mois d’hébergement et de boîtes mail + réservation annuelle du/des domaines — CDC 4.2 | ORD-26 (complété par ORD-03, ORD-05, ORD-08 et ORD-22) |

@@ -30,6 +30,7 @@ class ProvisionRequest:
     quota_mb: int = 0
     local_name: str = ""
     mailbox_index: int = 1
+    engine: str = "mysql"
 
     @classmethod
     def from_payload(cls, payload: object) -> "ProvisionRequest":
@@ -53,12 +54,21 @@ class ProvisionRequest:
         local_name = payload.get("local_name", "")
         if not isinstance(local_name, str) or len(local_name) > 253:
             raise ProvisioningError("Invalid local name.")
+        engine = payload.get("engine", "mysql")
+        if engine not in {"mysql", "pgsql"}:
+            raise ProvisioningError("Unsupported database engine.")
+        if kind != "database" and engine != "mysql":
+            raise ProvisioningError("Unexpected database engine for this resource kind.")
+        if kind == "database" and engine != "mysql":
+            # Le provisionneur local ne crée que des bases MySQL : refuser
+            # explicitement plutôt que de servir un moteur annoncé PostgreSQL.
+            raise ProvisioningError("Only MySQL databases can be provisioned by the local lab provider.")
         if kind in {"hosting", "local-domain"}:
             if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", local_name):
                 raise ProvisioningError("Invalid DNS name.")
             if ".." in local_name or any(not label or len(label) > 63 for label in local_name.split(".")):
                 raise ProvisioningError("Invalid DNS label.")
-        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index)
+        return cls(kind, client_id, service_id, quota_mb, local_name, mailbox_index, engine)
 
 
 @dataclass(frozen=True)

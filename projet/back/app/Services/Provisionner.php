@@ -103,6 +103,15 @@ class Provisionner
         }
 
         $ressource = $this->ressourcePour($offre, $options);
+        if ($offre['type'] === 'base' && $systemMode && !Sgbd::provisionable((string) ($ressource['type'] ?? Sgbd::MYSQL))) {
+            // Le catalogue vend PostgreSQL, mais le provisionneur local ne crée que
+            // MySQL : on refuse explicitement plutôt que de créer une base MySQL
+            // sous un service annoncé PostgreSQL.
+            throw new RuntimeException(
+                'Provisionnement PostgreSQL non implémenté : l’offre « ' . Sgbd::label((string) $ressource['type'])
+                . ' » ne peut pas être activée en mode système (simulation ou MySQL requis).'
+            );
+        }
         $renouvellement = date(
             'Y-m-d',
             strtotime($offre['type'] === 'domaine' ? '+1 year' : '+1 month')
@@ -175,6 +184,7 @@ class Provisionner
                 $plans[] = [
                     'version' => 1, 'kind' => 'database', 'client_id' => $clientId,
                     'service_id' => (int) $id, 'quota_mb' => 0, 'local_name' => '',
+                    'engine' => Sgbd::engineForOffer($offre['id'] ?? null),
                 ];
             } else {
                 throw new RuntimeException('Type d’offre non pris en charge en mode système.');
@@ -217,7 +227,8 @@ class Provisionner
                     'stockage_go' => $offre['stockage_go'], 'root' => true,
                 ];
             case 'base':
-                return ['type' => 'mysql'];
+                $engine = Sgbd::engineForOffer($offre['id'] ?? null);
+                return ['type' => $engine, 'sgbd' => $engine];
             case 'domaine':
                 return ['extension' => $options['extension'] ?? 'fr'];
             case 'mail':

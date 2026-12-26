@@ -1357,7 +1357,8 @@ def self_check() -> int:
             "periode": "mensuel",
             "courriels": 200,
         },
-        {"id": "base", "type": "base", "prix_ht": "10.00", "periode": "mensuel", "courriels": 0},
+        {"id": "sgbd-msql", "type": "base", "prix_ht": "10.00", "periode": "mensuel", "courriels": 0},
+        {"id": "sgbd-pgsql", "type": "base", "prix_ht": "10.00", "periode": "mensuel", "courriels": 0},
         {
             "id": "domaine",
             "type": "domaine",
@@ -1411,14 +1412,19 @@ def self_check() -> int:
     catalogue_petite = choose_plan(catalogue, "petite")
     catalogue_grande = choose_plan(catalogue, "grande")
     verify(
-        "catalogue seed : petite taille = hw-s (5,00) + base (10,00) "
+        "catalogue seed : deux déclinaisons SGBD commandables (SGBD-MSQL / SGBD-PGSQL)",
+        [item["offre"]["id"] for plan in (catalogue_petite, catalogue_grande)
+         for item in plan["items"] if item["offre"]["type"] == "base"] == ["sgbd-msql", "sgbd-pgsql"],
+    )
+    verify(
+        "catalogue seed : petite taille = hw-s (5,00) + sgbd-msql (10,00) "
         "+ domaine (10,00/an) = 25,00 €",
         catalogue_petite["espace"]["id"] == "hw-s"
         and catalogue_petite["total_ht"] == Decimal("25.00"),
         f"{plan_summary(catalogue_petite)} = {catalogue_petite['total_ht']}",
     )
     verify(
-        "catalogue seed : grande taille = xxl (100,00) + base (10,00) "
+        "catalogue seed : grande taille = xxl (100,00) + sgbd-pgsql (10,00) "
         "+ 2 domaines (20,00) = 130,00 €",
         catalogue_grande["espace"]["id"] == "xxl"
         and catalogue_grande["total_ht"] == Decimal("130.00"),

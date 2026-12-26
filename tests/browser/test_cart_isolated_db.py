@@ -30,6 +30,7 @@ SCHEMA = ROOT / "projet/back/config/database.sql"
 CONFIG = ROOT / "projet/back/config/config.php"
 PUBLIC = ROOT / "projet/back/public"
 SQL_CONFORMITE = ROOT / "projet/back/tests/sql/test_conformite.sql"
+MIGRATION_SGBD = ROOT / "projet/back/config/migrations/2026-12-26-sgbd-offers.sql"
 PASSWORD_HASH = "$2y$12$FqcrgGpxQd/mMeL2RyjyBOTse7z5K3mgxsg7znwSvBiq29WqL2xNy"  # sae2026
 # SQL-01 vérifie que la base interrogée s'appelle « datamining » : un schéma jetable
 # `dm_*` ne peut pas y répondre, ce contrôle est donc ignoré et signalé.
@@ -323,7 +324,7 @@ def run_shared_readonly_session_case(php: str, case: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26)), *(f"FACT-{n:02d}" for n in range(1, 19))])
+    parser.add_argument("--case", required=True, choices=[*(f"CART-{n:02d}" for n in range(1, 15)), *(f"ORD-{n:02d}" for n in range(1, 26)), *(f"FACT-{n:02d}" for n in range(1, 19)), *(f"SGBD-{n:02d}" for n in range(1, 6))])
     parser.add_argument("--admin", default=os.getenv("CART_ADMIN_DB_USER"), metavar="UTILISATEUR", help="Compte MySQL administrateur TCP.")
     parser.add_argument("--admin-via-sudo", action="store_true", default=os.getenv("CART_ADMIN_VIA_SUDO") == "1", help="Utiliser sudo mysql via socket local.")
     args = parser.parse_args()
@@ -375,7 +376,7 @@ def main() -> int:
     host = os.getenv("DB_HOST", config["host"])
     port = os.getenv("DB_PORT", config["port"])
     suffix = uuid.uuid4().hex[:12]
-    prefix = "fact" if args.case.startswith("FACT-") else ("cart" if args.case.startswith("CART-") else "ord")
+    prefix = ("fact" if args.case.startswith("FACT-") else ("cart" if args.case.startswith("CART-") else ("sgbd" if args.case.startswith("SGBD-") else "ord")))
     db_name = f"dm_{prefix}_test_{suffix}"
     db_user = f"dm_{prefix}_{suffix}"
     db_pass = secrets.token_hex(24)
@@ -504,6 +505,38 @@ def main() -> int:
             except json.JSONDecodeError: result = {}
             return error.code, result
 
+    def admin_get(path: str) -> tuple[int, dict]:
+        req = urllib.request.Request(base + path, headers={
+            "Accept": "application/json", "Authorization": "Bearer " + admin_token,
+        }, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=12) as response:
+                return response.status, json.loads(response.read().decode())
+        except urllib.error.HTTPError as error:
+            try: result = json.loads(error.read().decode())
+            except json.JSONDecodeError: result = {}
+            return error.code, result
+
+    def services_par_moteur(client_id: int) -> list[dict]:
+        result = sql(f"SELECT offre_id, ressource FROM services WHERE client_id={client_id} ORDER BY id")
+        if result.returncode:
+            raise TestFailure("Lecture des services SGBD impossible: " + result.stderr.strip())
+        rows = []
+        for line in result.stdout.strip().splitlines():
+            if not line.strip():
+                continue
+            offre_id, ressource = (line.split("\t") + [""])[:2]
+            try:
+                data = json.loads(ressource) if ressource.strip() else {}
+            except json.JSONDecodeError:
+                data = {}
+            rows.append({
+                "offre_id": offre_id,
+                "moteur": str(data.get("type") or ""),
+                "nom_base": str(data.get("nom_base") or ""),
+            })
+        return rows
+
     try:
         print(f"Création des ressources isolées : {db_name} / {db_user}")
         result = admin_sql(f"CREATE DATABASE {db_ident} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;")
@@ -537,7 +570,7 @@ def main() -> int:
         notification_dir = tempfile.mkdtemp(prefix="sae-fact-notifications-")
         php_env = os.environ.copy()
         php_env.update({"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": db_name, "DB_USER": db_user, "DB_PASS": db_pass, "APP_DEBUG": "0", "INVOICE_DIR": invoice_dir, "FACTURE_NOTIFICATION_DIR": notification_dir})
-        if args.case in {"FACT-14", "FACT-15", "FACT-17"}:
+        if args.case in {"FACT-14", "FACT-15", "FACT-17", "SGBD-04"}:
             php_env["FACTURE_ADMIN_TOKEN"] = admin_token
         if args.case == "FACT-11":
             php_env["FACTURE_PDF_FORCE_FAILURE"] = "1"
@@ -774,6 +807,113 @@ def main() -> int:
             status, payload = request(opener_a, "POST", "/api/orders", {})
             count = sql("SELECT COUNT(*) FROM commandes").stdout.strip()
             ok = status == 400 and "panier est vide" in payload.get("error", "").lower() and count == "0"
+        elif case.startswith("SGBD-"):
+            # Cahier des charges §4.1 / §4.3 : deux déclinaisons distinctes,
+            # une base (et un compte SGBD) par unité commandée.
+            number = int(case[-2:])
+            login(opener_a, email_a)
+            client_id = int(scalar("SELECT id FROM clients WHERE email='" + email_a + "'"))
+            if number == 1:
+                status, payload = request(opener_a, "GET", "/api/offers")
+                offers = payload.get("offers") or []
+                by_id = {str(offer.get("id")): offer for offer in offers}
+                bases = sorted(str(offer.get("id")) for offer in offers if offer.get("type") == "base")
+                ok = (status == 200 and bases == ["sgbd-msql", "sgbd-pgsql"] and "base" not in by_id
+                      and all(float(by_id[i].get("prix_ht", 0)) == 10.0
+                              and by_id[i].get("periode") == "mensuel"
+                              and int(by_id[i].get("bases", 0)) >= 1
+                              for i in ("sgbd-msql", "sgbd-pgsql")))
+                if not ok:
+                    raise TestFailure(f"SGBD-01 catalogue SGBD inattendu: HTTP {status}, offres de base={bases}")
+            elif number == 2:
+                add(opener_a, "sgbd-msql"); add(opener_a, "sgbd-pgsql")
+                status, payload = order(opener_a)
+                invoice = payload.get("invoice") or {}
+                rows = services_par_moteur(client_id)
+                moteurs = sorted(row["moteur"] for row in rows)
+                nom_bases = [row["nom_base"] for row in rows]
+                lignes = int(scalar("SELECT COUNT(*) FROM facture_lignes"))
+                ok = (status == 200 and len(rows) == 2 and moteurs == ["mysql", "pgsql"]
+                      and len(set(nom_bases)) == 2
+                      and all(re.fullmatch(r"sae_c\d+_s\d+", nom) for nom in nom_bases)
+                      and float(invoice.get("montant_ht", 0)) == 20.0 and lignes == 2)
+                if not ok:
+                    raise TestFailure(f"SGBD-02 services/moteurs inattendus: HTTP {status}, {rows}, facture={invoice}")
+            elif number == 3:
+                # Deux unités de SGBD-MSQL = deux bases distinctes (pas une par client).
+                add(opener_a, "sgbd-msql"); add(opener_a, "sgbd-msql")
+                status, payload = order(opener_a)
+                invoice = payload.get("invoice") or {}
+                rows = services_par_moteur(client_id)
+                nom_bases = [row["nom_base"] for row in rows]
+                ok = (status == 200 and len(rows) == 2 and {row["moteur"] for row in rows} == {"mysql"}
+                      and len(set(nom_bases)) == 2
+                      and all(re.fullmatch(r"sae_c\d+_s\d+", nom) for nom in nom_bases)
+                      and float(invoice.get("montant_ht", 0)) == 20.0)
+                if not ok:
+                    raise TestFailure(f"SGBD-03 deux bases MySQL attendues: HTTP {status}, {rows}, facture={invoice}")
+            elif number == 4:
+                add(opener_a, "sgbd-msql"); add(opener_a, "sgbd-pgsql")
+                status, _ = order(opener_a)
+                admin_status, admin_payload = admin_get("/api/admin/databases")
+                logical = admin_payload.get("logical_database_services") or []
+                moteurs = sorted(str(item.get("sgbd")) for item in logical)
+                nom_bases = {str(item.get("nom_base")) for item in logical}
+                ok = (status == 200 and admin_status == 200
+                      and (admin_payload.get("sgbd_provisioning") or {}) == {"mysql": True, "pgsql": False}
+                      and (admin_payload.get("sgbd_offers") or []) == ["sgbd-msql", "sgbd-pgsql"]
+                      and moteurs == ["mysql", "pgsql"] and len(nom_bases) == 2
+                      and admin_payload.get("physical_client_databases_supported") is False
+                      and (admin_payload.get("connection") or {}).get("driver") == "mysql")
+                if not ok:
+                    raise TestFailure(f"SGBD-04 API admin inattendue: HTTP {admin_status}, {admin_payload}")
+            elif number == 5:
+                # Migration d'un schéma « legacy » : ancienne offre générique `base`
+                # encore référencée par un service, une ligne de commande et une
+                # ligne de facture. La migration doit tout reprendre, puis rester
+                # idempotente si on la rejoue.
+                if not MIGRATION_SGBD.is_file():
+                    raise NonImplementedFeature(f"migration absente : {MIGRATION_SGBD}")
+                legacy = sql(
+                    "INSERT INTO offres (id,type,nom,description,prix_ht,periode,espace_mo,courriels,bases,featured,actif) "
+                    "VALUES ('base','base','Base de données','MySQL ou PostgreSQL',10.00,'mensuel',0,0,1,0,1);"
+                    f"INSERT INTO services (client_id,offre_id,nom,ressource,statut,renouvellement) VALUES ({client_id},'base','Base de données sae legacy',JSON_OBJECT('type','mysql'),'actif',CURRENT_DATE);"
+                    f"INSERT INTO commandes (client_id,total_ht,total_ttc,statut,reference) VALUES ({client_id},10.00,12.00,'payee','DM-LEGACY01');"
+                    "INSERT INTO commande_lignes (commande_id,offre_id,qte,prix_ht) SELECT id,'base',1,10.00 FROM commandes WHERE reference='DM-LEGACY01';"
+                    f"INSERT INTO factures (commande_id,client_id,numero,montant_ht,montant_ttc,type,statut,date_emission,echeance) VALUES (NULL,{client_id},'F-LEGACY01',10.00,12.00,'ponctuelle','payee',CURRENT_DATE,CURRENT_DATE);"
+                    "INSERT INTO facture_lignes (facture_id,offre_id,description,qte,prix_unitaire_ht,total_ht,periode,duree_mois) SELECT id,'base','Base de données',1,10.00,10.00,'mensuel',1 FROM factures WHERE numero='F-LEGACY01';"
+                )
+                if legacy.returncode:
+                    raise TestFailure("Préparation du schéma legacy impossible: " + legacy.stderr.strip())
+                migration = MIGRATION_SGBD.read_text(encoding="utf-8")
+                first = sql("", stdin=migration)
+                if first.returncode:
+                    raise TestFailure("Première application de la migration impossible: " + first.stderr.strip())
+                etat_apres = {
+                    "base": int(scalar("SELECT COUNT(*) FROM offres WHERE id='base'")),
+                    "offres_sgbd": int(scalar("SELECT COUNT(*) FROM offres WHERE id IN ('sgbd-msql','sgbd-pgsql') AND type='base' AND actif=1")),
+                    "services": scalar("SELECT GROUP_CONCAT(offre_id ORDER BY offre_id) FROM services"),
+                    "commande_lignes": scalar("SELECT GROUP_CONCAT(offre_id ORDER BY offre_id) FROM commande_lignes"),
+                    "facture_lignes": scalar("SELECT GROUP_CONCAT(offre_id ORDER BY offre_id) FROM facture_lignes"),
+                }
+                second = sql("", stdin=migration)
+                etat_rejoue = {
+                    "base": int(scalar("SELECT COUNT(*) FROM offres WHERE id='base'")),
+                    "offres_sgbd": int(scalar("SELECT COUNT(*) FROM offres WHERE id IN ('sgbd-msql','sgbd-pgsql') AND type='base' AND actif=1")),
+                }
+                ok = (etat_apres["base"] == 0 and etat_apres["offres_sgbd"] == 2
+                      and etat_apres["services"] == "sgbd-msql"
+                      and etat_apres["commande_lignes"] == "sgbd-msql"
+                      and etat_apres["facture_lignes"] == "sgbd-msql"
+                      and second.returncode == 0
+                      and etat_rejoue == {"base": 0, "offres_sgbd": 2})
+                if not ok:
+                    raise TestFailure(
+                        "SGBD-05 migration legacy inattendue: "
+                        f"après={etat_apres}, rejeu code {second.returncode}/{second.stderr.strip()}, rejoué={etat_rejoue}"
+                    )
+            else:
+                raise TestFailure(f"Cas SGBD inconnu: {case}")
         elif case.startswith("ORD-"):
             number = int(case[-2:])
             login(opener_a, email_a)
@@ -781,7 +921,7 @@ def main() -> int:
             before_services = int(scalar("SELECT COUNT(*) FROM services"))
             before_invoices = int(scalar("SELECT COUNT(*) FROM factures"))
             before_domains = int(scalar("SELECT COUNT(*) FROM domaines"))
-            offer = {1:"hw-s",2:"hw-s",3:"hw-s",4:"hw-s",5:"hw-s",6:"sd-s",7:"base",8:"domaine",9:"mail-lot",10:"hw-s",11:"hw-s",12:"hw-s",13:"hw-s",20:"hw-s",21:"hw-s",22:"domaine",25:"hw-s"}.get(number)
+            offer = {1:"hw-s",2:"hw-s",3:"hw-s",4:"hw-s",5:"hw-s",6:"sd-s",7:"sgbd-msql",8:"domaine",9:"mail-lot",10:"hw-s",11:"hw-s",12:"hw-s",13:"hw-s",20:"hw-s",21:"hw-s",22:"domaine",25:"hw-s"}.get(number)
             if number in (17,):
                 status, payload = order(opener_a)
                 ok = status == 401
@@ -851,7 +991,7 @@ def main() -> int:
                 add(opener_a, offer, {"extension":"fr"} if offer == "domaine" else ({"lot":2000} if offer == "mail-lot" else None))
                 if number in (4,): add(opener_a)
                 if number == 10:
-                    add(opener_a,"base"); add(opener_a,"domaine",{"extension":"fr"}); add(opener_a,"sd-s")
+                    add(opener_a,"sgbd-msql"); add(opener_a,"domaine",{"extension":"fr"}); add(opener_a,"sd-s")
                 status, payload = order(opener_a)
                 result_order = payload.get("order", {})
                 services = payload.get("services", [])

@@ -92,13 +92,25 @@
         <div class="grid2">
           <div class="card">
             <div class="c-head">
-              <b>Bases de données</b><span class="badge badge-info" data-offer-price="base">—</span>
+              <b>SGBD-MSQL</b><span class="badge badge-info" data-offer-price="sgbd-msql">—</span>
             </div>
             <div class="c-body">
               <ul class="card-bullets">
-                <li>MySQL ou PostgreSQL</li>
-                <li>1 base incluse selon la formule</li>
-                <li>Extensions disponibles</li>
+                <li>Base MySQL dédiée au service</li>
+                <li>Un compte SGBD par base</li>
+                <li>Accès phpMyAdmin</li>
+              </ul>
+            </div>
+          </div>
+          <div class="card">
+            <div class="c-head">
+              <b>SGBD-PGSQL</b><span class="badge badge-info" data-offer-price="sgbd-pgsql">—</span>
+            </div>
+            <div class="c-body">
+              <ul class="card-bullets">
+                <li>Base PostgreSQL dédiée au service</li>
+                <li>Un compte SGBD par base</li>
+                <li>Une base par unité commandée</li>
               </ul>
             </div>
           </div>

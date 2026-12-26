@@ -22,6 +22,7 @@ class IntegrationTest extends TestCase
             $this->testPasswordVerify();
             $this->testIdorInvoice();
             $this->testCommandeReferenceUnique();
+            $this->testCatalogueSgbd();
         } else {
             echo "⚠️  Base de données non connectée — tests d'intégration DB désactivés.\n";
             echo "   Lancez `mysql ... < config/database.sql` (ou `psql -f config/database.pgsql.sql` avec DB_DRIVER=pgsql) puis relancez les tests.\n\n";
@@ -125,6 +126,27 @@ class IntegrationTest extends TestCase
     }
 
     // ---------------- Validation côté contrôleur ----------------
+
+    // ---------------- Catalogue SGBD (CDC §4.1) ----------------
+
+    private function testCatalogueSgbd(): void
+    {
+        $bases = (new Offre())->byType('base');
+        $byId = [];
+        foreach ($bases as $offre) {
+            $byId[(string) $offre['id']] = $offre;
+        }
+        // Lecture seule : on vérifie le catalogue réellement chargé, pas de données créées.
+        $this->assertArrayHasKey('sgbd-msql', $byId, 'catalogue en base : offre SGBD-MSQL absente (migration 2026-12-26-sgbd-offers)');
+        $this->assertArrayHasKey('sgbd-pgsql', $byId, 'catalogue en base : offre SGBD-PGSQL absente (migration 2026-12-26-sgbd-offers)');
+        $this->assertFalse(isset($byId['base']), 'catalogue en base : l’offre générique `base` doit avoir été supprimée');
+        foreach ($byId as $id => $offre) {
+            $this->assertSame('10.00', number_format((float) $offre['prix_ht'], 2, '.', ''), 'prix HT de ' . $id);
+            $this->assertSame('mensuel', (string) $offre['periode'], 'période de ' . $id);
+            $this->assertTrue((int) $offre['bases'] >= 1, 'une base incluse pour ' . $id);
+            $this->assertTrue(Sgbd::isCatalogOffer($id) || (string) $offre['id'] === 'demo-admin-base', 'offre de base reconnue : ' . $id);
+        }
+    }
 
     private function testValidationController(): void
     {

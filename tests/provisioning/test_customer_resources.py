@@ -99,6 +99,19 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             sql_call = next(call for call in runner.calls if call[0][0] == "mariadb")
             self.assertIn("CREATE DATABASE IF NOT EXISTS `sae_c81_s7`", sql_call[1])
 
+    def test_database_engine_is_validated_and_pgsql_is_refused(self):
+        # Le catalogue vend SGBD-MSQL et SGBD-PGSQL; le provisionneur local ne sait
+        # créer que MySQL : la requête PostgreSQL doit être refusée explicitement.
+        self.assertEqual(self.request("database").engine, "mysql")
+        self.assertEqual(self.request("database", engine="mysql").engine, "mysql")
+        with self.assertRaises(ProvisioningError):
+            self.request("database", engine="pgsql")
+        with self.assertRaises(ProvisioningError):
+            self.request("database", engine="oracle")
+        # Un moteur inconnu est refusé quel que soit le type de ressource.
+        with self.assertRaises(ProvisioningError):
+            self.request("hosting", engine="pgsql")
+
     def test_mailbox_password_reset_dry_run_never_reaches_host(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

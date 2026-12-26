@@ -8,7 +8,7 @@ class Offre extends Model
 
     public function allActifs(): array
     {
-        return $this->query('SELECT * FROM offres WHERE actif = 1 ORDER BY type, prix_ht')->fetchAll();
+        return $this->query('SELECT * FROM offres WHERE actif = 1 ORDER BY type, prix_ht, id')->fetchAll();
     }
 
     public function byType(string $type): array

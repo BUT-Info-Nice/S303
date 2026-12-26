@@ -130,8 +130,22 @@ class AdminManagementController extends Controller
         $name=(string)$db->query($dialect->currentDatabaseSql())->fetchColumn();
         [$catalogSql,$catalogParams]=$dialect->tablesCatalog($name);
         $tables=$this->jsonRows($catalogSql,$catalogParams);
-        $logical=$this->jsonRows("SELECT s.id service_id,s.client_id,c.nom client_nom,c.email client_email,s.nom service_name,s.statut FROM services s JOIN clients c ON c.id=s.client_id LEFT JOIN offres o ON o.id=s.offre_id WHERE o.type='base' ORDER BY s.id DESC");
-        $this->json(['connection'=>['database'=>$name,'status'=>'connected','server_version'=>$db->getAttribute(PDO::ATTR_SERVER_VERSION)],'schema_tables'=>$tables,'logical_database_services'=>$logical,'physical_client_databases_supported'=>false]);
+        $rows=$this->jsonRows("SELECT s.id service_id,s.client_id,c.nom client_nom,c.email client_email,s.offre_id,o.nom offre_nom,s.nom service_name,s.statut,s.ressource FROM services s JOIN clients c ON c.id=s.client_id LEFT JOIN offres o ON o.id=s.offre_id WHERE o.type='base' ORDER BY s.id DESC");
+        // Une base logique par unité de service SGBD commandée (§4.3) : le moteur
+        // vient de l'offre (sgbd-msql / sgbd-pgsql) et de la ressource du service.
+        $logical=[];
+        foreach ($rows as $row) {
+            $ressource=json_decode((string)($row['ressource'] ?? ''),true);
+            $ressource=is_array($ressource)?$ressource:[];
+            $engine=(string)($ressource['sgbd'] ?? $ressource['type'] ?? Sgbd::engineForOffer($row['offre_id'] ?? null));
+            $logical[]=[
+                'service_id'=>$row['service_id'],'client_id'=>$row['client_id'],'client_nom'=>$row['client_nom'],
+                'client_email'=>$row['client_email'],'offre_id'=>$row['offre_id'],'offre_nom'=>$row['offre_nom'],
+                'service_name'=>$row['service_name'],'statut'=>$row['statut'],'sgbd'=>$engine,
+                'nom_base'=>$ressource['nom_base'] ?? null,'provisionnable'=>$engine!=='' && Sgbd::provisionable($engine),
+            ];
+        }
+        $this->json(['connection'=>['database'=>$name,'status'=>'connected','server_version'=>$db->getAttribute(PDO::ATTR_SERVER_VERSION),'driver'=>Database::driver()],'schema_tables'=>$tables,'logical_database_services'=>$logical,'sgbd_offers'=>Sgbd::offers(),'sgbd_provisioning'=>Sgbd::provisionableMap(),'physical_client_databases_supported'=>false]);
     }
     public function auditLog(Request $request, array $params): void
     {
