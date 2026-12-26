@@ -71,6 +71,50 @@ sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest 
 
 Le script vérifie le gzip, exige une image déjà présente (il ne la télécharge pas), monte le snapshot en lecture seule et démarre MariaDB sur un réseau Docker interne (`--internal`) sans port publié ni accès extérieur. Ce réseau fournit une interface au serveur sans connexion externe. Le script attend que le processus PID 1 soit le serveur MariaDB final (l’image lance d’abord un serveur SQL temporaire pour initialiser ses comptes). Le dump qui cible le schéma `datamining` est importé uniquement dans ce conteneur jetable. Les fichiers sont copiés vers un dossier temporaire privé et comparés. En complément, le test appelle `run_backup()` sur des snapshots synthétiques sous le répertoire temporaire : un snapshot simulé à 181 jours doit être purgé et un à 179 jours conservé. Cette simulation n’altère aucun contenu de `/var/backups/sae` et ne prouve pas qu’un snapshot de production a réellement vieilli.
 
+### Protocole de mesure de BACKUP-03 (à exécuter sur une VM jetable)
+
+Rien dans ce qui suit n'est un résultat : c'est la suite d'opérations qui produit la preuve manquante, dans l'ordre, avec ce qu'il faut relever. Elle se lance sur la VM de recette, jamais sur un hôte qui sert des données réelles, et l'instantané doit appartenir à cette VM.
+
+**1. Vérifications préalables, en lecture seule.**
+
+```bash
+sudo ls -l /var/backups/sae/ | tail -5
+sudo readlink -f /var/backups/sae/latest
+sudo du -sh /var/backups/sae/latest
+docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^mariadb:' || echo "image mariadb absente"
+docker info --format '{{.ServerVersion}} {{.Driver}}'
+df -h /var/lib/docker /tmp
+```
+
+L'instantané doit contenir `datamining.sql.gz` (`sudo ls /var/backups/sae/latest`). L'image MariaDB doit déjà être **locale** : le script refuse de la télécharger. S'il n'y en a aucune et que le téléchargement est acceptable sur cette VM, il se fait à la main, une fois, et cela se note dans la preuve ; sinon le script s'arrête avec `image Docker absente`.
+
+**2. Si aucun instantané n'existe**, en créer un — c'est une écriture additive sous `/var/backups/sae`, elle doit être dite :
+
+```bash
+sudo /usr/local/sbin/sae-backup.sh && sudo readlink -f /var/backups/sae/latest
+```
+
+**3. La mesure.** Toute la sortie est conservée : c'est elle qui fait preuve, pas le code retour.
+
+```bash
+sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest mariadb:10.11.19 2>&1 \
+  | tee ~/restauration-$(date +%Y%m%d-%H%M).log
+```
+
+Le script attend jusqu'à 180 s le démarrage de la MariaDB finale du conteneur, importe le dump dans ce seul conteneur, vérifie le nombre de tables et une sentinelle indépendante, compare la copie des fichiers au snapshot, rejoue la rétention sur des instantanés temporaires, puis supprime conteneur, réseau et répertoire temporaire.
+
+**4. Vérifications après la mesure** — l'isolation n'est prouvée que si rien ne reste :
+
+```bash
+docker ps -aq --filter name=sae-backup-restore-test | wc -l
+docker network ls -q --filter name=sae-backup-restore-net | wc -l
+ls -d /tmp/sae-backup-restore.* 2>/dev/null | wc -l
+```
+
+Les trois comptent `0`. Le service MariaDB actif ne doit pas avoir changé (`systemctl is-active mariadb`, mêmes bases qu'avant).
+
+**5. Ce que la preuve doit contenir pour être recevable** : la date, la VM, le chemin résolu de l'instantané et sa taille, le nom exact de l'image utilisée, les quatre lignes `PASS`, et les trois compteurs à zéro de l'étape 4. Un échec se conserve aussi : il vaut mieux une preuve négative datée qu'une case cochée.
+
 Le contrat de ce script est vérifié par un test de source (`test_real_snapshot_restore_script_is_isolated_and_cleans_up`), qui ne prouve pas son exécution : à la date de cette édition, aucune restauration réelle n’a été relevée et `BACKUP-03` reste « Non exécuté ». L’état complet des preuves (mesuré / supposé / non prouvé) est au §4.15.7 du rapport, avec les sorties en annexe F.3. Conteneur et fichiers temporaires sont supprimés automatiquement à la sortie. Ne pas retirer ces protections ni importer le dump dans le service MariaDB actif.
 
 ## Limites identifiées à traiter
