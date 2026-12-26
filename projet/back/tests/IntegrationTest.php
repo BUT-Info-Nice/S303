@@ -137,9 +137,9 @@ class IntegrationTest extends TestCase
             $byId[(string) $offre['id']] = $offre;
         }
         // Lecture seule : on vérifie le catalogue réellement chargé, pas de données créées.
-        $this->assertArrayHasKey('sgbd-msql', $byId, 'catalogue en base : offre SGBD-MSQL absente (migration 2026-12-26-sgbd-offers)');
-        $this->assertArrayHasKey('sgbd-pgsql', $byId, 'catalogue en base : offre SGBD-PGSQL absente (migration 2026-12-26-sgbd-offers)');
-        $this->assertFalse(isset($byId['base']), 'catalogue en base : l’offre générique `base` doit avoir été supprimée');
+        $this->assertArrayHasKey('sgbd-msql', $byId, 'catalogue en base : offre SGBD-MSQL absente (migration 2026-12-26-sgbd-offers). Relancez ./test_all.sh --init-db (ou --migrate sur une base déjà initialisée).');
+        $this->assertArrayHasKey('sgbd-pgsql', $byId, 'catalogue en base : offre SGBD-PGSQL absente (migration 2026-12-26-sgbd-offers). Relancez ./test_all.sh --init-db (ou --migrate sur une base déjà initialisée).');
+        $this->assertFalse(isset($byId['base']), 'catalogue en base : l’offre générique `base` doit avoir été supprimée (migration 2026-12-26-sgbd-offers). Relancez ./test_all.sh --init-db (ou --migrate sur une base déjà initialisée).');
         foreach ($byId as $id => $offre) {
             $this->assertTrue((int) $offre['bases'] >= 1, 'une base incluse pour ' . $id);
             if (!Sgbd::isCatalogOffer($id)) {

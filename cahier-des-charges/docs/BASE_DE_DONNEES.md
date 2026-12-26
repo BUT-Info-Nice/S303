@@ -157,7 +157,7 @@ La matrice d’exécution et l’historique des commits distinguent les constats
 
 ### Initialisation
 
-`database.sql` crée la base et les tables avec `IF NOT EXISTS`, puis insère les données de démonstration avec `INSERT IGNORE`. C’est un script d’initialisation, pas un système de migrations : un schéma déjà créé n’est pas automatiquement transformé lorsqu’un champ ou une contrainte change dans le fichier SQL. Le répertoire `projet/back/` ne contient pas de migrations versionnées.
+`database.sql` crée la base et les tables avec `IF NOT EXISTS`, puis insère les données de démonstration avec `INSERT IGNORE`. C’est un script d’initialisation, pas un système de migrations : un schéma déjà créé n’est pas automatiquement transformé lorsqu’un champ ou une contrainte change dans le fichier SQL. Les migrations versionnées sont dans `projet/back/config/migrations/` (variantes `.sql` et `.pgsql.sql` pour le catalogue SGBD et la gamme HW, migration `facture_lignes`) et dans `projet/back/migrations/` pour les extensions antérieures (console admin, notifications, avoirs). `./test_all.sh --init-db` les applique après l'import du seed ; `--migrate` les rejoue seul sur une base existante.
 
 Les données de démonstration comprennent un client dont le hash est décrit dans le SQL comme un hash bcrypt, des offres et des entrées de recherche. Elles sont prévues pour le développement/démonstration et ne doivent pas être reprises telles quelles comme comptes ou données de production.
 

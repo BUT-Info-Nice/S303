@@ -29,3 +29,22 @@ statique `--self-check` entièrement vert (82 contrôles).
 Une seconde exécution du même jour, sans `--video` (petite DM-F2352526 / F-2026-0001,
 grande DM-614B5E36 / F-2026-0002), a rejoué le parcours avec les mêmes montants et les
 mêmes contrôles verts : les vidéos de ce dossier correspondent au run (a) ci-dessus.
+
+## Exécution du 26/12/2026 — suite PHP (sans vidéo)
+
+Run rapporté par l'utilisateur, consigné comme **échec** : `php projet/back/tests/run.php`
+s'est arrêté sur 244/247, avec trois assertions `IntegrationTest` en échec
+(`sgbd-msql` et `sgbd-pgsql` absents du catalogue en base, offre générique `base`
+encore présente), et `python3 -m unittest discover -s tests/provisioning` rapportait
+54 tests OK sur un état antérieur du dépôt (57 aujourd'hui). Aucune vidéo n'a été
+produite par ce run.
+
+Cause : base de recette initialisée avant les migrations ; le seed du dépôt était à
+jour, la base non. Correctif : `./test_all.sh --init-db` applique désormais les
+migrations après l'import, et `./test_all.sh --migrate` les rejoue sur une base
+existante. Rejouer ensuite la suite SGBD :
+
+```bash
+./test_all.sh --migrate
+python3 tests/browser/run_sgbd_suite.py --admin-via-sudo
+```

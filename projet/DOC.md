@@ -610,10 +610,14 @@ de la suite (`tests/browser/test_admin_isolated_ui/`).
 ### 7.1 Prérequis
 
 - PHP 8+ avec PDO (extension `pdo_mysql` ou `pdo_pgsql` selon le moteur retenu)
-- Base MariaDB/MySQL — importer `back/config/database.sql`
-  (option PostgreSQL : importer `back/config/database.pgsql.sql`, voir §9)
-- Base existante : appliquer `back/config/migrations/2026-12-26-sgbd-offers.sql` (ou son équivalent
-  `.pgsql.sql`) pour remplacer l'ancienne offre générique `base` par `sgbd-msql` et `sgbd-pgsql`
+- Base MariaDB/MySQL — `./test_all.sh --init-db` importe `back/config/database.sql`
+  (option PostgreSQL : `DB_DRIVER=pgsql ./test_all.sh --init-db` importe `back/config/database.pgsql.sql`, voir §9)
+- `--init-db` applique ensuite **toutes** les migrations de `back/config/migrations/`
+  (bon dialecte, ordre des noms, rejouables)
+- Base déjà initialisée à mettre à niveau : `./test_all.sh --migrate` (migrations seules).
+  C'est ce qu'il faut lancer si un test d'intégration signale « offre SGBD-MSQL absente »
+  ou « l'offre générique `base` doit avoir été supprimée » : la base porte encore l'ancien
+  catalogue, le seed du dépôt est à jour mais n'efface rien de lui-même
 - Apache pointant le docroot sur `back/public/` (le `.htaccess` redirige tout vers `index.php`)
 - **TCPDF** pour les PDF de factures : `composer require tecnickcom/tcpdf` (sinon la facture reste en base sans PDF)
 
@@ -742,7 +746,9 @@ nécessitent une base accessible avec le moteur choisi.
   reste réservé au schéma MySQL ; les tests unitaires du pseudo-ORM et de parité
   des schémas, eux, ne demandent aucune base.
 - `./test_all.sh --init-db` importe le bon schéma selon `DB_DRIVER`
-  (`database.sql` ou `database.pgsql.sql`) et utilise `PSQL_BIN` en PostgreSQL.
+  (`database.sql` ou `database.pgsql.sql`, `PSQL_BIN` en PostgreSQL), puis applique
+  `back/config/migrations/` ; `./test_all.sh --migrate` rejoue les seules migrations
+  sur une base existante.
 - Les bases **clientes** vendues (`SGBD-MSQL` / `SGBD-PGSQL`) sont un autre sujet que le
   moteur de l'application : une unité commandée crée un service `type = base` dont la
   ressource porte `{"type":"mysql"}` ou `{"type":"pgsql"}` et un nom `sae_c<client>_s<service>`.

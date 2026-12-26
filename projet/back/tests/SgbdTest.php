@@ -7,7 +7,10 @@
  *  - les libellés et la capacité réelle de provisionnement (MySQL seul) ;
  *  - le catalogue des deux schémas (MySQL et PostgreSQL) : deux déclinaisons
  *    distinctes à 10 €/mois, une base par unité, plus d'offre générique `base` ;
- *  - les migrations qui reprennent les enregistrements historiques.
+ *  - les migrations qui reprennent les enregistrements historiques ;
+ *  - le câblage de ces migrations dans `test_all.sh` (`--init-db`, `--migrate`),
+ *    sans quoi une base de recette ancienne reste bloquée sur l'ancien catalogue
+ *    alors que le seed, lui, est à jour.
  */
 class SgbdTest extends TestCase
 {
@@ -19,6 +22,7 @@ class SgbdTest extends TestCase
         $this->testProvisionnementReel();
         $this->testCatalogue();
         $this->testMigrations();
+        $this->testApplicationMigrations();
         $this->tearDown();
     }
 
@@ -143,6 +147,30 @@ class SgbdTest extends TestCase
                 basename($path) . ' : suppression de l’offre générique `base`'
             );
         }
+    }
+
+    /**
+     * Une base de recette créée avant les migrations garde l'ancien catalogue.
+     * `--init-db` doit donc appliquer les migrations après l'import, et
+     * `--migrate` doit permettre de le faire sans réimporter le seed.
+     */
+    private function testApplicationMigrations(): void
+    {
+        $path = __DIR__ . '/../../../test_all.sh';
+        $this->assertTrue(is_file($path), 'test_all.sh présent à la racine du dépôt');
+        $script = (string) file_get_contents($path);
+
+        $this->assertContains('--migrate', $script, 'option --migrate documentée et acceptée');
+        $this->assertContains('apply_migrations()', $script, 'fonction apply_migrations définie');
+        $this->assertTrue(
+            (bool) preg_match('/run_step "Initialisation de la base de données" import_database\s*\n\s*run_step "Application des migrations de données" apply_migrations/', $script),
+            '--init-db applique les migrations juste après l’import du schéma'
+        );
+        $this->assertContains('"$file" != *.pgsql.sql', $script, 'moteur MySQL : les variantes PostgreSQL sont exclues');
+        $this->assertContains('"$dir"/*.pgsql.sql', $script, 'moteur PostgreSQL : seules les variantes .pgsql.sql sont jouées');
+        $this->assertContains('--database="$db_name"', $script, 'migration MySQL appliquée à la base de l’application');
+        $this->assertContains('--set ON_ERROR_STOP=1', $script, 'migration PostgreSQL arrêtée à la première erreur');
+        $this->assertContains('PDO_EXTENSION="pdo_pgsql"', $script, 'extension PDO vérifiée selon le moteur');
     }
 
     /**
