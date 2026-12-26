@@ -400,7 +400,7 @@ def run_live_suite() -> None:
     require(marker in page,
             "hosting HTTP response did not contain the unique canary marker; "
             f"served page: {page.strip()[:160]!r}")
-    print("PASS: live hosting canary (account, quota, vhost, DNS and HTTP verified)")
+    print("PASS: live hosting canary (account, quota applied, vhost, DNS and HTTP verified)")
 
     # CDC §4.3 : « un compte et un espace d'hébergement (login / mot de passe
     # fourni au client) », et §3.3 accès par SFTP. Le mot de passe n'est jamais
@@ -425,6 +425,14 @@ def run_live_suite() -> None:
             f"document root owner/group mismatch: {owner}:{group}")
     problem = document_root_mode_problem(int(mode, 8))
     require(problem is None, f"document root mode {mode}: {problem}")
+    # Quota réellement appliqué au compte (blocs de 1 Kio, comme le helper) :
+    # la réponse du helper ne suffit pas, elle ne prouve qu'une intention.
+    hosting_blocks = str(50 * 1024)
+    hosting_table = require_command_ok(["sudo", "repquota", "-u", "/"],
+                                       "cannot read the hosting quota table")
+    hosting_limits = quota_limits(hosting_table, account)
+    require(hosting_limits == [hosting_blocks, hosting_blocks],
+            f"hosting quota soft/hard is {hosting_limits} KiB instead of {hosting_blocks} KiB")
     acl = require_command_ok(["sudo", "getfacl", "-p", str(document_root)],
                              "cannot inspect the hosted document root ACL")
     require("user:www-data:rwx" in acl,

@@ -74,3 +74,33 @@ aucune vidéo : les `.webm` du dossier restent ceux du run ORD-26 avec `--video`
 provisionnement local (dont 14 pour le compte d'hébergement), pages admin à jour —
 « étapes exécutées : 5, étapes en échec : 0 ». Aucun parcours navigateur : pas de
 nouvelle vidéo, les `.webm` restent ceux du run ORD-26.
+
+## Canari de provisioning du 26/12/2026 — preuves système (sans vidéo)
+
+Aucune vidéo n'est produite par ce run : il ne pilote pas de navigateur mais
+`projet/tests-manuels/test-provisioning-live.py` (root, sudo, `curl`, `dig`,
+`mariadb`, `repquota`) sur l'hôte de labo `sae-server`, en profil
+`SAE_LAB_MODE=shared`. La preuve est donc textuelle et collée dans la matrice
+d'exécution (cas HOST-01) et le suivi du provisioning réel (PROV-10, PROV-13,
+PROV-20, PROV-21, PROV-30, PROV-31).
+
+Étapes franchies, un run après l'autre, sur des identifiants neufs à chaque
+passage (`9082/7008` → `9087/7013`) et avec un nettoyage explicite entre deux
+runs (`nettoyer-canari.sh <compte> --apply`) :
+
+| Étape du canari | État |
+|---|---|
+| `live local-domain canary (DNS record created)` | PASS |
+| `live hosting canary (account, quota, vhost, DNS and HTTP verified)` | PASS (HTTP 200 + marqueur unique) |
+| `live hosting credentials (random password set, no login shell, SFTP block validated)` | PASS |
+| `live tenant SFTP login (chrooted /public listed with the initial password)` | PASS |
+| `live database canary targets sae_prov_test (credential withheld)` | PASS |
+| `live mailbox canary (Maildir, password hash and quota verified)` | contrôle réécrit le 26/12, run à venir |
+
+Chaque refus a été traité comme un défaut d'outillage, jamais en assouplissant
+une garde : `--resolve` sur le test SFTP, chemin explicite `/public/` dans l'URL
+(`sftp://hôte/` désigne la racine du chroot, pas le répertoire `-d /public`),
+entrées `.`/`..` écartées du listing, garde « secret de boîte mail » alignée sur
+le comportement réel du helper (aucun secret en clair persisté), nettoyage des
+comptes `…m<index>` et des comptes SGBD, refus de réutiliser le mot de passe
+stocké d'un autre tenant.
