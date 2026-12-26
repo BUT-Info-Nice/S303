@@ -24,4 +24,8 @@ contrairement à `--headed`, il ne demande ni `DISPLAY` ni `xvfb-run`.
 | grande (`xxl` + `base` + 2 domaines) | DM-7D6AD553 / F-2026-0002 | 130,00 € HT / 156,00 € TTC | `page@e13c117a0a0b842a1a728492a77d2a29.webm` |
 
 Schéma `dm_first_*` et compte SQL jetables supprimés en fin d'exécution ; contrôle
-statique `--self-check` entièrement vert.
+statique `--self-check` entièrement vert (82 contrôles).
+
+Une seconde exécution du même jour, sans `--video` (petite DM-F2352526 / F-2026-0001,
+grande DM-614B5E36 / F-2026-0002), a rejoué le parcours avec les mêmes montants et les
+mêmes contrôles verts : les vidéos de ce dossier correspondent au run (a) ci-dessus.
