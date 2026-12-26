@@ -425,7 +425,9 @@ else
     info "/var/www/sae/tenants absent ou non traversable par www-data"
 fi
 # Binaires réellement exigés par le helper pour chaque type de ressource.
-for tool in mariadb psql postfix doveconf setquota sshd setfacl chpasswd useradd \
+# `quota` est exigé depuis le 26/12/2026 : le helper relit chaque quota posé avec
+# `quota -u` et refuse de livrer un espace dont il ne peut pas prouver la limite.
+for tool in mariadb psql postfix doveconf setquota quota sshd setfacl chpasswd useradd \
             a2ensite apache2ctl named-checkzone rndc; do
     if command -v "$tool" >/dev/null 2>&1 || as_root test -x "/usr/sbin/$tool" \
         || as_root test -x "/usr/bin/$tool"; then
