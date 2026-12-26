@@ -19,8 +19,13 @@ from sae_vm.status import (
     VmStatus,
     check_ssh,
     collect_vms,
+    hostonly_warning,
     kvm_warning,
+    list_hostonly,
+    missing_hostonly,
     parse_forwarding,
+    parse_hostonly,
+    parse_hostonly_names,
     parse_vm_list,
     parse_vm_state,
     render,
@@ -182,6 +187,64 @@ class SshCheckTests(unittest.TestCase):
         self.assertIsNone(row.ssh_ok)
 
 
+HOSTONLY_IFS = """Name:            vboxnet0
+GUID:            786f6276-656e-4074-8000-0a0027000000
+DHCP:            Disabled
+IPAddress:       192.168.56.1
+NetworkMask:     255.255.255.0
+IPV6Address:
+IPV6NetworkMaskPrefixLength: 0
+HardwareAddress: 0a:00:27:00:00:00
+MediumType:      Ethernet
+Wireless:        No
+Status:          Up
+VBoxNetworkName: HostInterfaceNetworking-vboxnet0
+
+"""
+
+
+class HostonlyTests(unittest.TestCase):
+    def test_adapters_reference_their_network_by_name(self):
+        output = ('nic1="nat"\nhostonlyadapter2="vboxnet0"\n')
+        self.assertEqual(parse_hostonly(output), ("vboxnet0",))
+
+    def test_a_vm_without_host_only_adapter_references_nothing(self):
+        self.assertEqual(parse_hostonly('nic1="nat"\n'), ())
+
+    def test_present_networks_are_read_from_list_hostonlyifs(self):
+        self.assertEqual(parse_hostonly_names(HOSTONLY_IFS), {"vboxnet0"})
+        self.assertEqual(parse_hostonly_names(""), set())
+
+    def test_a_referenced_network_that_is_gone_is_reported(self):
+        rows = [VmStatus("sae-client", "aborted", (), None, ("vboxnet0",)),
+                VmStatus("sae-server", "poweroff", (), None, ("vboxnet0",))]
+        missing = missing_hostonly(rows, set())
+        self.assertEqual(missing, [("vboxnet0", "sae-client"), ("vboxnet0", "sae-server")])
+        self.assertEqual(missing_hostonly(rows, {"vboxnet0"}), [])
+
+    def test_the_message_names_the_network_and_the_repair(self):
+        text = hostonly_warning([("vboxnet0", "sae-client")])
+        self.assertIn("vboxnet0", text)
+        self.assertIn("sae-client", text)
+        self.assertIn("VBoxManage hostonlyif create", text)
+        self.assertIn("192.168.56.1", text)
+
+    def test_an_unreadable_list_is_not_taken_for_an_empty_host(self):
+        # returncode non nul : on ne doit pas annoncer que tout manque.
+        runner = lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="boom")
+        self.assertIsNone(list_hostonly(runner))
+
+    def test_the_list_is_read_when_virtualbox_answers(self):
+        runner = lambda *a, **k: SimpleNamespace(returncode=0, stdout=HOSTONLY_IFS)
+        self.assertEqual(list_hostonly(runner), {"vboxnet0"})
+
+    def test_ssh_check_keeps_the_referenced_networks(self):
+        row = VmStatus("sae-client", "running", (2232,), None, ("vboxnet0",))
+        checked = check_ssh([row], connect=lambda address, timeout: SimpleNamespace(
+            close=lambda: None))
+        self.assertEqual(checked[0].hostonly, ("vboxnet0",))
+
+
 class KvmWarningTests(unittest.TestCase):
     def test_loaded_kvm_is_reported(self):
         modules = "kvm_intel 380928 0 - Live 0x0000000000000000\nkvm 1187840 1 kvm_intel, Live 0x0\n"
@@ -231,6 +294,12 @@ class RenderTests(unittest.TestCase):
 
     def test_no_vm_is_said_not_hidden(self):
         self.assertIn("Aucune VM", render([]))
+
+    def test_several_warnings_are_each_on_their_own_line(self):
+        text = render([VmStatus("vm", "poweroff")], warning="kvm chargé",
+                      warnings=["vboxnet0 absent"])
+        self.assertIn("ATTENTION : kvm chargé", text)
+        self.assertIn("ATTENTION : vboxnet0 absent", text)
 
     def test_the_warning_is_appended(self):
         text = render([VmStatus("vm", "poweroff")], warning="kvm_intel est chargé")

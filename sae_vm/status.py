@@ -24,6 +24,8 @@ from .runner import VMCommandError, run
 LIST_PATTERN = re.compile(r'^"([^"]+)"\s+\{([0-9a-fA-F-]+)\}\s*$')
 STATE_PATTERN = re.compile(r'^VMState="([^"]+)"', re.M)
 FORWARD_PATTERN = re.compile(r'^Forwarding\((\d+)\)="([^"]+)"', re.M)
+HOSTONLY_PATTERN = re.compile(r'^hostonlyadapter(\d+)="([^"]+)"', re.M)
+HOSTONLY_NAME_PATTERN = re.compile(r'^Name:\s+(\S+)\s*$', re.M)
 
 # États rendus par `showvminfo` qui méritent une explication : sans cela, on lit un
 # mot anglais et on cherche la panne au mauvais endroit.
@@ -45,6 +47,7 @@ class VmStatus:
     state: str
     ssh_ports: tuple[int, ...] = ()
     ssh_ok: bool | None = None
+    hostonly: tuple[str, ...] = ()
 
     @property
     def note(self) -> str:
@@ -116,6 +119,54 @@ def kvm_warning(modules: str) -> str | None:
     return None
 
 
+def parse_hostonly(output: str) -> tuple[str, ...]:
+    """Réseaux host-only référencés par `showvminfo --machinereadable`.
+
+    Une VM branchée sur un réseau absent de l'hôte ne démarre pas : VirtualBox
+    refuse avec « les interfaces réseau physiques suivantes n'ont pu être
+    trouvées ». L'information est dans la configuration, donc lisible avant
+    toute tentative.
+    """
+    return tuple(match.group(2) for match in HOSTONLY_PATTERN.finditer(output))
+
+
+def parse_hostonly_names(output: str) -> set[str]:
+    """`VBoxManage list hostonlyifs` → noms des réseaux réellement présents."""
+    return {match.group(1) for match in HOSTONLY_NAME_PATTERN.finditer(output)}
+
+
+def list_hostonly(runner: Callable[..., object] = run) -> set[str] | None:
+    """Réseaux host-only de l'hôte, ou None si VirtualBox ne répond pas.
+
+    None plutôt qu'un ensemble vide : une liste illisible ne doit pas se
+    traduire par « tous les réseaux manquent ».
+    """
+    result = runner(["VBoxManage", "list", "hostonlyifs"], check=False, capture=True)
+    if getattr(result, "returncode", 1) != 0:
+        return None
+    return parse_hostonly_names(getattr(result, "stdout", "") or "")
+
+
+def missing_hostonly(rows: Sequence[VmStatus], available: set[str]) -> list[tuple[str, str]]:
+    """[(réseau, VM)] des réseaux référencés mais absents de l'hôte."""
+    missing: list[tuple[str, str]] = []
+    for row in rows:
+        for name in row.hostonly:
+            if name not in available and (name, row.name) not in missing:
+                missing.append((name, row.name))
+    return missing
+
+
+def hostonly_warning(missing: Sequence[tuple[str, str]]) -> str:
+    """Le message qui évite un aller-retour avec la fenêtre d'erreur du GUI."""
+    detail = ", ".join(f"{name} (référencé par {vm})" for name, vm in missing)
+    first = missing[0][0]
+    return (f"réseau host-only absent sur l'hôte : {detail}. La VM ne démarrera pas "
+            "avant sa création : VBoxManage hostonlyif create, puis "
+            f"VBoxManage hostonlyif ipconfig {first} --ip 192.168.56.1 "
+            "--netmask 255.255.255.0.")
+
+
 def collect_vms(runner: Callable[..., object] = run) -> list[VmStatus]:
     """Interroge VirtualBox pour chaque VM enregistrée, sans rien modifier."""
     listed = runner(["VBoxManage", "list", "vms"], check=False, capture=True)
@@ -133,7 +184,9 @@ def collect_vms(runner: Callable[..., object] = run) -> list[VmStatus]:
         state = parse_vm_state(output)
         if getattr(info, "returncode", 0) != 0 and not state:
             state = "inaccessible"
-        statuses.append(VmStatus(name, state or "inconnu", tuple(parse_forwarding(output).values())))
+        statuses.append(VmStatus(name, state or "inconnu",
+                                 tuple(parse_forwarding(output).values()),
+                                 None, parse_hostonly(output)))
     return statuses
 
 
@@ -162,11 +215,12 @@ def check_ssh(rows: Sequence[VmStatus], *, timeout: float = 1.0,
             if callable(close):
                 close()
             break
-        checked.append(VmStatus(row.name, row.state, row.ssh_ports, reachable))
+        checked.append(VmStatus(row.name, row.state, row.ssh_ports, reachable, row.hostonly))
     return checked
 
 
-def render(rows: Sequence[VmStatus], *, warning: str | None = None) -> str:
+def render(rows: Sequence[VmStatus], *, warning: str | None = None,
+           warnings: Sequence[str] = ()) -> str:
     """Tableau lisible ; l'état de VirtualBox et la joignabilité restent séparés."""
     if not rows:
         lines = ["Aucune VM VirtualBox enregistrée sur cet hôte."]
@@ -176,6 +230,9 @@ def render(rows: Sequence[VmStatus], *, warning: str | None = None) -> str:
         for row in rows:
             ssh = "?" if row.ssh_ok is None else ("répond" if row.ssh_ok else "muet")
             lines.append(f"{row.name.ljust(width)}  {row.state:<14}  {ssh:<7} {row.note}")
+    blocks = list(warnings)
     if warning:
-        lines.extend(["", f"ATTENTION : {warning}"])
+        blocks.insert(0, warning)
+    for block in blocks:
+        lines.extend(["", f"ATTENTION : {block}"])
     return "\n".join(lines)

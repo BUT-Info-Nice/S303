@@ -615,9 +615,24 @@ sauvegarder leur état d'abord (`VBoxManage controlvm sae-server savestate`).
 
 ```bash
 sudo modprobe -r vboxnetadp vboxnetflt vboxdrv
-sudo modprobe vboxdrv
+sudo modprobe vboxdrv vboxnetflt vboxnetadp
+VBoxManage list hostonlyifs          # vboxnet0 doit être là, en 192.168.56.1
+```
+
+Décharger `vboxnetadp` **supprime les réseaux host-only**, et ils ne sont pas
+recréés tout seuls : le démarrage échoue ensuite sur « les interfaces réseau
+physiques suivantes n'ont pu être trouvées : vboxnet0 (adapter 2) ». Les valeurs
+du dépôt sont `vboxnet0` en `192.168.56.1/24` (`sae_vm/config.py`) :
+
+```bash
+VBoxManage hostonlyif create
+VBoxManage hostonlyif ipconfig vboxnet0 --ip 192.168.56.1 --netmask 255.255.255.0
+VBoxManage list hostonlyifs
 VBoxManage startvm "sae-client" --type gui
 ```
+
+`sae-vm status` signale ce cas sans rien modifier : il compare les réseaux
+référencés par chaque VM (`hostonlyadapterN`) à ceux que l'hôte possède.
 
 Alternative sans rien désactiver : lancer les VM SAE avec le backend QEMU du
 dépôt, qui n'entre pas en conflit avec un KVM déjà utilisé par VirtualBox (ou

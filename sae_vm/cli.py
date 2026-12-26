@@ -7,7 +7,15 @@ from pathlib import Path
 import sys
 
 from .installer import InstallOptions, normalize_roles, print_dependency_report, run_install
-from .status import check_ssh, collect_vms, kvm_warning, render
+from .status import (
+    check_ssh,
+    collect_vms,
+    hostonly_warning,
+    kvm_warning,
+    list_hostonly,
+    missing_hostonly,
+    render,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -68,7 +76,13 @@ def print_status(*, ssh_check: bool = False, kvm_check: bool = True) -> int:
         return 1
     if ssh_check:
         rows = check_ssh(rows)
-    print(render(rows, warning=warning))
+    warnings: list[str] = []
+    available = list_hostonly()
+    if available is not None:
+        missing = missing_hostonly(rows, available)
+        if missing:
+            warnings.append(hostonly_warning(missing))
+    print(render(rows, warning=warning, warnings=warnings))
     if any(not row.running for row in rows):
         print("\nUne VM non « running » ne sert rien : la démarrer est une action, "
               "pas une lecture — cette commande ne la fait pas.")
