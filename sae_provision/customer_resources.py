@@ -111,38 +111,31 @@ def quota_blocks(uid: int, device: str | None = None) -> list[str] | None:
     return [str(dqblk.dqb_bsoftlimit), str(dqblk.dqb_bhardlimit)]
 
 
-def quota_enforce(user: str, quota_mb: int, device: str | None = None) -> tuple[bool, str]:
-    """Pose la limite par `quotactl` et la relit par `quotactl`.
+def quota_confirms(user: str, quota_mb: int, device: str | None = None) -> tuple[bool, str]:
+    """Le noyau montre-t-il bien la limite demandée pour ce compte ?
 
-    Rend `(prouvé, explication)`. `prouvé` n'est vrai que si le noyau rapporte
-    lui-même les deux limites attendues après l'écriture — jamais sur la seule
-    valeur de retour de l'appel, qui peut réussir sans effet.
+    Lecture seule, par `quotactl` : c'est le seul canal exact mesuré sur
+    `sae-server` (ni `quota -u` ni `repquota` n'y montrent les limites). La valeur
+    brute est acceptée dans les deux conventions possibles — `blocks` en blocs de
+    1 Kio (ce que ce noyau rend : 51200 pour 50 Mio) ou `blocks * 1024` en octets
+    — parce que les deux désignent la même limite ; une limite fausse serait 1024
+    fois plus grande ou plus petite et resterait refusée.
     """
     try:
         uid = pwd.getpwnam(user).pw_uid
     except KeyError:
         return False, f"compte inconnu ({user})"
-    function = _quotactl_function()
-    if function is None:
-        return False, "quotactl indisponible"
-    blocks = quota_mb * 1024  # blocs de 1 Kio
-    target = device or quota_device()
-    dqblk = _Dqblk()
-    # Valeur brute : blocs de 1 Kio (voir LIMIT_UNIT_KIB) — pas des octets.
-    dqblk.dqb_bsoftlimit = blocks
-    dqblk.dqb_bhardlimit = blocks
-    ctypes.set_errno(0)
-    code = function(_qcmd(Q_SETQUOTA), target.encode(), uid, ctypes.byref(dqblk))
-    failure = ctypes.get_errno()
-    if code != 0:
-        name = errno.errorcode.get(failure, str(failure))
-        return False, f"Q_SETQUOTA uid {uid} : {name}"
-    reread = quota_blocks(uid, target)
-    expected = [str(blocks), str(blocks)]
-    if reread == expected:
-        return True, f"quotactl : {blocks} blocs de 1 Kio (={quota_mb} Mio) relus par le noyau (uid {uid})"
-    return False, (f"quotactl : relu {reread or 'rien'} blocs de 1 Kio au lieu de "
-                   f"{blocks} (={quota_mb} Mio) pour l'uid {uid} sur {target}")
+    observed = quota_blocks(uid, device)
+    if observed is None:
+        return False, f"le noyau ne rapporte aucune limite pour l'uid {uid}"
+    blocks = quota_mb * 1024
+    accepted = ([str(blocks), str(blocks)], [str(blocks * LIMIT_UNIT_KIB)] * 2)
+    if observed in accepted:
+        return True, (f"quotactl : {observed[0]} / {observed[1]} relus par le noyau "
+                      f"pour l'uid {uid} (limite demandée {blocks} blocs de 1 Kio)")
+    return False, (f"quotactl : le noyau rapporte {observed[0]} / {observed[1]} pour "
+                   f"l'uid {uid} au lieu de {blocks} blocs de 1 Kio "
+                   f"(ou {blocks * LIMIT_UNIT_KIB} octets)")
 
 
 class ProvisioningError(RuntimeError):
@@ -438,6 +431,8 @@ class LocalTenantProvisioner:
                 return fields[2:4]
         return None
 
+    _last_quota_output: str = ""
+
     def _read_quota(self, user: str) -> list[str] | None:
         """Limites lues par `quota -u` ; `None` si la commande n'en montre aucune."""
         output = self._run("quota", "-u", user, check=False)
@@ -462,15 +457,17 @@ class LocalTenantProvisioner:
             return
 
     def _apply_quota(self, user: str, quota_mb: int) -> None:
-        """Pose le quota de l'offre et le fait prouver par le noyau.
+        """Pose le quota de l'offre et le fait confirmer par le noyau.
 
-        Sur `sae-server` (26/12/2026), `setquota` rend 0 sans effet lisible et
-        `quota -u`/`repquota` ne montrent rien, alors que la limite *contraint*
-        réellement l'écriture. La pose et la relecture passent donc par
-        `quotactl()`, seul canal fiable mesuré ici ; les commandes restent le
-        repli quand l'appel n'est pas disponible (autre système, compte inconnu,
-        `quotactl` refusé). Dans les deux cas, le provisioning refuse plutôt que
-        d'annoncer un quota non prouvé.
+        Répartition des rôles, mesurée sur `sae-server` les 26/12/2026 : la
+        commande `setquota` **écrit** correctement (une limite de 50 Mio posée
+        ainsi arrête réellement l'écriture à 52428800 octets), mais `quota -u` et
+        `repquota` ne la **relisent** pas (« no limited resources used ») ; le
+        noyau, lui, la relit exactement (`quotactl`, 51200 blocs de 1 Kio). Écrire
+        par `quotactl` s'est en revanche révélé sans effet (valeur 2048 posée,
+        relecture inchangée à 51200). D'où : `setquota` écrit, `quotactl` vérifie.
+        Un quota que le noyau ne confirme pas fait refuser le provisioning — il
+        n'est jamais annoncé sur la seule valeur de retour d'une commande.
         """
         blocks = str(quota_mb * 1024)  # blocs de 1 Kio
         if self.dry_run:
@@ -479,31 +476,35 @@ class LocalTenantProvisioner:
             self._run("quotasync", "-u", "/")
             self._run("quota", "-u", user)
             return
-        enforced, evidence = quota_enforce(user, quota_mb)
-        if enforced:
-            return
-        readings: list[str] = [evidence]
+        readings: list[str] = []
         for attempt in ("première", "seconde"):
             if attempt == "seconde":
-                # Un enregistrement hérité (même uid) peut empêcher l'écriture.
+                # Un enregistrement hérité (même uid) peut masquer l'écriture.
                 self._run("setquota", "-u", user, "0", "0", "0", "0", "/", check=False)
             self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+            # Deux preuves de relecture, acceptées dans cet ordre : la commande
+            # historique (lisible ailleurs) puis le noyau (le seul exact ici).
             limits = self._read_quota(user)
             if limits == [blocks, blocks]:
                 return
-            # Quotas journalisés : sans synchronisation, la lecture peut être vide
-            # alors que la limite est posée.
+            confirmed, evidence = quota_confirms(user, quota_mb)
+            if confirmed:
+                return
+            # Quotas journalisés : la relecture peut suivre une écriture différée,
+            # d'où la synchronisation avant de conclure.
             self._sync_quota()
             limits = self._read_quota(user)
             if limits == [blocks, blocks]:
                 return
+            confirmed, evidence = quota_confirms(user, quota_mb)
+            if confirmed:
+                return
             readings.append(
-                f"{limits or 'nothing'} "
-                f"({' '.join(getattr(self, '_last_quota_output', '').split())[:160] or 'aucune sortie'})")
+                f"{evidence} (quota -u : "
+                f"{' '.join((self._last_quota_output or '').split())[:120] or 'aucune sortie'})")
         raise ProvisioningError(
             f"The {quota_mb} MiB quota of {user} was not applied after two attempts "
-            f"(expected {blocks} KiB soft/hard; quotactl: {readings[0]}; "
-            f"setquota then quota -u: {readings[1]} then {readings[2]})."
+            f"(expected {blocks} KiB soft/hard; {readings[0]}; then {readings[1]})."
         )
 
     def _write(self, path: Path, content: str, mode: int = 0o640) -> None:

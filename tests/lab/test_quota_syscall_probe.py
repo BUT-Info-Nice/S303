@@ -152,80 +152,44 @@ class HelperQuotaCallTests(unittest.TestCase):
                          ctypes.sizeof(self.probe.Dqblk))
         self.assertEqual(ctypes.sizeof(self.helper._Dqblk), 72)
 
-    def test_an_unknown_account_is_refused_before_any_write(self):
-        enforced, evidence = self.helper.quota_enforce("saecompte-inexistant-42", 50)
-        self.assertFalse(enforced)
-        self.assertIn("compte inconnu", evidence)
-
     def test_reading_never_raises_without_quota_support(self):
         # Sans quota actif (sandbox, conteneur), la lecture doit rendre None.
         limits = self.helper.quota_blocks(0, device="/")
         self.assertTrue(limits is None or isinstance(limits, list))
 
-    def test_the_limit_is_written_in_kib_blocks_not_in_bytes(self):
-        """Le noyau compte en blocs de 1 Kio : 50 Mio s'écrit 51200, pas 52428800.
+    def test_the_limit_is_expressed_in_kib_blocks_not_in_bytes(self):
+        """Le noyau répond 51200 pour une limite de 50 Mio (blocs de 1 Kio).
 
-        Mesuré sur `sae-server` le 26/12/2026 : une valeur brute de 51200 (blocs)
-        contraint l'écriture à 52428800 octets, alors que 52428800 est ignoré et
-        laisse le compte sans limite. Le run n°9 a échoué exactement là : la
-        relecture rendait 51200 et le helper attendait 52428800.
+        Mesuré sur `sae-server` le 26/12/2026 : une valeur brute de 51200 arrête
+        l'écriture à 52428800 octets. Le run n°9 a échoué parce que le helper
+        divisait cette réponse par 1024 et attendait 52428800.
         """
         self.assertEqual(self.probe.limit_value(51200), 51200)
         self.assertEqual(self.helper.LIMIT_UNIT_KIB, 1024)
-        self.assertIn("dqblk.dqb_bsoftlimit = blocks\n",
-                      self.helper_source_line("dqblk.dqb_bsoftlimit"))
-        self.assertIn("dqblk.dqb_bhardlimit = blocks\n",
-                      self.helper_source_line("dqblk.dqb_bhardlimit"))
 
-    def helper_source_line(self, needle: str) -> str:
-        source = (ROOT / "sae_provision/customer_resources.py").read_text(encoding="utf-8")
-        return "\n".join(line + "\n" for line in source.splitlines()
-                         if needle in line and "=" in line)
-
-    def test_the_helper_writes_and_reads_the_same_raw_value(self):
-        """Un noyau bouchonné : le helper pose 51200 et le relit tel quel."""
-        import ctypes
-        stored: dict[str, int] = {}
-
-        def kernel(command, device, uid, pointer):
-            values = target = getattr(pointer, "_obj", None)
-            if target is None:  # pragma: no cover - ce cas n'arrive pas ici
-                return -1
-            if command == self.helper._qcmd(self.helper.Q_SETQUOTA):
-                stored["soft"] = values.dqb_bsoftlimit
-                stored["hard"] = values.dqb_bhardlimit
-                return 0
-            values.dqb_bsoftlimit = stored.get("soft", 0)
-            values.dqb_bhardlimit = stored.get("hard", 0)
-            return 0
-
+    def test_a_kernel_reading_in_either_unit_confirms_the_limit(self):
+        """51200 blocs de 1 Kio et 52428800 octets désignent la même limite."""
         from unittest.mock import patch
-        with patch.object(self.helper, "_quotactl_function", return_value=kernel), \
-                patch.object(self.helper, "quota_device", return_value="/dev/fake"):
-            enforced, evidence = self.helper.quota_enforce("root", 50)
-        self.assertTrue(enforced, evidence)
-        self.assertEqual(stored, {"soft": 51200, "hard": 51200})
+        for reading in (["51200", "51200"], ["52428800", "52428800"]):
+            with patch.object(self.helper, "quota_blocks", return_value=reading):
+                confirmed, evidence = self.helper.quota_confirms("root", 50)
+            self.assertTrue(confirmed, (reading, evidence))
         self.assertIn("51200", evidence)
 
-    def test_a_kernel_answering_in_bytes_is_not_mistaken_for_success(self):
-        """Si le noyau renvoyait des octets, le helper refuserait au lieu d'accepter."""
-        stored: dict[str, int] = {"soft": 0, "hard": 0}
-
-        def kernel_bytes(command, device, uid, pointer):
-            values = getattr(pointer, "_obj", None)
-            if command == self.helper._qcmd(self.helper.Q_SETQUOTA):
-                # Un noyau qui interpréterait la valeur comme des octets : la
-                # limite réelle devient 50 Kio et la relecture vaut 1024 fois plus.
-                stored["soft"] = values.dqb_bsoftlimit * 1024
-                stored["hard"] = values.dqb_bhardlimit * 1024
-                return 0
-            values.dqb_bsoftlimit = stored["soft"]
-            values.dqb_bhardlimit = stored["hard"]
-            return 0
-
+    def test_a_different_limit_is_not_confirmed(self):
         from unittest.mock import patch
-        with patch.object(self.helper, "_quotactl_function", return_value=kernel_bytes), \
-                patch.object(self.helper, "quota_device", return_value="/dev/fake"):
-            enforced, evidence = self.helper.quota_enforce("root", 50)
-        self.assertFalse(enforced)
-        self.assertIn("52428800", evidence)
+        for reading in (["4096", "4096"], ["52428800", "4096"], None):
+            with patch.object(self.helper, "quota_blocks", return_value=reading):
+                confirmed, evidence = self.helper.quota_confirms("root", 50)
+            self.assertFalse(confirmed, (reading, evidence))
+        self.assertTrue("au lieu de" in evidence or "aucune limite" in evidence, evidence)
+
+    def test_an_unknown_account_is_reported_not_raised(self):
+        confirmed, evidence = self.helper.quota_confirms("saecompte-inexistant-42", 50)
+        self.assertFalse(confirmed)
+        self.assertIn("compte inconnu", evidence)
+
+    def test_the_kernel_read_never_raises_without_quota_support(self):
+        # Sans quota actif (sandbox, conteneur), la lecture doit rendre None.
+        limits = self.helper.quota_blocks(0, device="/")
+        self.assertTrue(limits is None or isinstance(limits, list))

@@ -117,6 +117,11 @@ def device_for(path: str) -> str:
 # (`51200 * 1024`) donne une limite 1024 fois trop grande, que le noyau ignore.
 LIMIT_UNIT_BLOCKS = 1024      # un bloc de quota = 1 Kio
 LIMIT_UNIT_BYTES = 1
+# `dqb_valid` : masque des champs que l'appelant déclare vouloir écrire. Mesuré
+# le 26/12/2026 : un `Q_SETQUOTA` avec `dqb_valid = 0` rend 0 **sans rien changer**
+# (valeur 2048 posée, relecture inchangée à 51200), alors que la commande
+# `setquota` — qui remplit ce masque — écrit bel et bien la limite.
+QIF_BLIMITS = 0x1
 
 
 def limit_value(blocks: int) -> int:
@@ -300,59 +305,88 @@ def write_as(uid: int, gid: int, megabytes: int, label: str) -> tuple[int, str]:
 
 
 def units_probe(device: str, account: str, megabytes: int, leave: bool) -> int:
-    """Quelle unité le noyau attend-il dans `dqb_b*limit` : blocs de 1 Kio ou octets ?
+    """Quelle unité le noyau attend-il, et son écriture de limite prend-elle ?
 
-    C'est la question qui a fait échouer trois runs. Une limite de 50 Mio écrite
-    en octets (52428800) était ignorée par le noyau, alors qu'écrite en blocs de
-    1 Kio (51200) elle contraignait réellement l'écriture. La sonde tranche donc
-    par l'expérience : elle pose la valeur « blocs de 1 Kio », puis écrit le
-    double du volume demandé comme le compte. Si l'écriture s'arrête au volume
-    demandé, l'unité est le bloc de 1 Kio ; si elle s'arrête 1024 fois plus bas,
-    l'unité est l'octet ; si elle n'est pas arrêtée, la limite n'est pas appliquée.
+    Deux questions ont fait échouer les runs des 26/12/2026 : l'unité des limites
+    (blocs de 1 Kio ou octets) et l'écriture elle-même (`Q_SETQUOTA` avec
+    `dqb_valid = 0` rend 0 sans rien changer). La sonde les sépare :
+
+    1. écriture à `dqb_valid = 0`, puis relecture ;
+    2. écriture à `dqb_valid = QIF_BLIMITS`, puis relecture ;
+    3. si une écriture a pris, mesure par l'écriture réelle du double du volume :
+       arrêt au volume demandé → unité = blocs de 1 Kio ; arrêt 1024 fois plus bas
+       → unité = octets ;
+    4. remise à zéro de la limite (sauf `--laisser`).
     """
     try:
         entry = pwd.getpwnam(account)
     except KeyError:
         print(f"REFUSÉ : compte inconnu : {account}", file=sys.stderr)
         return 2
-    raw = megabytes * 1024            # hypothèse : unité = blocs de 1 Kio
-    wanted = Dqblk()
-    wanted.dqb_bsoftlimit = raw
-    wanted.dqb_bhardlimit = raw
-    result, code = quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(wanted))
-    print(f"hypothèse « blocs de 1 Kio » : Q_SETQUOTA valeur brute {raw} "
-          f"({megabytes} Mio) : rc={result} errno={describe_errno(code)}")
-    readback = Dqblk()
-    quotactl(Q_GETQUOTA, device, entry.pw_uid, ctypes.byref(readback))
-    print(f"  relu : souple={readback.dqb_bsoftlimit} stricte={readback.dqb_bhardlimit} "
-          f"occupé={readback.dqb_curspace} octets")
 
-    print(f"écriture de {2 * megabytes} Mio comme {account} (uid {entry.pw_uid})…")
+    before = Dqblk()
+    quotactl(Q_GETQUOTA, device, entry.pw_uid, ctypes.byref(before))
+    print(f"limite avant       : souple={before.dqb_bsoftlimit} "
+          f"stricte={before.dqb_bhardlimit} occupé={before.dqb_curspace} octets")
+
+    raw = megabytes * 1024            # hypothèse : unité = blocs de 1 Kio
+    registered = None
+    for label, valid in (("dqb_valid=0", 0), ("dqb_valid=QIF_BLIMITS", QIF_BLIMITS)):
+        wanted = Dqblk()
+        wanted.dqb_bsoftlimit = raw
+        wanted.dqb_bhardlimit = raw
+        wanted.dqb_valid = valid
+        result, code = quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(wanted))
+        after = Dqblk()
+        quotactl(Q_GETQUOTA, device, entry.pw_uid, ctypes.byref(after))
+        taken = (after.dqb_bsoftlimit, after.dqb_bhardlimit) == (raw, raw)
+        print(f"écriture {label:<22} : valeur brute {raw} ({megabytes} Mio en blocs) "
+              f"rc={result} errno={describe_errno(code)} → relu "
+              f"{after.dqb_bsoftlimit}/{after.dqb_bhardlimit} "
+              f"{'(prise en compte)' if taken else '(ignorée)'}")
+        if taken:
+            registered = label
+            break
+
+    if registered is None:
+        print("\nVERDICT : aucune écriture de limite n'a pris effet")
+        print("  → `Q_SETQUOTA` sur cet hôte rend 0 sans rien changer ; l'épreuve")
+        print("    d'écriture ne peut donc rien conclure sur l'unité. C'est")
+        print("    `setquota` (qui remplit `dqb_valid`) qui écrit la limite, et le")
+        print("    noyau (`quotactl Q_GETQUOTA`) qui la relit correctement.")
+        if not leave:
+            quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(Dqblk()))
+            print("limite remise à zéro (--laisser pour la conserver)")
+        return 1
+
+    print(f"écriture retenue : {registered} ; écriture de {2 * megabytes} Mio comme "
+          f"{account} (uid {entry.pw_uid})…")
     size, message = write_as(entry.pw_uid, entry.pw_gid, 2 * megabytes, "unites")
     print(f"  dd : {size} octets écrits" + (f" — {message}" if message else ""))
 
     mib = 1024 * 1024
-    expected_blocks = megabytes * mib                 # limite en blocs → Mio
-    expected_bytes = megabytes * 1024                 # limite en octets → Kio
-    verdict = None
+    expected_blocks = megabytes * mib                # unité blocs → limite = Mio
+    expected_bytes = megabytes * 1024                # unité octets → limite = Kio
     if expected_blocks * 0.9 <= size <= expected_blocks * 1.1:
-        verdict = ("blocs de 1 Kio", 0,
-                   f"la valeur brute {raw} vaut {megabytes} Mio : le noyau compte "
-                   f"les limites en blocs de 1 Kio (comme `setquota`)")
-    elif size <= max(expected_bytes * 1.2, 4096) and size < expected_blocks:
-        verdict = ("octets", 1,
-                   f"la valeur brute {raw} vaut {raw} octets : le noyau compte les "
-                   f"limites en octets, il faut écrire {expected_blocks}")
+        print(f"\nVERDICT : unité des limites = blocs de 1 Kio")
+        print(f"  → la valeur brute {raw} vaut {megabytes} Mio et arrête l'écriture "
+              f"à {size} octets, comme `setquota`")
+        status_code = 0
+    elif size < expected_blocks / 2:
+        print(f"\nVERDICT : unité des limites = octets")
+        print(f"  → la valeur brute {raw} vaut {raw} octets (arrêt à {size} octets) ; "
+              f"il faudrait écrire {expected_blocks}")
+        status_code = 1
     else:
-        verdict = ("aucune contrainte", 1,
-                   "l'écriture n'a pas été arrêtée : la limite n'est pas appliquée "
-                   "(montage, format ou quota désactivé)")
-    print(f"\nVERDICT : unité des limites = {verdict[0]}")
-    print(f"  → {verdict[2]}")
+        print(f"\nVERDICT : limite enregistrée mais non contraignante")
+        print(f"  → {size} octets écrits sans refus pour une limite de {raw} "
+              f"(montage ou quota désactivé)")
+        status_code = 1
+
     if not leave:
         quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(Dqblk()))
         print("limite remise à zéro (--laisser pour la conserver)")
-    return verdict[1]
+    return status_code
 
 
 def main() -> int:

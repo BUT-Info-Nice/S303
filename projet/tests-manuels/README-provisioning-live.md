@@ -140,8 +140,21 @@ The kernel is, so everything goes through `quotactl()` now:
 **1 KiB blocks** on this kernel, not bytes: `51200` means 50 MiB and stops a write
 at 52428800 bytes, while `52428800` is ignored (run n°9 failed on exactly that —
 the read returned 51200 and the helper expected 52428800). `sonde-quotactl.py
---unites` measures the convention instead of trusting the header comment, and the
-helper writes `quota_mb * 1024` raw.
+--unites` measures the convention instead of trusting the header comment.
+
+**And the syscall is not a writer here.** `Q_SETQUOTA` with `dqb_valid = 0`
+returns 0 and changes nothing (2048 written, 51200 still read back); the
+`setquota` command, which fills `dqb_valid`, does write. So the split is:
+
+| Role | Channel | Why |
+|---|---|---|
+| Write the limit | `setquota -u … <blocks> <blocks> 0 0 /` | proven: a 50 MiB limit written this way stops a real write at 52428800 bytes |
+| Read it back | `quotactl(Q_GETQUOTA)` | proven: reports 51200 while `quota -u` answers “no limited resources used” |
+| Secondary | `quota -u`, `repquota`, `quotasync` | kept as human evidence and for hosts where they behave |
+
+`quota -u` and `repquota` are still accepted as proof when they do show the
+limit (they are simply silent on this host), and a quota that neither the kernel
+nor the commands confirm is refused — never announced.
 
 Quick check on a host, without a full canary (any existing tenant account works):
 

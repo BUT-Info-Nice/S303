@@ -92,6 +92,12 @@ class LiveCanaryQuotaSourceTests(unittest.TestCase):
         self.assertNotIn("dqblk.dqb_bsoftlimit // 1024", self.source)
         self.assertIn("dqblk.dqb_bsoftlimit)", self.source)
 
+    def test_both_unit_writings_of_the_same_limit_are_accepted(self):
+        # 51200 blocs de 1 Kio et 52428800 octets désignent la même limite ; une
+        # limite fausse serait 1024 fois plus grande ou plus petite.
+        self.assertIn("def quota_matches(", self.source)
+        self.assertIn("[blocks, blocks], [str(int(blocks) * 1024)] * 2", self.source)
+
     def test_it_still_synchronises_before_measuring(self):
         self.assertIn("def sync_quotas(", self.source)
         self.assertGreaterEqual(self.source.count("sync_quotas()"), 3)

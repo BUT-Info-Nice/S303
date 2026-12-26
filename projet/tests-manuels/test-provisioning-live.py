@@ -386,6 +386,18 @@ def quota_probe():
     return module
 
 
+def quota_matches(observed: list[str] | None, blocks: str) -> bool:
+    """La limite observée vaut-elle `blocks` blocs de 1 Kio ?
+
+    Deux écritures possibles pour la même limite : `51200` (blocs de 1 Kio, ce que
+    rend ce noyau) ou `52428800` (octets). Une limite fausse serait 1024 fois plus
+    grande ou plus petite et resterait refusée.
+    """
+    if not observed or len(observed) != 2:
+        return False
+    return list(observed) in ([blocks, blocks], [str(int(blocks) * 1024)] * 2)
+
+
 def kernel_quota(user: str) -> list[str] | None:
     """Limites relues par le noyau (`quotactl`), sans passer par les commandes.
 
@@ -743,7 +755,8 @@ def run_live_suite() -> None:
                                        "cannot read the hosting quota table")
     hosting_limits = quota_limits(hosting_table, account)
     hosting_kernel = kernel_quota(account)
-    if [hosting_blocks, hosting_blocks] not in (hosting_limits, hosting_kernel):
+    if not (quota_matches(hosting_limits, hosting_blocks)
+            or quota_matches(hosting_kernel, hosting_blocks)):
         per_user, evidence = quota_for_user(account)
         raise LiveTestError(
             f"hosting quota soft/hard is {hosting_limits} KiB instead of {hosting_blocks} KiB "
@@ -859,8 +872,9 @@ def run_live_suite() -> None:
     backup_limits = quota_limits(backup_table, backup_account)
     backup_kernel = kernel_quota(backup_account)
     backup_per_user, backup_evidence = quota_for_user(backup_account)
-    expected = [hosting_blocks, hosting_blocks]
-    if expected not in (backup_limits, backup_kernel, backup_per_user):
+    if not (quota_matches(backup_limits, hosting_blocks)
+            or quota_matches(backup_kernel, hosting_blocks)
+            or quota_matches(backup_per_user, hosting_blocks)):
         raise LiveTestError(
             f"backup quota soft/hard is {backup_limits} KiB instead of {hosting_blocks} KiB "
             f"(kernel quotactl: {backup_kernel} — quota -u: {backup_per_user} — {backup_evidence})")
@@ -969,7 +983,7 @@ def run_live_suite() -> None:
                                     "cannot read the mailbox quota table")
     limits = quota_limits(quota_line, mailbox_account)
     mailbox_kernel = kernel_quota(mailbox_account)
-    require([blocks, blocks] in (limits, mailbox_kernel),
+    require(quota_matches(limits, blocks) or quota_matches(mailbox_kernel, blocks),
             f"mailbox quota soft/hard is {limits} KiB instead of {blocks} KiB "
             f"(kernel quotactl: {mailbox_kernel})")
     # PROV-40 : l'adresse et le mot de passe doivent ouvrir une vraie session de

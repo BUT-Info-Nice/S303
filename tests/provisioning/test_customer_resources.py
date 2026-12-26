@@ -166,65 +166,57 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             self.assertIn(("setquota", "-u", "saec81s7", "51200", "51200", "0", "0", "/"),
                           [call[0] for call in runner.calls])
 
-    def test_a_quota_proven_by_the_kernel_skips_the_unreliable_commands(self):
-        """Quand `quotactl` prouve la limite, `setquota` et `quota` ne sont pas appelés.
+    def _write_back_config(self, root: Path):
+        config = self.config(root)
+        config.zone_file.parent.mkdir(parents=True)
+        config.zone_file.write_text(
+            "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
+            "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
+            "@ IN NS ns.dataminer.sae.fr.\n",
+            encoding="utf-8",
+        )
+        config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
+        config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+        return config
 
-        Sur `sae-server` ces commandes rendent 0 / « no limited resources used »
-        sans rapport avec l'état réel : s'en servir comme preuve ferait refuser un
-        quota que le noyau applique déjà.
+    def test_the_kernel_reading_alone_can_confirm_the_quota(self):
+        """Sur `sae-server`, `quota -u` ne montre rien : la lecture du noyau suffit.
+
+        C'est la situation du 26/12/2026 : `setquota` écrit, `quota -u` répond
+        « no limited resources used », le noyau répond 51200. Le provisioning doit
+        réussir sur cette seule preuve, sans jamais s'appuyer sur `quota -u`.
         """
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            config = self.config(root)
-            config.zone_file.parent.mkdir(parents=True)
-            config.zone_file.write_text(
-                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
-                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
-                "@ IN NS ns.dataminer.sae.fr.\n",
-                encoding="utf-8",
-            )
-            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
-            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
-            runner = FakeRunner()
-            proven = (True, "quotactl : 51200 Kio souple/stricte relus par le noyau")
+            config = self._write_back_config(Path(temporary))
+            # `write_back` + jamais de `quotasync` : la commande ne voit rien.
+            runner = FakeRunner(write_back=True)
             with patch("sae_provision.customer_resources.os.geteuid", return_value=0), \
-                    patch("sae_provision.customer_resources.quota_enforce", return_value=proven) as enforce:
+                    patch.object(LocalTenantProvisioner, "_read_quota", return_value=None), \
+                    patch("sae_provision.customer_resources.quota_confirms",
+                          return_value=(True, "quotactl : 51200 / 51200 relus par le noyau")) as confirm:
                 result = LocalTenantProvisioner(config, runner=runner).provision(
                     self.request("hosting"))
             self.assertEqual(result["backup_account"], "saec81s7b")
-            # Deux comptes quotatés : hébergement et sauvegarde, tous deux par le noyau.
-            self.assertEqual(sorted(call.args[0] for call in enforce.call_args_list),
+            self.assertEqual(sorted(call.args[0] for call in confirm.call_args_list),
                              ["saec81s7", "saec81s7b"])
             names = [call[0][0] for call in runner.calls]
-            self.assertNotIn("setquota", names,
-                             "la preuve du noyau doit dispenser des commandes de quota")
-            self.assertNotIn("quota", names)
+            self.assertIn("setquota", names, "la limite doit être écrite par setquota")
 
-    def test_a_quota_neither_proven_nor_read_is_refused(self):
-        """Ni le noyau ni les commandes ne montrent la limite : refus, jamais d'annonce."""
+    def test_a_quota_neither_confirmed_nor_read_is_refused(self):
+        """Ni le noyau ni `quota -u` ne montrent la limite : refus, jamais d'annonce."""
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            config = self.config(root)
-            config.zone_file.parent.mkdir(parents=True)
-            config.zone_file.write_text(
-                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
-                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
-                "@ IN NS ns.dataminer.sae.fr.\n",
-                encoding="utf-8",
-            )
-            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
-            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+            config = self._write_back_config(Path(temporary))
             runner = FakeRunner()
             with patch("sae_provision.customer_resources.os.geteuid", return_value=0), \
-                    patch("sae_provision.customer_resources.quota_enforce",
-                          return_value=(False, "Q_SETQUOTA uid 996 : EPERM")), \
-                    patch.object(LocalTenantProvisioner, "_read_quota", return_value=None):
+                    patch.object(LocalTenantProvisioner, "_read_quota", return_value=None), \
+                    patch("sae_provision.customer_resources.quota_confirms",
+                          return_value=(False, "quotactl : le noyau rapporte 4096 / 4096")):
                 with self.assertRaises(ProvisioningError) as caught:
                     LocalTenantProvisioner(config, runner=runner).provision(
                         self.request("hosting"))
             message = str(caught.exception)
             self.assertIn("was not applied", message)
-            self.assertIn("quotactl: Q_SETQUOTA uid 996 : EPERM", message)
+            self.assertIn("quotactl : le noyau rapporte 4096 / 4096", message)
 
     def test_hosting_serves_https_and_redirects_plain_http(self):
         # CDC §5 « visibilité https:// » : le site hébergé doit être servi en TLS et
