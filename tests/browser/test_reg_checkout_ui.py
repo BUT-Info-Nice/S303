@@ -26,6 +26,8 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from test_card_isolated_db.terminal import orange
+
 try:
     from playwright.sync_api import Route, sync_playwright
 except ImportError as error:  # pragma: no cover
@@ -279,11 +281,11 @@ def main() -> int:
     args = parser.parse_args()
     php = shutil.which("php")
     if not php:
-        print(
+        message = (
             "BLOQUÉ REG UI — PHP CLI introuvable : la page de commande est rendue côté "
-            "serveur (back/app/Views/pages/checkout.php), aucun schéma n'est créé.",
-            file=sys.stderr,
+            "serveur (back/app/Views/pages/checkout.php), aucun schéma n'est créé."
         )
+        print(orange(message, sys.stderr), file=sys.stderr)
         return 2
     runtime = Path(tempfile.mkdtemp(prefix="sae-reg-ui-"))
     process: subprocess.Popen | None = None

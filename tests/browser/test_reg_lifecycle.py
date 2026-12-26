@@ -26,6 +26,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from test_card_isolated_db.terminal import orange, red
+
 ROOT = Path(__file__).resolve().parents[2]
 FRONT = ROOT / "projet/front"
 BACK = ROOT / "projet/back"
@@ -114,9 +116,12 @@ class AppProxy(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path.startswith("/api/"):
             return self._proxy()
-        if not Path(FRONT / path.lstrip("/")).exists() and "." not in Path(path).name:
-            self.path = "/index.html"
-        return SimpleHTTPRequestHandler.do_GET(self)
+        if (FRONT / path.lstrip("/")).is_file():
+            return SimpleHTTPRequestHandler.do_GET(self)
+        # Les pages ne sont pas des fichiers statiques : elles sont rendues par le front
+        # controller PHP (`PageController` → back/app/Views). Ancien comportement : réécriture
+        # vers `/index.html`, absent de projet/front, donc 404 et attente de sélecteur vaine.
+        return self._proxy()
 
     do_POST = _proxy
     do_PUT = _proxy
@@ -446,7 +451,9 @@ def main() -> int:
     args = parser.parse_args()
     php, mysql = shutil.which("php"), shutil.which("mysql")
     if not php or not mysql:
-        print("BLOQUÉ — PHP CLI et client mysql requis; aucune ressource créée.", file=sys.stderr); return 2
+        print(orange("BLOQUÉ — PHP CLI et client mysql requis; aucune ressource créée.", sys.stderr),
+              file=sys.stderr)
+        return 2
     try:
         config = php_db_config(php)
         admin_cmd, admin_env = prepare_admin(args, config, mysql)
@@ -469,10 +476,10 @@ def main() -> int:
                 db.close()
         return 0
     except BlockedPrerequisite as error:
-        print(f"BLOQUÉ REG lifecycle — {error}", file=sys.stderr)
+        print(orange(f"BLOQUÉ REG lifecycle — {error}", sys.stderr), file=sys.stderr)
         return 2
     except (CheckFailure, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-        print(f"ÉCHEC REG lifecycle — {error}", file=sys.stderr)
+        print(red(f"ÉCHEC REG lifecycle — {error}", sys.stderr), file=sys.stderr)
         return 1
 
 

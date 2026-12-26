@@ -111,22 +111,24 @@ class BlockedPrerequisite(RuntimeError):
 # ---------------------------------------------------------------------------
 # Sortie terminal
 # ---------------------------------------------------------------------------
-def _color(text: str, code: str) -> str:
+def _color(text: str, code: str, stream=None) -> str:
+    """Colorise le texte seulement si le flux de destination est un terminal."""
+    stream = stream if stream is not None else sys.stdout
     if os.getenv("NO_COLOR") is not None or os.getenv("TERM") == "dumb":
         return text
     try:
-        enabled = sys.stdout.isatty()
+        enabled = stream.isatty()
     except (AttributeError, OSError):
         enabled = False
     return f"{code}{text}\033[0m" if enabled else text
 
 
-def red(text: str) -> str:
-    return _color(text, "\033[31m")
+def red(text: str, stream=None) -> str:
+    return _color(text, "\033[31m", stream)
 
 
-def orange(text: str) -> str:
-    return _color(text, "\033[38;5;208m")
+def orange(text: str, stream=None) -> str:
+    return _color(text, "\033[38;5;208m", stream)
 
 
 def ok(message: str) -> None:
@@ -1606,7 +1608,8 @@ def main() -> int:
                     ok("schéma et compte SQL jetables supprimés")
         return 0
     except BlockedPrerequisite as error:
-        print(f"BLOQUÉ {CASE} — {error}", file=sys.stderr)
+        # Prérequis manquant : orange, comme les autres états non exécutés de la suite.
+        print(orange(f"BLOQUÉ {CASE} — {error}", sys.stderr), file=sys.stderr)
         return 2
     except (CheckFailure, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
         print(red(f"ÉCHEC {CASE} — {error}"), file=sys.stderr)
