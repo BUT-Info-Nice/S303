@@ -200,9 +200,9 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     require_command_ok(["sudo", "apache2ctl", "configtest"], "Apache configtest failed")
     require_command_ok(["sudo", "postfix", "check"], "Postfix configuration check failed")
     require_command_ok(["sudo", "doveconf", "-n"], "Dovecot configuration check failed")
-    # `quotaon -p` écrit selon les versions sur stdout ou stderr : les deux sont lus.
+    # `quotaon -p` écrit selon les versions sur stdout ou stderr et peut sortir avec
+    # un statut non nul alors que les quotas sont actifs : le texte fait foi.
     quota_result = command(["sudo", "quotaon", "-p", "-u", "/"])
-    require(quota_result.returncode == 0, "cannot safely inspect user-quota state")
     quota_state = f"{quota_result.stdout}\n{quota_result.stderr}"
     require(re.search(r"\bis\s+on\b", quota_state, re.IGNORECASE) is not None,
             "user quotas on / are not confirmed active; no live calls made")

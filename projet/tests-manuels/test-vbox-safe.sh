@@ -278,8 +278,11 @@ else
 fi
 
 printf '\n== Préconditions du canari réel (informatif) ==\n'
-# `quotaon -p` écrit selon les versions sur stdout ou stderr.
-if as_root quotaon -p -u / 2>&1 | grep -qiE '\bis[[:space:]]+on\b'; then
+# `quotaon -p` écrit selon les versions sur stdout ou stderr et peut sortir avec un
+# statut non nul alors que les quotas sont actifs : le texte fait foi (et `pipefail`
+# ne doit pas transformer ce statut en « quotas inactifs »).
+quota_output=$(as_root quotaon -p -u / 2>&1 || true)
+if grep -qiE '\bis[[:space:]]+on\b' <<<"$quota_output"; then
     pass "quotas utilisateurs actifs sur /"
 else
     info "quotas utilisateurs non actifs sur / : le canari hébergement/boîte refusera de démarrer (apt install quota; quotaon -u /, ext4 mount /)"
