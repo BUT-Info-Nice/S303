@@ -119,6 +119,11 @@ def print_repair(*, dry_run: bool = False) -> int:
         return 0
     try:
         steps = repair(settings)
+    except FileNotFoundError:
+        print("ERREUR : VBoxManage introuvable. Cette commande doit tourner sur l'hôte "
+              "des VM (la machine qui exécute VirtualBox), pas dans sae-server ni dans "
+              "une autre VM invitée.", file=sys.stderr)
+        return 1
     except VMCommandError as error:
         print(f"ERREUR : {error}", file=sys.stderr)
         return 1

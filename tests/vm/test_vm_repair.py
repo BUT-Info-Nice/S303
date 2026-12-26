@@ -57,6 +57,20 @@ class RunningVmTests(unittest.TestCase):
         self.assertEqual(running_vms(runner), [])
 
 
+class RepairCommandTests(unittest.TestCase):
+    def test_running_it_inside_a_guest_explains_where_to_run_it(self):
+        # Mesuré : lancé sur sae-server, `repair` rendait
+        # « [Errno 2] No such file or directory: 'VBoxManage' ».
+        import sae_vm.cli as cli
+        with patch.object(cli, "repair", side_effect=FileNotFoundError("VBoxManage")):
+            with patch("sys.stderr") as stderr:
+                code = cli.print_repair()
+        self.assertEqual(code, 1)
+        message = " ".join(str(call.args[0]) for call in stderr.write.call_args_list)
+        self.assertIn("hôte des VM", message)
+        self.assertIn("sae-server", message)
+
+
 class RepairTests(unittest.TestCase):
     def setUp(self):
         self.settings = VMSettings.from_env()
