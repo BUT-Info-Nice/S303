@@ -1687,7 +1687,7 @@ Le §4.15.7 laissait la restauration au niveau « non prouvé ». Cette section 
 
 Un instantané a été réécrit à 16:41 pour dater la mesure (écriture additive sous `/var/backups/sae`, dite dans la preuve) : c'est celui-là qui a été restauré, pas celui de 03:00.
 
-**La mesure.** Instantané de 28 066 698 octets, image locale, et la MariaDB jetable mise en route :
+**La mesure.** Dépôt de la VM au commit `a6cadd5`, script de restauration inchangé depuis `a30c7b4` ; instantané de 28 066 698 octets, image locale, et la MariaDB jetable mise en route :
 
 ```text
 Snapshot : /var/backups/sae/2026-12-26 (28066698 octets)
@@ -1711,7 +1711,7 @@ Les trois-quarts de l'attente viennent du démarrage de la MariaDB finale du con
 | Répertoires `/tmp/sae-backup-restore.*` | 0 |
 | Service actif | `mariadb` toujours `active` |
 
-Le conteneur résiduel n'appartient pas au run du 26/12 : sa date est celle du 24/12, son état est `Created` (jamais démarré), et son nom **n'a pas** le suffixe aléatoire que le script actuel ajoute (`$$-${RANDOM}`) — c'est un résidu d'une version antérieure du script, laissé par un run interrompu. Le run du 26 n'a donc rien laissé derrière lui ; mais deux jours durant, personne n'a vu ce conteneur. Il reste à retirer à la main (`docker rm -f sae-backup-restore-test-108393`) : le compteur ne repassera à `0` qu'après cette commande, et ce nettoyage sera consigné à part du run lui-même.
+Le conteneur résiduel n'appartient pas au run du 26/12 : sa date est celle du 24/12, son état est `Created` (jamais démarré), et son nom **n'a pas** le suffixe aléatoire que le script actuel ajoute (`$$-${RANDOM}`) — c'est un résidu d'une version antérieure du script, laissé par un run interrompu. Le run du 26 n'a donc rien laissé derrière lui ; mais deux jours durant, personne n'a vu ce conteneur. Il a été retiré à la main (`docker rm -f sae-backup-restore-test-108393`), et le même filtre relu dans la foulée rend `0` : le résidu est un incident d'exploitation du 24/12, pas un défaut du run du 26/12 — mais il a fallu le chercher pour le savoir.
 
 Ce que cela dit du dispositif : le nettoyage du script se termine par `|| true`, donc un échec de suppression ne s'entend pas. C'est pourquoi le contrôle de propreté est **externe** au script : demander au script de prouver sa propreté serait circulaire, et l'étape 4 du protocole est ce qui a trouvé quelque chose.
 
@@ -2906,7 +2906,18 @@ Identification du résidu :
 sae-backup-restore-test-108393 | Created | créé=2026-12-24 11:33:19 +0100 CET | image=mariadb:10.11.19
 ```
 
-Le conteneur porte un nom sans suffixe aléatoire : il vient d'une version antérieure du script, à l'arrêt du run du 24/12. Il est à retirer à la main (`docker rm -f sae-backup-restore-test-108393`) ; tant que la commande n'est pas passée, le compteur reste à `1` — le run n'est pas responsable de ce résidu, mais l'environnement n'est pas propre pour autant.
+Le conteneur porte un nom sans suffixe aléatoire : il vient d'une version antérieure du script, à l'arrêt du run du 24/12. Retrait du résidu, et relecture du même filtre :
+
+```text
+$ docker rm -f sae-backup-restore-test-108393
+sae-backup-restore-test-108393
+$ docker ps -aq --filter name=sae-backup-restore-test | wc -l
+0
+$ git -C ~/S303 log --oneline -1
+a6cadd5 (HEAD -> arena/89dc439d-s303, origin/arena/89dc439d-s303) fix(suspension): refus 403 réellement servi …
+```
+
+Le compteur revient à `0` : le résidu était un incident d'exploitation du 24/12, sans lien avec le run mesuré, mais il n'a été vu que grâce au contrôle externe.
 
 ## Annexe G — index des documents du projet
 
