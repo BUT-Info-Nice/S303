@@ -346,6 +346,35 @@ export SAE_LIVE_LABEL=canari-unique  # choose a unique lowercase DNS label
 python3 projet/tests-manuels/test-provisioning-all.py --live
 ```
 
+### Policy states: `repos` and `canari`
+
+The root-owned policy has exactly two legitimate states, and the safe suite only
+accepts the first unless it is told otherwise:
+
+| State | `enabled` | Who accepts it |
+|---|---|---|
+| **repos** (at rest) | `false` | safe suite (`provisioning must remain disabled`), demo, hand-over |
+| **canari** | `true` + `test_mode: true` + `test_database_name: "sae_prov_test"` | `test-provisioning-all.py --live` (which passes `SAE_LAB_ALLOW_ENABLED_POLICY=1` to the safe step) |
+
+So a safe run on a VM left in the `canari` state fails with
+`policy: AssertionError: provisioning must remain disabled` — that is the guard
+working: one of its valid payloads would really provision. Two ways out, and
+`projet/tests-manuels/politique-provisionnement.py` does both without editing the
+`0600 root:root` JSON by hand:
+
+```bash
+sudo python3 projet/tests-manuels/politique-provisionnement.py statut
+sudo python3 projet/tests-manuels/politique-provisionnement.py desactiver     # back to repos
+sudo SAE_POLICY_CONFIRM=I_CONFIRM_DISPOSABLE_LAB_HOST \
+     python3 projet/tests-manuels/politique-provisionnement.py activer        # before a live run
+```
+
+Activation is the dangerous direction: it needs the explicit token, and it is
+refused unless the policy is in test mode on `sae_prov_test`. Deactivation needs
+nothing. The write is atomic and keeps `0600 root:root`; the script re-reads the
+policy and refuses if the result differs. Covered by
+`tests/lab/test_policy_toggle.py` (8 tests, on a temporary policy only).
+
 Do not use the live command as a way to enable provisioning. All policy and
 service conditions must already be intentionally prepared and approved by the
 operator. The live test's confirmation flags do not replace authorization.
