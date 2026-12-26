@@ -88,9 +88,12 @@ site link, managed `Match User` block, `<label>-domain`/`<label>-host` records,
 quota/mail secrets). It lists first and only deletes with `--apply`:
 
 ```bash
-sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 canari2-1150
-sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 canari2-1150 --apply
+sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008            # label déduit du vhost
+sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 --apply
 ```
+
+The label is read from the tenant vhost `ServerName` (`<label>-host.<zone>`) when
+it is omitted; pass it explicitly only when the vhost is already gone.
 
 It refuses any account outside `saec<client>s<service>[m<index>]`, any home not
 under the tenant root, and restores `sshd_config` or the zone file if the

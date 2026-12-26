@@ -48,6 +48,17 @@ CHROOT=$WEB_ROOT/$ACCOUNT
 VHOST=$APACHE_SITES/sae-$ACCOUNT.conf
 VHOST_NAME=sae-$ACCOUNT
 
+# Le label du canari est déduit du ServerName du vhost (<label>-host.<zone>) quand
+# il n'est pas fourni : évite de le recopier à la main et de se tromper.
+if [[ -z $LABEL && -f $VHOST ]]; then
+    fqdn=$(awk '/^[[:space:]]*ServerName/ {print $2; exit}' "$VHOST")
+    base=${fqdn%.$ZONE}
+    if [[ $base =~ ^(.+)-(host|domain)$ ]]; then
+        LABEL=${BASH_REMATCH[1]}
+        printf 'Label déduit du vhost %s : %s\n' "$VHOST" "$LABEL"
+    fi
+fi
+
 [[ $APPLY == 1 ]] || printf 'Mode liste (ajoute --apply pour supprimer).\n\n'
 
 # 1. Compte système et chroot
