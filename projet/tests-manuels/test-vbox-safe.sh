@@ -114,6 +114,20 @@ fi
 
 if as_root visudo -c >/dev/null 2>&1; then pass "visudo -c"; else fail "visudo validation failed"; fi
 
+# Le canari exige que le module installé soit exactement celui du dépôt : mieux vaut
+# le dire ici que de faire échouer le canari après la préparation de l'hôte.
+REPO_MODULE=$(cd "$(dirname "$0")/../.." && pwd)/sae_provision/customer_resources.py
+INSTALLED_MODULE=/usr/local/lib/sae-python/sae_provision/customer_resources.py
+if as_root test -f "$INSTALLED_MODULE"; then
+    if [[ "$(sha256sum "$REPO_MODULE" | cut -d' ' -f1)" == "$(as_root sha256sum "$INSTALLED_MODULE" | cut -d' ' -f1)" ]]; then
+        pass "helper installé aligné sur le dépôt (sha256 identique)"
+    else
+        fail "helper installé obsolète : sudo python3 -m sae_provision.setup_server.cli --install-customer-provisioner-only"
+    fi
+else
+    fail "helper runtime absent : $INSTALLED_MODULE (installer d'abord le helper)"
+fi
+
 run_reject() {
     local label="$1" expected="$2" payload="$3" output status
     set +e
@@ -264,7 +278,8 @@ else
 fi
 
 printf '\n== Préconditions du canari réel (informatif) ==\n'
-if as_root quotaon -p -u / 2>/dev/null | grep -qiE '\bis\s+on\b'; then
+# `quotaon -p` écrit selon les versions sur stdout ou stderr.
+if as_root quotaon -p -u / 2>&1 | grep -qiE '\bis[[:space:]]+on\b'; then
     pass "quotas utilisateurs actifs sur /"
 else
     info "quotas utilisateurs non actifs sur / : le canari hébergement/boîte refusera de démarrer (apt install quota; quotaon -u /, ext4 mount /)"

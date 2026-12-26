@@ -177,7 +177,9 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         "installed helper runtime module is missing",
     ).split()[0]
     require(installed_digest == source_digest,
-            "installed helper runtime is stale; refresh it with the isolated helper-only installer first")
+            "installed helper runtime is stale; refresh it with "
+            "`sudo python3 -m sae_provision.setup_server.cli --install-customer-provisioner-only` "
+            "(the installer never overwrites an existing policy)")
     for service in ("mariadb", "named", "apache2", "postfix", "dovecot"):
         require(command(["systemctl", "is-active", "--quiet", service]).returncode == 0,
                 f"required service is not active: {service}; no live calls made")
@@ -198,8 +200,10 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
     require_command_ok(["sudo", "apache2ctl", "configtest"], "Apache configtest failed")
     require_command_ok(["sudo", "postfix", "check"], "Postfix configuration check failed")
     require_command_ok(["sudo", "doveconf", "-n"], "Dovecot configuration check failed")
-    quota_state = require_command_ok(["sudo", "quotaon", "-p", "-u", "/"],
-                                     "cannot safely inspect user-quota state")
+    # `quotaon -p` écrit selon les versions sur stdout ou stderr : les deux sont lus.
+    quota_result = command(["sudo", "quotaon", "-p", "-u", "/"])
+    require(quota_result.returncode == 0, "cannot safely inspect user-quota state")
+    quota_state = f"{quota_result.stdout}\n{quota_result.stderr}"
     require(re.search(r"\bis\s+on\b", quota_state, re.IGNORECASE) is not None,
             "user quotas on / are not confirmed active; no live calls made")
 
