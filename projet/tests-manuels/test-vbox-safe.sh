@@ -249,7 +249,12 @@ if os.environ.get("SAE_LAB_ALLOW_ENABLED_POLICY") == "1":
     assert data.get("enabled") is True, "policy must be enabled for the canary"
     assert canary_ready, "an enabled policy must be in test mode with database sae_prov_test"
 else:
-    assert data.get("enabled") is False, "provisioning must remain disabled"
+    assert data.get("enabled") is False, (
+        "provisioning must remain disabled — la politique est activée : "
+        "c'est l'état d'un canari. Lance `test-provisioning-all.py --live` "
+        "(qui accepte ce état pour la seule étape sûre), ou remets la politique "
+        "au repos avec `politique-provisionnement.py desactiver`"
+    )
 PY
 ); then
     if [[ ${SAE_LAB_ALLOW_ENABLED_POLICY:-0} == "1" ]]; then

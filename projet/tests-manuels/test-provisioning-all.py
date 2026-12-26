@@ -39,6 +39,14 @@ def main() -> int:
         extra_env={"SAE_LAB_ALLOW_ENABLED_POLICY": "1"} if args.live else None,
     )
     if status:
+        if not args.live:
+            # Cas vécu le 26/12/2026 : la politique était activée pour un canari et
+            # la suite sûre, lancée sans --live, refusait « provisioning must remain
+            # disabled » sans dire que --live accepte cet état.
+            print("\nIndice : si la politique a été activée pour un canari, relance avec "
+                  "`--live` (l'étape sûre accepte alors enabled=true en mode test), "
+                  "ou remets-la au repos : sudo python3 projet/tests-manuels/"
+                  "politique-provisionnement.py desactiver", file=sys.stderr)
         return status
 
     if args.live:
