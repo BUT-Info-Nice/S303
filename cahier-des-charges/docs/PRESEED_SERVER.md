@@ -664,7 +664,7 @@ pgrep -af 'libvirtd|qemu|virt-manager'
 systemctl list-units --state=running | grep -i virt
 ```
 
-### État au 26/12/2026 : non résolu, et ce n'est pas KVM
+### Ce que c'était vraiment : le mode racine survit au rechargement de `vboxdrv`
 
 Mesures successives sur cet hôte, toutes reproductibles :
 
@@ -675,10 +675,24 @@ Mesures successives sur cet hôte, toutes reproductibles :
 | `IA32_FEATURE_CONTROL`, lu dans `VBox.log` | `0x5` : verrouillé, VMXON hors SMX autorisé |
 | VM nue (`Other_64`, 512 Mio, 1 vCPU, BIOS, sans réseau) | même `VERR_VMX_IN_VMX_ROOT_MODE` |
 
-Conclusion : la panne est dans l'initialisation VT-x de VirtualBox 7.1.18 sur ce
-noyau, pas dans la configuration des VM, pas dans KVM, pas dans le BIOS. Le
-message de VirtualBox est faux sur ce point précis — il nomme KVM alors que KVM
-n'est pas chargé et que le noyau obtient VT-x sans difficulté.
+Conclusion de ces mesures : ni KVM, ni le BIOS, ni la configuration des VM —
+auxquels s'ajoute un fait décisif, le noyau obtient VT-x sans difficulté. Le
+message de VirtualBox est donc faux sur ce point précis quand KVM n'est pas
+chargé.
+
+La cause réelle a été trouvée le 26/12/2026 par comparaison directe sur le même
+hôte, sans autre changement :
+
+| Essai | État | Résultat |
+| --- | --- | --- |
+| `sudo python3 -m sae_vm repair` (rechargement de `vboxdrv` seul) | kvm absent, modules vérifiés déchargés | `VERR_VMX_IN_VMX_ROOT_MODE` |
+| idem, puis `sudo modprobe kvm_intel` suivi de `sudo modprobe -r kvm_intel kvm` | kvm chargé puis retiré | `VM "sae-client" has been successfully started`, `rc=0` |
+
+Le mode racine VMX persiste donc **au travers** du rechargement de `vboxdrv` :
+celui-ci ne fait de `VMXOFF` que s'il croit être en mode racine, et son état
+interne dit le contraire. Charger `kvm` exécute `VMXON` sur chaque cœur,
+le décharger exécute `VMXOFF` — c'est cette paire qui rend VT-x à VirtualBox.
+Le geste est encodé dans `sae_vm repair --cycle-kvm`.
 
 La première chose à essayer n'est pas une version, c'est le module de support.
 `vboxdrv` garde un état « VT-x activé » propre à son chargement : une VM qui
