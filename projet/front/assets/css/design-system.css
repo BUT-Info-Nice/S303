@@ -1142,6 +1142,9 @@ h4 {
   position: absolute;
   bottom: 0;
   left: 0;
+  /* Les onglets sont positionnés (`position: relative`) et viennent après dans
+     le DOM : sans z-index, leur fond de survol recouvre la ligne de 2 px. */
+  z-index: 1;
   height: 2px;
   width: 0;
   background: var(--accent);
