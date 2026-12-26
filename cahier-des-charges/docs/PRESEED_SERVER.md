@@ -680,11 +680,31 @@ noyau, pas dans la configuration des VM, pas dans KVM, pas dans le BIOS. Le
 message de VirtualBox est faux sur ce point précis — il nomme KVM alors que KVM
 n'est pas chargé et que le noyau obtient VT-x sans difficulté.
 
-Ce qui reste à essayer, dans cet ordre : les lignes `HM:` du journal de la VM
-nue, l'état de lockdown (`mokutil --sb-state`,
-`/sys/kernel/security/lockdown`), l'origine du paquet VirtualBox (Oracle ou
-distribution) et un changement de version majeur. Aucun réglage KVM, réseau ou
-BIOS n'y changera quoi que ce soit.
+La première chose à essayer n'est pas une version, c'est le module de support.
+`vboxdrv` garde un état « VT-x activé » propre à son chargement : une VM qui
+s'arrête en « Avortée » sans repasser par la désactivation laisse cet état à
+`activé`, et toute VM suivante reçoit alors `VERR_VMX_IN_VMX_ROOT_MODE` — le nom
+exact que renvoie ce module quand il croit VT-x déjà pris. Cela explique tout :
+le noyau obtient VT-x (son propre chemin est indépendant), et VirtualBox refuse
+(son état interne dit « déjà activé »). Recharger `vboxdrv` remet ce compteur à
+zéro ; il faut pour cela arrêter le processus qui garde `/dev/vboxdrv` ouvert,
+sinon `modprobe -r` échoue et rien ne change.
+
+```bash
+pkill -f 'VBoxSVC|VBoxHeadless|VirtualBox' ; sleep 1
+sudo fuser -v /dev/vboxdrv 2>/dev/null            # doit être vide
+VBoxManage list runningvms                        # doit être vide
+sudo modprobe -r vboxnetadp vboxnetflt vboxpci vboxdrv
+lsmod | grep -E '^vbox' || echo "modules vbox déchargés"
+sudo modprobe vboxdrv vboxnetflt vboxnetadp
+```
+
+Le déchargement supprime `vboxnet0` : le recréer (voir plus haut) avant de
+démarrer une VM. Si le rechargement ne suffit pas, alors seulement : lignes `HM:`
+du journal de la VM nue, état de lockdown (`mokutil --sb-state`,
+`/sys/kernel/security/lockdown`), origine du paquet VirtualBox (Oracle ou
+distribution) et changement de version. Aucun réglage KVM, réseau ou BIOS n'y
+changera quoi que ce soit.
 
 Contournement immédiat, puisque KVM fonctionne : QEMU avec accélération
 matérielle. Le backend du dépôt accepte `QEMU_ACCEL=kvm` et n'utilise alors pas
