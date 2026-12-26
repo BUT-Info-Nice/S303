@@ -78,6 +78,36 @@ else
     printf 'ABSENT  chroot %s\n' "$CHROOT"
 fi
 
+# 1b. Comptes boîte mail du canari (le helper crée <compte>m<index> sous /var/mail/sae)
+BASE=${ACCOUNT}
+[[ $ACCOUNT =~ ^(saec[0-9]+s[0-9]+)m[1-9][0-9]*$ ]] && BASE=${BASH_REMATCH[1]}
+MAIL_ACCOUNTS=()
+if [[ $ACCOUNT != "$BASE" ]]; then
+    MAIL_ACCOUNTS+=("$ACCOUNT")
+else
+    while read -r name; do
+        [[ -n $name ]] && MAIL_ACCOUNTS+=("$name")
+    done < <(getent passwd | awk -F: -v p="$BASE" '$1 ~ "^" p "m[1-9][0-9]*$" {print $1}')
+fi
+MAIL_ROOT=/var/mail/sae
+for mail_account in ${MAIL_ACCOUNTS[@]+"${MAIL_ACCOUNTS[@]}"}; do
+    mail_home=$MAIL_ROOT/$mail_account
+    if getent passwd "$mail_account" >/dev/null; then
+        observed=$(getent passwd "$mail_account" | cut -d: -f6)
+        [[ $observed == "$mail_home" ]] \
+            || die "le home de $mail_account ($observed) n'est pas sous $MAIL_ROOT : arrêt par prudence"
+        act "compte de boîte mail $mail_account"
+        [[ $APPLY == 1 ]] && userdel "$mail_account"
+    else
+        printf 'ABSENT  compte de boîte mail %s\n' "$mail_account"
+    fi
+    if [[ -d $mail_home ]]; then
+        act "arborescence mail $mail_home"
+        [[ $APPLY == 1 ]] && rm -rf -- "$mail_home"
+    fi
+done
+[[ ${#MAIL_ACCOUNTS[@]} -gt 0 ]] || printf 'ABSENT  compte de boîte mail de %s\n' "$BASE"
+
 # 2. Vhost Apache
 if [[ -f $VHOST ]]; then
     act "vhost $VHOST (+ lien sites-enabled)"
@@ -142,12 +172,16 @@ elif [[ -z $LABEL ]]; then
     printf 'IGNORÉ  DNS : indique le label du canari pour retirer ses enregistrements\n'
 fi
 
-# 5. Secrets éventuels (quota, base, boîte mail)
-for secret in "$SECRET_ROOT/$ACCOUNT.quota" "$SECRET_ROOT/$ACCOUNT.mail.json"; do
-    if [[ -f $secret ]]; then
-        act "secret $secret"
-        [[ $APPLY == 1 ]] && rm -f -- "$secret"
-    fi
+# 5. Secrets éventuels (quota, base, boîte mail — y compris l'ancien nommage)
+secrets=("$SECRET_ROOT/$ACCOUNT.quota" "$SECRET_ROOT/$BASE.quota"
+         "$SECRET_ROOT/$ACCOUNT.mail.json" "$SECRET_ROOT/$BASE.mail.json")
+for mail_account in ${MAIL_ACCOUNTS[@]+"${MAIL_ACCOUNTS[@]}"}; do
+    secrets+=("$SECRET_ROOT/$mail_account.mail.json")
 done
+while IFS= read -r secret; do
+    [[ -f $secret ]] || continue
+    act "secret $secret"
+    [[ $APPLY == 1 ]] && rm -f -- "$secret"
+done < <(printf '%s\n' "${secrets[@]}" | awk '!seen[$0]++')
 
 printf '\n%s\n' "$([[ $APPLY == 1 ]] && echo 'Nettoyage terminé.' || echo 'Aucune modification effectuée (mode liste).')"

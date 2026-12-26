@@ -70,6 +70,24 @@ switches the policy check from “`enabled: false`” to “`enabled: true` **an
 “valid request blocked by disabled policy” payload, which would really
 provision. `test-provisioning-all.py --live` sets it for the safe step only.
 
+## What the mailbox canary asserts
+
+The helper never writes a mailbox password to disk: the credential is returned
+once in the helper response, and cleartext files left by older versions are
+deleted. The canary therefore checks, in this order:
+
+- `Maildir/new` exists under `/var/mail/sae/<account>m1`;
+- **no** `<account>m1.mail.json` is present in the secret root (a cleartext
+  mailbox secret on disk is a failure, not a pass);
+- `/etc/shadow` carries a real `$…` hash for the account (the hash itself is
+  never read out or printed) — a locked placeholder means the mailbox has no
+  usable password;
+- `repquota -u /` shows the requested quota as soft **and** hard limit in 1 KiB
+  blocks (50 MB → `51200`).
+
+`repquota` inserts a flag column (`--`, `+`…) between the user name and the
+values, and not every version prints it, so the parser tolerates both layouts.
+
 ## Why the SFTP check lists `/public/` explicitly
 
 `ForceCommand internal-sftp -d /public` sets the session's default directory. An
@@ -113,6 +131,12 @@ sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008 --apply
 
 The label is read from the tenant vhost `ServerName` (`<label>-host.<zone>`) when
 it is omitted; pass it explicitly only when the vhost is already gone.
+
+Mailbox accounts are covered too: passing the hosting account also removes every
+`<account>m<index>` mailbox account found under `/var/mail/sae`, with its mail
+tree and its legacy `<account>.mail.json` secret. Passing a mailbox account
+(`…m1`) cleans that account and falls back to its hosting parent for the quota
+secret and the vhost.
 
 It refuses any account outside `saec<client>s<service>[m<index>]`, any home not
 under the tenant root, and restores `sshd_config` or the zone file if the

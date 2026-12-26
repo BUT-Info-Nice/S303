@@ -158,6 +158,36 @@ def require_root_path(path: Path, flag: str, message: str) -> None:
     require_command_ok(["sudo", "test", flag, str(path)], message)
 
 
+def require_root_absent(path: Path, message: str) -> None:
+    result = command(["sudo", "test", "!", "-e", str(path)])
+    require(result.returncode == 0, f"{message}: {path}")
+
+
+def quota_limits(table: str, user: str) -> list[str] | None:
+    """Limites souple/stricte (blocs de 1 Kio) d'un utilisateur dans `repquota -u`."""
+    for line in table.splitlines():
+        fields = line.split()
+        if not fields or fields[0] != user:
+            continue
+        values = fields[1:]
+        # repquota insère un indicateur de dépassement (`--`, `+`…) avant les
+        # valeurs, et toutes les versions ne l'affichent pas : on l'écarte.
+        if values and not values[0].lstrip("+-").isdigit():
+            values = values[1:]
+        return values[1:3]
+    return None
+
+
+def mailbox_password_state(user: str) -> str:
+    """`set` si /etc/shadow porte un vrai hachage ; le hachage n'est jamais exposé."""
+    result = command(["sudo", "getent", "shadow", user])
+    fields = (result.stdout or "").strip().split(":")
+    if result.returncode != 0 or len(fields) < 2 or fields[0] != user:
+        return "missing"
+    hashed = fields[1]
+    return "set" if hashed.startswith("$") and len(hashed) > 20 else "locked"
+
+
 def require_root_secret_mode(path: Path, mode: str, message: str) -> None:
     observed = require_command_ok(["sudo", "stat", "-c", "%u:%a", str(path)], message)
     require(observed == f"0:{mode}", message)
@@ -488,10 +518,27 @@ def run_live_suite() -> None:
     require(mailbox.get("username") == mailbox_account, "mailbox username mismatch")
     require(mailbox.get("address") == f"{mailbox_account}@{LAB_ZONE}", "mailbox address mismatch")
     require_root_path(mailbox_home / "Maildir" / "new", "-d", "mailbox Maildir was not created")
+    require(mailbox.get("quota_mb") == 50, "mailbox result does not carry the requested quota")
+    require(len(str(mailbox.get("password") or "")) >= 32,
+            "mailbox canary returned no initial password")
+    # Le helper ne persiste plus de mot de passe de boîte mail : le secret est
+    # renvoyé une seule fois dans la réponse, et les fichiers en clair laissés par
+    # les versions antérieures sont supprimés. Le canari vérifie donc l'absence de
+    # fichier, pas sa présence.
     mail_secret = secret_root / f"{mailbox_account}.mail.json"
-    require_root_path(mail_secret, "-f", "mailbox secret file missing")
-    require_root_secret_mode(mail_secret, "600", "mailbox secret is not root-owned mode 0600")
-    print("PASS: live mailbox canary (Maildir verified; credential withheld)")
+    require_root_absent(mail_secret, "a cleartext mailbox secret was written to disk")
+    # Le compte doit réellement porter un mot de passe haché (sans jamais lire ni
+    # afficher le hachage lui-même).
+    require(mailbox_password_state(mailbox_account) == "set",
+            "mailbox account has no usable password hash in /etc/shadow")
+    # Le quota demandé doit être appliqué, en blocs de 1 Kio comme le helper.
+    blocks = str(50 * 1024)
+    quota_line = require_command_ok(["sudo", "repquota", "-u", "/"],
+                                    "cannot read the mailbox quota table")
+    limits = quota_limits(quota_line, mailbox_account)
+    require(limits == [blocks, blocks],
+            f"mailbox quota soft/hard is {limits} KiB instead of {blocks} KiB")
+    print("PASS: live mailbox canary (Maildir, password hash and quota verified; credential withheld)")
 
     print("\nLIVE CANARIES COMPLETED. Resources remain on the disposable VM; revert its snapshot to clean up.")
 

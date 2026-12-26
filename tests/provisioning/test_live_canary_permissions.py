@@ -37,6 +37,32 @@ class ListingParsingTests(unittest.TestCase):
         self.assertEqual(canary.parse_listing(".\n..\n"), set())
 
 
+class QuotaTableTests(unittest.TestCase):
+    TABLE = (
+        "*** Report for user quotas on device /dev/sda1\n"
+        "Block grace time: 7days; Inode grace time: 7days\n"
+        "                        Block limits                File limits\n"
+        "User            used    soft    hard  grace    used  soft  hard  grace\n"
+        "----------------------------------------------------------------------\n"
+        "root      --       0       0       0              3     0     0\n"
+        "saec1s2   --       0   51200   51200              1     0     0\n"
+    )
+
+    def test_soft_and_hard_limits_are_read_for_the_exact_user(self):
+        self.assertEqual(canary.quota_limits(self.TABLE, "saec1s2"), ["51200", "51200"])
+        self.assertEqual(canary.quota_limits(self.TABLE, "root"), ["0", "0"])
+
+    def test_flag_column_may_be_absent(self):
+        table = "User  used soft hard\nsaec1s2  0  51200  51200\n"
+        self.assertEqual(canary.quota_limits(table, "saec1s2"), ["51200", "51200"])
+
+    def test_unknown_user_has_no_limits(self):
+        self.assertIsNone(canary.quota_limits(self.TABLE, "saec1s2m1"))
+
+    def test_prefix_user_is_not_confused_with_the_longer_name(self):
+        self.assertIsNone(canary.quota_limits(self.TABLE, "saec1s"))
+
+
 class DocumentRootModeTests(unittest.TestCase):
     def test_expected_modes_are_accepted(self):
         for mode in (0o2750, 0o2770):  # 2770 = 2750 avec mask ACL rwx
