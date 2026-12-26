@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -140,7 +141,24 @@ def stop_front(process: subprocess.Popen | None) -> None:
         process.wait(timeout=5)
 
 
-def run_case(case: str, base: str, headless: bool = True, slow_mo: int = 0) -> None:
+def served_btn_display(base: str) -> str:
+    """`display` de `.btn` dans la feuille réellement servie (chaîne vide si inconnu)."""
+    try:
+        with urlopen(Request(base + "/assets/css/design-system.css"), timeout=10) as response:
+            css = response.read().decode("utf-8", errors="replace")
+    except (URLError, OSError):
+        return ""
+    match = re.search(r"\.btn\s*\{[^}]*?display\s*:\s*([a-z-]+)", css)
+    return match.group(1) if match else ""
+
+
+def run_case(
+    case: str,
+    base: str,
+    headless: bool = True,
+    slow_mo: int = 0,
+    css_btn_display: str = "",
+) -> None:
     cart: dict[str, dict] = {}
     calls: list[tuple[str, str]] = []
     def api(route: Route) -> None:
@@ -211,7 +229,16 @@ def run_case(case: str, base: str, headless: bool = True, slow_mo: int = 0) -> N
             page.locator("#place-order").wait_for(state="visible", timeout=8_000)
             for selector in ("#add-offer", "#make-quote", "#place-order"):
                 styles = page.locator(selector).evaluate("el => ({height: getComputedStyle(el).minHeight, display: getComputedStyle(el).display, radius: getComputedStyle(el).borderRadius})")
-                assert styles["height"] == "42px" and styles["display"] == "inline-flex" and styles["radius"] == "10px", (selector, styles)
+                # Contrat : taille et forme des actions du panier. `#add-offer` est un
+                # élément de `.form-inline` (display:flex) : un élément flex est
+                # « blockifié », donc `display: inline-flex` du design system est calculé
+                # en `flex` par le navigateur. Les deux valeurs restent des conteneurs
+                # flex, seul le mot-clé exact diffère : on ne l'impose pas.
+                assert (
+                    styles["height"] == "42px"
+                    and styles["display"] in {"inline-flex", "flex"}
+                    and styles["radius"] == "10px"
+                ), (selector, styles, f"design-system.css .btn display={css_btn_display or 'inconnu'}")
             # Exercise the server-rendered checkout template and its page interactions.
             page.locator("#invoice-type").wait_for(state="attached", timeout=3_000)
             # <option> elements are natively considered hidden by Playwright even
@@ -314,10 +341,17 @@ def main() -> int:
     failures: list[str] = []
     try:
         process, base = serve_front(php, runtime)
+        css_btn_display = served_btn_display(base)
         for case in args.tests:
             print(f"\n===== {case} UI fixture =====", flush=True)
             try:
-                run_case(case, base, headless=not args.headed, slow_mo=args.slow_mo)
+                run_case(
+                    case,
+                    base,
+                    headless=not args.headed,
+                    slow_mo=args.slow_mo,
+                    css_btn_display=css_btn_display,
+                )
                 print(f"OK {case} — interface checkout / état d’erreur contrôlé")
             except Exception as error:
                 failures.append(case)
