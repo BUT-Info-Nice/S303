@@ -65,6 +65,18 @@ the lab address, the local DNS answer and the marker page — and only **reports
 the pre-existing outliers (service boot states, listeners outside loopback/lab
 address). Nothing is started, stopped or reconfigured by the script.
 
+The NAT default route is checked by looking for *a* `default` line whose gateway
+is the VirtualBox NAT gateway (`10.0.2.2`, override with
+`SAE_LAB_NAT_GATEWAY`), whatever its extra attributes (`proto dhcp`, `src`,
+`metric`) and whichever interface carries it. When no such line exists, the
+failure prints the other default routes it found, because that is the useful
+information: on 26/12/2026 the check failed on `sae-server` after a Tailscale
+session, and a bare “NAT route missing” would not have said that the tailnet had
+taken the default route. `SAE_LAB_ALLOW_NAT_FREE=1` waives the check for a host
+that is intentionally NAT-free; `SAE_LAB_ROUTE_ONLY=1` with a captured
+`SAE_LAB_ROUTE_FILE` replays only this check (used by
+`tests/lab/test_safe_lab_network.py`, 9 cases, no `sudo`).
+
 Because the canary needs an enabled policy, `SAE_LAB_ALLOW_ENABLED_POLICY=1`
 switches the policy check from “`enabled: false`” to “`enabled: true` **and**
 `test_mode: true` **and** `test_database_name: "sae_prov_test"`”, and skips the

@@ -141,6 +141,66 @@ check_listeners() {
     fi
 }
 
+# Analyse de la route NAT de VirtualBox, à partir d'une table `ip route` fournie.
+# Le contrôle historique cherchait la chaîne exacte « default via 10.0.2.2 dev
+# enp0s3 » : il est tombé le 26/12/2026 quand la ligne a pris des attributs
+# supplémentaires, et il ne disait pas *ce qui* avait pris la route par défaut
+# (un nœud de sortie Tailscale sur sae-server, par exemple, coupe la NAT).
+# On accepte donc toute ligne `default` passant par la passerelle NAT, en
+# signalant les autres lignes par défaut pour que l'échec soit explicite.
+NAT_GATEWAY=${SAE_LAB_NAT_GATEWAY:-10.0.2.2}
+nat_route_check() {
+    # $1 = table de routage. Sortie : 0 si une ligne `default` passe par la
+    # passerelle NAT, 1 sinon. Les autres lignes `default` sont accumulées dans
+    # NAT_OTHER_DEFAULTS pour que l'échec dise ce qui a pris la route.
+    local routes="$1" line
+    local -a tokens
+    NAT_OTHER_DEFAULTS=""
+    local found=1 index line_is_nat
+    while IFS= read -r line; do
+        [[ $line == default* ]] || continue
+        read -r -a tokens <<<"$line"
+        line_is_nat=1
+        for ((index = 0; index + 1 < ${#tokens[@]}; index++)); do
+            if [[ ${tokens[index]} == via && ${tokens[index+1]} == "$NAT_GATEWAY" ]]; then
+                line_is_nat=0
+            fi
+        done
+        if (( line_is_nat == 0 )); then
+            found=0
+        else
+            NAT_OTHER_DEFAULTS+="${line}"$'\n'
+        fi
+    done <<<"$routes"
+    return "$found"
+}
+
+nat_route_failure() {
+    # Message unique pour les deux modes : passerelle attendue et routes par
+    # défaut réellement observées (c'est ce qui manquait le 26/12/2026).
+    local other
+    other=$(printf '%s' "$NAT_OTHER_DEFAULTS" | tr '\n' ' ')
+    other=${other% }
+    printf 'pas de route par défaut via %s (autres routes par défaut : %s ; SAE_LAB_ALLOW_NAT_FREE=1 pour lever)' \
+        "$NAT_GATEWAY" "${other:-aucune}"
+}
+
+# Mode `SAE_LAB_ROUTE_ONLY=1` : rejoue seulement l'analyse de route sur une table
+# fournie par `SAE_LAB_ROUTE_FILE` (même esprit que SAE_LAB_LISTENERS_ONLY).
+if [[ ${SAE_LAB_ROUTE_ONLY:-0} == "1" ]]; then
+    if [[ -z ${SAE_LAB_ROUTE_FILE:-} ]]; then
+        printf 'SAE_LAB_ROUTE_ONLY=1 exige SAE_LAB_ROUTE_FILE (table ip route capturée).\n' >&2
+        SUMMARY_PRINTED=1
+        exit 2
+    fi
+    if nat_route_check "$(cat "$SAE_LAB_ROUTE_FILE")"; then
+        pass "route par défaut via la passerelle NAT $NAT_GATEWAY"
+    else
+        fail "$(nat_route_failure)"
+    fi
+    exit 0
+fi
+
 # Mode `SAE_LAB_LISTENERS_ONLY=1` : rejoue uniquement l'analyse d'écoutes sur la
 # table fournie par `SAE_LAB_SS_FILE`. Aucune commande privilégiée n'est lancée et
 # aucun état de l'hôte n'est lu : c'est ce mode que les tests utilisent, y compris
@@ -301,10 +361,10 @@ if [[ ${SAE_LAB_ALLOW_NAT_FREE:-0} == "1" ]]; then
     else
         fail "no default route on this host"
     fi
-elif ip route | grep -q 'default via 10\.0\.2\.2 dev enp0s3'; then
-    pass "host-only address and NAT default route"
+elif nat_route_check "$(ip route)"; then
+    pass "host-only address and route par défaut via la passerelle NAT $NAT_GATEWAY"
 else
-    fail "default NAT route is missing/changed (SAE_LAB_ALLOW_NAT_FREE=1 to waive)"
+    fail "$(nat_route_failure)"
 fi
 
 service_state() {
