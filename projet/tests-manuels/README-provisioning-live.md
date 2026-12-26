@@ -70,6 +70,16 @@ switches the policy check from “`enabled: false`” to “`enabled: true` **an
 “valid request blocked by disabled policy” payload, which would really
 provision. `test-provisioning-all.py --live` sets it for the safe step only.
 
+## Host prerequisites the helper checks first
+
+Before touching anything, the helper verifies that the binaries it needs exist
+for the requested resource kind — hosting: `useradd chpasswd passwd setfacl
+setquota apache2ctl a2ensite sshd systemctl`; local domain:
+`named-checkzone rndc`; database: `mariadb` (or `runuser psql`); mailbox:
+`useradd chpasswd setquota systemctl`. A missing binary (typically `setfacl`
+from the `acl` package) stops the run **before** any account, chroot, vhost or
+record is created. A full lab install pulls `acl` with the other packages.
+
 ## Preconditions
 
 The helper policy is installed disabled by default (`--install-customer-provisioner-only`);

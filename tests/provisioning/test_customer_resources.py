@@ -212,6 +212,25 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             self.assertEqual(runner.calls, [])
             self.assertEqual(list(root.iterdir()), [])
 
+    def test_missing_system_command_is_refused_before_any_change(self):
+        class MissingAclRunner(FakeRunner):
+            def __call__(self, args, **kwargs):
+                if args[:2] == ["sh", "-c"] and args[-1] == "setfacl":
+                    self.calls.append((tuple(args), kwargs.get("input")))
+                    return subprocess.CompletedProcess(args, 1, "", "")
+                return super().__call__(args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            runner = MissingAclRunner()
+            provisioner = LocalTenantProvisioner(self.config(Path(temporary)), runner=runner)
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                with self.assertRaisesRegex(ProvisioningError, "unavailable before any change: setfacl"):
+                    provisioner.provision(self.request("hosting"))
+            executed = [call[0][0] for call in runner.calls]
+            self.assertNotIn("useradd", executed,
+                             "a missing system command must be detected before creating anything")
+            self.assertEqual(list(Path(temporary).iterdir()), [])
+
     def test_system_execution_requires_root_and_dry_run_never_invokes_host(self):
         with tempfile.TemporaryDirectory() as temporary:
             runner = FakeRunner()

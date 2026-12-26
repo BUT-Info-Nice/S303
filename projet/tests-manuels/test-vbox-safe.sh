@@ -292,11 +292,14 @@ if as_www_data test -x /var/www/sae/tenants; then
 else
     info "/var/www/sae/tenants absent ou non traversable par www-data"
 fi
-for tool in mariadb psql postfix doveconf setquota sshd; do
-    if command -v "$tool" >/dev/null 2>&1 || as_root test -x "/usr/sbin/$tool"; then
+# Binaires réellement exigés par le helper pour chaque type de ressource.
+for tool in mariadb psql postfix doveconf setquota sshd setfacl chpasswd useradd \
+            a2ensite apache2ctl named-checkzone rndc; do
+    if command -v "$tool" >/dev/null 2>&1 || as_root test -x "/usr/sbin/$tool" \
+        || as_root test -x "/usr/bin/$tool"; then
         info "outil présent : $tool"
     else
-        info "outil manquant : $tool"
+        info "outil MANQUANT : $tool (bloquant pour le canari ; paquet correspondant à installer)"
     fi
 done
 if as_root test -r /etc/ssh/sshd_config; then

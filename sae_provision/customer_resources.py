@@ -205,6 +205,46 @@ class LocalTenantProvisioner:
             raise ProvisioningError(f"System operation failed ({args[0]}): {detail}")
         return result.stdout or ""
 
+    # Binaires exigés par chaque type de ressource. Un hôte incomplet (paquet `acl`
+    # manquant, par exemple) doit être refusé AVANT la moindre création, sinon le
+    # compte ou le chroot restent à moitié provisionnés.
+    REQUIRED_COMMANDS = {
+        "hosting": ("useradd", "chpasswd", "passwd", "setfacl", "setquota",
+                    "apache2ctl", "a2ensite", "sshd", "systemctl"),
+        "local-domain": ("named-checkzone", "rndc"),
+        "mailbox": ("useradd", "chpasswd", "setquota", "systemctl"),
+        "mailbox-password-reset": ("chpasswd",),
+    }
+
+    def _required_commands(self, kind: str) -> tuple[str, ...]:
+        if kind == "database":
+            needed = [self.config.database_cli]
+            if self.config.database_cli == "psql":
+                needed.extend(("runuser", "psql"))
+            return tuple(dict.fromkeys(needed))
+        return self.REQUIRED_COMMANDS.get(kind, ())
+
+    def _require_commands(self, kind: str) -> None:
+        missing: list[str] = []
+        for command in self._required_commands(kind):
+            if self.dry_run:
+                continue
+            try:
+                result = self.runner(["sh", "-c", 'command -v -- "$1" >/dev/null 2>&1', "sh", command],
+                                     text=True, capture_output=True, check=False)
+            except OSError as error:
+                raise ProvisioningError(
+                    f"Required system command unavailable: {command}") from error
+            if result.returncode:
+                missing.append(command)
+        if missing:
+            raise ProvisioningError(
+                "Required system commands unavailable before any change: "
+                + ", ".join(missing)
+                + " (install them first; the lab image expects acl, quota, openssh-server, "
+                  "apache2 and bind9-utils)"
+            )
+
     def _require_root(self) -> None:
         if not self.dry_run and os.geteuid() != 0:
             raise ProvisioningError("The isolated system provisioner must run as root.")
@@ -609,6 +649,14 @@ class LocalTenantProvisioner:
         }
 
     def provision(self, request: ProvisionRequest) -> dict[str, object]:
+        if request.kind not in {"hosting", "database", "mailbox", "mailbox-password-reset",
+                                "local-domain"}:
+            raise ProvisioningError("Unsupported provisioning kind.")
+        # Ordre volontaire : le privilège d'abord (on ne sonde pas le système en
+        # tant que simple utilisateur), puis la complétude des outils, et seulement
+        # ensuite la moindre modification.
+        self._require_root()
+        self._require_commands(request.kind)
         if request.kind == "hosting":
             return self.provision_hosting(request)
         if request.kind == "database":
