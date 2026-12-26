@@ -42,6 +42,37 @@ The live suite is not executed by the development tests.
   run could remove unrelated data. Take a disposable VM snapshot first and
   revert that snapshot after collecting results.
 
+## When `setquota` returns 0 and applies nothing
+
+On 26/12/2026 the canary refused with, twice in a row:
+
+```
+The 50 MiB quota of saec9096s7022b was not applied after two attempts
+(expected 51200 KiB soft/hard, read nothing (Disk quotas for user … : no limited
+resources used) then nothing (…) )
+```
+
+The account existed, `quota -u` resolved its uid, `setquota` exited 0 — and the
+limits never appeared. `diagnostic-quota.sh` measures instead of guessing:
+
+```bash
+sudo bash projet/tests-manuels/diagnostic-quota.sh              # facts only
+sudo bash projet/tests-manuels/diagnostic-quota.sh --executer   # + experiment
+```
+
+It reports the mount and its quota options, the quota file actually present
+(`/aquota.user` vs `/quota.user`), `quotaon -p`, the binaries and their package,
+the quotas of any `saec…` account still on the host, then (with `--executer`)
+replays the write on **two throwaway accounts** — a system one (uid < 1000, like
+`<account>b`) and a normal one (uid ≥ 1000) — and, when the command lies, the
+kernel's own answer through `strace -e quotactl` (ESRCH, EPERM, EINVAL). The two
+accounts are removed on exit unless `--garder-comptes` is given.
+
+The verdict separates the three cases that matter: the quota subsystem writes
+nothing at all, it only fails for system-range uids (then the helper must quote
+by uid, or the offer must create `<account>b` outside the system range), or it
+works and the failed run left a residual account to compare.
+
 ## What a successful live run creates
 
 Using the chosen `SAE_LIVE_CLIENT_ID`, `SAE_LIVE_SERVICE_ID`, and label, the
