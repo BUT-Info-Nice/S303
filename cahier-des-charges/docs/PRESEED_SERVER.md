@@ -694,13 +694,20 @@ sinon `modprobe -r` échoue et rien ne change.
 pkill -f 'VBoxSVC|VBoxHeadless|VirtualBox' ; sleep 1
 sudo fuser -v /dev/vboxdrv 2>/dev/null            # doit être vide
 VBoxManage list runningvms                        # doit être vide
-sudo modprobe -r vboxnetadp vboxnetflt vboxpci vboxdrv
+sudo modprobe -r vboxnetadp vboxnetflt vboxpci vboxdrv   # -r : accepte plusieurs noms
 lsmod | grep -E '^vbox' || echo "modules vbox déchargés"
-sudo modprobe vboxdrv vboxnetflt vboxnetadp
+sudo modprobe -a vboxdrv vboxnetflt vboxnetadp   # -a : trois modules
 ```
 
 Le déchargement supprime `vboxnet0` : le recréer (voir plus haut) avant de
-démarrer une VM. Si le rechargement ne suffit pas, alors seulement : lignes `HM:`
+démarrer une VM.
+
+Sans `-a`, `modprobe` ne charge **qu'un** module : les arguments suivants sont
+transmis comme *paramètres* du premier. `sudo modprobe vboxdrv vboxnetflt
+vboxnetadp` ne charge donc que `vboxdrv`, sans erreur visible — et `VBoxManage`
+répond ensuite `Failed to create the VirtualBox object!`, faute de
+`vboxnetflt`/`vboxnetadp`. En déchargement, plusieurs noms sont acceptés sans
+`-a` ; en chargement, il faut `-a` ou une commande par module. Si le rechargement ne suffit pas, alors seulement : lignes `HM:`
 du journal de la VM nue, état de lockdown (`mokutil --sb-state`,
 `/sys/kernel/security/lockdown`), origine du paquet VirtualBox (Oracle ou
 distribution) et changement de version. Aucun réglage KVM, réseau ou BIOS n'y
@@ -736,7 +743,7 @@ sauvegarder leur état d'abord (`VBoxManage controlvm sae-server savestate`).
 
 ```bash
 sudo modprobe -r vboxnetadp vboxnetflt vboxdrv
-sudo modprobe vboxdrv vboxnetflt vboxnetadp
+sudo modprobe -a vboxdrv vboxnetflt vboxnetadp   # -a : trois modules
 VBoxManage list hostonlyifs          # vboxnet0 doit être là, en 192.168.56.1
 ```
 
