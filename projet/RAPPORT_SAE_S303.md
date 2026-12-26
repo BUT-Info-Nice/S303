@@ -1556,6 +1556,27 @@ Le cas est passé de « Partiel » à « Réussi » dans le suivi (`SUIVI_PROVIS
 
 **Ce que cette section ne prouve pas.** Le quota est appliqué **par uid** : il protège chaque espace, pas la somme consommée par un client (écart documenté). `quota -u` et `repquota` restent muets sur cet hôte, ce qui est une particularité mesurée de `sae-server` (quotas journalisés) et non une propriété générale ; le partage « `setquota` écrit / `quotactl` relit » a été établi sur cette machine et cette version de noyau, et c'est pourquoi le helper accepte aussi la lecture par commande quand elle fonctionne. Enfin, rien ici ne prouve la rétention à six mois dans la durée : elle est vérifiée par la purge des instantanés au-delà de 180 jours, sur un seul cycle.
 
+**Complément du 26/12/2026 — les deux plafonds de messagerie, mesurés.** Le quota de boîte était prouvé par une écriture qui s'arrête, c'est-à-dire par la couche système de fichiers. Deux chiffres du §4.7 du cahier restaient hors mesure : les **5 Mo par message** (une valeur dans `main.cf`, dont le refus n'était observé que dans l'image mail jetable) et le **1 Go par boîte côté Dovecot** (`quota_rule = *:storage=1G`, jamais vu refuser quoi que ce soit). Le canari `canari20-1701` (run `9097/7023`, `sae-server`) les mesure :
+
+```text
+PASS: live SMTP message size limit is 5242880 bytes on the host (postconf)
+PASS: live SMTP refuses a 6291456 byte message (552 5.3.4 Message size exceeds fixed limit)
+PASS: live Dovecot mailbox quota is 1048576 KiB (1 GiB) for saec9097s7023m1
+PASS: live Dovecot quota plugin refuses 3 MiB under a 2 MiB limit (1 MiB accepted); the host applies storage=1G
+PASS: quota probe messages expunged from saec9097s7023m1 INBOX
+```
+
+| Mesure | Ce qu'elle établit | Ce qu'elle n'établit pas |
+|---|---|---|
+| `postconf -h message_size_limit` = 5 242 880 | la valeur que l'hôte applique, lue là où Postfix la lit | qu'un message est refusé : une configuration ne refuse rien |
+| envoi authentifié de 6 Mio sur 587 | le serveur refuse un message au-delà du plafond, en soumission authentifiée, avec `552 5.3.4` | le comportement entre 5 et 6 Mio, ni le sort d'un message à exactement 5 Mio |
+| `doveadm quota get` = 1 048 576 Kio | la limite que le plugin applique réellement à cette boîte | qu'une boîte atteigne un jour 1 Go |
+| refus de 3 Mio sous `*:storage=2M` | le plugin refuse, sur la même règle que le 1 Go de l'hôte | le refus *pile à 1 Go* : la valeur n'est pas atteinte |
+
+Le refus Dovecot est provoqué sous une limite de 2 Mio, pas de 1 Go, et c'est un choix explicite : écrire un gigaoctet sur une VM qui dispose de 8,4 Go libres coûterait plus que le mécanisme ne l'exige, alors que la règle est paramétrée. L'override passe par `-o plugin/quota_rule`, donc ni `/etc/dovecot` ni le service ne sont touchés ; la limite obtenue est **relue avant d'être utilisée**, faute de quoi un refus sous un override ignoré ne prouverait rien. Les deux messages de sonde portent un sujet identifiable et sont retirés ensuite (`PASS: quota probe messages expunged`). Le contrôle ne se contente pas d'un refus : une écriture de 1 Mio sous la même limite doit passer, sans quoi le refus pourrait venir d'une boîte cassée plutôt que du quota.
+
+La ligne `CD-4.7-QUOTAS` de la matrice de traçabilité passe de « Partiel » à **« Livré et prouvé »**, avec la réserve nommée : le refus à 1 Go pile n'a pas été atteint, le mécanisme qui l'applique est mesuré, la valeur d'hôte est lue. Contrat de source : `tests/provisioning/test_quota_boundaries.py`, trente-cinq contrôles sur les analyseurs, les refus attendus, l'ordre des mesures et la validation de l'override avant usage.
+
 #### 4.15.6 Étude de cas — suspension d'un service : une colonne qui ne suspendait rien
 
 Le cas **PROV-62** (« suspension d'un service : effet système réel ») est le second cas où le projet a dû apprendre à prouver un effet au lieu de le déclarer. Contrairement à PROV-50, le défaut n'était pas dans la mesure : il était dans le produit. Suspendre un service changeait une colonne et rien d'autre.
