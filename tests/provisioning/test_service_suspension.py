@@ -173,6 +173,14 @@ class ServiceSuspensionTests(unittest.TestCase):
                              "le site du client ne doit plus être servi")
             self.assertIn("Require all denied", vhost)
             self.assertIn("ErrorDocument 403 \"Service suspendu", vhost)
+            self.assertIn("DirectoryIndex disabled", vhost,
+                          "aucun index ne doit pouvoir prendre la place du refus")
+            unavailable = config.web_root.parent / LocalTenantProvisioner.SUSPENDED_ROOT
+            self.assertIn(f"DocumentRoot {unavailable}", vhost)
+            self.assertTrue(unavailable.is_dir(),
+                            "le répertoire de refus doit exister : sinon Apache répond 404")
+            self.assertEqual(list(unavailable.iterdir()), [],
+                             "le refus ne doit dépendre d'aucun fichier")
             self.assertIn(LocalTenantProvisioner.SUSPENDED_MARKER, vhost,
                           "la raison du refus est écrite dans le vhost (texte littéral)")
             self.assertNotIn("/suspendu.html", vhost,
@@ -235,6 +243,32 @@ class ServiceSuspensionTests(unittest.TestCase):
             after = (config.apache_sites / f"sae-{ACCOUNT}.conf").read_text(encoding="utf-8")
             self.assertEqual(after, suspended_vhost,
                              "un rétablissement refusé ne doit pas laisser un vhost à moitié écrit")
+
+    def test_a_refusal_that_apache_answers_404_is_refused_with_a_diagnosis(self):
+        """Un `DocumentRoot` absent fait répondre 404 : ce n'est pas un refus lisible."""
+        with tempfile.TemporaryDirectory() as temporary:
+            config = self.hosted_site(Path(temporary))
+            runner = SuspensionRunner()
+            unavailable = config.web_root.parent / LocalTenantProvisioner.SUSPENDED_ROOT
+            with self.assertRaises(ProvisioningError) as caught:
+                self.provision(config, runner, "suspendu", https=("404", "Not Found"))
+            message = str(caught.exception)
+            self.assertIn("instead of 403", message)
+            self.assertIn(str(unavailable), message,
+                          "le message doit nommer le répertoire de refus à vérifier")
+
+    def test_dry_run_plans_the_suspension_without_creating_anything(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = self.hosted_site(Path(temporary))
+            runner = SuspensionRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner,
+                                                dry_run=True).provision(self.request("suspendu"))
+            unavailable = config.web_root.parent / LocalTenantProvisioner.SUSPENDED_ROOT
+            self.assertFalse(unavailable.exists(),
+                             "la simulation ne crée pas le répertoire de refus")
+            self.assertEqual(result["verified"], "")
+            self.assertEqual(runner.calls, [], "la simulation n'invoque jamais l'hôte")
 
     def test_a_suspension_the_site_does_not_reflect_is_refused(self):
         """Le helper ne se contente pas d'un vhost réécrit : il interroge le site."""

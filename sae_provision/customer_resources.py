@@ -734,6 +734,14 @@ class LocalTenantProvisioner:
         continue de répondre en HTTPS pour que le navigateur du client lise la
         raison au lieu d'une erreur de connexion ; aucune donnée du client n'est
         exposée.
+
+        La raison est aussi portée par la configuration, pas par le disque :
+        `DocumentRoot` désigne un répertoire **vide** dédié, sans index
+        (`DirectoryIndex disabled`) et refusé (`Require all denied`), si bien que
+        toute requête aboutit à un 403 dont le texte est écrit ici, quel que soit
+        le chemin demandé. Ce répertoire doit exister : un `DocumentRoot` absent
+        fait répondre `404` à Apache, donc un refus muet — mesuré sur l'hôte le
+        26/12/2026 ; c'est pourquoi la suspension le crée avant d'écrire le vhost.
         """
         return (
             f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
@@ -746,6 +754,7 @@ class LocalTenantProvisioner:
             f"    DocumentRoot {unavailable}\n"
             f"    <Directory {unavailable}>\n        Options -Indexes\n"
             "        AllowOverride None\n        Require all denied\n    </Directory>\n"
+            "    DirectoryIndex disabled\n"
             f'    ErrorDocument 403 "Service suspendu : cet hébergement est '
             f'temporairement suspendu ; le service est rétabli dès régularisation. '
             f'{self.SUSPENDED_MARKER}"\n'
@@ -812,6 +821,17 @@ class LocalTenantProvisioner:
                 raise ProvisioningError(
                     "The tenant certificate is missing; suspension refused rather than "
                     "serving the name without TLS.")
+            # Un `DocumentRoot` absent donne un 404, pas un 403 : le refus serait
+            # muet. Le répertoire de refus est donc créé vide, en root 0755, avant
+            # l'écriture du vhost ; il ne contient rien et ne reçoit jamais de
+            # fichier, le texte du refus restant dans le vhost.
+            if not self.dry_run:
+                try:
+                    unavailable.mkdir(mode=0o755, parents=True, exist_ok=True)
+                except OSError as error:
+                    raise ProvisioningError(
+                        "The refusal directory cannot be created; suspension refused "
+                        f"rather than answering 404: {error}") from error
             self._write(vhost, self._suspended_vhost_text(
                 fqdn, unavailable, certificate, key, vhost_name))
             self._revoke_sftp_access(account)
@@ -869,9 +889,17 @@ class LocalTenantProvisioner:
         page, _, status = result.rpartition("\n")
         status = status.strip()
         if status != expected:
+            # Un 404 en suspension n'est pas un refus : c'est un `DocumentRoot`
+            # absent, donc un message que le visiteur ne lit pas. Le diagnostic
+            # est donné ici pour ne pas avoir à relire le vhost à la main.
+            detail = ""
+            if suspended and status == "404":
+                detail = (" A 404 means Apache did not resolve the refusal document root: "
+                          f"check that {self.config.web_root.parent / self.SUSPENDED_ROOT} exists.")
             raise ProvisioningError(
                 f"The vhost of {fqdn} answered {status or 'nothing'} instead of {expected}: "
-                f"the {'suspension' if suspended else 'reactivation'} could not be proven.")
+                f"the {'suspension' if suspended else 'reactivation'} could not be proven."
+                + detail)
         if suspended and self.SUSPENDED_MARKER not in page:
             raise ProvisioningError(
                 "The refusal page was not served: the suspension is not proven to the visitor.")

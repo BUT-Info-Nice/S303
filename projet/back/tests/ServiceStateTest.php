@@ -45,7 +45,10 @@ final class ServiceStateTest extends TestCase
             putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=1');
             $this->assertTrue(str_contains($this->gatewaySource(), "'kind' => 'suspension'"),
                 'la passerelle reçoit bien une demande de suspension');
-            $this->assertTrue(str_contains($this->gatewaySource(), "'state' => $status"),
+            // `$status` doit rester littéral : dans une chaîne à guillemets doubles,
+            // PHP l'interpolerait et signalerait une variable indéfinie.
+            $transmitted = "'state' => " . '$status';
+            $this->assertTrue(str_contains($this->gatewaySource(), $transmitted),
                 'le statut demandé est transmis à la passerelle');
         } finally {
             $this->restoreEnv('SAE_PROVISIONING_MODE', $oldMode);

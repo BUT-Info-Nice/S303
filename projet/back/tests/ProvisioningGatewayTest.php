@@ -26,6 +26,9 @@ final class ProvisioningGatewayTest extends TestCase
             $this->assertTrue(SystemProvisioningGateway::enabled(), 'both explicit opt-ins allow entry to system mode');
 
             // Suspension : même fail-closed, mais un message propre à l'action.
+            // L'opt-in de labo doit être retiré : laissé à `1`, la passerelle
+            // appellerait réellement le helper au lieu d'être refusée avant lui.
+            putenv('SAE_ALLOW_SIMULATED_PAYMENT_PROVISIONING=');
             putenv('SAE_PROVISIONING_MODE=');
             $this->assertStateRejected($this->suspensionPayload('suspendu'),
                 'Le provisionnement système est désactivé.');

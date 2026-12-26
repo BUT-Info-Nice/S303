@@ -197,13 +197,20 @@ What the helper rewrites (`kind: "suspension"`, `state: "suspendu"` / `"actif"`)
 
 | Element | Suspended | Restored |
 |---|---|---|
-| vhost `<name>.conf` | `DocumentRoot` = the shared refusal page, `<Directory>` `Require all denied`, `ErrorDocument 403 /suspendu.html`, TLS kept | the tenant document root, `Require all granted` |
+| vhost `<name>.conf` | `DocumentRoot` = the empty refusal directory (`<web_root>/../suspended`), `DirectoryIndex disabled`, `<Directory>` `Require all denied`, literal `ErrorDocument 403`, TLS kept | the tenant document root, `Require all granted` |
 | `sshd_config` | the account's `Match User` block is removed, `sshd -t` then reload | the block is rebuilt as at provisioning |
 | accounts, quota, certificates | untouched | untouched (nothing is recreated) |
 
 The refusal reason is a literal `ErrorDocument 403` string carrying the marker
 `SAE-SERVICE-SUSPENDU`: no file has to be served, no traversal right granted, no
-module added — the 403 cannot degrade into Apache's default page. Backup accounts
+module added — the 403 cannot degrade into Apache's default page.
+
+The one thing that must exist is the refusal directory itself, and it must be
+empty: Apache answers `404` — not `403` — when a vhost's `DocumentRoot` is
+missing, which is exactly what the run of 26/12/2026 showed (`9096/7022`, label
+`canari17-1626`: `answered 404 instead of 403: the suspension could not be
+proven`). The helper therefore creates that directory (root, `0755`) before
+writing the vhost, and the failure message names it when a `404` comes back. Backup accounts
 stay open on purpose: the client keeps reading its archives, the suspension covers
 the hosting service itself.
 
