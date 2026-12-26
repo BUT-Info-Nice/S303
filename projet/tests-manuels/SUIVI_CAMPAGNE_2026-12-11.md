@@ -140,7 +140,7 @@ Pour consulter tous les cas, utiliser [`PLAN_TESTS_MANUELS.md`](./PLAN_TESTS_MAN
 | MAIL-08 — mail sur les services de l’hôte | Non exécuté | La pile Docker est isolée; cette preuve ne valide pas l’authentification/livraison des démons hôte avec un compte temporaire. |
 | BACKUP-01 — snapshot manuel | Réussi | Sortie utilisateur : `/var/backups/sae/2026-12-23` créé, `latest` pointe dessus, arbres `back`, `front`, `storage` et dump compressé `datamining.sql.gz` de 2.8K observés. |
 | BACKUP-02 — planification/rétention | Partiel | Cron quotidien 03:00 observé; tests unitaires temporaires 179/181 jours réussis. L’exécution automatique et le passage réel de six mois ne sont pas prouvés. |
-| BACKUP-03 — restauration | Non exécuté | Aucun dump ni fichier n’a été restauré dans une cible jetable. |
+| BACKUP-03 — restauration | Réussi (hors campagne, 26/12/2026) | Au 11/12 aucun dump ni fichier n’avait été restauré. Depuis, le script a été exécuté sur `sae-server` : instantané `/var/backups/sae/2026-12-26` (28 066 698 octets), image locale `mariadb:10.11.19`, 13 tables restaurées dans `datamining`, sentinelle `restore_control` préservée, copie des fichiers identique, rétention 181/179 jours rejouée. Le contrôle de propreté a de plus trouvé un conteneur résiduel du 24/12 (état `Created`). Détail : rapport §4.15.8, transcriptions annexe F.4. |
 
 **Conclusion limitée :** la copie Docker valide SMTP/IMAP/quota/limite et nettoyage au niveau de la pile isolée; le snapshot manuel est créé et pointe via `latest`. Ces résultats ne valident ni le pare-feu depuis une autre VM, ni une boîte sur les daemons hôte, ni la restauration. Les cas correspondants restent non exécutés comme indiqué dans la matrice.
 

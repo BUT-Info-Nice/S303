@@ -169,7 +169,7 @@ Le cahier des charges définit les fonctions que la plateforme doit rendre à se
 | F07 | Administration | Consulter et administrer clients, offres, factures et opérations permises; tracer les actions sensibles | Interface/API et audit présents; plusieurs validations d’interface utilisent des mocks, à distinguer des mutations DB réelles |
 | F08 | Provisionnement | Après une commande admissible, préparer les ressources prévues et rendre l’état observable | Enregistrement applicatif présent; création complète des comptes Linux, vhosts, DNS, boîtes et sauvegardes non démontrée |
 | F09 | Services d’infrastructure | Fournir dans le laboratoire HTTP(S), accès aux données et services DNS/mail correspondant au scénario | Debian/Apache/MariaDB et accès privé documentés; Bind, TLS strict, mail externe et DNS public restent à qualifier séparément |
-| F10 | Sauvegarde et reprise | Sauvegarder les données et fichiers selon la fréquence et la rétention cible, puis permettre une restauration contrôlée | Scripts/procédures décrits; six mois de rétention et restauration opérationnelle ne sont pas établis par un test court |
+| F10 | Sauvegarde et reprise | Sauvegarder les données et fichiers selon la fréquence et la rétention cible, puis permettre une restauration contrôlée | Restauration mesurée le 26/12/2026 sur un instantané réel (13 tables, sentinelle intacte, copie identique — §4.15.8) ; rétention éprouvée en simulation (181/179 jours) et cron seulement indicé ; restitution self-service absente |
 
 Les caractéristiques tarifaires et règles détaillées figurent à la section 2.7. Les tests de réception doivent associer chaque fonction à un compte, des données, une version et une preuve; un écran ne suffit pas à établir un traitement serveur ou une opération externe.
 
@@ -1639,8 +1639,8 @@ Troisième étude de cas, de nature différente des deux précédentes : ici le 
 | Création de l'instantané, dump, `latest` publié seulement après succès | **mesuré** | `test_snapshot_copies_source_dumps_database_updates_latest_and_prunes_old_data` et `test_dump_failure_does_not_publish_a_new_latest_snapshot`, verts |
 | Espace de sauvegarde par client, copie réelle, lecture par le client | **mesuré sur l'hôte** | canari `9096/7022` du 26/12/2026 (label `canari18-1635`) : `PASS: live per-client backup (rsync … read-only 0555/0440)` et `PASS: live client backup read (SFTP as the backup account lists the dated snapshot)` |
 | Rétention de six mois | **mesuré en simulation** | `test_retention_keeps_six_months_and_prunes_older_snapshots` et `run_backup()` rejoué sur des instantanés synthétiques : 181 jours purgé, 179 conservé |
-| Exécution réelle du cron à 03:00 | **non prouvé** | aucun relevé d'exécution planifiée dans le dépôt |
-| Restauration d'un instantané réel | **non prouvé** | la campagne du 11/12/2026 porte `BACKUP-03 — restauration` en « Non exécuté » ; le script existe, il n'a jamais été lancé |
+| Exécution réelle du cron à 03:00 | **indice, pas preuve** | trois instantanés datés 24, 25 et 26 décembre avec un horodatage `03:00` ; le journal `/var/log/sae-backup.log` n'a pas été relevé |
+| Restauration d'un instantané réel | **mesuré le 26/12/2026** | script exécuté sur `sae-server` : 13 tables restaurées, sentinelle intacte, copie identique — détail et transcriptions au §4.15.8 |
 | Restauration côté client (self-service) | **absent** | aucune route, aucune commande, aucun bouton : le client lit son historique, il ne peut pas le remettre en place |
 
 Deux colonnes de ce tableau disent des choses différentes, et c'est le cœur de la section : « la copie est prouvée » (elle existe, elle est lisible par son destinataire, elle est en lecture seule) et « la restitution est prouvée » (on remet les données en service) ne sont pas le même fait. Le canari prouve le premier ; le second n'a pas encore de run.
@@ -1657,17 +1657,89 @@ Chaque contrainte répond à un risque précis : importer dans le service actif 
 | « le script de restauration est écrit et son contrat est testé, donc la restauration est assurée » | le test vérifie la **présence** des gardes dans le script (`--internal`, `:ro`, `trap`, `cat /proc/1/comm`…), pas leur exécution : c'est un test de source, utile et insuffisant |
 | « restaurer par-dessus le service actif pour aller plus vite » | cela remplace l'état courant sans retour possible : une erreur de lecture deviendrait une perte de données |
 
-**Ce qu'il faudrait pour clore F10, et qui n'est pas fait.** La commande est celle du document d'acceptation :
+**Ce qu'il fallait pour clore F10, et qui a été fait depuis.** La commande est celle du document d'acceptation, et elle a été lancée le 26/12/2026 sur `sae-server` — la suite est au §4.15.8 :
 
 ```bash
 sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest mariadb:10.11.19
 ```
 
-La sortie attendue est connue (`PASS : rétention testée…`, `PASS : dump importé; N tables trouvées dans datamining.`, `PASS : sentinelle préservée…`, `PASS : copie des fichiers identique au snapshot.`), mais elle est **attendue, pas mesurée** : tant qu'elle n'apparaît pas dans une preuve terminale datée, la restauration reste au niveau « non prouvé ». Il manque aussi, pour les fichiers du client, une procédure de restitution vers un répertoire cible avec comparaison d'empreintes : le script actuel compare l'arborescence dans un répertoire temporaire, il ne remet rien en service.
+Les quatre lignes attendues (`PASS : rétention testée…`, `PASS : dump importé; N tables trouvées dans datamining.`, `PASS : sentinelle préservée…`, `PASS : copie des fichiers identique au snapshot.`) ont été obtenues, et le run a produit un résultat supplémentaire que le protocole n'attendait pas : un conteneur résiduel daté du 24/12 (§4.15.8). Il manque en revanche toujours, pour les fichiers du client, une procédure de restitution vers un répertoire cible avec comparaison d'empreintes : le script compare l'arborescence dans un répertoire temporaire, il ne remet rien en service.
 
 **Décision assumée : pas de restauration self-service.** Le client lit son historique (`latest`, en lecture seule) mais ne peut pas écraser son état courant. Motifs : une restitution est destructive par nature ; le compte client n'a ni shell ni droits ; l'opération doit rester auditable et passer par `sudo`. C'est un écart **documenté**, pas un oubli — la matrice de couverture le porte en tant que tel, et le suivi de campagne maintient `BACKUP-03` à « Non exécuté » plutôt que de le passer en « Réussi » sur la foi du script.
 
-**Ce que cette section ne prouve pas.** (1) Aucune restauration réelle n'a été exécutée : ni le dump, ni les fichiers. (2) Aucun historique de six mois écoulés n'existe : la rétention est éprouvée par des `mtime` injectés, ce qui ne teste ni le fuseau horaire, ni les changements de date, ni les instantanés incomplets. (3) Rien ne prouve l'intégrité dans le temps (pas d'empreintes signées, pas de copie hors site) : un stockage local distinct n'est pas une sauvegarde au sens strict. (4) `rsync --delete` peut supprimer une destination erronée ; la garde est que la destination reste le seul instantané du jour, ce qui est une contrainte de code, pas une preuve d'exploitation. (5) Le cron installé n'a été vu s'exécuter par personne : le canari appelle le même code, pas la planification.
+**Ce que cette section ne prouve pas.** (1) Aucune restitution de fichiers vers un client ni retour en service : le run du 26/12/2026 valide le dump et la copie, il ne remet rien en place. (2) Aucun historique de six mois écoulés n'existe : la rétention est éprouvée par des `mtime` injectés, ce qui ne teste ni le fuseau horaire, ni les changements de date, ni les instantanés incomplets. (3) Rien ne prouve l'intégrité dans le temps (pas d'empreintes signées, pas de copie hors site) : un stockage local distinct n'est pas une sauvegarde au sens strict. (4) `rsync --delete` peut supprimer une destination erronée ; la garde est que la destination reste le seul instantané du jour, ce qui est une contrainte de code, pas une preuve d'exploitation. (5) Le cron installé n'a été vu s'exécuter par personne : le canari appelle le même code, pas la planification.
+
+#### 4.15.8 Étude de cas — la restauration mesurée : 13 tables, et un résidu de deux jours
+
+Le §4.15.7 laissait la restauration au niveau « non prouvé ». Cette section rapporte le run qui la mesure, sur `sae-server`, le 26/12/2026. Il a établi ce qu'on attendait, et rien de plus : il a aussi trouvé, en vérifiant l'isolat, un conteneur laissé par un run interrompu deux jours plus tôt.
+
+**Situation — ce qu'il fallait exécuter.** Le protocole est celui du document d'acceptation (et non un protocole improvisé le jour du run) : vérifications préalables en lecture seule, création d'un instantané si nécessaire, exécution du script avec conservation intégrale de la sortie, puis contrôle externe que l'isolat n'a rien laissé. La règle appliquée est celle des deux études précédentes : le résultat du script ne vaut que ce que vaut le contrôle qui le suit.
+
+**Ce que les vérifications préalables ont établi (mesuré).**
+
+| Constat | Valeur relevée |
+|---|---|
+| Instantanés présents | `2026-12-24`, `2026-12-25`, `2026-12-26`, plus le répertoire `clients/` |
+| Pointeur stable | `latest -> /var/backups/sae/2026-12-26` |
+| Contenu de l'instantané | `back`, `front`, `storage`, `datamining.sql.gz` |
+| Image MariaDB | `mariadb:10.11.19` présente **localement** — le script n'a donc rien eu à télécharger |
+| Espace disque | 8,4 Go utilisés sur 19 Go, 9,3 Go libres sur `/` |
+
+Un instantané a été réécrit à 16:41 pour dater la mesure (écriture additive sous `/var/backups/sae`, dite dans la preuve) : c'est celui-là qui a été restauré, pas celui de 03:00.
+
+**La mesure.** Instantané de 28 066 698 octets, image locale, et la MariaDB jetable mise en route :
+
+```text
+Snapshot : /var/backups/sae/2026-12-26 (28066698 octets)
+Image locale : mariadb:10.11.19
+MariaDB finale de test démarre… 160/180 s
+PASS : rétention testée en espace temporaire (snapshot 181 jours purgé, 179 jours conservé).
+PASS : dump importé; 13 tables trouvées dans datamining.
+PASS : sentinelle préservée : restore-isolated-ok
+PASS : copie des fichiers identique au snapshot.
+Nettoyage automatique du conteneur isolé et du répertoire temporaire.
+```
+
+Les trois-quarts de l'attente viennent du démarrage de la MariaDB finale du conteneur : l'image démarre d'abord un serveur temporaire pour créer ses comptes, et le script refuse de compter ce serveur-là comme prêt (`cat /proc/1/comm` doit valoir `mariadbd`). C'est précisément le faux vert que cette contrainte évite : un import lancé trop tôt serait accepté par le serveur d'amorçage, puis perdu avec lui.
+
+**L'isolat — et le résidu qu'il a révélé.** Le contrôle externe donne trois zéros et une anomalie :
+
+| Contrôle | Résultat |
+|---|---|
+| Conteneurs `sae-backup-restore-test-*` | **1** — `sae-backup-restore-test-108393`, état `Created`, créé le 24/12/2026 à 11:33 |
+| Réseaux `sae-backup-restore-net*` | 0 |
+| Répertoires `/tmp/sae-backup-restore.*` | 0 |
+| Service actif | `mariadb` toujours `active` |
+
+Le conteneur résiduel n'appartient pas au run du 26/12 : sa date est celle du 24/12, son état est `Created` (jamais démarré), et son nom **n'a pas** le suffixe aléatoire que le script actuel ajoute (`$$-${RANDOM}`) — c'est un résidu d'une version antérieure du script, laissé par un run interrompu. Le run du 26 n'a donc rien laissé derrière lui ; mais deux jours durant, personne n'a vu ce conteneur. Il reste à retirer à la main (`docker rm -f sae-backup-restore-test-108393`) : le compteur ne repassera à `0` qu'après cette commande, et ce nettoyage sera consigné à part du run lui-même.
+
+Ce que cela dit du dispositif : le nettoyage du script se termine par `|| true`, donc un échec de suppression ne s'entend pas. C'est pourquoi le contrôle de propreté est **externe** au script : demander au script de prouver sa propreté serait circulaire, et l'étape 4 du protocole est ce qui a trouvé quelque chose.
+
+**Ce que ce run établit (mesuré).**
+
+| Fait | Mesure qui l'établit |
+|---|---|
+| Le dump d'un instantané réel s'importe intégralement | 13 tables dans `datamining`, code retour 0 |
+| L'import n'est pas confondu avec l'initialisation de l'image | sentinelle `restore_control.sentinel` = `restore-isolated-ok` après import |
+| La copie des fichiers est fidèle au snapshot | `diff -qr` sans aucune différence |
+| La politique de rétention fonctionne sur son code réel | 181 jours purgé, 179 conservé, `latest` repointé |
+| Le service actif n'a pas été touché | `mariadb` `active`, base active non réimportée |
+| Rien n'a été téléchargé | image locale exigée et utilisée |
+
+**Ce que ce run n'établit pas.**
+
+1. **Aucune restitution de fichiers vers un client** : le script compare l'arborescence dans un répertoire temporaire, il ne remet rien en service, et il n'existe pas de procédure de restauration ciblée d'un fichier ou d'un répertoire client.
+2. **Aucun retour arrière réel** : remettre un instantané à la place de `/var/www/sae` ou de la base active n'a été ni conçu ni essayé.
+3. **Aucun six mois écoulés** : la rétention est éprouvée par des `mtime` injectés (181 / 179 jours), pas par un historique réel.
+4. **Aucune intégrité dans le temps** : pas d'empreintes signées, pas de copie hors site ; un stockage local distinct n'est pas une sauvegarde au sens strict.
+5. **Aucun cron prouvé** : les trois instantanés à `03:00` sont un indice fort, mais le journal `/var/log/sae-backup.log` n'a pas été relevé.
+6. **Une seule mesure** : un instantané, une VM, une version de MariaDB — et un conteneur résiduel qui rappelle que l'environnement n'était pas impeccable au départ.
+
+**Un écart interne corrigé au passage.** La matrice d'exécution portait `BACKUP-03` en « Réussi » avec « 10 tables restaurées », **sans date**, alors que le suivi de campagne du 11/12/2026 portait le même cas en « Non exécuté ». Les deux ne pouvaient pas être vrais simultanément. Le relevé du 26/12 en compte **13** ; l'écart de nombre est cohérent avec les migrations ajoutées depuis (`facture_lignes`, offres SGBD), mais ce n'est pas établi par une mesure. La matrice est désormais datée et rattachée à une commande reproductible.
+
+**Conséquences dans les documents.** `BACKUP-03` passe à « Réussi » avec la date, l'instantané, l'image et les quatre lignes `PASS` ; `PROV-52` (« restauration vérifiée ») quitte « Non exécuté » ; `PROV-51` (tâche quotidienne) passe à « Partiel » — le cron est un indice, pas un relevé ; la ligne F10 du tableau des exigences cesse d'être un « non établi » global.
+
+**Décision inchangée : pas de restauration self-service.** Ce run ne la change pas : il valide le dump et la copie, pas la restitution. Rendre au client le pouvoir d'écraser son état courant demanderait une conception (quota de versions, confirmation, journal) qui n'existe pas et qui n'a pas été improvisée.
 
 ### 4.16 Cybersécurité — analyse, corrections et risques résiduels
 
@@ -2777,6 +2849,64 @@ PASS : sentinelle préservée : restore-isolated-ok
 PASS : copie des fichiers identique au snapshot.
 Nettoyage automatique du conteneur isolé et du répertoire temporaire.
 ```
+
+### F.4 Transcriptions de l'étude de cas restauration (26/12/2026)
+
+Sorties conservées telles quelles pour la section 4.15.8 (machine `sae-server`, run du 26/12/2026).
+
+Vérifications préalables, en lecture seule :
+
+```text
+drwxr-xr-x 5 root root 4096 24 déc.  03:00 2026-12-24
+drwxr-xr-x 5 root root 4096 25 déc.  03:00 2026-12-25
+drwxr-xr-x 5 root root 4096 26 déc.  03:00 2026-12-26
+drwxr-xr-x 2 root root 4096 26 déc.  16:31 clients
+lrwxrwxrwx 1 root root   27 26 déc.  03:00 latest -> /var/backups/sae/2026-12-26
+/var/backups/sae/2026-12-26
+back  datamining.sql.gz  front	storage
+mariadb:10.11.19
+Sys. de fichiers Taille Utilisé Dispo Uti% Monté sur
+/dev/sda1           19G    8,4G  9,3G  48% /
+```
+
+Instantané réécrit pour dater la mesure (écriture additive assumée) :
+
+```text
+[sae-server] Sauvegarde créée : /var/backups/sae/2026-12-26
+/var/backups/sae/2026-12-26
+```
+
+La mesure, sortie intégrale (`sudo bash tests/provisioning/restore_backup_snapshot.sh /var/backups/sae/latest mariadb:10.11.19`) :
+
+```text
+Snapshot : /var/backups/sae/2026-12-26 (28066698 octets)
+Image locale : mariadb:10.11.19
+MariaDB finale de test démarre… 10/180 s
+… (une ligne toutes les 10 s jusqu'à 160/180 s)
+[sae-server] Sauvegarde créée : /tmp/sae-backup-restore.6JJxx5/retention-policy/backups/2026-12-26
+PASS : rétention testée en espace temporaire (snapshot 181 jours purgé, 179 jours conservé).
+PASS : dump importé; 13 tables trouvées dans datamining.
+PASS : sentinelle préservée : restore-isolated-ok
+PASS : copie des fichiers identique au snapshot.
+Nettoyage automatique du conteneur isolé et du répertoire temporaire.
+```
+
+Contrôle de l'isolat après la mesure — trois zéros, et un résidu :
+
+```text
+docker ps -aq --filter name=sae-backup-restore-test | wc -l   →  1
+docker network ls -q --filter name=sae-backup-restore-net | wc -l  →  0
+ls -d /tmp/sae-backup-restore.* 2>/dev/null | wc -l           →  0
+systemctl is-active mariadb                                   →  active
+```
+
+Identification du résidu :
+
+```text
+sae-backup-restore-test-108393 | Created | créé=2026-12-24 11:33:19 +0100 CET | image=mariadb:10.11.19
+```
+
+Le conteneur porte un nom sans suffixe aléatoire : il vient d'une version antérieure du script, à l'arrêt du run du 24/12. Il est à retirer à la main (`docker rm -f sae-backup-restore-test-108393`) ; tant que la commande n'est pas passée, le compteur reste à `1` — le run n'est pas responsable de ce résidu, mais l'environnement n'est pas propre pour autant.
 
 ## Annexe G — index des documents du projet
 

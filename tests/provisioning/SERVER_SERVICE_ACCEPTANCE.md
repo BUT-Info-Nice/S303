@@ -119,7 +119,7 @@ Le contrat de ce script est vérifié par un test de source (`test_real_snapshot
 
 ## Limites identifiées à traiter
 
-- Le test unitaire actuel ne prouve pas que le cron installé s’exécute, qu’un email est vraiment refusé au-delà de 5 MiB, que Dovecot applique le quota à une boîte ni qu’une restauration est possible.
+- Le test unitaire actuel ne prouve pas que le cron installé s’exécute, qu’un email est vraiment refusé au-delà de 5 MiB, ni que Dovecot applique le quota à une boîte. La restauration, elle, a été mesurée le 26/12/2026 sur un instantané réel (§4.15.8 du rapport) : ce qui reste non prouvé de ce côté est la **restitution des fichiers** d’un client et le retour en service, pas l’import du dump.
 - `run_backup()` sauvegarde `/var/www/sae/` et `datamining` par défaut; confirmer que c’est bien l’ensemble de données demandé (répertoires utilisateurs, maildirs, données hébergées et configuration). La sauvegarde d’un arbre web et de la base ne sauvegarde pas automatiquement tous les contenus clients.
 - Le dépôt crée un snapshot daily, fait un dump MariaDB et supprime les répertoires dont le `mtime` a dépassé 180 jours. Une politique basée sur le mtime du répertoire mérite un test sur un système réel; vérifier aussi fuseau horaire, changement de date et snapshots incomplets.
 - Le backup utilise `rsync --delete`, qui peut supprimer des fichiers de destination absents de la source. L’argument de destination doit rester strictement le snapshot isolé du jour.
@@ -128,4 +128,4 @@ Le contrat de ce script est vérifié par un test de source (`test_real_snapshot
 
 ## Statut d’acceptation
 
-Les tests automatisés de contrat et de politique sont vérifiables localement. Les tests réels mailbox, dépassement SMTP/quota et restauration restent **à exécuter dans une VM jetable**, après implémentation/convention d’un provisioning de boîte client. Une UI Playwright avec routes API simulées peut valider les interactions, mais ne remplace pas ces tests système.
+Les tests automatisés de contrat et de politique sont vérifiables localement. Les tests réels mailbox et dépassement SMTP/quota restent **à exécuter dans une VM jetable**. La restauration a été exécutée sur `sae-server` le 26/12/2026 (`13 tables`, sentinelle, copie identique, rétention 181/179 jours) ; le relevé, son isolement et le résidu de conteneur trouvé au passage sont décrits au §4.15.8 du rapport et en annexe F.4. Une UI Playwright avec routes API simulées peut valider les interactions, mais ne remplace pas ces tests système.
