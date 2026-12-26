@@ -36,6 +36,15 @@ class PhpOrderProvisioningContract(unittest.TestCase):
         self.assertIn("'kind' => 'mailbox'", self.service)
         self.assertIn("sae-provision-customer", self.gateway)
 
+    def test_database_plan_carries_the_engine_of_the_ordered_offer(self):
+        # Le plan envoyé au helper porte le moteur de l'offre commandée : MySQL pour
+        # `sgbd-msql`, PostgreSQL pour `sgbd-pgsql` (CD-3.1-DB).
+        self.assertIn("'engine' => Sgbd::engineForOffer($offre['id'] ?? null)", self.service)
+        self.assertIn('"pgsql"', self.helper)
+        self.assertIn("self.config.database_cli", self.helper)
+        self.assertIn('"psql"', self.helper)
+        self.assertIn("\"runuser\"", self.helper)
+
     def test_helper_has_only_local_resource_kinds(self):
         for kind in ("hosting", "database", "mailbox", "mailbox-password-reset", "local-domain"):
             self.assertIn(f'"{kind}"', self.helper)

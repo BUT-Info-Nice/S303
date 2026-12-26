@@ -54,9 +54,13 @@ class SgbdTest extends TestCase
 
     private function testProvisionnementReel(): void
     {
+        // Les deux déclinaisons vendues sont réellement provisionnées en mode labo :
+        // `mariadb`/`mysql` pour SGBD-MSQL, `psql` pour SGBD-PGSQL.
         $this->assertTrue(Sgbd::provisionable('mysql'), 'MySQL est provisionnable en mode labo');
-        $this->assertFalse(Sgbd::provisionable('pgsql'), 'PostgreSQL n’est pas provisionné par le labo');
-        $this->assertSame(['mysql' => true, 'pgsql' => false], Sgbd::provisionableMap(), 'capacités exposées par l’API admin');
+        $this->assertTrue(Sgbd::provisionable('pgsql'), 'PostgreSQL est provisionnable en mode labo');
+        $this->assertTrue(Sgbd::provisionable('postgresql'), 'alias PostgreSQL provisionnable');
+        $this->assertTrue(Sgbd::provisionable('MariaDB'), 'alias MariaDB provisionnable');
+        $this->assertSame(['mysql' => true, 'pgsql' => true], Sgbd::provisionableMap(), 'capacités exposées par l’API admin');
     }
 
     private function testCatalogue(): void

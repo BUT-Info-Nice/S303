@@ -5,7 +5,8 @@
 -- SGBD-PGSQL (PostgreSQL), 10 €/mois, une base et un compte SGBD par unité
 -- commandée. L'ancienne offre générique `base` (« MySQL ou PostgreSQL ») est
 -- remplacée ; les services, lignes de commande et lignes de facture qui la
--- référencent sont repris par `sgbd-msql` (le moteur réellement provisionnable).
+-- référencent sont repris par `sgbd-msql` : la migration ne peut pas deviner le moteur
+-- d'origine d'un service générique, elle choisit donc la déclinaison historique MySQL.
 --
 -- À appliquer aux bases existantes avant de redémarrer l'application :
 --   mysql datamining < projet/back/config/migrations/2026-12-26-sgbd-offers.sql

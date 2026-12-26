@@ -104,12 +104,12 @@ class Provisionner
 
         $ressource = $this->ressourcePour($offre, $options);
         if ($offre['type'] === 'base' && $systemMode && !Sgbd::provisionable((string) ($ressource['type'] ?? Sgbd::MYSQL))) {
-            // Le catalogue vend PostgreSQL, mais le provisionneur local ne crée que
-            // MySQL : on refuse explicitement plutôt que de créer une base MySQL
-            // sous un service annoncé PostgreSQL.
+            // Garde-fou générique : aucun moteur annoncé ne doit être servi par un
+            // autre moteur que celui de l'offre. Les deux déclinaisons du catalogue
+            // (MySQL et PostgreSQL) sont provisionnables en mode labo.
             throw new RuntimeException(
-                'Provisionnement PostgreSQL non implémenté : l’offre « ' . Sgbd::label((string) $ressource['type'])
-                . ' » ne peut pas être activée en mode système (simulation ou MySQL requis).'
+                'Provisionnement impossible pour le moteur « ' . Sgbd::label((string) $ressource['type'])
+                . ' » : capacité absente du provisionneur local.'
             );
         }
         $renouvellement = date(

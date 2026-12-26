@@ -8,10 +8,11 @@
  * service `type = base` et **une** base cliente (`sae_c<client>_s<service>`),
  * avec son compte SGBD.
  *
- * Le moteur réellement provisionnable en mode labo n'est que MySQL : PostgreSQL
- * est vendu et enregistré (ressource `{"type":"pgsql"}`), mais la création
- * physique PostgreSQL n'est pas implémentée — `provisionable()` le dit
- * explicitement pour qu'aucun test ni écran ne prétende le contraire.
+ * Les deux déclinaisons sont provisionnables en mode labo : le provisionneur
+ * local crée la base et le compte sur le moteur commandé (`mariadb`/`mysql` pour
+ * SGBD-MSQL, `psql` pour SGBD-PGSQL). La capacité est exposée par
+ * `provisionable()` / `provisionableMap()` pour que l'admin et les tests
+ * décrivent exactement ce qui est réalisé.
  */
 final class Sgbd
 {
@@ -34,7 +35,7 @@ final class Sgbd
     /**
      * Moteur porté par une offre `type = base`.
      * Une offre de base créée hors catalogue (bouton « ajouter une offre ») est
-     * traitée comme MySQL : c'est le seul moteur réellement provisionnable.
+     * traitée comme MySQL, moteur historique du laboratoire.
      */
     public static function engineForOffer(?string $offreId): string
     {
@@ -75,10 +76,10 @@ final class Sgbd
         return self::normalize($engine) === self::PGSQL ? 'SGBD-PGSQL' : 'SGBD-MSQL';
     }
 
-    /** Création physique possible en mode labo : MySQL uniquement. */
+    /** Création physique possible en mode labo : MySQL et PostgreSQL. */
     public static function provisionable(string $engine): bool
     {
-        return self::normalize($engine) === self::MYSQL;
+        return in_array(self::normalize($engine), self::ENGINES, true);
     }
 
     /**

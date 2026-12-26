@@ -59,10 +59,6 @@ class ProvisionRequest:
             raise ProvisioningError("Unsupported database engine.")
         if kind != "database" and engine != "mysql":
             raise ProvisioningError("Unexpected database engine for this resource kind.")
-        if kind == "database" and engine != "mysql":
-            # Le provisionneur local ne crée que des bases MySQL : refuser
-            # explicitement plutôt que de servir un moteur annoncé PostgreSQL.
-            raise ProvisioningError("Only MySQL databases can be provisioned by the local lab provider.")
         if kind in {"hosting", "local-domain"}:
             if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", local_name):
                 raise ProvisioningError("Invalid DNS name.")
@@ -80,6 +76,8 @@ class ProvisionConfig:
     server_ip: str
     secret_root: Path
     database_cli: str = "mariadb"
+    pgsql_cli: str = "psql"
+    pgsql_runas: str = "postgres"
     test_mode: bool = False
     test_database_name: str | None = None
 
@@ -106,6 +104,10 @@ class ProvisionConfig:
             raise ProvisioningError("Provisioning paths must be absolute.")
         if self.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
+        if self.pgsql_cli != "psql":
+            raise ProvisioningError("Only the approved local PostgreSQL client is supported.")
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", self.pgsql_runas):
+            raise ProvisioningError("Invalid PostgreSQL administrator account.")
 
     @classmethod
     def from_file(cls, path: Path = Path("/etc/sae/customer-provisioning.json")) -> "ProvisionConfig":
@@ -127,6 +129,8 @@ class ProvisionConfig:
                 server_ip=str(data["server_ip"]),
                 secret_root=Path(data.get("secret_root", "/etc/sae/tenant-secrets")),
                 database_cli=str(data.get("database_cli", "mariadb")),
+                pgsql_cli=str(data.get("pgsql_cli", "psql")),
+                pgsql_runas=str(data.get("pgsql_runas", "postgres")),
                 test_mode=data.get("test_mode", False),
                 test_database_name=data.get("test_database_name"),
             )
@@ -140,6 +144,10 @@ class ProvisionConfig:
             raise ProvisioningError("Provisioning paths must be absolute.")
         if config.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
+        if config.pgsql_cli != "psql":
+            raise ProvisioningError("Only the approved local PostgreSQL client is supported.")
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", config.pgsql_runas):
+            raise ProvisioningError("Invalid PostgreSQL administrator account.")
         return config
 
 
@@ -301,6 +309,12 @@ class LocalTenantProvisioner:
         self._run("rndc", "reload", zone)
 
     def provision_database(self, request: ProvisionRequest) -> dict[str, str]:
+        """Crée la base cliente et son compte SGBD sur le moteur commandé.
+
+        Deux déclinaisons sont vendues au catalogue : `SGBD-MSQL` (MySQL/MariaDB)
+        et `SGBD-PGSQL` (PostgreSQL). Le moteur vient de la requête validée et
+        détermine le client utilisé (`mariadb`/`mysql` ou `psql`) et le SQL émis.
+        """
         self._require_root()
         db_name = (
             self.config.test_database_name
@@ -326,22 +340,79 @@ class LocalTenantProvisioner:
             raise ProvisioningError("Invalid generated database identifier.")
         if not re.fullmatch(r"saec[0-9]+s[0-9]+", user):
             raise ProvisioningError("Invalid generated database user.")
-        # Values used as SQL identifiers are generated from validated numeric IDs;
-        # the password alphabet is URL-safe and SQL-escaped as a literal.
-        sql_secret = secret.replace("\\", "\\\\").replace("'", "\\'")
         if not self.dry_run:
             secret_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             secret_file.write_text(json.dumps({"username": user, "password": secret}), encoding="utf-8")
             secret_file.chmod(0o600)
-        sql = (
-            f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
-            f"CREATE USER IF NOT EXISTS '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
-            f"ALTER USER '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
-            f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{user}'@'localhost';\nFLUSH PRIVILEGES;\n"
-        )
-        self._run(self.config.database_cli, "--protocol=socket", "-uroot", input_text=sql)
+        if request.engine == "pgsql":
+            self._provision_postgres_database(db_name, user, secret)
+        else:
+            # Values used as SQL identifiers are generated from validated numeric IDs;
+            # the password alphabet is URL-safe and SQL-escaped as a literal.
+            sql_secret = secret.replace("\\", "\\\\").replace("'", "\\'")
+            sql = (
+                f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+                f"CREATE USER IF NOT EXISTS '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
+                f"ALTER USER '{user}'@'localhost' IDENTIFIED BY '{sql_secret}';\n"
+                f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{user}'@'localhost';\nFLUSH PRIVILEGES;\n"
+            )
+            self._run(self.config.database_cli, "--protocol=socket", "-uroot", input_text=sql)
         # The password is returned once to the trusted caller; it is never logged.
-        return {"database": db_name, "username": user, "password": secret}
+        return {"database": db_name, "username": user, "password": secret, "engine": request.engine}
+
+    def _provision_postgres_database(self, db_name: str, user: str, secret: str) -> None:
+        """Rôle et base PostgreSQL, en SQL paramétré par littéraux échappés.
+
+        Les identifiants sont des noms générés à partir d'IDs numériques validés
+        (`sae_c<client>_s<service>`, `saec<client>s<service>`), donc sans caractère
+        exotique; ils sont malgré tout quotés. Le mot de passe est aléatoire URL-safe
+        (pas de guillemet ni d'antislash) et échappé en littéral SQL.
+        """
+        if "'" in secret or "\\" in secret:
+            raise ProvisioningError("Generated database secret contains unsupported characters.")
+        if not re.fullmatch(r"sae_c[0-9]+_s[0-9]+", db_name) and not (
+            self.config.test_mode and db_name == "sae_prov_test"
+        ):
+            raise ProvisioningError("Invalid generated database identifier.")
+        # Debian authentifie `postgres` en peer sur la socket locale : psql est donc
+        # exécuté sous le compte système `postgres` (runuser) plutôt qu'en root.
+        psql = ("runuser", "-u", self.config.pgsql_runas, "--", self.config.pgsql_cli)
+        # Rôle : créé s'il manque, mot de passe réaligné sinon (idempotent).
+        role_sql = (
+            "DO $$\n"
+            "BEGIN\n"
+            f"  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{user}') THEN\n"
+            f'    CREATE ROLE "{user}" LOGIN PASSWORD \'{secret}\';\n'
+            "  ELSE\n"
+            f'    ALTER ROLE "{user}" WITH LOGIN PASSWORD \'{secret}\';\n'
+            "  END IF;\n"
+            "END\n"
+            "$$;\n"
+        )
+        self._run(*psql, "-v", "ON_ERROR_STOP=1", "-d", "postgres", input_text=role_sql)
+        # CREATE DATABASE ne connaît pas IF NOT EXISTS : vérifier le catalogue.
+        exists = self._run(
+            *psql, "-tA", "-d", "postgres",
+            "-c", f"SELECT 1 FROM pg_database WHERE datname = '{db_name}'",
+            check=False,
+        )
+        if not exists.strip():
+            self._run(
+                *psql, "-v", "ON_ERROR_STOP=1", "-d", "postgres", input_text=(
+                    f'CREATE DATABASE "{db_name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0;\n'
+                ),
+            )
+        self._run(
+            *psql, "-v", "ON_ERROR_STOP=1", "-d", "postgres", input_text=(
+                f'GRANT ALL PRIVILEGES ON DATABASE "{db_name}" TO "{user}";\n'
+            ),
+        )
+        # Depuis PostgreSQL 15, le schéma public n'est plus inscriptible par défaut.
+        self._run(
+            *psql, "-v", "ON_ERROR_STOP=1", "-d", db_name, input_text=(
+                f'GRANT ALL ON SCHEMA public TO "{user}";\n'
+            ),
+        )
 
     def provision_mailbox(self, request: ProvisionRequest) -> dict[str, object]:
         self._require_root()

@@ -80,6 +80,7 @@ def install_customer_provisioner(root: Path = Path("/")) -> None:
             "apache_sites": "/etc/apache2/sites-available",
             "secret_root": "/etc/sae/tenant-secrets",
             "database_cli": "mariadb",
+            "pgsql_cli": "psql",
         }
         write_file(config, json.dumps(defaults, indent=2) + "\n", 0o600)
 

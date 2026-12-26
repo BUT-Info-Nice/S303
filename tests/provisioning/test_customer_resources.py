@@ -99,18 +99,99 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             sql_call = next(call for call in runner.calls if call[0][0] == "mariadb")
             self.assertIn("CREATE DATABASE IF NOT EXISTS `sae_c81_s7`", sql_call[1])
 
-    def test_database_engine_is_validated_and_pgsql_is_refused(self):
-        # Le catalogue vend SGBD-MSQL et SGBD-PGSQL; le provisionneur local ne sait
-        # créer que MySQL : la requête PostgreSQL doit être refusée explicitement.
+    def test_database_engine_selects_the_declinaison_provisioned(self):
+        # Les deux déclinaisons vendues (SGBD-MSQL, SGBD-PGSQL) sont réellement
+        # provisionnables : le moteur validé choisit le client SQL utilisé.
         self.assertEqual(self.request("database").engine, "mysql")
         self.assertEqual(self.request("database", engine="mysql").engine, "mysql")
-        with self.assertRaises(ProvisioningError):
-            self.request("database", engine="pgsql")
+        self.assertEqual(self.request("database", engine="pgsql").engine, "pgsql")
         with self.assertRaises(ProvisioningError):
             self.request("database", engine="oracle")
-        # Un moteur inconnu est refusé quel que soit le type de ressource.
+        # Le moteur n'a de sens que pour une ressource de type base.
         with self.assertRaises(ProvisioningError):
             self.request("hosting", engine="pgsql")
+
+    def test_postgres_database_creates_role_database_and_grants(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("database", engine="pgsql")
+                )
+            self.assertEqual(result["engine"], "pgsql")
+            self.assertEqual(result["database"], "sae_c81_s7")
+            self.assertEqual(result["username"], "saec81s7")
+            secret_file = config.secret_root / "sae_c81_s7.json"
+            self.assertEqual(secret_file.stat().st_mode & 0o777, 0o600)
+            stored = json.loads(secret_file.read_text(encoding="utf-8"))
+            self.assertEqual(stored["password"], result["password"])
+            psql_calls = [call for call in runner.calls if call[0][:1] == ("runuser",)]
+            self.assertGreaterEqual(len(psql_calls), 4)
+            self.assertTrue(all(call[0][:5] == ("runuser", "-u", "postgres", "--", "psql") for call in psql_calls))
+            role_sql = psql_calls[0][1] or ""
+            self.assertIn('CREATE ROLE "saec81s7" LOGIN PASSWORD', role_sql)
+            self.assertIn("ALTER ROLE", role_sql)
+            self.assertIn("pg_roles", role_sql)
+            catalog_checks = " ".join(
+                " ".join(call[0]) + " " + (call[1] or "") for call in psql_calls
+            )
+            self.assertIn("pg_database", catalog_checks)
+            self.assertIn("SELECT 1 FROM pg_database WHERE datname = 'sae_c81_s7'", catalog_checks)
+            create_sql = next(
+                (call[1] or "") for call in psql_calls
+                if (call[1] or "").startswith('CREATE DATABASE "sae_c81_s7"')
+            )
+            self.assertIn('OWNER "saec81s7"', create_sql)
+            self.assertIn("ENCODING 'UTF8'", create_sql)
+            grants = " ".join((call[1] or "") for call in psql_calls)
+            self.assertIn('GRANT ALL PRIVILEGES ON DATABASE "sae_c81_s7" TO "saec81s7"', grants)
+            self.assertIn('GRANT ALL ON SCHEMA public TO "saec81s7"', grants)
+            # Le schéma public est accordé en se connectant à la base cliente.
+            self.assertTrue(any(call[0][-1] == "sae_c81_s7" for call in psql_calls))
+            self.assertFalse(any("-U" in call[0] for call in psql_calls), "auth peer : pas de -U root")
+            # Aucun client MySQL n'est sollicité pour une base PostgreSQL.
+            self.assertFalse([call for call in runner.calls if call[0][0] in {"mariadb", "mysql"}])
+            self.assertTrue(all("shell" not in call[0] for call in runner.calls))
+
+    def test_postgres_identifiers_and_client_are_restricted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with self.assertRaises(ProvisioningError):
+                LocalTenantProvisioner(
+                    ProvisionConfig(
+                        web_root=root / "www" / "tenants",
+                        apache_sites=root / "apache" / "sites-available",
+                        local_zone="dataminer.sae.fr",
+                        zone_file=root / "bind" / "db.dataminer.sae.fr",
+                        server_ip="192.168.56.10",
+                        secret_root=root / "secrets",
+                        pgsql_cli="sqlite3",
+                    )
+                )
+            with self.assertRaises(ProvisioningError):
+                LocalTenantProvisioner(
+                    ProvisionConfig(
+                        web_root=root / "www" / "tenants",
+                        apache_sites=root / "apache" / "sites-available",
+                        local_zone="dataminer.sae.fr",
+                        zone_file=root / "bind" / "db.dataminer.sae.fr",
+                        server_ip="192.168.56.10",
+                        secret_root=root / "secrets",
+                        pgsql_runas="postgres;rm -rf /",
+                    )
+                )
+            self.assertTrue(
+                ProvisionConfig(
+                    web_root=root / "www" / "tenants",
+                    apache_sites=root / "apache" / "sites-available",
+                    local_zone="dataminer.sae.fr",
+                    zone_file=root / "bind" / "db.dataminer.sae.fr",
+                    server_ip="192.168.56.10",
+                    secret_root=root / "secrets",
+                ).pgsql_cli == "psql"
+            )
 
     def test_mailbox_password_reset_dry_run_never_reaches_host(self):
         with tempfile.TemporaryDirectory() as temporary:

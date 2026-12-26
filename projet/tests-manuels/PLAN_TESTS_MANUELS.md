@@ -287,15 +287,21 @@ supervision administrative des bases clients (§5).
 | SGBD-01 | P1 | Deux déclinaisons au catalogue | Ouvrir la page Offres et appeler `GET /api/offers` ; comparer les offres de `type = base`. | `SGBD-MSQL` (MySQL) et `SGBD-PGSQL` (PostgreSQL) sont deux offres actives distinctes, 10 €/mois, une base incluse ; aucune offre générique `base` ne subsiste et les deux prix sont affichés sur la page Offres. |
 | SGBD-02 | P1 | Une unité de chaque déclinaison | Depuis `/espace-client/commande`, ajouter `SGBD-MSQL` puis `SGBD-PGSQL`, demander le devis, puis commander. | Deux services `type = base` sont créés avec des moteurs `mysql` et `pgsql`, deux noms de base `sae_c<client>_s<service>` distincts ; la facture vaut 20,00 € HT avec deux lignes de détail. |
 | SGBD-03 | P1 | Deux unités du même SGBD | Ajouter deux fois `SGBD-MSQL` au panier puis commander. | Deux services MySQL et **deux bases distinctes** pour le même client (une base par service, pas une base par client) ; facture 20,00 € HT. |
-| SGBD-04 | P1 | Supervision admin par moteur | Après une commande `SGBD-MSQL` + `SGBD-PGSQL`, appeler `GET /api/admin/databases` avec le jeton d’administration. | Chaque service expose son moteur et son nom de base logique ; `sgbd_provisioning` vaut `{mysql: true, pgsql: false}` ; `physical_client_databases_supported` reste `false`. |
+| SGBD-04 | P1 | Supervision admin par moteur | Après une commande `SGBD-MSQL` + `SGBD-PGSQL`, appeler `GET /api/admin/databases` avec le jeton d’administration. | Chaque service expose son moteur et son nom de base logique, tous deux `provisionnable: true` ; `sgbd_provisioning` vaut `{mysql: true, pgsql: true}` ; `physical_client_databases_supported` reste `false` (en mode simulation, aucune base physique n'est créée). |
 
 | SGBD-05 | P2 | Migration d’une base existante | Sur un schéma « legacy » contenant encore l’offre `base` et un service, une ligne de commande et une ligne de facture qui la référencent, appliquer `projet/back/config/migrations/2026-12-26-sgbd-offers.sql`, puis l’appliquer une seconde fois. | Les deux déclinaisons SGBD existent, l’offre `base` a disparu, les trois enregistrements historiques pointent vers `sgbd-msql` ; la seconde application ne produit aucune erreur ni doublon (migration idempotente). |
 
 **Exécution automatisée :** `python3 tests/browser/run_sgbd_suite.py --admin-via-sudo` (ou cas par cas
 `python3 tests/browser/test_sgbd01.py --admin-via-sudo`). Chaque cas crée une base MySQL jetable à partir de
 `config/database.sql`, lance son API PHP locale, puis supprime la base et le compte temporaires.
-**Limite assumée :** en mode `SAE_PROVISIONING_MODE=system`, la création physique n’existe qu’en MySQL ; une
-commande `SGBD-PGSQL` y est refusée explicitement (le moteur est vendu et enregistré, pas provisionné).
+**Provisionnement physique des deux moteurs :** en mode `SAE_PROVISIONING_MODE=system`, le plan envoyé au helper
+`sae_provision` porte `engine: "mysql"` ou `engine: "pgsql"` selon l'offre commandée. Le helper crée la base et le
+compte avec `mariadb`/`mysql` d'un côté, `psql` (exécuté sous le compte système `postgres`, auth peer) de l'autre,
+puis accorde les droits (`GRANT ALL PRIVILEGES ON DATABASE` et `GRANT ALL ON SCHEMA public`). La preuve système se
+produit sur une machine de labo avec :
+`sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config` (les deux moteurs, idempotence rejouée, nettoyage
+automatique ; `--engine pgsql` ou `--engine mysql` pour un seul moteur, `--garder` pour inspecter ensuite).
+En mode simulation (défaut), aucune base physique n'est créée : `physical_client_databases_supported` reste `false`.
 
 ### 7.4 Noms de domaine — DOM
 

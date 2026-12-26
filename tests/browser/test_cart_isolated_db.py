@@ -860,9 +860,10 @@ def main() -> int:
                 moteurs = sorted(str(item.get("sgbd")) for item in logical)
                 nom_bases = {str(item.get("nom_base")) for item in logical}
                 ok = (status == 200 and admin_status == 200
-                      and (admin_payload.get("sgbd_provisioning") or {}) == {"mysql": True, "pgsql": False}
+                      and (admin_payload.get("sgbd_provisioning") or {}) == {"mysql": True, "pgsql": True}
                       and (admin_payload.get("sgbd_offers") or []) == ["sgbd-msql", "sgbd-pgsql"]
                       and moteurs == ["mysql", "pgsql"] and len(nom_bases) == 2
+                      and all(item.get("provisionnable") is True for item in logical)
                       and admin_payload.get("physical_client_databases_supported") is False
                       and (admin_payload.get("connection") or {}).get("driver") == "mysql")
                 if not ok:

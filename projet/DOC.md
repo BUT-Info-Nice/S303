@@ -714,8 +714,9 @@ nécessitent une base accessible avec le moteur choisi.
   tous deux écrits pour MySQL. Sur PostgreSQL, importer
   `database.pgsql.sql` puis alimenter les données de démonstration à la main.
 - Le provisionnement physique (`SAE_PROVISIONING_MODE=system`) crée les bases
-  clientes en MySQL ; l'option `DB_DRIVER=pgsql` concerne la base de
-  l'application, pas les bases clientes.
+  clientes sur le moteur commandé : MySQL/MariaDB pour `SGBD-MSQL`, PostgreSQL
+  pour `SGBD-PGSQL` (client `mariadb`/`mysql` d'un côté, `psql` de l'autre) ;
+  l'option `DB_DRIVER=pgsql` concerne, elle, la base de l'application.
 - Le type `JSONB` renvoie du texte JSON : les colonnes `ressource` et `details`
   sont décodées avec `json_decode()` dans les deux moteurs, sans changement.
 - `back/tests/sql/run.sh` (31 contrôles SQL) s'appuie sur le client MariaDB et
@@ -726,6 +727,13 @@ nécessitent une base accessible avec le moteur choisi.
 - Les bases **clientes** vendues (`SGBD-MSQL` / `SGBD-PGSQL`) sont un autre sujet que le
   moteur de l'application : une unité commandée crée un service `type = base` dont la
   ressource porte `{"type":"mysql"}` ou `{"type":"pgsql"}` et un nom `sae_c<client>_s<service>`.
-  En mode labo, seule la création MySQL est implémentée : une commande `SGBD-PGSQL` est
-  refusée explicitement (PHP et helper `sae_provision`), et l'API d'administration expose
-  `sgbd_provisioning = {mysql: true, pgsql: false}`.
+  En mode labo, les deux moteurs sont réellement provisionnés : la commande porte
+  `engine: "mysql"` ou `engine: "pgsql"` dans le plan envoyé au helper `sae_provision`,
+  qui crée la base et le compte avec le client adapté (`mariadb`/`mysql` ou `psql`).
+  L'API d'administration expose `sgbd_provisioning = {mysql: true, pgsql: true}`.
+- Configuration du helper (`/etc/sae/customer-provisioning.json`, root, 0600) :
+  `database_cli` (`mariadb` ou `mysql`), `pgsql_cli` (`psql`), `pgsql_runas`
+  (compte système qui exécute `psql`, `postgres` par défaut, car Debian
+  authentifie ce rôle en `peer` sur la socket locale). Preuve d'exécution des deux
+  moteurs sur une machine de labo :
+  `sudo tests/provisioning/lab/verifier_sgbd.sh --activer-config`.

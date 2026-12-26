@@ -8,7 +8,8 @@ from .common import log, run, write_file
 
 PACKAGES = """openssh-server sudo curl wget gnupg ca-certificates ifupdown iproute2 net-tools dnsutils
 bind9-utils apache2 libapache2-mod-php php php-cli php-mysql php-pgsql php-gd php-mbstring
-php-xml php-curl php-zip php-intl mariadb-server mariadb-client phpmyadmin bind9 postfix
+php-xml php-curl php-zip php-intl mariadb-server mariadb-client postgresql postgresql-client
+phpmyadmin bind9 postfix
 dovecot-core dovecot-imapd dovecot-pop3d mailutils rsync quota ssl-cert git unzip composer
 chrony ufw fail2ban unattended-upgrades python3 python3-systemd rsyslog procps htop vim-tiny""".split()
 

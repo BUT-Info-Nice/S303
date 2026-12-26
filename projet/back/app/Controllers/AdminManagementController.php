@@ -145,7 +145,7 @@ class AdminManagementController extends Controller
                 'nom_base'=>$ressource['nom_base'] ?? null,'provisionnable'=>$engine!=='' && Sgbd::provisionable($engine),
             ];
         }
-        $this->json(['connection'=>['database'=>$name,'status'=>'connected','server_version'=>$db->getAttribute(PDO::ATTR_SERVER_VERSION),'driver'=>Database::driver()],'schema_tables'=>$tables,'logical_database_services'=>$logical,'sgbd_offers'=>Sgbd::offers(),'sgbd_provisioning'=>Sgbd::provisionableMap(),'physical_client_databases_supported'=>false]);
+        $this->json(['connection'=>['database'=>$name,'status'=>'connected','server_version'=>$db->getAttribute(PDO::ATTR_SERVER_VERSION),'driver'=>Database::driver()],'schema_tables'=>$tables,'logical_database_services'=>$logical,'sgbd_offers'=>Sgbd::offers(),'sgbd_provisioning'=>Sgbd::provisionableMap(),'physical_client_databases_supported'=>SystemProvisioningGateway::enabled()]);
     }
     public function auditLog(Request $request, array $params): void
     {
