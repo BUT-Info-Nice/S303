@@ -45,6 +45,14 @@ def main() -> int:
         metavar="MS",
         help="Ralentir les actions Playwright des mêmes composants.",
     )
+    parser.add_argument(
+        "--base",
+        metavar="URL",
+        help=(
+            "URL de l'application pour les cas AUTH navigateur (défaut SAE_BASE_URL ou "
+            "http://dataminer.sae.fr); sans instance joignable, la suite AUTH est BLOQUÉE."
+        ),
+    )
     args = parser.parse_args()
     browser_args: list[str] = []
     if args.headed:
@@ -75,7 +83,10 @@ def main() -> int:
         commands.append(("REG-06 API contract", [php, str(ROOT / "projet/back/tests/run-api.php")], None))
 
     commands.extend([
-        ("REG-03/04/06 AUTH", [sys.executable, str(BROWSER / "run_auth_suite.py"), *auth_args, "--from", "AUTH-01"], env),
+        ("REG-03/04/06 AUTH", [
+            sys.executable, str(BROWSER / "run_auth_suite.py"), *auth_args, "--from", "AUTH-01",
+            *(["--base", args.base] if args.base else []),
+        ], env),
         ("REG-02/04/08 CART", [sys.executable, str(BROWSER / "run_cart_suite.py"), *auth_args, "--from", "CART-01"], env),
         ("REG-01/09/10/11 ORD", [sys.executable, str(BROWSER / "run_ord_suite.py"), *auth_args, "--from", "ORD-01"], env),
         (

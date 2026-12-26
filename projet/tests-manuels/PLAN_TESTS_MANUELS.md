@@ -593,6 +593,10 @@ php projet/back/tests/run-api.php
 # AUTH isolés; --admin-via-sudo utilise sudo mysql et crée des schémas jetables
 python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-06
 
+# cas AUTH navigateur : cibler une instance qui répond (--base ou SAE_BASE_URL)
+# routes actuelles /espace-client et /inscription; sans instance joignable, BLOQUÉ AUTH (code 2)
+python tests/browser/run_auth_suite.py --admin-via-sudo --from AUTH-17 --base http://127.0.0.1:8080
+
 # Scénarios CART isolés (les tests peuvent créer/supprimer leurs propres fixtures)
 python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11
 
@@ -646,7 +650,7 @@ sudo /usr/local/sbin/sae-backup.sh
 | REG-17 | Inclus avec REG-01 dans `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17`; la base et le compte test sont jetables, un client sentinelle vérifie la préservation des données hors campagne. |
 | REG-18 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`; crée un schéma isolé legacy non vide, applique les migrations du dépôt et vérifie tables, colonnes et données préexistantes. Aucune VM ni base partagée n’est touchée. |
 
-**Lecture des commandes :** `--headed` (et `--slow-mo MS`) est reconnu par `run_reg_suite.py` et par les composants navigateur qui l'exposent (`test_first_order_billing.py`, `test_reg_lifecycle.py`, `test_reg_checkout_ui.py`); sans `DISPLAY`/`WAYLAND_DISPLAY`, le test se relance automatiquement sous `xvfb-run -a` (paquet `xvfb`) et, si `xvfb-run` manque, sort en orange « BLOQUÉ » (code 2) sans créer de ressource. La campagne applique l'option à REG UI checkout, ORD-26 et REG-01/17/18; les suites AUTH/CART/ORD/FACT restent headless. Les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
+**Lecture des commandes :** les cas AUTH navigateur ciblent `SAE_BASE_URL` (défaut `http://dataminer.sae.fr`) via les routes actuelles `/espace-client`, `/espace-client/tableau-de-bord` et `/inscription`; si l’hôte ne répond pas (DNS, service arrêté, vhost absent), `run_auth_suite.py` sort en orange « BLOQUÉ AUTH » (code 2) sans traceback et la campagne marque l’étape AUTH comme bloquée. Utiliser `--base URL` (suite AUTH ou `run_reg_suite.py --base URL`) ou `SAE_BASE_URL=…` vers une instance qui sert la branche courante; les cas AUTH-01/08/10/15/16/20 exigent en plus un compte de recette présent dans la base ciblée (`SAE_TEST_EMAIL`, `SAE_TEST_PASSWORD`). `--headed` (et `--slow-mo MS`) est reconnu par `run_reg_suite.py` et par les composants navigateur qui l'exposent (`test_first_order_billing.py`, `test_reg_lifecycle.py`, `test_reg_checkout_ui.py`); sans `DISPLAY`/`WAYLAND_DISPLAY`, le test se relance automatiquement sous `xvfb-run -a` (paquet `xvfb`) et, si `xvfb-run` manque, sort en orange « BLOQUÉ » (code 2) sans créer de ressource. La campagne applique l'option à REG UI checkout, ORD-26 et REG-01/17/18; les suites AUTH/CART/ORD/FACT restent headless. Les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
 
 ### 7.14 Tests API automatisés — API
 

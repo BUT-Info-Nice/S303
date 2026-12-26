@@ -9,7 +9,10 @@ import urllib.error
 import urllib.request
 from urllib.parse import urljoin, urlsplit
 
+from test_card_isolated_db.terminal import orange, red
+
 try:
+    from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 except ImportError as error:  # pragma: no cover
     raise SystemExit("Install browser tests: python -m pip install -e '.[browser-test]' && python -m playwright install chromium") from error
@@ -40,7 +43,40 @@ def anonymous_get(path: str) -> tuple[int, dict]:
             return error.code, {}
 
 
+def probe_site(case: str) -> int | None:
+    """Vérifie que le site ciblé répond avant de lancer un navigateur.
+
+    Retourne None si le site répond (même par une erreur HTTP : le cas jugera le
+    statut), sinon imprime un « BLOQUÉ » orange et retourne le code 2.
+    """
+    try:
+        with urllib.request.urlopen(BASE + "/", timeout=8) as response:
+            response.read(1)
+        return None
+    except urllib.error.HTTPError:
+        return None
+    except (urllib.error.URLError, OSError) as error:
+        reason = getattr(error, "reason", error)
+        message = (
+            f"BLOQUÉ {case} — site injoignable ({BASE}) : {reason}. "
+            "Définissez SAE_BASE_URL vers une instance qui répond "
+            "(ex. SAE_BASE_URL=http://127.0.0.1:8080) puis relancez; aucun cas exécuté."
+        )
+        print(orange(message, sys.stderr), file=sys.stderr)
+        return 2
+
+
 def main(case: str) -> int:
+    """Exécute un cas AUTH et convertit les erreurs navigateur en « ÉCHEC » lisible."""
+    try:
+        return _run(case)
+    except (PlaywrightError, RuntimeError) as error:
+        message = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+        print(red(f"ÉCHEC {case} — {message}", sys.stderr), file=sys.stderr)
+        return 1
+
+
+def _run(case: str) -> int:
     if case in {"AUTH-06", "AUTH-07"}:
         import subprocess
         from pathlib import Path
@@ -73,6 +109,10 @@ def main(case: str) -> int:
             print("ÉCHEC AUTH-12 — le runner isolé n’a pas confirmé le scénario compte inactif; vérifier que le scénario auth12 a bien été sélectionné.", file=sys.stderr)
             return result.returncode or 1
         return 0
+    blocked = probe_site(case)
+    if blocked is not None:
+        return blocked
+
     failures: list[str] = []
     checks = 0
 
@@ -135,7 +175,7 @@ def main(case: str) -> int:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page()
             try:
-                page.goto(urljoin(BASE + "/", "client/dashboard.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.goto(urljoin(BASE + "/", "espace-client/tableau-de-bord"), wait_until="domcontentloaded", timeout=35_000)
                 page.locator("#login-form").wait_for(timeout=15_000)
                 ok("accès dashboard anonyme redirigé vers connexion", "session=expired" in page.url or urlsplit(page.url).path.endswith("/espace-client"))
                 ok("aucune donnée client anonyme affichée", page.locator("#client-email").count() == 0)
@@ -152,7 +192,7 @@ def main(case: str) -> int:
                 page.route("**/api/csrf", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"csrfToken": "auth-mock-token"})))
                 page.route("**/api/auth/login", lambda route: route.fulfill(status=401, content_type="application/json", body=json.dumps({"error": "Identifiants invalides."})))
             try:
-                page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.goto(urljoin(BASE + "/", "espace-client"), wait_until="domcontentloaded", timeout=35_000)
                 form = page.locator("#login-form")
                 form.wait_for(timeout=12_000)
                 page.wait_for_function(
@@ -202,7 +242,7 @@ def main(case: str) -> int:
             context = browser.new_context()
             page = context.new_page()
             try:
-                page.goto(urljoin(BASE + "/", "client/login.html"), wait_until="domcontentloaded", timeout=35_000)
+                page.goto(urljoin(BASE + "/", "espace-client"), wait_until="domcontentloaded", timeout=35_000)
                 form = page.locator("#login-form")
                 form.wait_for(timeout=12_000)
                 # The SPA loads the form's submit handler asynchronously. Wait until the
