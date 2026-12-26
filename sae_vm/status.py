@@ -108,10 +108,11 @@ def kvm_warning(modules: str) -> str | None:
     loaded = {line.split()[0] for line in modules.splitlines() if line.strip()}
     for module in ("kvm_intel", "kvm_amd"):
         if module in loaded:
-            return (f"{module} est chargé : VT-x est tenu par KVM, VirtualBox ne peut pas "
-                    "démarrer de VM tant qu'il l'est — même sans VM KVM lancée. Arrêter "
-                    f"libvirt, puis : sudo modprobe -r {module} kvm. Les VM déjà lancées "
-                    "continuent de tourner.")
+            return (f"{module} est chargé : KVM peut tenir VT-x, et VirtualBox échoue alors "
+                    "même sans VM KVM lancée. Arrêter libvirt, puis : "
+                    f"sudo modprobe -r {module} kvm. Si l'erreur persiste modules déchargés, "
+                    "la cause est ailleurs : machine invitée, KVM compilé dans le noyau, ou "
+                    "un autre hyperviseur.")
     return None
 
 

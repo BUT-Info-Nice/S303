@@ -520,6 +520,39 @@ VBoxManage startvm "sae-client" --type headless
 `sae_vm status` ne signale plus de module `kvm` chargé, et le démarrage ne
 renvoie plus `VERR_VMX_IN_VMX_ROOT_MODE`.
 
+### L'erreur persiste après déchargement
+
+Cas mesuré le 26/12/2026 sur un hôte Linux : `sudo modprobe -r kvm_intel kvm`
+réussit, `lsmod | grep -E '^kvm'` ne rend plus rien, et `VBoxManage startvm`
+répond encore `VT-x is being used by another hypervisor`. Le module n'était donc
+pas la cause, ou pas la seule ; il faut chercher le détenteur réel avant de
+toucher à autre chose.
+
+Quatre vérifications, dans cet ordre :
+
+```bash
+lsmod | grep -E '^kvm'                 # confirmer que les modules sont bien partis
+ls -d /sys/module/kvm* 2>/dev/null     # présent alors que lsmod est vide : KVM est compilé dans le noyau
+systemd-detect-virt -v                 # none = hôte physique ; kvm, oracle, vmware, microsoft = machine invitée
+cat /sys/hypervisor/type 2>/dev/null   # xen : VT-x appartient à Xen
+grep -m1 -oE 'vmx|svm' /proc/cpuinfo   # le processeur expose-t-il VT-x au noyau ?
+sudo dmesg | grep -iE 'vmx|kvm|hypervisor' | tail -20
+```
+
+Lecture des résultats :
+
+| Constat | Cause | Suite |
+| --- | --- | --- |
+| `systemd-detect-virt` répond autre chose que `none` | cette machine Linux est elle-même une invitée ; VT-x appartient à l'hyperviseur du dessus | activer l'imbrication (nested VT-x) sur l'hôte physique, ou y installer les VM SAE |
+| `/sys/module/kvm_intel` existe, `lsmod` vide | KVM est compilé en dur dans le noyau | utiliser un noyau dont KVM est un module, ou passer au backend QEMU |
+| `systemd-detect-virt` = `none`, pas de KVM, `vmx` absent de `cpuinfo` | VT-x n'est pas exposé (désactivé au firmware) | activer Intel VT-x / AMD-V dans le BIOS-UEFI |
+| rien de tout cela, et `dmesg` nomme un autre hyperviseur | conflit hors KVM | libérer VT-x côté hyperviseur concerné |
+
+Quand VT-x est tenu par l'hyperviseur du dessus, aucun réglage dans cette
+machine ne le libérera : c'est la machine physique qui doit accorder
+l'imbrication. À défaut, les VM SAE restent utilisables avec le backend QEMU en
+émulation logicielle, sans VT-x du tout.
+
 Alternative sans rien désactiver : lancer les VM SAE avec le backend QEMU du
 dépôt, qui n'entre pas en conflit avec un KVM déjà utilisé par VirtualBox (ou
 l'inverse). En émulation logicielle (`QEMU_ACCEL=tcg`, valeur par défaut),

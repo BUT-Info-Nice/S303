@@ -200,6 +200,14 @@ class KvmWarningTests(unittest.TestCase):
         self.assertIn("même sans VM KVM lancée", warning)
         self.assertIn("sudo modprobe -r kvm_intel kvm", warning)
 
+    def test_the_warning_does_not_promise_the_fix(self):
+        # Mesuré : modules déchargés (lsmod vide), l'erreur VT-x persiste. Le
+        # message est une piste à vérifier, pas un verdict, et il le dit.
+        warning = kvm_warning("kvm_intel 417792 0\n")
+        self.assertIn("peut tenir", warning)
+        self.assertIn("Si l'erreur persiste modules déchargés", warning)
+        self.assertIn("machine invitée", warning)
+
     def test_an_host_without_kvm_is_quiet(self):
         self.assertIsNone(kvm_warning("vboxdrv 561152 9 - Live 0x0\nnvidia 12345 0 - Live 0x0\n"))
         self.assertIsNone(kvm_warning(""))
