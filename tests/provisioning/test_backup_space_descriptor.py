@@ -29,11 +29,14 @@ from unittest.mock import patch
 from sae_provision.customer_resources import (
     BACKUP_SPACE_MAX_FILES,
     BACKUP_SPACE_MAX_SNAPSHOTS,
+    DISABLED_MESSAGE,
     LocalTenantProvisioner,
     ProvisionConfig,
     ProvisionRequest,
     ProvisioningError,
     backup_account,
+    enabled_from_policy,
+    require_enabled,
 )
 
 ACCOUNT = "saec7s9"
@@ -227,6 +230,82 @@ class PrivilegeAndKindTests(BackupSpaceCase):
         for kind in ("backup", "backups", "backup-space-all", "backup_space"):
             with self.assertRaises(ProvisioningError):
                 request(kind=kind)
+
+
+class PolicyGateTests(unittest.TestCase):
+    """Politique au repos : la lecture passe, l'écriture non.
+
+    Relevé sur `sae-server` le 26/12/2026 : la description de l'espace de
+    sauvegarde a répondu `System provisioning is disabled in the root-owned config.`
+    — la page cliente serait donc vide dans l'état de rendu, alors que les copies
+    existent. Le verrou d'écriture ne doit pas devenir un verrou de lecture ; il ne
+    doit pas non plus s'assouplir ailleurs.
+    """
+
+    def test_an_enabled_policy_is_reported_as_such(self):
+        self.assertTrue(enabled_from_policy({"enabled": True}))
+
+    def test_a_policy_at_rest_is_refused_by_default(self):
+        with self.assertRaises(ProvisioningError) as raised:
+            enabled_from_policy({"enabled": False})
+        self.assertEqual(str(raised.exception), DISABLED_MESSAGE)
+
+    def test_a_policy_at_rest_can_be_read_when_explicitly_tolerated(self):
+        self.assertFalse(enabled_from_policy({"enabled": False}, allow_disabled=True))
+        self.assertTrue(enabled_from_policy({"enabled": True}, allow_disabled=True))
+
+    def test_a_policy_without_the_flag_is_invalid_not_disabled(self):
+        for data in ({}, {"enabled": "true"}, {"enabled": 1}, None, "enabled"):
+            with self.assertRaises(ProvisioningError) as raised:
+                enabled_from_policy(data, allow_disabled=True)
+            self.assertIn("no `enabled` flag", str(raised.exception))
+
+    def test_only_the_backup_space_read_survives_a_resting_policy(self):
+        require_enabled("backup-space", False)
+        for kind in ("hosting", "database", "mailbox", "mailbox-password-reset",
+                     "local-domain", "suspension", "backup", ""):
+            with self.assertRaises(ProvisioningError) as raised:
+                require_enabled(kind, False)
+            self.assertEqual(str(raised.exception), DISABLED_MESSAGE, kind)
+
+    def test_an_enabled_policy_authorises_every_kind(self):
+        for kind in ("hosting", "backup-space", "suspension"):
+            require_enabled(kind, True)
+
+
+class RestingPolicyProvisionerTests(BackupSpaceCase):
+    """Bout en bout : le descripteur répond, les écritures sont refusées."""
+
+    def resting(self) -> LocalTenantProvisioner:
+        config = ProvisionConfig(
+            web_root=self.config.web_root, apache_sites=self.config.apache_sites,
+            local_zone=self.config.local_zone, zone_file=self.config.zone_file,
+            server_ip=self.config.server_ip, secret_root=self.config.secret_root,
+            backup_root=self.config.backup_root, enabled=False,
+        )
+        return LocalTenantProvisioner(config, dry_run=True)
+
+    def test_the_description_still_answers(self):
+        self.space.mkdir(parents=True)
+        self.snapshot("2026-12-26", {"index.html": 8223})
+        with patch.object(LocalTenantProvisioner, "_require_root", lambda self: None):
+            described = self.resting().provision(request())
+        self.assertTrue(described["present"])
+        self.assertEqual(described["latest"], "2026-12-26")
+
+    def test_a_write_is_refused_before_any_system_probe(self):
+        for kind in ("hosting", "mailbox", "database", "suspension"):
+            payload = {"version": 1, "kind": kind, "client_id": 7, "service_id": 9}
+            if kind == "hosting":
+                payload["local_name"] = "c7-s9.dataminer.sae.fr"
+            if kind == "suspension":
+                payload["state"] = "suspendu"
+            with patch.object(LocalTenantProvisioner, "_require_root", lambda self: None):
+                with patch.object(LocalTenantProvisioner, "_require_commands",
+                                  side_effect=AssertionError("aucune sonde ne doit partir")):
+                    with self.assertRaises(ProvisioningError) as raised:
+                        self.resting().provision(ProvisionRequest.from_payload(payload))
+            self.assertEqual(str(raised.exception), DISABLED_MESSAGE, kind)
 
 
 if __name__ == "__main__":

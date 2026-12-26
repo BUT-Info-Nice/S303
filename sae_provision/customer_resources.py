@@ -149,6 +149,37 @@ def backup_account(account: str) -> str:
     return f"{account}b"
 
 
+DISABLED_MESSAGE = "System provisioning is disabled in the root-owned config."
+
+
+def enabled_from_policy(data: object, *, allow_disabled: bool = False) -> bool:
+    """Vrai si la politique autorise le provisioning ; lève si elle est au repos.
+
+    `allow_disabled` n'existe que pour la lecture de l'espace de sauvegarde : le
+    helper doit pouvoir *décrire* une sauvegarde quand la politique est au repos —
+    sans quoi la page cliente ne montrerait rien dans l'état de rendu, alors que
+    les copies existent. L'autorisation d'écrire reste, elle, entièrement gouvernée
+    par `require_enabled()`.
+    """
+    if not isinstance(data, dict) or not isinstance(data.get("enabled"), bool):
+        raise ProvisioningError("Root-owned provisioning config has no `enabled` flag.")
+    if data["enabled"] is not True and not allow_disabled:
+        raise ProvisioningError(DISABLED_MESSAGE)
+    return data["enabled"] is True
+
+
+def require_enabled(kind: str, enabled: bool) -> None:
+    """Refuse toute action système quand la politique est au repos.
+
+    Une seule exception, nommée : `backup-space` ne fait que lire des agrégats
+    (dates, nombre de fichiers, octets) et ne renvoie ni secret ni chemin. Tout le
+    reste — hébergement, boîtes, base, domaine, suspension, réinitialisation de
+    mot de passe — exige une politique activée.
+    """
+    if not enabled and kind != "backup-space":
+        raise ProvisioningError(DISABLED_MESSAGE)
+
+
 def is_snapshot_name(name: str) -> bool:
     """Vrai si le nom est une **date réelle** au format AAAA-MM-JJ.
 
@@ -252,6 +283,9 @@ class ProvisionConfig:
     tls_root: Path = Path("/etc/sae/tenant-tls")
     backup_root: Path = Path("/var/backups/sae/clients")
     backup_retention_days: int = 180
+    # État de la politique au moment de la lecture ; ne gouverne pas les écritures,
+    # qui passent par `require_enabled()`.
+    enabled: bool = True
 
     def __post_init__(self) -> None:
         if type(self.test_mode) is not bool:
@@ -288,7 +322,8 @@ class ProvisionConfig:
             raise ProvisioningError("Invalid PostgreSQL administrator account.")
 
     @classmethod
-    def from_file(cls, path: Path = Path("/etc/sae/customer-provisioning.json")) -> "ProvisionConfig":
+    def from_file(cls, path: Path = Path("/etc/sae/customer-provisioning.json"), *,
+                  allow_disabled: bool = False) -> "ProvisionConfig":
         try:
             metadata = path.stat()
             if metadata.st_uid != 0 or metadata.st_mode & 0o022:
@@ -296,8 +331,7 @@ class ProvisionConfig:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             raise ProvisioningError("Root-owned provisioning config is missing or invalid.") from error
-        if not isinstance(data, dict) or data.get("enabled") is not True:
-            raise ProvisioningError("System provisioning is disabled in the root-owned config.")
+        enabled = enabled_from_policy(data, allow_disabled=allow_disabled)
         try:
             config = cls(
                 web_root=Path(policy_text(data, "web_root", "/var/www/sae/tenants")),
@@ -316,6 +350,7 @@ class ProvisionConfig:
                 tls_root=Path(policy_text(data, "tls_root", "/etc/sae/tenant-tls")),
                 backup_root=Path(policy_text(data, "backup_root", "/var/backups/sae/clients")),
                 backup_retention_days=int(policy_text(data, "backup_retention_days", "180")),
+                enabled=enabled,
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:
@@ -1350,6 +1385,9 @@ class LocalTenantProvisioner:
         # tant que simple utilisateur), puis la complétude des outils, et seulement
         # ensuite la moindre modification.
         self._require_root()
+        # Avant toute sonde du système : une politique au repos ne fait rien
+        # exécuter, sauf la lecture de l'espace de sauvegarde.
+        require_enabled(request.kind, self.config.enabled)
         self._require_commands(request.kind)
         if request.kind == "hosting":
             return self.provision_hosting(request)
@@ -1379,7 +1417,9 @@ def main() -> int:
     try:
         payload = json.load(os.sys.stdin)
         request = ProvisionRequest.from_payload(payload)
-        config = ProvisionConfig.from_file()
+        # `allow_disabled` : la lecture de l'espace de sauvegarde doit fonctionner
+        # même au repos. Les écritures sont refusées plus loin, dans `provision()`.
+        config = ProvisionConfig.from_file(allow_disabled=True)
         result = LocalTenantProvisioner(config).provision(request)
         json.dump({"ok": True, "resource": result}, os.sys.stdout)
         os.sys.stdout.write("\n")
