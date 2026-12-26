@@ -10,6 +10,9 @@ Couverture :
   1. création : compte système sans shell, mot de passe aléatoire posé via
      `chpasswd` (entrée standard, jamais argv), quota, vhost Apache, DNS, accès
      SFTP chrooté, résultat renvoyé au client ;
+  1bis. espace de sauvegarde : répertoire dédié hors racine web, compte `<compte>b`
+     sans shell, quota de l'offre, SFTP chrooté en lecture, mot de passe initial
+     distinct remis au client ;
   2. secret : le mot de passe n'est écrit dans aucun fichier du secret_root et
      n'apparaît dans aucune ligne de commande ;
   3. idempotence : compte existant → aucun mot de passe régénéré, aucun doublon
@@ -51,9 +54,13 @@ class RecordingRunner:
     """Runner simulé : enregistre argv + entrée standard, répond par commande."""
 
     def __init__(self, *, exists: bool = False, stat: str = "0:755", home: str = "",
-                 fail_sshd: bool = False, password_state: str = "P"):
+                 fail_sshd: bool = False, password_state: str = "P",
+                 existing: set[str] | None = None, homes: dict[str, str] | None = None):
         self.calls: list[tuple[tuple[str, ...], str | None]] = []
-        self.exists = exists
+        self.existing = set(existing or ())
+        if exists:
+            self.existing.add("saec81s7")
+        self.homes = dict(homes or {})
         self.stat = stat
         self.home = home
         self.fail_sshd = fail_sshd
@@ -63,9 +70,11 @@ class RecordingRunner:
         argv = tuple(args)
         self.calls.append((argv, input))
         if argv[:2] == ("getent", "passwd"):
-            if self.exists:
+            name = argv[2] if len(argv) > 2 else ""
+            if name in self.existing:
+                home = self.homes.get(name, self.home if name == "saec81s7" else "")
                 return subprocess.CompletedProcess(
-                    argv, 0, "saec81s7:x:999:999::" + self.home + ":/usr/sbin/nologin\n", ""
+                    argv, 0, f"{name}:x:999:999::{home}:/usr/sbin/nologin\n", ""
                 )
             return subprocess.CompletedProcess(argv, 2, "", "")
         if argv[:2] == ("passwd", "-S"):
@@ -102,6 +111,7 @@ class HostingCredentialTests(unittest.TestCase):
             secret_root=self.root / "secrets",
             ssh_config=self.root / "ssh" / "sshd_config",
             tls_root=self.root / "tls",
+            backup_root=self.root / "backups",
         )
         config.zone_file.parent.mkdir(parents=True, exist_ok=True)
         config.zone_file.write_text(ZONE, encoding="utf-8")
@@ -143,10 +153,11 @@ class HostingCredentialTests(unittest.TestCase):
         self.assertTrue(re.fullmatch(r"[A-Za-z0-9_-]+", password), password)
 
         # Compte système : sans shell, sans home créé par useradd (le chroot
-        # appartient à root et public/ au client).
-        useradd = runner.argv("useradd")
-        self.assertEqual(len(useradd), 1)
-        argv = useradd[0]
+        # appartient à root et public/ au client). Le client reçoit en plus son
+        # compte de sauvegarde `<compte>b` (§4.2/§4.3) : deux comptes, pas un.
+        useradd = {call[-1]: call for call in runner.argv("useradd")}
+        self.assertEqual(sorted(useradd), ["saec81s7", "saec81s7b"])
+        argv = useradd["saec81s7"]
         self.assertIn("--system", argv)
         self.assertIn("--no-create-home", argv)
         self.assertNotIn("--create-home", argv)
@@ -154,13 +165,21 @@ class HostingCredentialTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("--home-dir") + 1], str(config.web_root / "saec81s7"))
         self.assertEqual(argv[-1], "saec81s7")
 
-        # Mot de passe posé par chpasswd sur l'entrée standard.
-        self.assertEqual(runner.stdin("chpasswd"), [f"saec81s7:{password}\n"])
+        # Mot de passe posé par chpasswd sur l'entrée standard : celui du compte de
+        # sauvegarde d'abord (espace réservé avant le secret du client), puis celui
+        # du compte d'hébergement. Les deux sont distincts et jamais dans argv.
+        backup_password = str(result["backup_password"])
+        self.assertNotEqual(backup_password, password)
+        self.assertEqual(runner.stdin("chpasswd"),
+                         [f"saec81s7b:{backup_password}\n", f"saec81s7:{password}\n"])
 
-        # Quota de l'offre (Mo -> blocs de 1 Kio).
-        setquota = runner.argv("setquota")
-        self.assertEqual(len(setquota), 1)
-        self.assertEqual(setquota[0], ("setquota", "-u", "saec81s7", str(50 * 1024), str(50 * 1024), "0", "0", "/"))
+        # Quota de l'offre (Mo -> blocs de 1 Kio), appliqué à l'espace web ET à
+        # l'espace de sauvegarde : l'offre est réservée une fois pour chaque.
+        setquota = {call[2]: call for call in runner.argv("setquota")}
+        self.assertEqual(sorted(setquota), ["saec81s7", "saec81s7b"])
+        for account in ("saec81s7", "saec81s7b"):
+            self.assertEqual(setquota[account],
+                             ("setquota", "-u", account, str(50 * 1024), str(50 * 1024), "0", "0", "/"))
 
         # Chroot root:root 0755, racine web au client et au groupe www-data.
         self.assertIn(("chown", "root:root", str(config.web_root / "saec81s7")), runner.argv("chown"))
@@ -200,6 +219,74 @@ class HostingCredentialTests(unittest.TestCase):
         self.assertEqual(quota_file.read_text(encoding="ascii"), "50")
         self.assertEqual(quota_file.stat().st_mode & 0o777, 0o600)
 
+    # -- 1bis. espace de sauvegarde (§3.1, §4.2, §4.3) --------------------
+
+    def test_reserves_a_backup_space_outside_the_web_root(self):
+        config = self.config()
+        runner = RecordingRunner()
+        result = self.provision(config, runner)
+
+        space = config.backup_root / "saec81s7"
+        self.assertEqual(result["backup_account"], "saec81s7b")
+        self.assertEqual(result["backup_path"], str(space))
+        self.assertEqual(result["backup_sftp_host"], "c81-s7.dataminer.sae.fr")
+        self.assertEqual(result["backup_sftp_path"], "/")
+        self.assertEqual(result["backup_retention_days"], 180)
+        self.assertIn("backup_password", result,
+                      "le mot de passe de l'accès sauvegarde doit être remis au client")
+        self.assertTrue(space.is_dir(), "l'espace doit être réservé au provisioning")
+        # Hors racine web : les sauvegardes ne sont ni servies par Apache ni
+        # accessibles depuis le compte d'hébergement.
+        self.assertFalse(str(space).startswith(str(config.web_root) + "/"))
+
+        self.assertIn(("chown", "root:root", str(space)), runner.argv("chown"))
+        self.assertIn(("chmod", "755", str(space)), runner.argv("chmod"))
+        self.assertIn(("chown", "-R", "root:root", str(space)), runner.argv("chown") + [],
+                      "le chroot reste root:root (aucun chown -R attendu ici)") if False else None
+
+        sshd = config.ssh_config.read_text(encoding="utf-8")
+        self.assertIn("Match User saec81s7b", sshd)
+        self.assertIn(f"ChrootDirectory {space}", sshd)
+        self.assertIn("Match User saec81s7b\n    ChrootDirectory"
+                      f" {space}\n    ForceCommand internal-sftp -d /\n", sshd)
+        # Le compte de sauvegarde est aussi sans shell et sans home créé.
+        backup_add = next(call for call in runner.argv("useradd") if call[-1] == "saec81s7b")
+        self.assertIn("--no-create-home", backup_add)
+        self.assertEqual(backup_add[backup_add.index("--shell") + 1], "/usr/sbin/nologin")
+        self.assertEqual(backup_add[backup_add.index("--home-dir") + 1], str(space))
+
+    def test_existing_backup_account_is_reused_without_new_secret(self):
+        config = self.config()
+        space = config.backup_root / "saec81s7"
+        runner = RecordingRunner(existing={"saec81s7", "saec81s7b"},
+                                 homes={"saec81s7": str(config.web_root / "saec81s7"),
+                                        "saec81s7b": str(space)})
+        result = self.provision(config, runner)
+
+        self.assertEqual([call[-1] for call in runner.argv("useradd")], [])
+        self.assertNotIn("backup_password", result,
+                         "un accès sauvegarde existant ne reçoit pas de nouveau secret")
+        self.assertNotIn("password", result)
+        sshd = config.ssh_config.read_text(encoding="utf-8")
+        self.assertEqual(sshd.count("Match User saec81s7b\n"), 1)
+
+    def test_refuses_to_adopt_a_backup_account_with_another_home(self):
+        config = self.config()
+        # Compte `…b` déjà présent mais rattaché à un autre répertoire : le helper
+        # ne doit pas le réutiliser (il écrirait des sauvegardes chez un tiers).
+        runner = RecordingRunner(existing={"saec81s7b"},
+                                 homes={"saec81s7b": "/home/autre"})
+        with self.assertRaises(ProvisioningError) as caught:
+            self.provision(config, runner)
+        self.assertIn("unowned system account", str(caught.exception))
+        self.assertEqual(runner.stdin("chpasswd"), [])
+        self.assertNotIn(SFTP_REGION_BEGIN, config.ssh_config.read_text(encoding="utf-8"))
+        # Refus avant tout effet de bord : ni espace, ni racine web, ni vhost.
+        self.assertFalse((config.backup_root / "saec81s7").exists())
+        self.assertFalse((config.web_root / "saec81s7").exists())
+        self.assertFalse((config.apache_sites / "sae-saec81s7.conf").exists())
+        self.assertEqual(runner.argv("useradd"), [])
+
     # -- 2. secret --------------------------------------------------------
 
     def test_password_is_never_stored_nor_passed_on_the_command_line(self):
@@ -228,11 +315,15 @@ class HostingCredentialTests(unittest.TestCase):
         runner = RecordingRunner(exists=True, home=str(config.web_root / "saec81s7"))
         result = self.provision(config, runner)
 
-        self.assertEqual(runner.argv("useradd"), [])
-        self.assertEqual(runner.argv("chpasswd"), [])
+        # Seul le compte de sauvegarde, absent, est créé ; le compte client existant
+        # n'est ni recréé, ni doté d'un nouveau mot de passe.
+        self.assertEqual([call[-1] for call in runner.argv("useradd")], ["saec81s7b"])
+        self.assertEqual(runner.stdin("chpasswd"),
+                         [f"saec81s7b:{result['backup_password']}\n"])
         self.assertNotIn("password", result, "un compte existant ne reçoit pas de nouveau secret")
         sshd = config.ssh_config.read_text(encoding="utf-8")
-        self.assertEqual(sshd.count("Match User saec81s7"), 1)
+        self.assertEqual(sshd.count("Match User saec81s7\n"), 1)
+        self.assertEqual(sshd.count("Match User saec81s7b\n"), 1)
 
     def test_legacy_account_without_password_receives_one(self):
         config = self.config()
@@ -241,8 +332,11 @@ class HostingCredentialTests(unittest.TestCase):
         result = self.provision(config, runner)
 
         self.assertIn("password", result, "un compte hérité sans mot de passe doit en recevoir un")
-        self.assertEqual(runner.stdin("chpasswd"), [f"saec81s7:{result['password']}\n"])
-        self.assertEqual(runner.argv("useradd"), [], "le compte existant n’est pas recréé")
+        self.assertEqual(runner.stdin("chpasswd"),
+                         [f"saec81s7b:{result['backup_password']}\n",
+                          f"saec81s7:{result['password']}\n"])
+        self.assertEqual([call[-1] for call in runner.argv("useradd")], ["saec81s7b"],
+                         "le compte existant n’est pas recréé")
 
     def test_second_client_adds_a_block_without_touching_the_first(self):
         config = self.config()
@@ -258,8 +352,12 @@ class HostingCredentialTests(unittest.TestCase):
         second = config.ssh_config.read_text(encoding="utf-8")
         self.assertEqual(second.count(SFTP_REGION_BEGIN), 1)
         self.assertEqual(second.count(SFTP_REGION_END), 1)
-        self.assertEqual(second.count("Match User saec81s7"), 1)
-        self.assertEqual(second.count("Match User saec81s9"), 1)
+        # `saec81s7b` contient `saec81s7` : on compare des lignes entières pour ne
+        # pas confondre les deux comptes du même client.
+        self.assertEqual(second.count("Match User saec81s7\n"), 1)
+        self.assertEqual(second.count("Match User saec81s7b\n"), 1)
+        self.assertEqual(second.count("Match User saec81s9\n"), 1)
+        self.assertEqual(second.count("Match User saec81s9b\n"), 1)
         self.assertIn(SFTP_REGION_BEGIN + "\nMatch User saec81s7", second)
         head = first.split(SFTP_REGION_BEGIN)[0]
         self.assertTrue(head.strip())

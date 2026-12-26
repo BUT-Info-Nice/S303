@@ -4,8 +4,8 @@
 # Le canari réel ne nettoie rien par conception (supprimer après un échec
 # partiel pourrait toucher des données voisines). Ce script rend le nettoyage
 # explicite, ciblé et vérifiable : il n'agit que sur le compte nommé, son
-# chroot, son vhost, son bloc SFTP, ses secrets, et sur les enregistrements DNS
-# du label donné.
+# chroot, son vhost, ses blocs SFTP (hébergement et sauvegardes), son espace de
+# sauvegarde, ses secrets, et sur les enregistrements DNS du label donné.
 #
 # Usage :
 #   sudo bash projet/tests-manuels/nettoyer-canari.sh saec9082s7008            # liste
@@ -46,6 +46,9 @@ fi
 
 CHROOT=$WEB_ROOT/$ACCOUNT
 TLS_ROOT=/etc/sae/tenant-tls
+# Espace de sauvegarde du client (CDC §3.1/§4.2) : un répertoire par compte, hors
+# racine web, et son compte système propriétaire <compte>b.
+BACKUP_ROOT=/var/backups/sae/clients
 VHOST=$APACHE_SITES/sae-$ACCOUNT.conf
 VHOST_NAME=sae-$ACCOUNT
 
@@ -173,6 +176,38 @@ else
     printf 'ABSENT  certificat du site %s\n' "$TLS_ROOT/$BASE"
 fi
 
+# 1e. Espace de sauvegarde du client et son compte d'accès en lecture
+# Le compte n'existe que pour le compte d'hébergement parent (pas pour une boîte
+# mail). Comme pour le chroot web, le home doit désigner exactement l'espace de
+# sauvegarde, sinon on refuse de supprimer quoi que ce soit.
+BACKUP_ACCOUNT=$BASE'b'
+BACKUP_SPACE=$BACKUP_ROOT/$BASE
+if getent passwd "$BACKUP_ACCOUNT" >/dev/null; then
+    backup_home=$(getent passwd "$BACKUP_ACCOUNT" | cut -d: -f6)
+    [[ $backup_home == "$BACKUP_SPACE" ]] \
+        || die "le home de $BACKUP_ACCOUNT ($backup_home) n'est pas $BACKUP_SPACE : arrêt par prudence"
+    backup_uid=$(getent passwd "$BACKUP_ACCOUNT" | cut -d: -f3)
+    act "compte de sauvegarde $BACKUP_ACCOUNT"
+    if [[ $APPLY == 1 ]]; then
+        userdel "$BACKUP_ACCOUNT"
+        # L'enregistrement de quota est indexé par uid : sans purge, un futur compte
+        # héritant du même uid naîtrait avec un quota déjà consommé ou dépassé.
+        setquota -u "$backup_uid" 0 0 0 0 / 2>/dev/null \
+            && printf 'SUPPRIME quota uid %s (ex-%s)\n' "$backup_uid" "$BACKUP_ACCOUNT"
+    fi
+else
+    printf 'ABSENT  compte de sauvegarde %s\n' "$BACKUP_ACCOUNT"
+fi
+if [[ -d $BACKUP_SPACE ]]; then
+    # Les instantanés sont en lecture seule : root les retire quand même, mais on
+    # le dit pour que la trace montre bien ce qui a été supprimé.
+    act "espace de sauvegarde $BACKUP_SPACE ($(find "$BACKUP_SPACE" -mindepth 1 -maxdepth 1 \
+        ! -name latest | wc -l) instantané(s))"
+    [[ $APPLY == 1 ]] && rm -rf -- "$BACKUP_SPACE"
+else
+    printf 'ABSENT  espace de sauvegarde %s\n' "$BACKUP_SPACE"
+fi
+
 # 2. Vhost Apache
 if [[ -f $VHOST ]]; then
     act "vhost $VHOST (+ lien sites-enabled)"
@@ -186,10 +221,16 @@ else
 fi
 
 # 3. Bloc SFTP managé (la région marquée est réécrite sans ce compte)
+# Deux blocs peuvent appartenir au canari : celui du compte d'hébergement
+# (`ChrootDirectory` web) et celui de l'accès aux sauvegardes (`…b`).
+SFTP_EXTRA=""
+[[ $ACCOUNT == "$BASE" ]] && SFTP_EXTRA="Match User ${BASE}b"
 if grep -qxF "$SFTP_BEGIN" "$SSH_CONFIG"; then
-    if awk -v begin="$SFTP_BEGIN" -v end="$SFTP_END" -v user="Match User $ACCOUNT" '
+    if awk -v begin="$SFTP_BEGIN" -v end="$SFTP_END" -v user="Match User $ACCOUNT" \
+        -v extra="$SFTP_EXTRA" '
         $0 == begin {in_region=1}
         in_region && $0 == end {in_region=0; print; next}
+        in_region && (extra != "" && $0 == extra) {drop=1; next}
         in_region && $0 == user {drop=1; next}
         in_region && drop && /^[^[:space:]]/ {drop=0}
         drop {next}
@@ -199,7 +240,7 @@ if grep -qxF "$SFTP_BEGIN" "$SSH_CONFIG"; then
             printf 'ABSENT  bloc SFTP de %s\n' "$ACCOUNT"
             rm -f -- "$SSH_CONFIG.nettoyage"
         else
-            act "bloc « Match User $ACCOUNT » de $SSH_CONFIG"
+            act "bloc(s) « Match User $ACCOUNT » de $SSH_CONFIG"
             if [[ $APPLY == 1 ]]; then
                 if sshd -t -f "$SSH_CONFIG.nettoyage"; then
                     install -m 0644 -o root -g root "$SSH_CONFIG.nettoyage" "$SSH_CONFIG"

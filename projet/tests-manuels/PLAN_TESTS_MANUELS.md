@@ -786,6 +786,7 @@ La suite démarre automatiquement un serveur PHP de test, crée ses données, ex
 | Catalogue et tarifs HT — CDC 4.1 | CAT-01 à CAT-12 |
 | Bases de données vendues par service souscrit, deux déclinaisons MySQL/PostgreSQL — CDC 2/3.1/4.1/4.3/5 | SGBD-01 à SGBD-05 (complété par ORD-07 et la suite `tests/provisioning`) |
 | Compte et espace d'hébergement avec login / mot de passe fourni au client, accès SFTP — CDC 3.1/3.3/4.3 | HOST-01 (complété par `tests.provisioning.test_hosting_credentials` et `HostingCredentialsTest`) |
+| Espace de sauvegarde par client (réservation au provisioning, accès en lecture, `rsync` quotidien, rétention 6 mois) — CDC 3.1/4.2/4.3/4.7 | HOST-01 (canari étendu) complété par `tests.provisioning.test_hosting_credentials`, `tests.provisioning.test_client_backups` et `HostingCredentialsTest` |
 | Panier et inscription — CDC 4.2 | AUTH-19, CART-01 à CART-14 |
 | Devis et commande — CDC 4.2 | ORD-01 à ORD-26 |
 | Première commande : un mois d’hébergement et de boîtes mail + réservation annuelle du/des domaines — CDC 4.2 | ORD-26 (complété par ORD-03, ORD-05, ORD-08 et ORD-22) |

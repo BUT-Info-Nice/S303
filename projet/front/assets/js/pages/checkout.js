@@ -140,6 +140,25 @@
           }
           appendLine(confirmationDetails, 'Mot de passe initial (à conserver)', credential.password);
         }
+        if (credential.backup_account && credential.backup_password) {
+          // Cahier des charges §3.1/§4.2 : l'espace de sauvegarde du client est
+          // réservé au provisioning et livré avec son propre accès en lecture.
+          appendLine(confirmationDetails, 'Sauvegardes — compte (lecture seule)',
+            credential.backup_account);
+          if (credential.backup_sftp_host) {
+            appendLine(confirmationDetails, 'Accès SFTP aux sauvegardes',
+              'sftp://' + credential.backup_account + '@' + credential.backup_sftp_host
+              + (credential.backup_sftp_path || '/'));
+          }
+          if (credential.backup_path) {
+            appendLine(confirmationDetails, 'Espace de sauvegarde', credential.backup_path);
+          }
+          if (credential.backup_retention_days) {
+            appendLine(confirmationDetails, 'Conservation', credential.backup_retention_days + ' jours');
+          }
+          appendLine(confirmationDetails, 'Mot de passe des sauvegardes (à conserver)',
+            credential.backup_password);
+        }
       });
     });
     if (payload.provisioning_pending) {
@@ -148,7 +167,8 @@
       appendLine(confirmationDetails, 'Provisionnement', 'Mode simulation : aucune boîte réelle n’a été créée sur le serveur.');
     } else if ((payload.services || []).some(function (service) {
       return (service.provisioning_credentials || []).some(function (credential) {
-        return Boolean((credential.address || credential.account) && credential.password);
+        return Boolean((credential.address || credential.account) && credential.password)
+          || Boolean(credential.backup_account && credential.backup_password);
       });
     })) {
       appendLine(confirmationDetails, 'Sécurité', 'Ces mots de passe initiaux ne seront affichés qu’à cette confirmation. Copiez-les dans un gestionnaire de mots de passe.');

@@ -63,6 +63,7 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             secret_root=root / "secrets",
             ssh_config=root / "sshd_config",
             tls_root=root / "tls",
+            backup_root=root / "backups",
         )
 
     def test_rejects_unknown_resource_and_malformed_ids(self):

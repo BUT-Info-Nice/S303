@@ -46,10 +46,11 @@ The live suite is not executed by the development tests.
 
 Using the chosen `SAE_LIVE_CLIENT_ID`, `SAE_LIVE_SERVICE_ID`, and label, the
 suite creates one local DNS record, one hosting account/vhost with a 50 MiB
-filesystem quota and temporary HTTP marker, one MariaDB login scoped to
-`sae_prov_test`, and one mailbox account/Maildir with a 50 MiB filesystem
-quota. These are real resources; the script refuses to overwrite matching
-accounts, names, paths, or saved secrets.
+filesystem quota and temporary HTTP marker, that hosting account's **backup
+space** and its read-only `<account>b` access, one dated `rsync` snapshot inside
+that space, one MariaDB login scoped to `sae_prov_test`, and one mailbox
+account/Maildir with a 50 MiB filesystem quota. These are real resources; the
+script refuses to overwrite matching accounts, names, paths, or saved secrets.
 
 ## Lab profiles: `disposable` (default) or `shared`
 
@@ -130,6 +131,42 @@ so a wrong or missing SAN fails — and the served page carries the canary marke
 No HSTS header is sent: with a self-signed certificate it would lock a client's
 browser out of the site.
 
+## Client backup space
+
+The CDC asks for a reserved backup space per client, updated daily and kept six
+months (§3.1), reachable by the client (§4.2) and reserved at provisioning time
+(§4.3). A hosting request therefore also reserves:
+
+- `<backup_root>/<account>` (`/var/backups/sae/clients/<account>`), `root:root
+  0755`, **outside the web root**: Apache never serves it and the hosting
+  account cannot reach it;
+- a dedicated `<account>b` system account (no shell, home = that space), owner of
+  the copies (so the offer quota really applies) with its own SFTP chroot
+  (`ForceCommand internal-sftp -d /`) and its **own** initial password, distinct
+  from the hosting one;
+- `backup_account`, `backup_path`, `backup_sftp_host`, `backup_sftp_path`,
+  `backup_retention_days` (180) and, on creation, `backup_password` in the
+  helper result; the application shows them once with the other credentials and
+  strips every `*password*` key before persisting.
+
+The reservation happens **before** the site is created: an existing `…b` account
+that does not own that exact space aborts the request (`Refusing to adopt an
+existing, unowned system account`) with no vhost, account or secret left behind.
+
+The daily job (`python3 -m sae_provision.setup_server.client_backups`, cron
+`03:30`, after the global `03:00` backup) runs `rsync -a --delete
+--chown=<account>b /var/www/sae/tenants/<account>/ <space>/<YYYY-MM-DD>/`, then
+locks the snapshot down (directories `0555`, files `0440`) and repoints
+`<space>/latest`. Retention only prunes that client's snapshots older than
+`backup_retention_days`; a client with no reserved space is skipped, never given
+one implicitly.
+
+The canary proves the whole chain: the space exists with the right ownership
+outside the web root, the `…b` account has its own password and quota, `sshd`
+carries its dedicated `Match User …b` block, a real `rsync` snapshot exists with
+`index.html` in `0555`/`0440`, and an SFTP login **as `…b`** lists today's
+snapshot and the published file inside it.
+
 ## Why the SFTP check lists `/public/` explicitly
 
 `ForceCommand internal-sftp -d /public` sets the session's default directory. An
@@ -193,9 +230,16 @@ tree and its legacy `<account>.mail.json` secret. Passing a mailbox account
 (`…m1`) cleans that account and falls back to its hosting parent for the quota
 secret and the vhost.
 
+Backup resources are covered too: the `<account>b` account (refused if its home
+is not exactly `<backup_root>/<account>`), the `<backup_root>/<account>` space
+with its dated snapshots and its `latest` link, both managed SFTP blocks
+(hosting and backup), and the quota record of the removed backup uid so a future
+account inheriting that uid does not start with a used or exceeded quota.
+
 It refuses any account outside `saec<client>s<service>[m<index>]`, any home not
-under the tenant root, and restores `sshd_config` or the zone file if the
-reduced version fails `sshd -t` / `named-checkzone`.
+under the tenant root (or not the exact backup space), and restores
+`sshd_config` or the zone file if the reduced version fails `sshd -t` /
+`named-checkzone`.
 
 ## Host prerequisites the helper checks first
 

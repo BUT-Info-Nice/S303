@@ -84,10 +84,15 @@ class Provisionner
     }
 
     /**
-     * Identifiants initiaux destinés au client (CDC §4.3) : boîtes mail
-     * (`address`/`username`) et compte d'hébergement (`account`/`sftp_host`).
+     * Identifiants initiaux destinés au client (CDC §4.2, §4.3) : boîtes mail
+     * (`address`/`username`), compte d'hébergement (`account`/`sftp_host`) et
+     * accès à l'espace de sauvegarde (`backup_account`/`backup_sftp_path`).
      * Le helper est seul à générer les mots de passe ; cette projection ne fait
      * que les extraire pour la réponse immédiate à la commande.
+     *
+     * Un résultat est retenu dès qu'il porte un secret neuf, même s'il ne s'agit
+     * que du mot de passe de l'espace de sauvegarde : un client existant dont
+     * l'espace vient d'être créé doit aussi recevoir cet accès.
      *
      * @param array<int, array<string, mixed>> $results
      * @return array<int, array<string, mixed>>
@@ -96,7 +101,12 @@ class Provisionner
     {
         $credentials = [];
         foreach ($results as $result) {
-            if (!is_array($result) || !isset($result['password']) || $result['password'] === '') {
+            if (!is_array($result)) {
+                continue;
+            }
+            $password = isset($result['password']) ? (string) $result['password'] : '';
+            $backup = isset($result['backup_password']) ? (string) $result['backup_password'] : '';
+            if ($password === '' && $backup === '') {
                 continue;
             }
             $credentials[] = $result;
@@ -107,7 +117,9 @@ class Provisionner
     /**
      * Résultats persistés dans `services.ressource` : tout secret est retiré,
      * y compris dans des sous-tableaux, pour qu'aucun mot de passe ne soit
-     * stocké en base ni journalisé.
+     * stocké en base ni journalisé. Toute clé contenant `password` est retirée
+     * (`password`, `backup_password`, …) : un nouveau secret ajouté au helper ne
+     * doit pas se retrouver en base par oubli.
      *
      * @param array<int, array<string, mixed>> $results
      * @return array<int, array<string, mixed>>
@@ -120,7 +132,7 @@ class Provisionner
             }
             $copy = [];
             foreach ($value as $key => $item) {
-                if (is_string($key) && strtolower($key) === 'password') {
+                if (is_string($key) && strpos(strtolower($key), 'password') !== false) {
                     continue;
                 }
                 $copy[$key] = $clean($item);

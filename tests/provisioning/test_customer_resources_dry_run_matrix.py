@@ -44,6 +44,7 @@ class CustomerResourceDryRunMatrixTests(unittest.TestCase):
                     server_ip="192.168.56.50",
                     secret_root=root / "secrets",
                     tls_root=root / "tls",
+                    backup_root=root / "backups",
                 )
                 payload = {
                     "version": 1,

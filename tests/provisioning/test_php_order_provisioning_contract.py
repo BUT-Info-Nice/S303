@@ -76,12 +76,30 @@ class PhpOrderProvisioningContract(unittest.TestCase):
         self.assertIn("secrets.token_urlsafe(32)", self.helper)
         self.assertIn('self._run("chpasswd", input_text=f"{user}:{password}\\n")', self.helper)
         self.assertIn('"--shell", "/usr/sbin/nologin"', self.helper)
-        self.assertIn("ForceCommand internal-sftp -d /public", self.helper)
+        self.assertIn('ForceCommand internal-sftp -d {start}', self.helper)
+        self.assertIn('start: str = "/public"', self.helper)
         self.assertIn("ChrootDirectory", self.helper)
         self.assertIn('"sftp_host": fqdn', self.helper)
         self.assertIn('self._run("sshd", "-t")', self.helper)
         self.assertIn('self._run("systemctl", "reload", "ssh")', self.helper)
         self.assertIn("SFTP chroot directory must be root-owned", self.helper)
+
+    def test_backup_space_reaches_the_client_and_its_password_is_never_stored(self):
+        # CDC §3.1/§4.2/§4.3 : l'espace de sauvegarde du client est réservé au
+        # provisioning et livré avec son propre accès ; son mot de passe suit le
+        # même chemin que celui de l'hébergement (affiché une fois, jamais stocké).
+        for needle in ("_reserve_backup_space", "backup_root", "backup_retention_days",
+                       '"backup_account"', '"backup_sftp_path"', '"backup_password"'):
+            self.assertIn(needle, self.helper)
+        checkout = (ROOT / "projet/front/assets/js/pages/checkout.js").read_text()
+        for needle in ("credential.backup_account", "credential.backup_password",
+                       "credential.backup_sftp_path", "Sauvegardes — compte (lecture seule)",
+                       "Mot de passe des sauvegardes (à conserver)"):
+            self.assertIn(needle, checkout)
+        # La persistance retire TOUTE clé contenant `password`, pas seulement
+        # `password` : sinon `backup_password` finirait en base.
+        self.assertIn("strpos(strtolower($key), 'password') !== false", self.service)
+        self.assertIn("$result['backup_password']", self.service)
 
     def test_helper_has_only_local_resource_kinds(self):
         for kind in ("hosting", "database", "mailbox", "mailbox-password-reset", "local-domain"):

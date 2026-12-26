@@ -12,6 +12,7 @@ from pathlib import Path
 from .apache import configure_apache
 from .backups import configure_backups
 from .bind import configure_bind
+from .client_backups import configure_client_backups
 from .common import SetupState, log, restart_if_active, run, write_file
 from .database import configure_database
 from .mail import configure_dovecot, configure_postfix
@@ -82,6 +83,11 @@ def install_customer_provisioner(root: Path = Path("/")) -> None:
             "ssh_config": "/etc/ssh/sshd_config",
             "database_cli": "mariadb",
             "pgsql_cli": "psql",
+            "tls_root": "/etc/sae/tenant-tls",
+            # Espace de sauvegarde par client (CDC §3.1/§4.2/§4.3) et rétention de
+            # six mois, partagée avec la sauvegarde quotidienne.
+            "backup_root": "/var/backups/sae/clients",
+            "backup_retention_days": 180,
         }
         write_file(config, json.dumps(defaults, indent=2) + "\n", 0o600)
 
@@ -132,6 +138,9 @@ def execute(force: bool) -> None:
     configure_dovecot(state)
     configure_quotas(state)
     configure_backups(state)
+    # CDC §3.1/§4.7 : la sauvegarde globale protège la machine ; celle-ci
+    # alimente l'espace de sauvegarde de chaque client.
+    configure_client_backups(state)
     configure_firewall(state)
     configure_security(state)
 
@@ -140,7 +149,7 @@ def execute(force: bool) -> None:
 
     state.force = False
     sections = ("network", "ssh", "apache", "mariadb", "bind", "postfix", "dovecot",
-                "quotas", "backups", "ufw", "security")
+                "quotas", "backups", "client-backups", "ufw", "security")
     invalid = [section for section in sections if not state.done(section)]
     if invalid:
         raise RuntimeError("Sections non validées : " + ", ".join(invalid))

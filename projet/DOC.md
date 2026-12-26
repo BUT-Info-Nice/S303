@@ -776,6 +776,34 @@ nécessitent une base accessible avec le moteur choisi.
     projet/tests-manuels/test-provisioning-live.py` vérifie le mot de passe
     (`passwd -S` → `P`), l'absence de shell, le bloc `sshd`, la racine `root:root 0755`,
     le vhost HTTP par `curl`, puis une connexion SFTP réelle (listing de `/public`).
+- **Espace de sauvegarde par client (cahier des charges §3.1, §4.2, §4.3, §4.7).**
+  La même requête `hosting` réserve, **avant** toute création de site,
+  `<backup_root>/<compte>` (`/var/backups/sae/clients/<compte>` par défaut, clé
+  `backup_root`), en `root:root 0755` et **hors racine web** — Apache ne le sert pas et
+  le compte d'hébergement ne peut pas l'atteindre.
+  - Un compte système `<compte>b` (`saec<client>s<service>b`), sans shell, dont le home
+    est cet espace, en est propriétaire : le quota de l'offre (`setquota`, mêmes blocs que
+    le compte d'hébergement) s'applique donc réellement aux copies. Son accès SFTP est un
+    chroot dédié (`ForceCommand internal-sftp -d /`) avec un **mot de passe initial
+    distinct** (`backup_password`).
+  - La réponse de commande porte, en plus des identifiants d'hébergement,
+    `backup_account`, `backup_path`, `backup_sftp_host`, `backup_sftp_path` (`/`),
+    `backup_retention_days` (`180`, clé `backup_retention_days`) et `backup_password`
+    à la création. `Provisionner::ressourcesSansSecrets` retire **toute** clé contenant
+    `password` avant persistance ; un client existant dont seul l'espace de sauvegarde est
+    neuf reçoit quand même ses identifiants (`credentialsInitiales`).
+  - Sauvegarde quotidienne : `python3 -m sae_provision.setup_server.client_backups`
+    (cron `03:30`, shim `/usr/local/sbin/sae-client-backup.sh`, journal
+    `/var/log/sae-client-backup.log`) copie
+    `/var/www/sae/tenants/<compte>/` par `rsync -a --delete --chown=<compte>b` dans
+    `<backup_root>/<compte>/<AAAA-MM-JJ>/`, verrouille l'instantané en lecture seule
+    (répertoires `0555`, fichiers `0440`) et met à jour le lien `latest`. La rétention ne
+    purge que les instantanés du client concerné, et aucun espace n'est créé implicitement
+    pour un compte qui n'en a pas reçu au provisioning.
+  - Preuve hors hôte : `python3 -m unittest tests.provisioning.test_hosting_credentials
+    tests.provisioning.test_client_backups` ; preuve réelle : le canari
+    `test-provisioning-live.py` exécute un `rsync` réel, vérifie `0555/0440`, puis se
+    connecte en SFTP **avec le compte `…b`** pour lister l'instantané du jour.
 - Configuration du helper (`/etc/sae/customer-provisioning.json`, root, 0600) : `ssh_config`
   (chemin du `sshd_config`, facultatif),
   `database_cli` (`mariadb` ou `mysql`), `pgsql_cli` (`psql`), `pgsql_runas`

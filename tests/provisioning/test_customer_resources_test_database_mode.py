@@ -35,6 +35,7 @@ class TestDatabaseModeTests(unittest.TestCase):
                 server_ip="192.168.56.50",
                 secret_root=root / "secrets",
                 tls_root=root / "tls",
+                backup_root=root / "backups",
                 test_mode=True,
             )
             with self.assertRaisesRegex(ProvisioningError, "exactly sae_prov_test"):

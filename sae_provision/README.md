@@ -70,7 +70,36 @@ Apache, l'enregistrement DNS local et un accès SFTP confiné :
   groupe ou le monde, sinon le provisioning refuse (`SFTP chroot directory must be
   root-owned and not group/world writable`).
 
+## Espace de sauvegarde par client (CDC §3.1, §4.2, §4.3, §4.7)
+
+Chaque commande d'hébergement réserve aussi l'espace de sauvegarde du client, **avant**
+toute création côté site : un compte `…b` usurpé fait échouer la commande sans laisser
+de vhost ni de secret à moitié provisionné.
+
+- racine `backup_root` (`/var/backups/sae/clients`), un répertoire par compte,
+  `root:root 0755`, **hors racine web** : ni servi par Apache, ni atteignable depuis le
+  compte d'hébergement ;
+- compte système `<compte>b` (`saec<client>s<service>b`), sans shell, dont le home est
+  cet espace, propriétaire des copies (le quota de l'offre s'y applique réellement) et
+  chroot SFTP dédié (`ForceCommand internal-sftp -d /`) protégé par son **propre mot de
+  passe initial** (`backup_password`), distinct de celui de l'hébergement ;
+- résultat du helper : `backup_account`, `backup_path`, `backup_sftp_host`,
+  `backup_sftp_path` (`/`), `backup_retention_days` (180) et, à la création,
+  `backup_password` ; `Provisionner::credentialsInitiales` les transmet au client et
+  `ressourcesSansSecrets` retire **toute** clé contenant `password` avant persistance ;
+- sauvegarde quotidienne : `python3 -m sae_provision.setup_server.client_backups`
+  (cron `03:30`, après la sauvegarde globale de `03:00`) copie
+  `/var/www/sae/tenants/<compte>` par `rsync -a --delete --chown=<compte>b` dans
+  `<backup_root>/<compte>/<AAAA-MM-JJ>/`, puis pose l'instantané en lecture seule
+  (répertoires `0555`, fichiers `0440`) et un lien `latest` ; la rétention
+  (`backup_retention_days`, 180 jours) ne purge que les instantanés du client concerné ;
+- aucun espace n'est créé implicitement par la sauvegarde : sans réservation au
+  provisioning, le compte est ignoré avec un message.
+
 Tests : `python3 -m unittest tests.provisioning.test_hosting_credentials` (création,
-secret, idempotence, coexistence de deux clients, dry-run, refus fail-closed).
-Canari réel sur machine jetable : `projet/tests-manuels/test-provisioning-live.py`.
+secret, idempotence, coexistence de deux clients, espace de sauvegarde, dry-run, refus
+fail-closed) et `tests.provisioning.test_client_backups` (copie par client, lecture
+seule, `latest`, rétention, aucune création implicite, cron/shim).
+Canari réel sur machine jetable : `projet/tests-manuels/test-provisioning-live.py`
+(espace réservé, quota du compte `…b`, `rsync` réel, relecture SFTP de l'instantané).
 

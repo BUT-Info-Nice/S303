@@ -32,6 +32,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 
 HELPER = "/usr/local/sbin/sae-provision-customer"
@@ -156,6 +157,26 @@ def assert_dns(fqdn: str) -> None:
     answer = require_command_ok(["dig", "+short", f"@{LAB_IP}", fqdn, "A"],
                                 f"DNS lookup failed for {fqdn}")
     require(answer.splitlines() == [LAB_IP], f"DNS answer for {fqdn} was not exactly {LAB_IP}")
+
+
+def managed_sftp_block(text: str, user: str) -> str:
+    """Corps du bloc `Match User <user>` de la région managée (vide si absent).
+
+    La comparaison porte sur la ligne entière : `saec81s7b` ne doit pas être
+    confondu avec `saec81s7` quand on vérifie les deux accès du même client.
+    """
+    marker = f"Match User {user}"
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() != marker:
+            continue
+        body: list[str] = []
+        for following in lines[index + 1:]:
+            if following.startswith("Match User ") or following.startswith("#"):
+                break
+            body.append(following)
+        return "\n".join(body)
+    return ""
 
 
 def require_root_path(path: Path, flag: str, message: str) -> None:
@@ -501,8 +522,11 @@ def run_live_suite() -> None:
     secret_root = policy_path(config, "secret_root", "/etc/sae/tenant-secrets")
     mail_root = policy_path(config, "mail_root", "/var/mail/sae")
     tls_root = policy_path(config, "tls_root", "/etc/sae/tenant-tls")
+    backup_root = policy_path(config, "backup_root", "/var/backups/sae/clients")
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
+    backup_account = f"{account}b"
+    backup_space = backup_root / account
 
     # Le label ne vit que dans le vhost et les enregistrements DNS. Une fois le vhost
     # supprimé, `nettoyer-canari.sh` ne peut plus le déduire : le canari le dépose
@@ -650,12 +674,15 @@ def run_live_suite() -> None:
 
     # Preuve SFTP réelle : mot de passe transmis via l'entrée standard de curl
     # (jamais en argument), listing chrooté sur /public.
-    def sftp_listing(path: str) -> subprocess.CompletedProcess[str]:
+    def sftp_listing(path: str, *, user: str | None = None,
+                     secret: str | None = None) -> subprocess.CompletedProcess[str]:
         # `insecure` : le canari se connecte depuis la VM vers elle-même, root n'a
         # pas de known_hosts ; la preuve porte sur le mot de passe, le chroot et le
         # contenu listé. `--resolve` fixe la correspondance nom → adresse de labo :
         # le résolveur système de la VM n'est pas BIND et ignore la zone du labo.
-        config = (f'user = "{account}:{password}"\nlist-only\ninsecure\n'
+        login = user if user is not None else account
+        shown = secret if secret is not None else password
+        config = (f'user = "{login}:{shown}"\nlist-only\ninsecure\n'
                   f'url = "sftp://{host_fqdn}/{path}"\n')
         return command(["curl", "--fail", "--silent", "--show-error",
                         "--resolve", f"{host_fqdn}:22:{LAB_IP}", "--config", "-"],
@@ -687,6 +714,97 @@ def run_live_suite() -> None:
         root_entries = parse_listing(root_listing.stdout)
         require(root_entries == {"public"},
                 f"SFTP chroot root must only expose the published directory, got {root_entries}")
+
+    # CDC §3.1, §4.2, §4.3 : l'espace de sauvegarde du client est réservé au
+    # provisioning — hors racine web — et lu par un compte dédié, sans shell, dont
+    # le quota est celui de l'offre ; la rétention est de six mois.
+    backup_secret = str(hosting.get("backup_password") or "")
+    require(len(backup_secret) >= 32, "hosting canary returned no backup password")
+    require(backup_secret != password,
+            "the backup access must not reuse the hosting password")
+    require(hosting.get("backup_account") == backup_account,
+            f"hosting result does not expose the backup account ({backup_account})")
+    require(hosting.get("backup_path") == str(backup_space),
+            "hosting result does not expose the reserved backup space")
+    require(hosting.get("backup_sftp_path") == "/", "the backup SFTP root must be /")
+    require(hosting.get("backup_retention_days") == 180,
+            "the backup retention must be 180 days (six months, CDC §3.1)")
+    require(not str(backup_space).startswith(str(web_root) + "/"),
+            "the backup space must live outside the web root")
+    space_owner = require_command_ok(["sudo", "stat", "-c", "%U:%G:%a", str(backup_space)],
+                                     "cannot inspect the backup space ownership")
+    require(space_owner == "root:root:755",
+            f"backup space must be root:root 0755, got {space_owner}")
+    backup_entry = require_command_ok(["getent", "passwd", backup_account],
+                                      "the backup account was not created")
+    backup_fields = backup_entry.split(":")
+    require(backup_fields[5] == str(backup_space),
+            f"the backup account home is {backup_fields[5]}, not {backup_space}")
+    require(backup_fields[6] == "/usr/sbin/nologin",
+            "the backup account must not have an interactive shell")
+    backup_state = require_command_ok(["sudo", "passwd", "-S", backup_account],
+                                      "cannot read the backup account password state")
+    require(backup_state.split()[1] == "P", "the backup account has no usable password")
+    backup_block = managed_sftp_block(sshd_text, backup_account)
+    require(f"ChrootDirectory {backup_space}" in backup_block,
+            "the backup SFTP chroot is not pinned to the client backup space")
+    require("ForceCommand internal-sftp -d /" in backup_block,
+            "the backup access must open the root of the backup space")
+    backup_limits = quota_limits(hosting_table, backup_account)
+    require(backup_limits == [hosting_blocks, hosting_blocks],
+            f"backup quota soft/hard is {backup_limits} KiB instead of {hosting_blocks} KiB")
+    print("PASS: live client backup space (reserved outside the web root, dedicated "
+          "read-only account, quota applied, six-month retention)")
+
+    # Sauvegarde réelle : le script quotidien est exécuté pour ce seul client, puis
+    # l'instantané est vérifié sur disque et relu par le compte de sauvegarde.
+    backup_runner = (
+        "from sae_provision.setup_server.client_backups import run_client_backup\n"
+        f"saved = run_client_backup(accounts=['{account}'])\n"
+        f"assert saved == ['{account}'], saved\n"
+    )
+    require_command_ok(["sudo", "env", "PYTHONPATH=/usr/local/lib/sae-python",
+                        "python3", "-c", backup_runner],
+                       "the daily per-client backup did not run")
+    backup_day = date.today().isoformat()
+    snapshot = backup_space / backup_day
+    require_root_path(snapshot, "-d", "no dated snapshot was created in the backup space")
+    copied = snapshot / "public" / "index.html"
+    require_root_path(copied, "-f", "the snapshot does not contain the published file")
+    snapshot_mode = require_command_ok(["sudo", "stat", "-c", "%U:%G:%a", str(snapshot)],
+                                       "cannot inspect the snapshot ownership")
+    require(snapshot_mode == f"{backup_account}:{backup_account}:555",
+            f"the dated snapshot must be {backup_account} 0555 (read-only), got {snapshot_mode}")
+    copied_mode = require_command_ok(["sudo", "stat", "-c", "%U:%G:%a", str(copied)],
+                                     "cannot inspect the snapshot file ownership")
+    require(copied_mode == f"{backup_account}:{backup_account}:440",
+            f"the snapshot file must be {backup_account} 0440 (read-only), got {copied_mode}")
+    snapshot_text = require_command_ok(["sudo", "cat", str(copied)],
+                                       "cannot read the snapshot content")
+    require(snapshot_text.strip() == marker,
+            "the snapshot does not hold the content published by the client")
+    print(f"PASS: live per-client backup (rsync {account} → {snapshot}, read-only 0555/0440)")
+
+    backup_listing = sftp_listing("", user=backup_account, secret=backup_secret)
+    if backup_listing.returncode == 0:
+        backup_entries = parse_listing(backup_listing.stdout)
+        require(backup_day in backup_entries,
+                f"the backup SFTP root does not list today's snapshot: {backup_entries}")
+        inside = sftp_listing(f"{backup_day}/public/", user=backup_account,
+                              secret=backup_secret)
+        require(inside.returncode == 0,
+                f"the client cannot read its snapshot over SFTP (curl exit {inside.returncode})")
+        require("index.html" in parse_listing(inside.stdout),
+                "the client cannot see the backed-up files inside its snapshot")
+        print("PASS: live client backup read (SFTP as the backup account lists the dated snapshot)")
+    elif ("Unsupported protocol" in (backup_listing.stderr or "")
+          or "not built-in" in (backup_listing.stderr or "")):
+        print("SKIP: this curl has no SFTP support; backup access not exercised")
+    else:
+        detail = " ".join((backup_listing.stderr or "").split()).replace(backup_secret, "***")[:300]
+        raise LiveTestError(
+            f"backup SFTP login failed (curl exit {backup_listing.returncode}): "
+            f"{detail or '(stderr vide)'}")
 
     database = call_helper({
         "version": 1, "kind": "database", "client_id": client_id,

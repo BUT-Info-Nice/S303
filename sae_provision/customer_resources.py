@@ -98,6 +98,8 @@ class ProvisionConfig:
     test_database_name: str | None = None
     mail_root: Path = Path("/var/mail/sae")
     tls_root: Path = Path("/etc/sae/tenant-tls")
+    backup_root: Path = Path("/var/backups/sae/clients")
+    backup_retention_days: int = 180
 
     def __post_init__(self) -> None:
         if type(self.test_mode) is not bool:
@@ -124,7 +126,7 @@ class ProvisionConfig:
         if any(not path.is_absolute() for path in (self.web_root, self.apache_sites,
                                                     self.zone_file, self.secret_root,
                                                     self.ssh_config, self.mail_root,
-                                                    self.tls_root)):
+                                                    self.tls_root, self.backup_root)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if self.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
@@ -160,6 +162,8 @@ class ProvisionConfig:
                 test_database_name=data.get("test_database_name"),
                 mail_root=Path(policy_text(data, "mail_root", "/var/mail/sae")),
                 tls_root=Path(policy_text(data, "tls_root", "/etc/sae/tenant-tls")),
+                backup_root=Path(policy_text(data, "backup_root", "/var/backups/sae/clients")),
+                backup_retention_days=int(policy_text(data, "backup_retention_days", "180")),
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:
@@ -273,16 +277,29 @@ class LocalTenantProvisioner:
             raise ProvisioningError("Only names inside the configured local DNS zone are supported.")
         return name
 
-    def _ensure_account(self, request: ProvisionRequest, home: Path, *, create_home: bool = True) -> str:
-        user = self.username(request)
-        if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", user):
+    def _ensure_account(self, request: ProvisionRequest, home: Path, *,
+                        create_home: bool = True) -> str:
+        return self._ensure_named_account(self.username(request), home, create_home=create_home)
+
+    def _adoptable_account(self, user: str, home: Path) -> bool:
+        """Compte généré : absent (False) ou bien celui attendu (True), sinon refus.
+
+        La garde est séparée de la création pour être appelée AVANT tout effet de
+        bord (répertoire, quota, chroot) : un homonyme appartenant à quelqu'un
+        d'autre doit faire échouer la commande sans rien laisser à moitié créé.
+        """
+        if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*|b)?", user):
             raise ProvisioningError("Invalid generated system account name.")
         lookup = self._run("getent", "passwd", user, check=False)
-        if lookup:
-            fields = lookup.split(":")
-            if len(fields) < 6 or fields[0] != user or fields[5] != str(home):
-                raise ProvisioningError("Refusing to adopt an existing, unowned system account.")
-        else:
+        if not lookup:
+            return False
+        fields = lookup.split(":")
+        if len(fields) < 6 or fields[0] != user or fields[5] != str(home):
+            raise ProvisioningError("Refusing to adopt an existing, unowned system account.")
+        return True
+
+    def _ensure_named_account(self, user: str, home: Path, *, create_home: bool = True) -> str:
+        if not self._adoptable_account(user, home):
             create = ("--create-home",) if create_home else ("--no-create-home",)
             self._run("useradd", "--system", "--user-group", "--home-dir", str(home),
                       *create, "--shell", "/usr/sbin/nologin", user)
@@ -296,6 +313,42 @@ class LocalTenantProvisioner:
         temporary.write_text(content, encoding="utf-8")
         temporary.chmod(mode)
         temporary.replace(path)
+
+    def _reserve_backup_space(self, account: str, quota_mb: int) -> tuple[str, Path, str]:
+        """Réserve l'espace de sauvegarde du client et son accès en lecture.
+
+        Cahier des charges §3.1 (« espace réservé, mise à jour quotidienne,
+        rétention 6 mois »), §4.2 (« accès à l'espace de sauvegarde ») et §4.3
+        (« réservation de l'espace de sauvegarde »). L'espace est un répertoire par
+        client, hors de la racine web — donc ni servi par Apache ni mélangé aux
+        fichiers publiés — et il est monté en chroot d'un compte système dédié
+        `<compte>b`, sans shell, à qui l'on donne un mot de passe initial.
+
+        Les instantanés quotidiens appartiennent à ce compte et sont posés en
+        lecture seule (`0555` pour les répertoires de date, `0440` pour les
+        fichiers) : le quota de l'offre s'applique donc réellement à l'espace
+        réservé, et le client ne peut pas altérer ses sauvegardes depuis son accès
+        SFTP, seulement les lire pour restaurer.
+        """
+        backup_user = f"{account}b"
+        space = self.config.backup_root / account
+        existing = self._adoptable_account(backup_user, space)
+        if not self.dry_run:
+            space.mkdir(mode=0o755, parents=True, exist_ok=True)
+        # Le chroot doit rester root:root et non inscriptible par le groupe/le monde,
+        # sinon sshd refuse la connexion.
+        self._run("chown", "root:root", str(space))
+        self._run("chmod", "755", str(space))
+        self._ensure_named_account(backup_user, space, create_home=False)
+        if quota_mb:
+            blocks = str(quota_mb * 1024)
+            self._run("setquota", "-u", backup_user, blocks, blocks, "0", "0", "/")
+        self._configure_sftp_access(backup_user, space, start="/")
+        password = ""
+        if not existing and not self.dry_run:
+            password = secrets.token_urlsafe(32)
+            self._run("chpasswd", input_text=f"{backup_user}:{password}\n")
+        return backup_user, space, password
 
     def _issue_tenant_certificate(self, fqdn: str, account: str) -> tuple[Path, Path]:
         """Certificat auto-signé propre au site hébergé (clé root 0600).
@@ -348,6 +401,11 @@ class LocalTenantProvisioner:
         document_root = root / "public"
         vhost_name = f"sae-{user}"
         vhost = self.config.apache_sites / f"{vhost_name}.conf"
+        # CDC §3.1/§4.2/§4.3 : l'espace de sauvegarde du client est réservé ici, avant
+        # toute création côté hébergement. Un compte `…b` usurpé fait donc échouer la
+        # commande sans laisser de site, de vhost ni de secret à moitié provisionné.
+        backup_user, backup_space, backup_password = self._reserve_backup_space(
+            user, request.quota_mb)
         existing = bool(self._run("getent", "passwd", user, check=False))
         if not self.dry_run:
             # Créés par le helper (root) : le chroot reste root:root 0755, la racine
@@ -426,13 +484,20 @@ class LocalTenantProvisioner:
             "sftp_path": "/public",
             "https_url": f"https://{fqdn}/",
             "certificate": str(certificate),
+            "backup_account": backup_user,
+            "backup_path": str(backup_space),
+            "backup_sftp_host": fqdn,
+            "backup_sftp_path": "/",
+            "backup_retention_days": self.config.backup_retention_days,
             "quota_mb": request.quota_mb,
         }
         if password:
             result["password"] = password
+        if backup_password:
+            result["backup_password"] = backup_password
         return result
 
-    def _configure_sftp_access(self, user: str, chroot: Path) -> None:
+    def _configure_sftp_access(self, user: str, chroot: Path, *, start: str = "/public") -> None:
         """Ouvre un accès SFTP confiné au répertoire de chroot du client."""
         path = self.config.ssh_config
         if not self.dry_run and not path.is_file():
@@ -458,7 +523,7 @@ class LocalTenantProvisioner:
         blocks[user] = (
             f"Match User {user}\n"
             f"    ChrootDirectory {chroot}\n"
-            "    ForceCommand internal-sftp -d /public\n"
+            f"    ForceCommand internal-sftp -d {start}\n"
             "    PasswordAuthentication yes\n"
             "    AllowTcpForwarding no\n"
             "    AllowAgentForwarding no\n"
@@ -508,7 +573,10 @@ class LocalTenantProvisioner:
                 if current is not None:
                     blocks[current] = "\n".join(buffer) + "\n"
                 current = line[len("Match User "):].strip()
-                if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*)?", current):
+                # Le suffixe `b` désigne le compte de sauvegarde du client : il vit
+                # dans la même région managée, donc il doit être reconnu ici, sinon
+                # un second client (ou une reprise) échouerait sur son propre bloc.
+                if not re.fullmatch(r"saec[0-9]+s[0-9]+(?:m[1-9][0-9]*|b)?", current):
                     raise ProvisioningError("Unexpected account in the managed SFTP region.")
                 buffer = [line]
                 continue

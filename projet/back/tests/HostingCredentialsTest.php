@@ -19,6 +19,7 @@ final class HostingCredentialsTest extends TestCase
         $this->testCompteHebergementFourniAvecMotDePasse();
         $this->testSecretsRetiresDesRessourcesPersistees();
         $this->testSecretsImbriquesEtOrdreConserves();
+        $this->testEspaceDeSauvegardeFourniAvecSonAcces();
         $this->testResultatsSansMotDePasseIgnores();
         $this->tearDown();
     }
@@ -33,6 +34,18 @@ final class HostingCredentialsTest extends TestCase
             'sftp_path' => '/public',
             'quota_mb' => 50,
             'password' => 'mot-de-passe-initial-aleatoire',
+        ];
+    }
+
+    private function resultatHebergementAvecSauvegarde(): array
+    {
+        return $this->resultatHebergement() + [
+            'backup_account' => 'saec81s7b',
+            'backup_path' => '/var/backups/sae/clients/saec81s7',
+            'backup_sftp_host' => 'c81-s7.dataminer.sae.fr',
+            'backup_sftp_path' => '/',
+            'backup_retention_days' => 180,
+            'backup_password' => 'secret-sauvegarde-initial',
         ];
     }
 
@@ -129,8 +142,53 @@ final class HostingCredentialsTest extends TestCase
         $this->assertNotContains('secret-3', (string) $encodé, 'aucun secret imbriqué dans le JSON persisté');
     }
 
+    /**
+     * CDC §3.1/§4.2 : l'espace de sauvegarde est livré avec son compte, son
+     * chemin, sa rétention et son mot de passe — jamais persisté.
+     */
+    private function testEspaceDeSauvegardeFourniAvecSonAcces(): void
+    {
+        $resultat = $this->resultatHebergementAvecSauvegarde();
+        $credentials = Provisionner::credentialsInitiales([$resultat]);
+        $this->assertCount(1, $credentials, 'l’espace de sauvegarde accompagne les identifiants');
+        $this->assertSame('saec81s7b', $credentials[0]['backup_account'], 'compte de sauvegarde');
+        $this->assertSame('/', $credentials[0]['backup_sftp_path'], 'racine SFTP des sauvegardes');
+        $this->assertSame(180, $credentials[0]['backup_retention_days'], 'six mois de rétention');
+        $this->assertSame(
+            'secret-sauvegarde-initial',
+            $credentials[0]['backup_password'],
+            'mot de passe de l’accès sauvegarde transmis une seule fois'
+        );
+
+        $persistes = Provisionner::ressourcesSansSecrets([$resultat]);
+        $this->assertFalse(
+            array_key_exists('backup_password', $persistes[0]),
+            'le mot de passe des sauvegardes ne doit jamais être persisté'
+        );
+        $this->assertFalse(
+            array_key_exists('password', $persistes[0]),
+            'le mot de passe d’hébergement ne doit jamais être persisté'
+        );
+        $this->assertSame('saec81s7b', $persistes[0]['backup_account'], 'le compte reste consultable');
+        $this->assertSame(
+            '/var/backups/sae/clients/saec81s7',
+            $persistes[0]['backup_path'],
+            'l’espace réservé reste consultable'
+        );
+        $encodé = (string) json_encode($persistes, JSON_UNESCAPED_UNICODE);
+        $this->assertNotContains('secret-sauvegarde-initial', $encodé, 'aucun secret de sauvegarde persisté');
+    }
+
     private function testResultatsSansMotDePasseIgnores(): void
     {
+        $nouveauSauvegardeSeule = ['account' => 'saec81s7',
+                                   'backup_account' => 'saec81s7b',
+                                   'backup_password' => 'secret-sauvegarde'];
+        $this->assertCount(
+            1,
+            Provisionner::credentialsInitiales([$nouveauSauvegardeSeule]),
+            'un compte existant dont l’espace de sauvegarde vient d’être créé reçoit cet accès'
+        );
         $sansSecret = ['account' => 'saec81s7', 'quota_mb' => 50];
         $vide = ['account' => 'saec81s7', 'password' => ''];
         $this->assertCount(
