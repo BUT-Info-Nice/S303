@@ -57,3 +57,12 @@ a été rejoué sur `sae-server` : « Réussis : SGBD-01, SGBD-02, SGBD-03, SGBD
 (`dm_sgbd_test_<hash>` / `dm_sgbd_<hash>`) supprimé en fin de cas, « base et compte SQL
 temporaires supprimés ; base partagée intacte ». Ces cas sont headless par conception :
 aucune vidéo n'est produite et le dossier reste sans nouveau `.webm`.
+
+### Suite complète du 26/12/2026 — après `--migrate` (sans vidéo)
+
+`./test_all.sh` sur `sae-server` : 64 fichiers PHP vérifiés, suite PHP **345/345**
+(IntegrationTest 35/35, les trois échecs « catalogue en base » ont disparu), suite API
+**128/128**, pages statiques admin à jour — « étapes exécutées : 5, étapes en échec : 0 ».
+Le `--migrate` préalable a appliqué 4 migrations sur la base existante et affiché
+`[OK] 4 migration(s) appliquée(s) sur datamining.` Aucun parcours navigateur, donc
+aucune vidéo : les `.webm` du dossier restent ceux du run ORD-26 avec `--video`.

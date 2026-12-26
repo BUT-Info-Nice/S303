@@ -725,7 +725,7 @@ seul côté fait échouer la suite.
 php back/tests/run.php   # SecurityTest, ProvisioningGatewayTest, QueryBuilderTest, SchemaParityTest
 ```
 
-`QueryBuilderTest` (52 assertions) et `SchemaParityTest` (26 assertions) ne se
+`QueryBuilderTest` (58 assertions) et `SchemaParityTest` (26 assertions) ne se
 connectent à aucune base : ils valident le SQL produit pour les deux moteurs et
 la cohérence des schémas. Les tests marqués « avec base » (`IntegrationTest`)
 nécessitent une base accessible avec le moteur choisi.
