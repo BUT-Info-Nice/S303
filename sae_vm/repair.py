@@ -89,6 +89,41 @@ def release_kvm(runner: Callable[..., object] = run,
     return ["modules kvm déchargés (VT-x rendu à VirtualBox)"]
 
 
+def cycle_kvm(runner: Callable[..., object] = run,
+              reader: Callable[[], set[str]] | None = None) -> list[str]:
+    """Charger puis décharger kvm force `VMXON` puis `VMXOFF` sur chaque cœur.
+
+    C'est le geste qui a débloqué l'hôte le 26/12/2026 : recharger `vboxdrv` ne
+    fait pas de `VMXOFF` s'il croit ne pas être en mode racine, alors que le cycle
+    kvm, lui, passe par les deux instructions sur chaque processeur.
+
+    Si le `VMXON` est refusé alors qu'aucun module n'est chargé, la sonde échoue
+    et le dit : le mode racine est tenu en dessous, seul un redémarrage le rend.
+    """
+    read = loaded_modules_reader(reader)
+    entered = False
+    for module in ("kvm_intel", "kvm_amd"):
+        result = runner(["modprobe", module], check=False, capture=True)
+        if getattr(result, "returncode", 1) == 0:
+            entered = True
+            break
+    for module in KVM_MODULES:
+        runner(["modprobe", "-r", module], check=False, capture=True)
+    if not entered:
+        raise VMCommandError(
+            "VT-x refuse un VMXON alors qu'aucun module n'est chargé : le mode racine "
+            "est tenu en dessous de Linux. Redémarrer la machine ; si le refus revient "
+            "après un démarrage propre, c'est le firmware ou l'hyperviseur du dessus."
+        )
+    still = sorted(read() & set(KVM_MODULES))
+    if still:
+        raise VMCommandError(
+            "kvm est resté chargé après le cycle (" + ", ".join(still) + ") : "
+            "voir « sudo fuser -v /dev/kvm » et masquer libvirtd."
+        )
+    return ["cycle kvm (VMXON puis VMXOFF sur chaque cœur) : VT-x libéré"]
+
+
 def blacklist_kvm(runner: Callable[..., object] = run,
                   path: Path | None = None) -> list[str]:
     """Écrit la liste noire et reconstruit l'initramfs ; effet au redémarrage."""
@@ -103,7 +138,7 @@ def blacklist_kvm(runner: Callable[..., object] = run,
 
 def repair(settings: VMSettings, *, runner: Callable[..., object] = run,
            reader: Callable[[], set[str]] | None = None, require_root: bool = True,
-           unload_kvm: bool = False, blacklist: bool = False,
+           unload_kvm: bool = False, cycle: bool = False, blacklist: bool = False,
            blacklist_path: Path | None = None) -> list[str]:
     """Recharge les modules VirtualBox et recrée le réseau host-only.
 
@@ -128,6 +163,8 @@ def repair(settings: VMSettings, *, runner: Callable[..., object] = run,
     steps: list[str] = []
     if unload_kvm:
         steps.extend(release_kvm(runner, read))
+    if cycle:
+        steps.extend(cycle_kvm(runner, read))
     if blacklist:
         steps.extend(blacklist_kvm(runner, blacklist_path))
 

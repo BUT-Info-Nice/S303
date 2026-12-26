@@ -20,6 +20,7 @@ from sae_vm.repair import (
     KVM_MODULES,
     MODULES,
     blacklist_kvm,
+    cycle_kvm,
     load_command,
     loaded_modules,
     release_kvm,
@@ -101,6 +102,24 @@ class KvmTests(unittest.TestCase):
             Path(handle.name).unlink(missing_ok=True)
         self.assertIn("kvm_intel", str(raised.exception))
         self.assertIn("/dev/kvm", str(raised.exception))
+
+    def test_the_cycle_loads_then_unloads_so_vmxoff_runs_on_every_cpu(self):
+        calls = []
+        def runner(args, **k):
+            calls.append(list(args))
+            return SimpleNamespace(returncode=0)
+        steps = cycle_kvm(runner, sequence(set()))
+        self.assertEqual(calls[0], ["modprobe", "kvm_intel"])
+        self.assertEqual([call[-1] for call in calls[1:]], list(KVM_MODULES))
+        self.assertIn("VMXOFF", steps[0])
+
+    def test_a_refused_vmxon_names_the_only_way_out(self):
+        # Aucun module chargé et VMXON refusé : le mode racine est tenu en dessous.
+        runner = lambda args, **k: SimpleNamespace(returncode=1, stdout="", stderr="")
+        with self.assertRaises(VMCommandError) as raised:
+            cycle_kvm(runner, sequence(set()))
+        self.assertIn("Redémarrer", str(raised.exception))
+        self.assertIn("firmware", str(raised.exception))
 
     def test_the_blacklist_file_names_the_three_modules(self):
         calls = []

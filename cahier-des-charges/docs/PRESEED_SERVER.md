@@ -731,6 +731,16 @@ sudo python3 -m sae_vm repair --blacklist-kvm   # écrit la liste noire (au red�
 `--unload-kvm` échoue en nommant `kvm` s'il reste utilisé : la sortie indique alors
 `fuser -v /dev/kvm` et le masquage de `libvirtd`, qui le recharge à chaque démarrage.
 
+Une troisième voie a débloqué cet hôte : charger puis décharger `kvm`, ce qui
+exécute `VMXON` puis `VMXOFF` sur **chaque cœur**. Recharger `vboxdrv` ne fait pas
+de `VMXOFF` s'il croit ne pas être en mode racine ; le cycle kvm, lui, passe par
+les deux instructions. Si le `VMXON` est refusé alors qu'aucun module n'est
+chargé, le mode racine est tenu en dessous de Linux et seul un redémarrage le rend.
+
+```bash
+sudo python3 -m sae_vm repair --cycle-kvm
+```
+
 La commande refuse de s'exécuter si une VM tourne (le déchargement l'arrêterait),
 arrête `VBoxSVC` et `VBoxHeadless` qui gardent `/dev/vboxdrv`, **vérifie que les
 modules sont réellement partis** avant de les recharger, contrôle qu'ils sont
