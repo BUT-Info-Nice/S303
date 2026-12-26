@@ -603,6 +603,10 @@ python tests/browser/run_cart_suite.py --admin-via-sudo --from CART-11
 # Scénarios de commande isolés
 python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
 
+# Un cas ORD isolé (ORD-01 à ORD-25) : chaque cas a son lanceur de premier niveau,
+# options --admin/--admin-via-sudo transmises au harnais partagé
+python tests/browser/test_ord07.py --admin-via-sudo      # provisionnement base + contrôles SQL
+
 # ORD-26 : première commande (un mois d'hébergement + boîtes mail + domaine annuel)
 # parcours Playwright complet sur base jetable; --self-check ne demande ni PHP ni MySQL
 python tests/browser/test_first_order_billing.py --admin-via-sudo
