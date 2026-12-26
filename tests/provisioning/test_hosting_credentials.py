@@ -55,7 +55,13 @@ class RecordingRunner:
 
     def __init__(self, *, exists: bool = False, stat: str = "0:755", home: str = "",
                  fail_sshd: bool = False, password_state: str = "P",
-                 existing: set[str] | None = None, homes: dict[str, str] | None = None):
+                 existing: set[str] | None = None, homes: dict[str, str] | None = None,
+                 drop_quota_for: str | None = None):
+        # `drop_quota_for` simule un `setquota` qui rend 0 sans effet (observé sur
+        # sae-server le 26/12/2026 pour le compte de sauvegarde) : le helper doit
+        # alors relire le quota et refuser.
+        self.drop_quota_for = drop_quota_for
+        self.quotas: dict[str, tuple[str, str]] = {}
         self.calls: list[tuple[tuple[str, ...], str | None]] = []
         self.existing = set(existing or ())
         if exists:
@@ -77,6 +83,22 @@ class RecordingRunner:
                     argv, 0, f"{name}:x:999:999::{home}:/usr/sbin/nologin\n", ""
                 )
             return subprocess.CompletedProcess(argv, 2, "", "")
+        if argv[0] == "setquota" and len(argv) > 4:
+            if argv[2] != self.drop_quota_for:
+                self.quotas[argv[2]] = (argv[3], argv[4])
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[:2] == ("quota", "-u") and len(argv) > 2:
+            limits = self.quotas.get(argv[2])
+            if limits:
+                return subprocess.CompletedProcess(
+                    argv, 0,
+                    f"Disk quotas for user {argv[2]} (uid 999):\n"
+                    "     Filesystem  blocks   quota   limit   grace   files   quota   limit   grace\n"
+                    f"     /dev/sda1       0   {limits[0]}   {limits[1]}"
+                    "              0       0       0\n", "")
+            return subprocess.CompletedProcess(
+                argv, 0,
+                f"Disk quotas for user {argv[2]} (uid 999): no limited resources used\n", "")
         if argv[:2] == ("passwd", "-S"):
             return subprocess.CompletedProcess(argv, 0, f"saec81s7 {self.password_state} 12/26/2026 0 99999 7 -1\n", "")
         if argv[0] == "stat":
@@ -269,6 +291,31 @@ class HostingCredentialTests(unittest.TestCase):
         self.assertNotIn("password", result)
         sshd = config.ssh_config.read_text(encoding="utf-8")
         self.assertEqual(sshd.count("Match User saec81s7b\n"), 1)
+
+    def test_refuses_when_the_backup_quota_is_not_applied(self):
+        # Régression du 26/12/2026 : `setquota` rendait 0 sans effet pour le compte
+        # de sauvegarde, et l'espace était livré sans limite. Le helper relit le
+        # quota et refuse au lieu de l'annoncer comme appliqué.
+        config = self.config()
+        runner = RecordingRunner(drop_quota_for="saec81s7b")
+        with self.assertRaises(ProvisioningError) as caught:
+            self.provision(config, runner)
+        message = str(caught.exception)
+        self.assertIn("was not applied", message)
+        self.assertIn("saec81s7b", message)
+        self.assertIn("no limited resources used", message)
+        # Refus avant le site : ni vhost, ni secret d'hébergement.
+        self.assertFalse((config.apache_sites / "sae-saec81s7.conf").exists())
+        self.assertFalse((config.web_root / "saec81s7").exists())
+        self.assertNotIn(SFTP_REGION_BEGIN, config.ssh_config.read_text(encoding="utf-8"))
+
+    def test_refuses_when_the_hosting_quota_is_not_applied(self):
+        config = self.config()
+        runner = RecordingRunner(drop_quota_for="saec81s7")
+        with self.assertRaises(ProvisioningError) as caught:
+            self.provision(config, runner)
+        self.assertIn("saec81s7", str(caught.exception))
+        self.assertIn("was not applied", str(caught.exception))
 
     def test_refuses_to_adopt_a_backup_account_with_another_home(self):
         config = self.config()

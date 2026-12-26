@@ -229,7 +229,7 @@ class LocalTenantProvisioner:
     # manquant, par exemple) doit être refusé AVANT la moindre création, sinon le
     # compte ou le chroot restent à moitié provisionnés.
     REQUIRED_COMMANDS = {
-        "hosting": ("useradd", "chpasswd", "passwd", "setfacl", "setquota",
+        "hosting": ("useradd", "chpasswd", "passwd", "setfacl", "setquota", "quota",
                     "apache2ctl", "a2enmod", "a2ensite", "openssl", "sshd", "systemctl"),
         "local-domain": ("named-checkzone", "rndc"),
         "mailbox": ("useradd", "chpasswd", "setquota", "systemctl"),
@@ -305,6 +305,45 @@ class LocalTenantProvisioner:
                       *create, "--shell", "/usr/sbin/nologin", user)
         return user
 
+    @staticmethod
+    def _quota_limits(output: str) -> list[str] | None:
+        """Limites souple/stricte lues dans `quota -u` (une ligne par système)."""
+        for line in output.splitlines():
+            fields = line.split()
+            if fields and fields[0].startswith("/"):
+                # `<système> <blocs utilisés> <souple> <stricte> …`
+                return fields[2:4]
+        return None
+
+    def _apply_quota(self, user: str, quota_mb: int) -> None:
+        """Pose le quota de l'offre puis le relit ; une absence persistante échoue.
+
+        Le 26/12/2026 sur `sae-server`, `setquota -u <compte>b …` a rendu 0 sans
+        effet : `quota -u` répondait « no limited resources used » et le compte de
+        sauvegarde était livré sans limite, alors que le compte d'hébergement, lui,
+        l'avait bien reçue. L'opération est idempotente : on la rejoue une fois
+        (une écriture de quota peut être perdue), puis on refuse — plutôt que
+        d'annoncer un quota qui n'existe pas.
+        """
+        blocks = str(quota_mb * 1024)  # blocs de 1 Kio
+        if self.dry_run:
+            # Le plan montre la pose ET sa relecture, sans rien exécuter.
+            self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+            self._run("quota", "-u", user)
+            return
+        readings: list[str] = []
+        for _attempt in ("première", "seconde"):
+            self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+            output = self._run("quota", "-u", user, check=False)
+            limits = self._quota_limits(output)
+            if limits == [blocks, blocks]:
+                return
+            readings.append(f"{limits or 'nothing'} ({' '.join(output.split())[:160] or 'aucune sortie'})")
+        raise ProvisioningError(
+            f"The {quota_mb} MiB quota of {user} was not applied after two attempts "
+            f"(expected {blocks} KiB soft/hard, read {readings[0]} then {readings[1]})."
+        )
+
     def _write(self, path: Path, content: str, mode: int = 0o640) -> None:
         if self.dry_run:
             return
@@ -344,8 +383,7 @@ class LocalTenantProvisioner:
         self._run("chmod", "755", str(space))
         self._ensure_named_account(backup_user, space, create_home=False)
         if quota_mb:
-            blocks = str(quota_mb * 1024)
-            self._run("setquota", "-u", backup_user, blocks, blocks, "0", "0", "/")
+            self._apply_quota(backup_user, quota_mb)
         self._configure_sftp_access(backup_user, space, start="/")
         password = ""
         if not existing and not self.dry_run:
@@ -422,9 +460,8 @@ class LocalTenantProvisioner:
         self._run("setfacl", "-m", f"u:www-data:rwx", str(document_root))
         self._run("setfacl", "-d", "-m", "u:www-data:rwx", str(document_root))
         if request.quota_mb:
-            # setquota uses 1 KiB blocks. A quota is never silently skipped.
-            blocks = str(request.quota_mb * 1024)
-            self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+            # Le quota de l'offre est posé puis relu : jamais annoncé sans preuve.
+            self._apply_quota(user, request.quota_mb)
         certificate, key = self._issue_tenant_certificate(fqdn, user)
         self._run("a2enmod", "ssl")
         self._write(vhost, (

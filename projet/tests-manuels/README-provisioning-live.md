@@ -167,14 +167,21 @@ carries its dedicated `Match User …b` block, a real `rsync` snapshot exists wi
 `index.html` in `0555`/`0440`, and an SFTP login **as `…b`** lists today's
 snapshot and the published file inside it.
 
-The quota is measured twice, because one measurement alone lied: `repquota -u /`
-aligns user names on a fixed column, and a name longer than that column glues the
-overflow flag to the name (`saec9094s7020b--`). The hosting account (13 characters)
-fitted and passed; the backup account (14 characters) was read as "no limit" and
-the canary refused — correctly refusing, on a quota that was actually set. The
-table parser now detaches a `+`/`-` suffix, and the check also asks
-`quota -u <account>`, which queries the same quota file per user with no column
-layout. A refusal prints both measurements as evidence.
+The quota is read twice, and the first attempt to verify it taught something: on
+26/12/2026 the canary refused with `backup quota soft/hard is None`, and
+`quota -u saec9095s7021b` answered **`no limited resources used`** — the backup
+account really had no limit, although `setquota` had returned 0. Two lessons:
+
+- `repquota -u /` aligns user names on a fixed column; a longer name glues the
+  overflow flag to it (`saec9094s7020b--`). The table parser now detaches a `+`/`-`
+  suffix, and the canary also asks `quota -u <account>`, which queries the same
+  quota file per user with no column layout. A refusal prints both measurements.
+- The helper no longer *claims* a quota it did not apply: `_apply_quota()` runs
+  `setquota`, reads it back with `quota -u`, replays it once (the operation is
+  idempotent), and only then raises `The … quota of <account> was not applied`.
+  `quota` is therefore a required hosting binary, and a provisioning that cannot
+  set the backup quota fails before creating the site, instead of delivering a
+  space with no limit.
 
 ## Why the SFTP check lists `/public/` explicitly
 
@@ -249,6 +256,16 @@ It refuses any account outside `saec<client>s<service>[m<index>]`, any home not
 under the tenant root (or not the exact backup space), and restores
 `sshd_config` or the zone file if the reduced version fails `sshd -t` /
 `named-checkzone`.
+
+A busy account never aborts the cleanup: on 26/12/2026 `userdel` failed
+(`l'utilisateur est actuellement utilisé par le processus 34751`) and, under
+`set -Eeuo pipefail`, stopped the script before the vhost, the SFTP block, the
+backup space and the DNS records were removed — with no summary. `remove_account()`
+now reports the PIDs, terminates the account's processes, retries once, and, if
+the account is still busy, records it and continues. A final summary lists what
+was **not** removed and the script exits 1, so a partial cleanup can never look
+like a complete one. Covered by `tests/lab/test_cleanup_accounts.py`, which
+replays the function with simulated commands (no account is touched).
 
 ## Host prerequisites the helper checks first
 

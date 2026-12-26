@@ -20,9 +20,20 @@ from sae_provision.customer_resources import (
 class FakeRunner:
     def __init__(self):
         self.calls: list[tuple[tuple[str, ...], str | None]] = []
+        self.quotas: dict[str, tuple[str, str]] = {}
 
     def __call__(self, args, *, input=None, text=None, capture_output=None, check=None):
         self.calls.append((tuple(args), input))
+        # Émulation minimale du sous-système de quota : ce que `setquota` pose,
+        # `quota -u` le relit (le helper vérifie désormais l'effet réel).
+        if args[0] == "setquota" and len(args) > 4:
+            self.quotas[args[2]] = (args[3], args[4])
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if args[:2] == ("quota", "-u") and len(args) > 2:
+            limits = self.quotas.get(args[2])
+            line = (f"     /dev/sda1       0   {limits[0]}   {limits[1]}   0 0 0\n"
+                    if limits else "no limited resources used\n")
+            return subprocess.CompletedProcess(args, 0, line, "")
         if args[:2] == ("getent", "passwd"):
             result = subprocess.CompletedProcess(args, 2, "", "")
         elif args[0] == "stat":

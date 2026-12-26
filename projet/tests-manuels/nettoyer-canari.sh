@@ -34,8 +34,46 @@ ZONE_FILE=/etc/bind/db.$ZONE
 SFTP_BEGIN="# BEGIN SAE managed tenant SFTP accounts"
 SFTP_END="# END SAE managed tenant SFTP accounts"
 
+REMAINING=()
 die() { printf 'REFUSÉ : %s\n' "$1" >&2; exit 1; }
 act() { printf '%s %s\n' "$([[ $APPLY == 1 ]] && echo 'SUPPRIME' || echo 'SERAIT')" "$1"; }
+remains() { REMAINING+=("$1"); }
+
+# Efface un compte système du canari. Une session ouverte (sshd enfant, session
+# SFTP du canari) fait échouer `userdel` : on ne doit ni l'ignorer, ni interrompre
+# le nettoyage des autres ressources (observé sur sae-server le 26/12/2026 :
+# `userdel` a interrompu le script au milieu, laissant vhost, SFTP et DNS).
+remove_account() {
+    local user="$1" expected_home="$2" home uid pids
+    if ! getent passwd "$user" >/dev/null; then
+        printf 'ABSENT  compte système %s\n' "$user"
+        return 0
+    fi
+    home=$(getent passwd "$user" | cut -d: -f6)
+    [[ $home == "$expected_home" ]] \
+        || die "le home de $user ($home) n'est pas $expected_home : arrêt par prudence"
+    uid=$(getent passwd "$user" | cut -d: -f3)
+    act "compte système $user"
+    [[ $APPLY == 1 ]] || return 0
+    if ! userdel "$user" 2>/dev/null; then
+        pids=$(pgrep -u "$uid" 2>/dev/null | tr '\n' ' ' || true)
+        printf 'ATTENTION compte %s encore utilisé (pid : %s) : arrêt puis nouvelle tentative\n' \
+            "$user" "${pids:-inconnus}"
+        pkill -TERM -u "$uid" 2>/dev/null || true
+        sleep 1
+        if ! userdel "$user" 2>/dev/null; then
+            printf 'ÉCHEC   compte système %s toujours utilisé : supprime-le à la main (sudo userdel -f %s)\n' \
+                "$user" "$user" >&2
+            remains "compte système $user"
+            return 1
+        fi
+    fi
+    # L'enregistrement de quota est indexé par uid : sans purge, un futur compte
+    # héritant du même uid naîtrait avec un quota déjà consommé ou dépassé.
+    setquota -u "$uid" 0 0 0 0 / 2>/dev/null \
+        && printf 'SUPPRIME quota uid %s (ex-%s)\n' "$uid" "$user"
+    return 0
+}
 
 [[ ${EUID} -eq 0 ]] || die "ce nettoyage doit tourner en root (sudo bash $0 …)"
 [[ $ACCOUNT =~ ^saec[0-9]+s[0-9]+(m[1-9][0-9]*)?$ ]] \
@@ -85,15 +123,7 @@ fi
 [[ $APPLY == 1 ]] || printf 'Mode liste (ajoute --apply pour supprimer).\n\n'
 
 # 1. Compte système et chroot
-if getent passwd "$ACCOUNT" >/dev/null; then
-    home=$(getent passwd "$ACCOUNT" | cut -d: -f6)
-    [[ $home == "$WEB_ROOT/$ACCOUNT" ]] \
-        || die "le home de $ACCOUNT ($home) n'est pas sous $WEB_ROOT : arrêt par prudence"
-    act "compte système $ACCOUNT"
-    [[ $APPLY == 1 ]] && userdel "$ACCOUNT"
-else
-    printf 'ABSENT  compte système %s\n' "$ACCOUNT"
-fi
+remove_account "$ACCOUNT" "$CHROOT" || true
 if [[ -d $CHROOT ]]; then
     act "chroot $CHROOT"
     [[ $APPLY == 1 ]] && rm -rf -- "$CHROOT"
@@ -182,22 +212,7 @@ fi
 # sauvegarde, sinon on refuse de supprimer quoi que ce soit.
 BACKUP_ACCOUNT=$BASE'b'
 BACKUP_SPACE=$BACKUP_ROOT/$BASE
-if getent passwd "$BACKUP_ACCOUNT" >/dev/null; then
-    backup_home=$(getent passwd "$BACKUP_ACCOUNT" | cut -d: -f6)
-    [[ $backup_home == "$BACKUP_SPACE" ]] \
-        || die "le home de $BACKUP_ACCOUNT ($backup_home) n'est pas $BACKUP_SPACE : arrêt par prudence"
-    backup_uid=$(getent passwd "$BACKUP_ACCOUNT" | cut -d: -f3)
-    act "compte de sauvegarde $BACKUP_ACCOUNT"
-    if [[ $APPLY == 1 ]]; then
-        userdel "$BACKUP_ACCOUNT"
-        # L'enregistrement de quota est indexé par uid : sans purge, un futur compte
-        # héritant du même uid naîtrait avec un quota déjà consommé ou dépassé.
-        setquota -u "$backup_uid" 0 0 0 0 / 2>/dev/null \
-            && printf 'SUPPRIME quota uid %s (ex-%s)\n' "$backup_uid" "$BACKUP_ACCOUNT"
-    fi
-else
-    printf 'ABSENT  compte de sauvegarde %s\n' "$BACKUP_ACCOUNT"
-fi
+remove_account "$BACKUP_ACCOUNT" "$BACKUP_SPACE" || true
 if [[ -d $BACKUP_SPACE ]]; then
     # Les instantanés sont en lecture seule : root les retire quand même, mais on
     # le dit pour que la trace montre bien ce qui a été supprimé.
@@ -309,4 +324,10 @@ if [[ -f $TEST_SECRET ]]; then
     fi
 fi
 
+if (( ${#REMAINING[@]} )); then
+    printf '\n%d élément(s) non supprimé(s) :\n' "${#REMAINING[@]}" >&2
+    printf '  - %s\n' "${REMAINING[@]}" >&2
+    printf 'Relance ce script après fermeture des sessions concernées.\n' >&2
+    exit 1
+fi
 printf '\n%s\n' "$([[ $APPLY == 1 ]] && echo 'Nettoyage terminé.' || echo 'Aucune modification effectuée (mode liste).')"
