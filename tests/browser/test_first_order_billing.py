@@ -40,6 +40,11 @@ base : `facture_lignes` doit contenir une ligne par service, avec sa `periode` e
 `duree_mois` (12 mois pour un domaine, 1 mois pour l'abonnement), et le PDF doit être
 produit à partir de ce détail.
 
+L'option historique `--strict` reste acceptée (commandes déjà enregistrées) mais n'a
+plus d'effet : les contrôles de périodicité et de facture détaillée sont bloquants.
+`--headed` exige un serveur graphique; sans `DISPLAY`, la sortie est « BLOQUÉ » (code 2),
+à préfixer par `xvfb-run -a` si besoin.
+
 Exécution (depuis la racine du dépôt, dans un environnement virtuel : Debian refuse
 les installations pip système, PEP 668) :
 
@@ -1459,6 +1464,14 @@ def main() -> int:
     parser.add_argument(
         "--keep-db", action="store_true", help="Ne pas supprimer le schéma jetable (diagnostic)."
     )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "Option historique sans effet : la périodicité par ligne et la facture détaillée "
+            "sont vérifiées sans condition (sortie 3 supprimée)."
+        ),
+    )
     args = parser.parse_args()
     if args.admin and args.admin_via_sudo:
         parser.error("--admin et --admin-via-sudo sont exclusifs")
@@ -1470,6 +1483,13 @@ def main() -> int:
     try:
         if not php or not mysql:
             raise BlockedPrerequisite("PHP CLI et client mysql requis; aucune ressource créée.")
+        if args.headed and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            raise BlockedPrerequisite(
+                "--headed sans serveur graphique (DISPLAY/WAYLAND_DISPLAY absents) : "
+                "utilisez `xvfb-run -a .venv-playwright/bin/python "
+                "tests/browser/test_first_order_billing.py --headed` ou retirez --headed "
+                "(headless par défaut); aucune ressource créée."
+            )
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as error:
@@ -1590,6 +1610,9 @@ def main() -> int:
         return 2
     except (CheckFailure, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
         print(red(f"ÉCHEC {CASE} — {error}"), file=sys.stderr)
+        return 1
+    except Exception as error:  # erreur inattendue : message lisible, pas de traceback brute
+        print(red(f"ÉCHEC {CASE} — {type(error).__name__}: {error}"), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print(
