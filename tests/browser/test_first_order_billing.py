@@ -41,12 +41,15 @@ bloquants (sortie 3 « NON LIVRÉ ») :
     ligne « Commande DM-XXXXXXXX » au total (`projet/back/app/Controllers/
     OrderController.php`, appel de `FacturePdf::generer`).
 
-Exécution (depuis la racine du dépôt) :
+Exécution (depuis la racine du dépôt, dans un environnement virtuel : Debian refuse
+les installations pip système, PEP 668) :
 
-    python -m pip install -e '.[browser-test]'
-    python -m playwright install chromium
-    python tests/browser/test_first_order_billing.py --admin-via-sudo
-    python tests/browser/test_first_order_billing.py --admin NOM --headed --slow-mo 250
+    python3 -m venv .venv-playwright
+    .venv-playwright/bin/pip install -e '.[browser-test]'
+    .venv-playwright/bin/python -m playwright install chromium
+    .venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo
+    .venv-playwright/bin/python tests/browser/test_first_order_billing.py \
+        --admin NOM --headed --slow-mo 250
 
 Contrôle statique sans PHP/MySQL/navigateur (vérifie que ce test est toujours aligné
 sur les sélecteurs, les fichiers et la documentation) :
@@ -1372,8 +1375,9 @@ def main() -> int:
             from playwright.sync_api import sync_playwright
         except ImportError as error:
             raise BlockedPrerequisite(
-                "Playwright requis : python -m pip install -e '.[browser-test]' && "
-                "python -m playwright install chromium"
+                "Playwright requis dans un venv : python3 -m venv .venv-playwright && "
+                ".venv-playwright/bin/pip install -e '.[browser-test]' && "
+                ".venv-playwright/bin/python -m playwright install chromium"
             ) from error
 
         config = read_database_config(php)

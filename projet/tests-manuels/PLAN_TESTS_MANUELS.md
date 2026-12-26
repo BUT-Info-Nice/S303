@@ -374,7 +374,7 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 | ORD-25 | P0 | Visibilité des services | Après commande, ouvrir l’espace client. | Les nouveaux services apparaissent avec le bon statut. |
 | ORD-26 | P0 | Première commande complète (interface) | Depuis `/espace-client/commande`, choisir la périodicité, ajouter au panier un espace web (selon taille), le SGBD et le/les nom(s) de domaine, demander le devis, puis commander. | La première commande facture un mois d’hébergement, un mois de boîtes mail et la réservation annuelle du/des domaines : montants HT/TVA/TTC conformes au catalogue, domaine au prix annuel non proratisé, échéances +1 mois (mensuel) et +1 an (domaine), facture payée, PDF généré et tableau de bord à jour. |
 
-**ORD-26 — parcours navigateur automatisé (base jetable).** Ce cas est joué par un vrai navigateur Chromium sur l’application PHP servie localement (front controller + assets du front), avec un schéma MySQL et un compte SQL jetables `dm_first_*` supprimés en `finally`. Il crée deux clients isolés (petite puis grande taille d’hébergement) pour prouver que le montant dépend de l’espace, du SGBD et de la taille. Prérequis : PHP CLI, client `mysql`, `python -m pip install -e '.[browser-test]'` et `python -m playwright install chromium`. Options utiles : `--headed` et `--slow-mo MS` pour une démonstration visible, `--invoice-type` pour la périodicité de facture, `--self-check` pour le contrôle statique sans PHP/MySQL/navigateur, `--strict` pour rendre bloquants les écarts connus (périodicité affichée par ligne, absence de lignes de facture détaillées) avec sortie 3 « NON LIVRÉ ». Codes de sortie : 0 succès, 1 échec, 2 prérequis bloqués, 3 fonctionnalité absente en mode `--strict`.
+**ORD-26 — parcours navigateur automatisé (base jetable).** Ce cas est joué par un vrai navigateur Chromium sur l’application PHP servie localement (front controller + assets du front), avec un schéma MySQL et un compte SQL jetables `dm_first_*` supprimés en `finally`. Il crée deux clients isolés (petite puis grande taille d’hébergement) pour prouver que le montant dépend de l’espace, du SGBD et de la taille. Prérequis : PHP CLI, client `mysql`, et un environnement virtuel Python (`python3 -m venv .venv-playwright`, puis `.venv-playwright/bin/pip install -e '.[browser-test]'` et `.venv-playwright/bin/python -m playwright install chromium`). Options utiles : `--headed` et `--slow-mo MS` pour une démonstration visible, `--invoice-type` pour la périodicité de facture, `--self-check` pour le contrôle statique sans PHP/MySQL/navigateur, `--strict` pour rendre bloquants les écarts connus (périodicité affichée par ligne, absence de lignes de facture détaillées) avec sortie 3 « NON LIVRÉ ». Codes de sortie : 0 succès, 1 échec, 2 prérequis bloqués, 3 fonctionnalité absente en mode `--strict`.
 
 ### 7.8 Espace client et tableau de bord — CLI
 
@@ -520,8 +520,13 @@ Cette sous-suite impose une recette **page par page**, en complément des tests 
 Commande principale, depuis la racine du dépôt; elle lance la vérification automatique de traçabilité, les scénarios UI checkout avec API fixture, les suites AUTH/CART/ORD/FACT et les contrats API, puis les parcours REG-01/17/18 et ORD-26 en base jetable. Les vérifications de déploiement réel ne sont pas automatisées par cette commande :
 
 ```bash
-python -m pip install -e '.[browser-test]'  # une fois par environnement
-python tests/browser/run_reg_suite.py --admin-via-sudo
+# Environnement Python isolé (Debian refuse pip hors venv, PEP 668) — une fois
+python3 -m venv .venv-playwright
+.venv-playwright/bin/pip install -e '.[browser-test]'
+.venv-playwright/bin/python -m playwright install chromium
+
+# Campagne automatisée (adapter --admin NOM si sudo mysql n'est pas disponible)
+.venv-playwright/bin/python tests/browser/run_reg_suite.py --admin-via-sudo
 ```
 
 Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--admin NOM_UTILISATEUR` à la place; le mot de passe est demandé de manière masquée. Les bases temporaires sont créées par les runners isolés. Ne jamais exécuter sur la base de production.
@@ -529,8 +534,11 @@ Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--ad
 Pour exécuter les composants individuellement ou diagnostiquer un cas, utiliser :
 
 ```bash
-# Dépendances Python des tests navigateur (une fois par environnement)
-python -m pip install -e '.[browser-test]'
+# Dépendances Python des tests navigateur (une fois par environnement, dans un venv)
+python3 -m venv .venv-playwright
+.venv-playwright/bin/pip install -e '.[browser-test]'
+.venv-playwright/bin/python -m playwright install chromium
+source .venv-playwright/bin/activate   # ensuite « python » pointe sur le venv
 
 # Contrats API et contrôles backend (PHP requis)
 php projet/back/tests/run-api.php
@@ -548,6 +556,8 @@ python tests/browser/run_ord_suite.py --admin-via-sudo --from ORD-16
 # parcours Playwright complet sur base jetable; --self-check ne demande ni PHP ni MySQL
 python tests/browser/test_first_order_billing.py --admin-via-sudo
 python tests/browser/test_first_order_billing.py --self-check
+# sans activation du venv (Debian PEP 668) :
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo
 
 # FACT ciblés, dont contrôle PDF/autorisation selon le scénario
 python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
