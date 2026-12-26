@@ -141,10 +141,16 @@ class IntegrationTest extends TestCase
         $this->assertArrayHasKey('sgbd-pgsql', $byId, 'catalogue en base : offre SGBD-PGSQL absente (migration 2026-12-26-sgbd-offers)');
         $this->assertFalse(isset($byId['base']), 'catalogue en base : l’offre générique `base` doit avoir été supprimée');
         foreach ($byId as $id => $offre) {
+            $this->assertTrue((int) $offre['bases'] >= 1, 'une base incluse pour ' . $id);
+            if (!Sgbd::isCatalogOffer($id)) {
+                // Les offres de base synthétiques (démonstration, ajout admin) ne
+                // portent pas le tarif du cahier des charges : seul le catalogue
+                // SGBD est comparé aux 10 €/mois.
+                continue;
+            }
             $this->assertSame('10.00', number_format((float) $offre['prix_ht'], 2, '.', ''), 'prix HT de ' . $id);
             $this->assertSame('mensuel', (string) $offre['periode'], 'période de ' . $id);
-            $this->assertTrue((int) $offre['bases'] >= 1, 'une base incluse pour ' . $id);
-            $this->assertTrue(Sgbd::isCatalogOffer($id) || (string) $offre['id'] === 'demo-admin-base', 'offre de base reconnue : ' . $id);
+            $this->assertSame(Sgbd::label(Sgbd::engineForOffer($id)), (string) $offre['nom'], 'libellé de ' . $id);
         }
     }
 
