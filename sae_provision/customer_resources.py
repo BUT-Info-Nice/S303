@@ -361,7 +361,8 @@ class LocalTenantProvisioner:
         "mailbox-password-reset": ("chpasswd",),
         # Suspension : on ne touche qu'au vhost et au bloc SFTP, donc ni comptes
         # ni quotas ne sont nécessaires ; Apache et sshd doivent être pilotables.
-        "suspension": ("apache2ctl", "a2enmod", "a2ensite", "chmod", "sshd", "systemctl"),
+        "suspension": ("apache2ctl", "a2enmod", "a2ensite", "chmod", "curl", "sshd",
+                       "systemctl"),
     }
 
     def _required_commands(self, kind: str) -> tuple[str, ...]:
@@ -848,10 +849,14 @@ class LocalTenantProvisioner:
         # `configtest` avant activation ne valide pas le site : on revalide après.
         self._run("apache2ctl", "configtest")
         self._run("systemctl", "reload", "apache2")
+        # Même règle que pour les quotas : l'effet est prouvé, pas supposé. La
+        # requête part vers l'adresse de labo, donc sans dépendre du résolveur.
+        proof = "" if self.dry_run else self._verify_site_state(fqdn, certificate, suspended)
         return {
             "account": account,
             "hostname": fqdn,
             "state": request.state,
+            "verified": proof,
             "suspended": suspended,
             "vhost": str(vhost),
             "document_root": str(document_root),
@@ -860,6 +865,35 @@ class LocalTenantProvisioner:
             "suspended_page": str(page),
             "certificate": str(certificate),
         }
+
+    def _verify_site_state(self, fqdn: str, certificate: Path, suspended: bool) -> str:
+        """Le site répond-il vraiment ce qu'on vient d'écrire dans son vhost ?
+
+        Le helper n'annonce pas une suspension sur la seule foi d'un fichier
+        réécrit : il interroge le vhost (`--resolve` vers l'adresse de labo, donc
+        sans dépendre du résolveur de l'hôte, et `--cacert` pour le certificat du
+        site) et exige le statut attendu — `403` avec la page de refus en
+        suspension, `200` sans elle au rétablissement.
+        """
+        expected = "403" if suspended else "200"
+        result = self._run(
+            "curl", "--silent", "--show-error", "--max-time", "10",
+            "--resolve", f"{fqdn}:443:{self.config.server_ip}",
+            "--cacert", str(certificate), "--write-out", "\n%{http_code}",
+            f"https://{fqdn}/")
+        page, _, status = result.rpartition("\n")
+        status = status.strip()
+        if status != expected:
+            raise ProvisioningError(
+                f"The vhost of {fqdn} answered {status or 'nothing'} instead of {expected}: "
+                f"the {'suspension' if suspended else 'reactivation'} could not be proven.")
+        if suspended and self.SUSPENDED_MARKER not in page:
+            raise ProvisioningError(
+                "The refusal page was not served: the suspension is not proven to the visitor.")
+        if not suspended and self.SUSPENDED_MARKER in page:
+            raise ProvisioningError(
+                "The site still serves the suspension page after reactivation.")
+        return f"HTTPS {status} vérifié sur {fqdn}"
 
     def _configure_sftp_access(self, user: str, chroot: Path, *, start: str = "/public") -> None:
         """Ouvre un accès SFTP confiné au répertoire de chroot du client."""

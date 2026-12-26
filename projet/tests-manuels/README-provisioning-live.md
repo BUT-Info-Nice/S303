@@ -198,9 +198,16 @@ What the helper rewrites (`kind: "suspension"`, `state: "suspendu"` / `"actif"`)
 | accounts, quota, certificates | untouched | untouched (nothing is recreated) |
 
 The refusal page lives in `<web_root>/../suspended/suspendu.html`, is root-owned and
-contains no client data; it carries the marker `SAE-SERVICE-SUSPENDU` that the
-canary looks for. Backup accounts stay open on purpose: the client keeps reading
-its archives, the suspension covers the hosting service itself.
+contains no client data; it carries the marker `SAE-SERVICE-SUSPENDU`. Backup
+accounts stay open on purpose: the client keeps reading its archives, the
+suspension covers the hosting service itself.
+
+The helper does not announce either state on the strength of a rewritten file: it
+then queries the vhost (`curl --resolve <name>:443:<lab address> --cacert <tenant
+certificate>`) and requires `403` **with** the refusal page when suspended, `200`
+**without** it when restored. The result carries `verified` (e.g. `HTTPS 403 vérifié
+sur …`); a site that does not reflect the change fails the command with
+`the suspension could not be proven`. Same rule as for quotas: no proof, no claim.
 
 The application applies the state **before** writing `services.statut`
 (`ServiceState::apply()`), so a helper refusal leaves the status unchanged (502 on

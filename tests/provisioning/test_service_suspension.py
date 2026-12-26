@@ -31,10 +31,15 @@ FQDN = "c81-s7.dataminer.sae.fr"
 class SuspensionRunner:
     """Runner factice : aucune commande n'atteint l'hôte, tout est enregistré."""
 
-    def __init__(self, chroot_owner: str = "0:755", ssh_config_valid: bool = True) -> None:
+    def __init__(self, chroot_owner: str = "0:755", ssh_config_valid: bool = True,
+                 https_status: str = "403", https_page: str = "") -> None:
         self.calls: list[tuple[str, ...]] = []
         self.chroot_owner = chroot_owner
         self.ssh_config_valid = ssh_config_valid
+        # Réponse du vhost à la vérification du helper (`curl`), qui exige le
+        # statut attendu : le helper ne se contente pas d'avoir écrit un fichier.
+        self.https_status = https_status
+        self.https_page = https_page
 
     def __call__(self, args, *, input=None, text=None, capture_output=True, check=None):
         self.calls.append(tuple(args))
@@ -49,6 +54,8 @@ class SuspensionRunner:
         elif args[0] == "sshd" and not self.ssh_config_valid:
             status = 255
             stdout = ""
+        elif args[0] == "curl":
+            stdout = f"{self.https_page}\n{self.https_status}"
         return subprocess.CompletedProcess(args, status, stdout, "sshd: invalid" if status else "")
 
     def names(self) -> list[str]:
@@ -111,7 +118,14 @@ class ServiceSuspensionTests(unittest.TestCase):
             "state": state,
         })
 
-    def provision(self, config, runner, state: str) -> dict:
+    def provision(self, config, runner, state: str, https: tuple[str, str] | None = None) -> dict:
+        if https is None:
+            if state == "suspendu":
+                https = ("403", f"<html>{LocalTenantProvisioner.SUSPENDED_MARKER}</html>")
+            else:
+                https = ("200", "<html>site du client</html>")
+        runner.https_status, runner.https_page = https
+        runner.calls.clear()
         with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
             return LocalTenantProvisioner(config, runner=runner).provision(self.request(state))
 
@@ -220,6 +234,26 @@ class ServiceSuspensionTests(unittest.TestCase):
             after = (config.apache_sites / f"sae-{ACCOUNT}.conf").read_text(encoding="utf-8")
             self.assertEqual(after, suspended_vhost,
                              "un rétablissement refusé ne doit pas laisser un vhost à moitié écrit")
+
+    def test_a_suspension_the_site_does_not_reflect_is_refused(self):
+        """Le helper ne se contente pas d'un vhost réécrit : il interroge le site."""
+        with tempfile.TemporaryDirectory() as temporary:
+            config = self.hosted_site(Path(temporary))
+            runner = SuspensionRunner()
+            with self.assertRaises(ProvisioningError) as caught:
+                self.provision(config, runner, "suspendu",
+                               https=("200", "<html>site du client</html>"))
+            self.assertIn("could not be proven", str(caught.exception))
+            self.assertIn(("curl",), {(call[0],) for call in runner.calls})
+
+    def test_the_proof_of_the_effect_is_reported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = self.hosted_site(Path(temporary))
+            runner = SuspensionRunner()
+            result = self.provision(config, runner, "suspendu")
+            self.assertIn("HTTPS 403", str(result["verified"]))
+            result = self.provision(config, runner, "actif")
+            self.assertIn("HTTPS 200", str(result["verified"]))
 
     # --- gardes ------------------------------------------------------------
     def test_suspension_refuses_to_serve_the_name_without_its_certificate(self):
