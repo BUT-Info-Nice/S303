@@ -107,6 +107,23 @@ def device_for(path: str) -> str:
     return output.stdout.strip().splitlines()[0] if output.stdout.strip() else path
 
 
+# Convention d'unité des limites dans `if_dqblk` — mesurée, pas supposée.
+#
+# Le 26/12/2026 sur `sae-server`, une limite de 50 Mio posée par
+# `setquota -u <compte> 51200 51200 0 0 /` (des blocs de 1 Kio) contraignait
+# réellement l'écriture à 52428800 octets, et `Q_GETQUOTA` rapportait
+# `dqb_bsoftlimit = 51200` : le noyau compte donc les limites **en blocs de
+# 1 Kio**, pas en octets (seul `dqb_curspace` est en octets). Écrire les octets
+# (`51200 * 1024`) donne une limite 1024 fois trop grande, que le noyau ignore.
+LIMIT_UNIT_BLOCKS = 1024      # un bloc de quota = 1 Kio
+LIMIT_UNIT_BYTES = 1
+
+
+def limit_value(blocks: int) -> int:
+    """Valeur brute à écrire dans `dqb_b*limit` pour `blocks` blocs de 1 Kio."""
+    return blocks
+
+
 def format_name(value: int) -> str:
     return {0: "0 (aucun format lisible)", 1: "v1 (quota.user / quota.group)",
             2: "v2 (aquota.user / aquota.group)"}.get(value, f"inconnu ({value})")
@@ -157,14 +174,15 @@ def probe(device: str, account: str, blocks: int, leave: bool, write: bool = Tru
         print("  c'est la lecture des commandes qui est en cause, pas l'écriture.")
         return 0
 
-    wanted_bytes = blocks * 1024
+    wanted_value = limit_value(blocks)
     wanted = Dqblk()
-    wanted.dqb_bsoftlimit = wanted_bytes
-    wanted.dqb_bhardlimit = wanted_bytes
+    wanted.dqb_bsoftlimit = wanted_value
+    wanted.dqb_bhardlimit = wanted_value
     wanted.dqb_isoftlimit = 0
     wanted.dqb_ihardlimit = 0
     result, code = quotactl(Q_SETQUOTA, device, uid, ctypes.byref(wanted))
-    print(f"4. Q_SETQUOTA ({blocks} Kio) : rc={result} errno={describe_errno(code)}")
+    print(f"4. Q_SETQUOTA ({blocks} Kio → valeur brute {wanted_value}) : "
+          f"rc={result} errno={describe_errno(code)}")
 
     after = Dqblk()
     result2, code2 = quotactl(Q_GETQUOTA, device, uid, ctypes.byref(after))
@@ -172,7 +190,8 @@ def probe(device: str, account: str, blocks: int, leave: bool, write: bool = Tru
     if result2 == 0:
         print(dump(after))
 
-    applied = after.dqb_bsoftlimit == wanted_bytes and after.dqb_bhardlimit == wanted_bytes
+    applied = (after.dqb_bsoftlimit == wanted_value
+               and after.dqb_bhardlimit == wanted_value)
     unchanged = (after.dqb_bsoftlimit, after.dqb_bhardlimit) == (
         before.dqb_bsoftlimit, before.dqb_bhardlimit)
     print(f"\nVERDICT : la limite {'EST' if applied else 'N’EST PAS'} appliquée par le noyau")
@@ -228,8 +247,8 @@ def enforcement_probe(device: str, account: str, blocks: int, megabytes: int) ->
         return 2
     scratch = f"/tmp/sae-quota-{entry.pw_uid}.{os.getpid()}"
     wanted = Dqblk()
-    wanted.dqb_bsoftlimit = blocks * 1024
-    wanted.dqb_bhardlimit = blocks * 1024
+    wanted.dqb_bsoftlimit = limit_value(blocks)
+    wanted.dqb_bhardlimit = limit_value(blocks)
     result, code = quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(wanted))
     print(f"limite posée à {blocks} Kio : rc={result} errno={describe_errno(code)}")
 
@@ -263,6 +282,79 @@ def enforcement_probe(device: str, account: str, blocks: int, megabytes: int) ->
             pass
 
 
+def write_as(uid: int, gid: int, megabytes: int, label: str) -> tuple[int, str]:
+    """Écrit `megabytes` Mio comme l'uid donné ; rend (octets écrits, message)."""
+    scratch = f"/tmp/sae-quota-{label}-{uid}.{os.getpid()}"
+    process = subprocess.run(
+        ["setpriv", f"--reuid={uid}", f"--regid={gid}", "--clear-groups",
+         "dd", "if=/dev/zero", f"of={scratch}", "bs=1M", f"count={megabytes}",
+         "conv=fsync"],
+        capture_output=True, text=True, check=False)
+    message = (process.stderr or "").strip().splitlines()
+    size = os.path.getsize(scratch) if os.path.exists(scratch) else 0
+    try:
+        os.unlink(scratch)
+    except FileNotFoundError:
+        pass
+    return size, (message[-1] if message else "")
+
+
+def units_probe(device: str, account: str, megabytes: int, leave: bool) -> int:
+    """Quelle unité le noyau attend-il dans `dqb_b*limit` : blocs de 1 Kio ou octets ?
+
+    C'est la question qui a fait échouer trois runs. Une limite de 50 Mio écrite
+    en octets (52428800) était ignorée par le noyau, alors qu'écrite en blocs de
+    1 Kio (51200) elle contraignait réellement l'écriture. La sonde tranche donc
+    par l'expérience : elle pose la valeur « blocs de 1 Kio », puis écrit le
+    double du volume demandé comme le compte. Si l'écriture s'arrête au volume
+    demandé, l'unité est le bloc de 1 Kio ; si elle s'arrête 1024 fois plus bas,
+    l'unité est l'octet ; si elle n'est pas arrêtée, la limite n'est pas appliquée.
+    """
+    try:
+        entry = pwd.getpwnam(account)
+    except KeyError:
+        print(f"REFUSÉ : compte inconnu : {account}", file=sys.stderr)
+        return 2
+    raw = megabytes * 1024            # hypothèse : unité = blocs de 1 Kio
+    wanted = Dqblk()
+    wanted.dqb_bsoftlimit = raw
+    wanted.dqb_bhardlimit = raw
+    result, code = quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(wanted))
+    print(f"hypothèse « blocs de 1 Kio » : Q_SETQUOTA valeur brute {raw} "
+          f"({megabytes} Mio) : rc={result} errno={describe_errno(code)}")
+    readback = Dqblk()
+    quotactl(Q_GETQUOTA, device, entry.pw_uid, ctypes.byref(readback))
+    print(f"  relu : souple={readback.dqb_bsoftlimit} stricte={readback.dqb_bhardlimit} "
+          f"occupé={readback.dqb_curspace} octets")
+
+    print(f"écriture de {2 * megabytes} Mio comme {account} (uid {entry.pw_uid})…")
+    size, message = write_as(entry.pw_uid, entry.pw_gid, 2 * megabytes, "unites")
+    print(f"  dd : {size} octets écrits" + (f" — {message}" if message else ""))
+
+    mib = 1024 * 1024
+    expected_blocks = megabytes * mib                 # limite en blocs → Mio
+    expected_bytes = megabytes * 1024                 # limite en octets → Kio
+    verdict = None
+    if expected_blocks * 0.9 <= size <= expected_blocks * 1.1:
+        verdict = ("blocs de 1 Kio", 0,
+                   f"la valeur brute {raw} vaut {megabytes} Mio : le noyau compte "
+                   f"les limites en blocs de 1 Kio (comme `setquota`)")
+    elif size <= max(expected_bytes * 1.2, 4096) and size < expected_blocks:
+        verdict = ("octets", 1,
+                   f"la valeur brute {raw} vaut {raw} octets : le noyau compte les "
+                   f"limites en octets, il faut écrire {expected_blocks}")
+    else:
+        verdict = ("aucune contrainte", 1,
+                   "l'écriture n'a pas été arrêtée : la limite n'est pas appliquée "
+                   "(montage, format ou quota désactivé)")
+    print(f"\nVERDICT : unité des limites = {verdict[0]}")
+    print(f"  → {verdict[2]}")
+    if not leave:
+        quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(Dqblk()))
+        print("limite remise à zéro (--laisser pour la conserver)")
+    return verdict[1]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--compte", default="saec9096s7022b",
@@ -279,12 +371,16 @@ def main() -> int:
                         help="vérifie que le quota contraint réellement (écrit 60 Mio comme le compte)")
     parser.add_argument("--mio", type=int, default=60,
                         help="volume de l'épreuve de contrainte en Mio (défaut : 60)")
+    parser.add_argument("--unites", action="store_true",
+                        help="mesure l'unité attendue par le noyau (blocs de 1 Kio ou octets)")
     arguments = parser.parse_args()
 
     if os.geteuid() != 0:
         print("REFUSÉ : quotactl() exige root ; relance avec sudo.", file=sys.stderr)
         return 2
     device = arguments.device or device_for("/")
+    if arguments.unites:
+        return units_probe(device, arguments.compte, arguments.mio, arguments.laisser)
     if arguments.eprouver:
         return enforcement_probe(device, arguments.compte, arguments.blocs, arguments.mio)
     return probe(device, arguments.compte, arguments.blocs, arguments.laisser,

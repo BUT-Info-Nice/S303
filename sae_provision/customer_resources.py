@@ -38,6 +38,13 @@ Q_GETQUOTA = 0x800007
 Q_SETQUOTA = 0x800008
 _USRQUOTA = 0
 _SUBCMDSHIFT = 8
+# Unité des limites dans `if_dqblk`, mesurée sur `sae-server` le 26/12/2026 par
+# `sonde-quotactl.py --unites` : le noyau compte en blocs de 1 Kio (une limite de
+# 50 Mio s'écrit 51200 et arrête l'écriture à 52428800 octets). Écrire les octets
+# (52428800) fait ignorer la limite par le noyau — c'est ce qui a échoué au run
+# n°9 : la lecture rendait 51200, soit 51200 blocs = 50 Mio, et le helper le
+# comparait à 52428800.
+LIMIT_UNIT_KIB = 1024
 
 
 def _qcmd(command: int, quota_type: int = _USRQUOTA) -> int:
@@ -84,7 +91,12 @@ def quota_device(mount: str = "/") -> str:
 
 
 def quota_blocks(uid: int, device: str | None = None) -> list[str] | None:
-    """Limites souple/stricte (Kio) que le noyau rapporte, `None` si illisibles."""
+    """Limites souple/stricte en blocs de 1 Kio, telles que le noyau les rapporte.
+
+    Les valeurs sont rendues **telles quelles** : sur cet hôte le noyau compte en
+    blocs de 1 Kio (`LIMIT_UNIT_KIB`), donc 51200 signifie 50 Mio. Diviser par
+    1024 ici — comme si le noyau rendait des octets — était l'erreur du run n°9.
+    """
     function = _quotactl_function()
     if function is None:
         return None
@@ -96,7 +108,7 @@ def quota_blocks(uid: int, device: str | None = None) -> list[str] | None:
         return None
     if dqblk.dqb_bsoftlimit == 0 and dqblk.dqb_bhardlimit == 0:
         return None
-    return [str(dqblk.dqb_bsoftlimit // 1024), str(dqblk.dqb_bhardlimit // 1024)]
+    return [str(dqblk.dqb_bsoftlimit), str(dqblk.dqb_bhardlimit)]
 
 
 def quota_enforce(user: str, quota_mb: int, device: str | None = None) -> tuple[bool, str]:
@@ -116,8 +128,9 @@ def quota_enforce(user: str, quota_mb: int, device: str | None = None) -> tuple[
     blocks = quota_mb * 1024  # blocs de 1 Kio
     target = device or quota_device()
     dqblk = _Dqblk()
-    dqblk.dqb_bsoftlimit = blocks * 1024
-    dqblk.dqb_bhardlimit = blocks * 1024
+    # Valeur brute : blocs de 1 Kio (voir LIMIT_UNIT_KIB) — pas des octets.
+    dqblk.dqb_bsoftlimit = blocks
+    dqblk.dqb_bhardlimit = blocks
     ctypes.set_errno(0)
     code = function(_qcmd(Q_SETQUOTA), target.encode(), uid, ctypes.byref(dqblk))
     failure = ctypes.get_errno()
@@ -127,9 +140,9 @@ def quota_enforce(user: str, quota_mb: int, device: str | None = None) -> tuple[
     reread = quota_blocks(uid, target)
     expected = [str(blocks), str(blocks)]
     if reread == expected:
-        return True, f"quotactl : {blocks} Kio souple/stricte relus par le noyau (uid {uid})"
-    return False, (f"quotactl : relu {reread or 'rien'} au lieu de {blocks} Kio "
-                   f"(uid {uid}, {target})")
+        return True, f"quotactl : {blocks} blocs de 1 Kio (={quota_mb} Mio) relus par le noyau (uid {uid})"
+    return False, (f"quotactl : relu {reread or 'rien'} blocs de 1 Kio au lieu de "
+                   f"{blocks} (={quota_mb} Mio) pour l'uid {uid} sur {target}")
 
 
 class ProvisioningError(RuntimeError):

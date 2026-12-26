@@ -86,6 +86,12 @@ class LiveCanaryQuotaSourceTests(unittest.TestCase):
             self.assertIn(variable, self.source)
         self.assertIn("kernel quotactl:", self.source)
 
+    def test_the_kernel_reading_is_not_rescaled(self):
+        # Le noyau compte en blocs de 1 Kio : diviser par 1024 donnerait 50 au
+        # lieu de 51200 et ferait refuser un quota correct (run n°9).
+        self.assertNotIn("dqblk.dqb_bsoftlimit // 1024", self.source)
+        self.assertIn("dqblk.dqb_bsoftlimit)", self.source)
+
     def test_it_still_synchronises_before_measuring(self):
         self.assertIn("def sync_quotas(", self.source)
         self.assertGreaterEqual(self.source.count("sync_quotas()"), 3)

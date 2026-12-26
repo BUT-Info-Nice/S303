@@ -407,7 +407,9 @@ def kernel_quota(user: str) -> list[str] | None:
         return None
     if dqblk.dqb_bsoftlimit == 0 and dqblk.dqb_bhardlimit == 0:
         return None
-    return [str(dqblk.dqb_bsoftlimit // 1024), str(dqblk.dqb_bhardlimit // 1024)]
+    # Le noyau compte en blocs de 1 Kio (mesuré par `sonde-quotactl.py --unites`) :
+    # 51200 vaut 50 Mio. Diviser ici donnerait 50 et ferait refuser un quota juste.
+    return [str(dqblk.dqb_bsoftlimit), str(dqblk.dqb_bhardlimit)]
 
 
 def sync_quotas() -> None:

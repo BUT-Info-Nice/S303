@@ -136,13 +136,25 @@ The kernel is, so everything goes through `quotactl()` now:
 - `sonde-quotactl.py --eprouver` stays the referee: it writes 60 MiB as the
   account and checks that the quota actually stops it.
 
+**Units matter as much as the channel.** `if_dqblk` limits are counted in
+**1 KiB blocks** on this kernel, not bytes: `51200` means 50 MiB and stops a write
+at 52428800 bytes, while `52428800` is ignored (run n°9 failed on exactly that —
+the read returned 51200 and the helper expected 52428800). `sonde-quotactl.py
+--unites` measures the convention instead of trusting the header comment, and the
+helper writes `quota_mb * 1024` raw.
+
 Quick check on a host, without a full canary (any existing tenant account works):
 
 ```
+sudo python3 projet/tests-manuels/sonde-quotactl.py --compte saec9096s7022b --unites --mio 2
 sudo python3 -c "import sys; sys.path.insert(0, '/usr/local/lib/sae-python'); \
 from sae_provision.customer_resources import quota_enforce, quota_blocks; \
 print(quota_enforce('saec9096s7022b', 50)); print(quota_blocks(996))"
 ```
+
+Expected: `VERDICT : unité des limites = blocs de 1 Kio`, then
+`(True, 'quotactl : 51200 blocs de 1 Kio (=50 Mio) relus par le noyau (uid …)')`
+and `['51200', '51200']`.
 
 ## What a successful live run creates
 
