@@ -1485,6 +1485,77 @@ Les tests de l'API et les requêtes réseau sont lancés depuis le script. Pour 
 
 Le générateur produit un sous-dossier horodaté de rôle et un Markdown de preuves. Les captures de la présente édition ont été fournies comme douze PNG séparés; elles sont conservées dans `tests-manuels/preuves-terminal/2026-12-24_server/`. Les sorties ne doivent pas être modifiées pour cacher un échec; seules la lisibilité et la présentation ont été uniformisées.
 
+#### 4.15.5 Étude de cas — PROV-50 : un quota appliqué que personne ne savait lire
+
+Le cas **PROV-50** (« espace de sauvegarde réservé avec le quota de l'offre ») a occupé quatre runs de canari et onze corrections successives. Il est détaillé ici parce qu'il est le plus instructif du projet : le défaut n'était pas dans le système, il était dans la manière de l'observer. Trois fois de suite, l'outillage a refusé un service qui fonctionnait, et deux des correctifs que j'ai écrits en cours de route étaient eux-mêmes faux.
+
+**Situation.** Le cahier des charges demande un espace de sauvegarde réservé, mis à jour quotidiennement et conservé six mois (§3.1), un accès client à cet espace (§4.2) et sa réservation au moment du provisionnement (§4.3). L'espace livré est `/var/backups/sae/clients/<compte>`, hors racine web, propriété d'un compte dédié `<compte>b` sans shell, dont le home *est* l'espace : le quota de l'offre s'y applique donc réellement. Le helper pose ce quota deux fois (hébergement et sauvegarde) et refuse la commande s'il ne peut pas le vérifier. C'est cette vérification qui a échoué.
+
+**Symptôme.** Runs 9095/7021 puis 9096/7022 :
+
+```text
+REFUSED/FAILED SAFELY: helper rejected/failed a live canary (exit 1); stderr:
+The 50 MiB quota of saec9096s7022b was not applied after two attempts
+(expected 51200 KiB soft/hard, read nothing
+ (Disk quotas for user saec9096s7022b (uid 996): no limited resources used)
+ then nothing (...)).; stdout withheld (credentials)
+```
+
+Le compte d'hébergement, lui, recevait son quota. La conclusion « `setquota` n'applique rien » semblait donc établie — elle était fausse.
+
+**Tâche.** Obtenir une garantie qui vaille : que le quota soit réellement appliqué *et* que le provisioning sache le prouver, sans jamais annoncer une limite qu'il n'a pas établie. La règle posée est celle du reste du projet : **pas de preuve, pas d'annonce**.
+
+**Ce que quatre mesures ont établi, dans l'ordre.**
+
+| Mesure | Ce qui a été observé | Ce que cela a changé |
+|---|---|---|
+| 1. Épreuve de contrainte (`sonde-quotactl.py --eprouver`) | Écriture de 60 Mio **en tant que le compte** : `dd` s'arrête à `52428800` octets avec `sda1: write failed, user block limit reached.` | La limite **est** appliquée. Le défaut est dans la lecture, pas dans l'écriture |
+| 2. Lecture directe du noyau (`--lire`) | `Q_GETQUOTA` rapporte `souple=51200 stricte=51200` quand `quota -u` répond « no limited resources used » ; `/` est monté avec l'option `quota` (quotas journalisés), `quotaon -p` affiche « is on » en sortant 1 | Le noyau est le seul canal de lecture exact : `quotactl(Q_GETQUOTA)` |
+| 3. Unité des valeurs | Une limite de 50 Mio s'écrit `51200` (blocs de 1 Kio) ; `52428800` est ignoré, et comparer la relecture (`51200`) à `52428800` fait refuser un quota juste | Unité mesurée (`--unites`), jamais supposée depuis un commentaire d'en-tête |
+| 4. Écriture par appel système | `Q_SETQUOTA` avec `dqb_valid = 0` rend 0 **sans rien changer** (valeur 2048 posée, relecture toujours `51200`), alors que `setquota` écrit réellement | Partage définitif des rôles (ci-dessous) |
+
+**La correction retenue, et pourquoi elle est asymétrique.** Sur cet hôte :
+
+| Rôle | Canal retenu | Preuve qui l'établit |
+|---|---|---|
+| Écrire la limite | `setquota -u <compte> <blocs> <blocs> 0 0 /` | une limite posée ainsi arrête une écriture réelle à `52428800` octets |
+| Relire la limite | `quotactl(Q_GETQUOTA)`, en blocs de 1 Kio | `51200` rapporté par le noyau quand `quota -u` ne voit rien |
+| Témoins | `quota -u`, `repquota`, `quotasync` | acceptés quand ils fonctionnent (repli utile hors de cet hôte), jamais seuls |
+
+`_apply_quota()` exécute donc `setquota`, relit par le noyau en acceptant les deux écritures de la même limite (`51200` blocs ou `52428800` octets : la même limite, pas deux valeurs différentes), synchronise et rejoue une fois si nécessaire, puis **refuse** au lieu d'annoncer. Le canari applique la même règle aux trois quotas (hébergement, sauvegarde, boîte) via `quota_matches()`, et son message d'échec porte les trois lectures (noyau, `repquota`, `quota -u`) pour que le diagnostic suivant soit immédiat.
+
+**Résultat.** Chaîne vérifiée sur l'uid 996 avant le run final — la lecture suit l'écriture, donc aucun cache :
+
+```text
+limite actuelle          : ['51200', '51200']
+après remise à zéro      : None                      # setquota 0 0 0 0 /
+après setquota 51200 Kio : ['51200', '51200']
+confirmation             : (True, "quotactl : 51200 / 51200 relus par le noyau pour l'uid 996")
+```
+
+Canari complet du 26/12/2026 (run `9096/7022`, label `canari16-1616`, commit `38f9648`), onze `PASS` puis `LIVE CANARIES COMPLETED`, dont la ligne qui échouait depuis trois runs et la preuve de contrainte exécutée par le canari lui-même :
+
+```text
+PASS: live client backup space (reserved outside the web root, dedicated read-only account, quota applied, six-month retention)
+PASS: live per-client backup (rsync saec9096s7022 → /var/backups/sae/clients/saec9096s7022/2026-12-26, read-only 0555/0440)
+PASS: live client backup read (SFTP as the backup account lists the dated snapshot)
+sda1: write failed, user block limit reached.
+PASS: live mailbox quota refuses the overflow (1 MiB accepted, 60 MiB cut short)
+LIVE CANARIES COMPLETED. Resources remain on the disposable VM; revert its snapshot to clean up.
+```
+
+Le cas est passé de « Partiel » à « Réussi » dans le suivi (`SUIVI_PROVISIONNEMENT_REEL.csv`), avec les quatre mesures, la chaîne ci-dessus et le commit en preuve.
+
+**Ce que cette étude de cas a changé dans la méthode.** Cinq règles sont depuis appliquées partout ailleurs dans le projet :
+
+1. **Le noyau arbitre, pas la commande.** Une commande qui rend 0 ne prouve rien ; on lit l'état réel par l'interface qui l'applique (`quotactl`, `sshd -t`, `apache2ctl configtest`, `dd` sous contrainte).
+2. **Une mesure doit pouvoir contredire l'hypothèse.** `--eprouver` a été écrit précisément parce que relire sa propre valeur ne prouve rien. De même pour la suspension d'un site : le helper interroge maintenant le vhost au lieu de croire son fichier.
+3. **Les unités se mesurent.** `--unites` existe parce que `51200` et `52428800` désignent la même limite selon la convention, et qu'un facteur 1024 ne se voit pas dans un test unitaire.
+4. **Deux canaux valent mieux qu'un, mais un seul décide.** `quota -u`, `repquota` et `quotactl` sont lus ; c'est le noyau qui tranche, et le message d'échec conserve les trois pour ne pas recommencer le diagnostic.
+5. **Un correctif non prouvé est une hypothèse de plus.** Deux de mes correctifs intermédiaires (synchroniser puis relire par `quota -u`, puis écrire par `quotactl`) ont été démentis par la mesure suivante ; ils ont été retirés, pas conservés « au cas où ».
+
+**Ce que cette section ne prouve pas.** Le quota est appliqué **par uid** : il protège chaque espace, pas la somme consommée par un client (écart documenté). `quota -u` et `repquota` restent muets sur cet hôte, ce qui est une particularité mesurée de `sae-server` (quotas journalisés) et non une propriété générale ; le partage « `setquota` écrit / `quotactl` relit » a été établi sur cette machine et cette version de noyau, et c'est pourquoi le helper accepte aussi la lecture par commande quand elle fonctionne. Enfin, rien ici ne prouve la rétention à six mois dans la durée : elle est vérifiée par la purge des instantanés au-delà de 180 jours, sur un seul cycle.
+
 ### 4.16 Cybersécurité — analyse, corrections et risques résiduels
 
 Ce chapitre rassemble les risques de sécurité relevés dans le code, les audits et les rapports d’exploitation. Chaque cas suit **STAR** : **S**ituation (faille ou risque observé), **T**âche (propriété de sécurité visée), **A**ction (protection/correction et fichiers concernés), **R**ésultat (preuve disponible et statut). « Corrigé dans le code » ne signifie pas « absence de vulnérabilité »; un test écrit, une exécution rapportée et une vérification de production sont des niveaux de preuve distincts. Aucun test d’intrusion exhaustif ni certification OWASP n’est revendiqué.
@@ -2433,6 +2504,57 @@ Les figures suivantes sont les sorties de commandes fournies pour `sae-server`. 
 ![Inspection certificat](tests-manuels/preuves-terminal/2026-12-24_server/tls-certificate-01.png)
 
 *Figure A12 — Certificat présenté et SAN.*
+
+
+### F.1 Transcriptions de l'étude de cas PROV-50
+
+Sorties conservées telles quelles pour la section 4.15.5 (les ellipses signalent une coupure, jamais une réécriture).
+
+Diagnostic de montage et de fichiers de quota, en lecture seule :
+
+```text
+/dev/sda1 ext4 rw,relatime,quota,usrquota,grpquota,errors=remount-ro
+quotaon -p -u / : « is on » (code de sortie 1)
+/aquota.user : 7168 octets, root:root 0600, format v2
+/quota.user  : absent
+repquota -u / : aucune entrée pour saec9096s7022b
+```
+
+Épreuve de contrainte (`sudo python3 projet/tests-manuels/sonde-quotactl.py --compte saec9096s7022b --eprouver`) :
+
+```text
+limite posée à 51200 Kio : rc=0 errno=aucune erreur
+écriture de 60 Mio comme saec9096s7022b (uid 996) dans /tmp/sae-quota-996.…
+dd : code=1 taille_écrite=52428800 octets
+dd : sda1: write failed, user block limit reached.
+VERDICT : le quota CONTRAINT réellement le compte (arrêt à 52428800 octets, limite 51200 Kio)
+```
+
+Mesure de l'unité par écriture réelle (`--unites`, version d'alors) — la valeur posée est ignorée, ce qui est précisément le résultat exploité ensuite :
+
+```text
+hypothèse « blocs de 1 Kio » : Q_SETQUOTA valeur brute 2048 (2 Mio) : rc=0 errno=aucune erreur
+  relu : souple=51200 stricte=51200 occupé=0 octets
+écriture de 4 Mio comme saec9096s7022b (uid 996)…
+  dd : 4194304 octets écrits
+VERDICT : unité des limites = aucune contrainte
+```
+
+Mort de l'hypothèse « `quotactl` écrit » (le compte relu reste à sa valeur antérieure, la limite en place étant de 50 Mio, une écriture de 4 Mio ne pouvait pas être arrêtée) :
+
+```text
+(False, "quotactl : relu ['50', '50'] au lieu de 51200 Kio (uid 996, /dev/sda1)")
+```
+
+Chaîne finale, après correction (`setquota` écrit, `quotactl` relit) :
+
+```text
+limite actuelle          : ['51200', '51200']
+après remise à zéro      : None
+après setquota 51200 Kio : ['51200', '51200']
+confirmation             : (True, "quotactl : 51200 / 51200 relus par le noyau pour l'uid 996
+                                  (limite demandée 51200 blocs de 1 Kio)")
+```
 
 
 ## Annexe G — index des documents du projet

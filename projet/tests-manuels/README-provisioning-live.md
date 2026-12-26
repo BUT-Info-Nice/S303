@@ -166,6 +166,10 @@ après setquota 51200 Kio : ['51200', '51200']             # setquota 51200 5120
 confirmation             : (True, "quotactl : 51200 / 51200 relus par le noyau …")
 ```
 
+The full incident (four successive measurements, the corrections they forced, and
+the raw transcripts) is written up as section 4.15.5 of the project report
+(`projet/RAPPORT_SAE_S303.md`), with the terminal evidence in annex F.1.
+
 Quick check on a host, without a full canary (any existing tenant account works):
 
 ```
