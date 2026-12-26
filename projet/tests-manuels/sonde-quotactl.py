@@ -112,7 +112,18 @@ def format_name(value: int) -> str:
             2: "v2 (aquota.user / aquota.group)"}.get(value, f"inconnu ({value})")
 
 
-def probe(device: str, account: str, blocks: int, leave: bool) -> int:
+def dump(dqblk: "Dqblk") -> str:
+    """Tous les champs, pour lever toute ambiguïté de structure ou d'unité."""
+    return (
+        f"      bhardlimit={dqblk.dqb_bhardlimit} bsoftlimit={dqblk.dqb_bsoftlimit} "
+        f"curspace={dqblk.dqb_curspace}\n"
+        f"      ihardlimit={dqblk.dqb_ihardlimit} isoftlimit={dqblk.dqb_isoftlimit} "
+        f"curinodes={dqblk.dqb_curinodes}\n"
+        f"      btime={dqblk.dqb_btime} itime={dqblk.dqb_itime} valid=0x{dqblk.dqb_valid:x}"
+    )
+
+
+def probe(device: str, account: str, blocks: int, leave: bool, write: bool = True) -> int:
     try:
         uid = pwd.getpwnam(account).pw_uid
     except KeyError:
@@ -135,9 +146,16 @@ def probe(device: str, account: str, blocks: int, leave: bool) -> int:
 
     before = Dqblk()
     result, code = quotactl(Q_GETQUOTA, device, uid, ctypes.byref(before))
-    print(f"3. Q_GETQUOTA (avant)  : rc={result} errno={describe_errno(code)}"
-          + (f" → blocs souple={before.dqb_bsoftlimit} stricte={before.dqb_bhardlimit} "
-             f"utilisés={before.dqb_curspace}" if result == 0 else ""))
+    print(f"3. Q_GETQUOTA (avant)  : rc={result} errno={describe_errno(code)}")
+    if result == 0:
+        print(dump(before))
+
+    if not write:
+        print("\nLecture seule (--lire) : aucune limite écrite, rien à réinitialiser.")
+        print("  Compare ces champs avec `quota -u <compte>` et `repquota -u /` :")
+        print("  si le noyau rapporte des limites que les commandes ne montrent pas,")
+        print("  c'est la lecture des commandes qui est en cause, pas l'écriture.")
+        return 0
 
     wanted_bytes = blocks * 1024
     wanted = Dqblk()
@@ -150,14 +168,33 @@ def probe(device: str, account: str, blocks: int, leave: bool) -> int:
 
     after = Dqblk()
     result2, code2 = quotactl(Q_GETQUOTA, device, uid, ctypes.byref(after))
-    print(f"5. Q_GETQUOTA (après)  : rc={result2} errno={describe_errno(code2)}"
-          + (f" → blocs souple={after.dqb_bsoftlimit} stricte={after.dqb_bhardlimit}"
-             if result2 == 0 else ""))
+    print(f"5. Q_GETQUOTA (après)  : rc={result2} errno={describe_errno(code2)}")
+    if result2 == 0:
+        print(dump(after))
 
     applied = after.dqb_bsoftlimit == wanted_bytes and after.dqb_bhardlimit == wanted_bytes
+    unchanged = (after.dqb_bsoftlimit, after.dqb_bhardlimit) == (
+        before.dqb_bsoftlimit, before.dqb_bhardlimit)
     print(f"\nVERDICT : la limite {'EST' if applied else 'N’EST PAS'} appliquée par le noyau")
-    if not applied:
-        print("  → la commande `setquota` rend 0 mais l'appel système échoue ou est ignoré :")
+    if not applied and unchanged:
+        # Cas observé le 26/12/2026 : l'écriture rend 0 sans rien changer, mais le
+        # noyau rapporte déjà des limites que `quota -u` ne montre pas. Les deux
+        # lectures se contredisent : il faut trancher avant de coder un correctif.
+        print("  → l'écriture n'a rien changé, MAIS le noyau rapporte déjà des limites")
+        print(f"    (souple={after.dqb_bsoftlimit} stricte={after.dqb_bhardlimit}) que les")
+        print("    commandes `quota -u` / `repquota` ne montrent pas.")
+        print("    Deux lectures s'opposent : comparaison à faire avant tout correctif —")
+        print("      sudo quota -u <compte>")
+        print("      sudo repquota -u / | grep <compte>")
+        print("      sudo python3 .../sonde-quotactl.py --compte <compte> --lire")
+        print("    • si les commandes finissent par voir la limite : la lecture seule du")
+        print("      helper doit viser la même source que le noyau.")
+        print("    • si elles ne la voient jamais : `setquota` écrit dans le noyau mais")
+        print("      rien n'est écrit dans /aquota.user — vérifier le format de montage")
+        print("      (`quota` v1) face au fichier v2, et forcer une écriture (`sync`,")
+        print("      `quotasync`, ou cycle quotaoff/quotaon).")
+    elif not applied:
+        print("  → la commande `setquota` rend 0 mais l'appel système échoue :")
         print(f"    errno de Q_SETQUOTA = {describe_errno(code)}")
         print("    • EPERM/EACCES : droits ou quotas désactivés côté noyau")
         print("    • ESRCH        : aucune entrée de quota pour cet uid (fichier/format)")
@@ -170,11 +207,60 @@ def probe(device: str, account: str, blocks: int, leave: bool) -> int:
         print("  → le noyau applique la limite : la lecture par `quota -u` est le maillon")
         print("    à vérifier (binaire, format, cache).")
 
-    if result == 0 and not leave:
+    if not leave:
         reset = Dqblk()
         quotactl(Q_SETQUOTA, device, uid, ctypes.byref(reset))
         print("\nlimite remise à zéro (--laisser pour la conserver)")
     return 0 if applied else 1
+
+
+def enforcement_probe(device: str, account: str, blocks: int, megabytes: int) -> int:
+    """Le quota *contraint-il* réellement ce compte ?
+
+    C'est la preuve qui tranche entre « la limite est absente » et « la limite est
+    appliquée mais les commandes de lecture ne la montrent pas » : si le compte ne
+    peut pas écrire au-delà de la limite, le quota existe bel et bien.
+    """
+    try:
+        entry = pwd.getpwnam(account)
+    except KeyError:
+        print(f"REFUSÉ : compte inconnu : {account}", file=sys.stderr)
+        return 2
+    scratch = f"/tmp/sae-quota-{entry.pw_uid}.{os.getpid()}"
+    wanted = Dqblk()
+    wanted.dqb_bsoftlimit = blocks * 1024
+    wanted.dqb_bhardlimit = blocks * 1024
+    result, code = quotactl(Q_SETQUOTA, device, entry.pw_uid, ctypes.byref(wanted))
+    print(f"limite posée à {blocks} Kio : rc={result} errno={describe_errno(code)}")
+
+    print(f"écriture de {megabytes} Mio comme {account} (uid {entry.pw_uid}) dans {scratch}…")
+    try:
+        process = subprocess.run(
+            ["setpriv", f"--reuid={entry.pw_uid}", f"--regid={entry.pw_gid}",
+             "--clear-groups", "dd", "if=/dev/zero", f"of={scratch}",
+             "bs=1M", f"count={megabytes}"],
+            capture_output=True, text=True, check=False)
+        message = (process.stderr or "").strip()
+        size = os.path.getsize(scratch) if os.path.exists(scratch) else 0
+        print(f"dd : code={process.returncode} taille_écrite={size} octets")
+        if message:
+            print(f"dd : {message.splitlines()[-1]}")
+        exceeded = "quota exceeded" in message.lower() or "disk quota" in message.lower()
+        capped = size < megabytes * 1024 * 1024
+        if exceeded or capped:
+            print(f"\nVERDICT : le quota CONTRAINT réellement le compte "
+                  f"(arrêt à {size} octets, limite {blocks} Kio)")
+            print("  → la limite existe dans le noyau ; ce sont les commandes de")
+            print("    lecture (`quota -u`, `repquota`) qui ne la montrent pas.")
+            return 0
+        print(f"\nVERDICT : aucune contrainte — {size} octets écrits sans refus")
+        print("  → la limite n'est pas appliquée : chercher côté montage/format.")
+        return 1
+    finally:
+        try:
+            os.unlink(scratch)
+        except FileNotFoundError:
+            pass
 
 
 def main() -> int:
@@ -187,13 +273,22 @@ def main() -> int:
                         help="limite souple/stricte en blocs de 1 Kio (défaut : 51200)")
     parser.add_argument("--laisser", action="store_true",
                         help="ne pas remettre la limite à zéro après la mesure")
+    parser.add_argument("--lire", action="store_true",
+                        help="lecture seule : ne rien écrire, tout afficher")
+    parser.add_argument("--eprouver", action="store_true",
+                        help="vérifie que le quota contraint réellement (écrit 60 Mio comme le compte)")
+    parser.add_argument("--mio", type=int, default=60,
+                        help="volume de l'épreuve de contrainte en Mio (défaut : 60)")
     arguments = parser.parse_args()
 
     if os.geteuid() != 0:
         print("REFUSÉ : quotactl() exige root ; relance avec sudo.", file=sys.stderr)
         return 2
     device = arguments.device or device_for("/")
-    return probe(device, arguments.compte, arguments.blocs, arguments.laisser)
+    if arguments.eprouver:
+        return enforcement_probe(device, arguments.compte, arguments.blocs, arguments.mio)
+    return probe(device, arguments.compte, arguments.blocs, arguments.laisser,
+                 write=not arguments.lire)
 
 
 if __name__ == "__main__":

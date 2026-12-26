@@ -81,9 +81,26 @@ and `/quota.user` is absent — and `quotaon -p` prints "is on" while exiting 1.
 sudo python3 projet/tests-manuels/sonde-quotactl.py --compte saec9096s7022b
 ```
 
-The probe writes the limit (default 51200 KiB blocks), reads it back, and resets
-it unless `--laisser` is given. `diagnostic-quota.sh` runs it on the first
-`saec…` account it finds.
+The probe writes the limit (default 51200 KiB blocks), reads it back with every
+field dumped, and resets it unless `--laisser` is given. `--lire` gathers without
+writing. `diagnostic-quota.sh` runs it on the first `saec…` account it finds.
+
+Its second run on `sae-server` produced the contradiction that matters: the
+kernel reported **51200 soft/hard before the write** — exactly the value the
+helper had asked for — while `quota -u` and `repquota` still said “no limited
+resources used”. Two readings of the same quota disagree, so the next question is
+not “why doesn't `setquota` work” but “which reading lies”. The decisive test is
+enforcement:
+
+```bash
+sudo python3 projet/tests-manuels/sonde-quotactl.py --compte saec9096s7022b --eprouver
+```
+
+It sets the limit, then writes 60 MiB **as that account** (`setpriv --reuid`) into
+`/tmp` on the same filesystem and cleans up. If the write stops at the limit, the
+quota is real and the reading (in the helper, in `quota`, in `repquota`) is what
+must be fixed. If 60 MiB land with no refusal, the quota only exists in the
+kernel's cache and never reaches `/aquota.user` — a mount/format problem.
 
 The verdict separates the three cases that matter: the quota subsystem writes
 nothing at all, it only fails for system-range uids (then the helper must quote

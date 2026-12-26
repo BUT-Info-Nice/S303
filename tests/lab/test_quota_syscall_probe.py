@@ -89,6 +89,19 @@ class RealSyscallTests(unittest.TestCase):
 
 @unittest.skipIf(os.geteuid() == 0, "ce garde concerne l'appelant non privilégié")
 class PrivilegeGuardTests(unittest.TestCase):
+    def test_the_probe_can_read_without_writing(self):
+        # `--lire` doit exister : sur un hôte où l'écriture est douteuse, on veut
+        # d'abord comparer ce que le noyau rapporte à ce que les commandes montrent.
+        module = load_module()
+        self.assertEqual(module.probe("/dev/inexistant", "root", 51200, False, write=False), 0)
+
+    def test_the_enforcement_probe_is_a_first_class_mode(self):
+        # La contrainte réelle est la seule preuve qui tranche entre « limite
+        # absente » et « limite appliquée mais invisible pour les commandes ».
+        module = load_module()
+        self.assertTrue(callable(module.enforcement_probe))
+        self.assertEqual(module.enforcement_probe("/dev/inexistant", "compte-absent", 51200, 60), 2)
+
     def test_it_refuses_to_run_without_root(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True,
                                 text=True, timeout=60, check=False)
