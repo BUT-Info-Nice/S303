@@ -795,7 +795,7 @@ nécessitent une base accessible avec le moteur choisi.
   - Sauvegarde quotidienne : `python3 -m sae_provision.setup_server.client_backups`
     (cron `03:30`, shim `/usr/local/sbin/sae-client-backup.sh`, journal
     `/var/log/sae-client-backup.log`) copie
-    `/var/www/sae/tenants/<compte>/` par `rsync -a --delete --chown=<compte>b` dans
+    `/var/www/sae/tenants/<compte>/` par `rsync -a --delete --chown=<compte>b:<compte>b` dans
     `<backup_root>/<compte>/<AAAA-MM-JJ>/`, verrouille l'instantané en lecture seule
     (répertoires `0555`, fichiers `0440`) et met à jour le lien `latest`. La rétention ne
     purge que les instantanés du client concerné, et aucun espace n'est créé implicitement

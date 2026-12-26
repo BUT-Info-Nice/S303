@@ -327,8 +327,11 @@ class LocalTenantProvisioner:
         Les instantanés quotidiens appartiennent à ce compte et sont posés en
         lecture seule (`0555` pour les répertoires de date, `0440` pour les
         fichiers) : le quota de l'offre s'applique donc réellement à l'espace
-        réservé, et le client ne peut pas altérer ses sauvegardes depuis son accès
-        SFTP, seulement les lire pour restaurer.
+        réservé et le client lit son historique sans pouvoir l'écraser par
+        inadvertance. Limite assumée : propriétaire de ses copies, ce compte
+        pourrait en modifier les droits ; une immuabilité stricte demanderait des
+        copies `root` et un quota de groupe (`setquota -g`), durcissement qui n'est
+        pas livré ici.
         """
         backup_user = f"{account}b"
         space = self.config.backup_root / account

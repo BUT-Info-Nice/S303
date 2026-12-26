@@ -83,13 +83,17 @@ de vhost ni de secret à moitié provisionné.
   cet espace, propriétaire des copies (le quota de l'offre s'y applique réellement) et
   chroot SFTP dédié (`ForceCommand internal-sftp -d /`) protégé par son **propre mot de
   passe initial** (`backup_password`), distinct de celui de l'hébergement ;
+- instantanés en lecture seule (`0555`/`0440`) : le client lit son historique sans
+  l'écraser par inadvertance. Limite assumée : propriétaire de ses copies, ce compte
+  pourrait en modifier les droits ; l'immuabilité stricte demanderait des copies `root`
+  et un quota de groupe (`setquota -g`) ;
 - résultat du helper : `backup_account`, `backup_path`, `backup_sftp_host`,
   `backup_sftp_path` (`/`), `backup_retention_days` (180) et, à la création,
   `backup_password` ; `Provisionner::credentialsInitiales` les transmet au client et
   `ressourcesSansSecrets` retire **toute** clé contenant `password` avant persistance ;
 - sauvegarde quotidienne : `python3 -m sae_provision.setup_server.client_backups`
   (cron `03:30`, après la sauvegarde globale de `03:00`) copie
-  `/var/www/sae/tenants/<compte>` par `rsync -a --delete --chown=<compte>b` dans
+  `/var/www/sae/tenants/<compte>` par `rsync -a --delete --chown=<compte>b:<compte>b` dans
   `<backup_root>/<compte>/<AAAA-MM-JJ>/`, puis pose l'instantané en lecture seule
   (répertoires `0555`, fichiers `0440`) et un lien `latest` ; la rétention
   (`backup_retention_days`, 180 jours) ne purge que les instantanés du client concerné ;

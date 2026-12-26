@@ -15,7 +15,11 @@ Principes :
   le compte d'hébergement ;
 * les instantanés appartiennent au compte de sauvegarde `<compte>b` (chroot SFTP,
   soumis au quota de l'offre) et sont posés en lecture seule : répertoires `0555`,
-  fichiers `0440`. Le client peut lire et restaurer, jamais réécrire son passé ;
+  fichiers `0440`. Le client lit son passé ; ses outils ne peuvent pas l'écraser
+  par inadvertance. **Limite assumée** : étant propriétaire, ce compte pourrait
+  techniquement modifier les droits de ses propres copies. Une immuabilité réelle
+  demanderait des copies `root` et un quota de groupe (`setquota -g`) plutôt qu'un
+  quota d'uid ; c'est un durcissement possible, pas ce qui est livré ici ;
 * `latest` pointe le dernier instantané pour un chemin stable côté client ;
 * rétention `backup_retention_days` (180 jours = les six mois du CDC).
 """
@@ -82,9 +86,14 @@ def retention_days(policy_file: Path | None = None) -> int:
 
 def _sync_client_tree(source: Path, destination: Path, owner: str) -> None:
     # `--delete` garde l'instantané fidèle à la source ; `--chown` place les copies
-    # sous le compte de sauvegarde afin que le quota de l'offre s'applique.
-    subprocess.run(["rsync", "-a", "--delete", f"--chown={owner}",
+    # sous le compte de sauvegarde afin que le quota de l'offre s'applique. Le
+    # groupe est nommé explicitement : sinon il resterait celui de la source
+    # (`www-data` pour les fichiers publiés).
+    subprocess.run(["rsync", "-a", "--delete", f"--chown={owner}:{owner}",
                     f"{source}/", f"{destination}/"], check=True)
+    # `--chown` ne couvre que les entrées transférées : le répertoire daté, créé
+    # par la tâche, est aligné explicitement sur le compte de sauvegarde.
+    subprocess.run(["chown", f"{owner}:{owner}", str(destination)], check=True)
 
 
 def _lock_down(root: Path) -> None:

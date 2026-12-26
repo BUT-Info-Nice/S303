@@ -177,17 +177,21 @@ class ClientBackupTests(unittest.TestCase):
         self.assertEqual(retention_days(self.root / "absent.json"), 180)
 
     def test_rsync_keeps_archive_mode_and_puts_copies_under_the_backup_account(self):
+        destination = self.backups / "saec81s7" / "2026-12-26"
         with patch("sae_provision.setup_server.client_backups.subprocess.run") as run:
-            _sync_client_tree(self.tenants / "saec81s7", self.backups / "saec81s7" / "2026-12-26",
-                              "saec81s7b")
-        command = run.call_args.args[0]
+            _sync_client_tree(self.tenants / "saec81s7", destination, "saec81s7b")
+        command = run.call_args_list[0].args[0]
         self.assertEqual(command[:2], ["rsync", "-a"])
         self.assertIn("--delete", command)
-        self.assertIn("--chown=saec81s7b", command)
-        self.assertEqual(command[-2:], [f"{self.tenants / 'saec81s7'}/",
-                                        f"{self.backups / 'saec81s7' / '2026-12-26'}/"])
+        # Utilisateur ET groupe : sans le groupe explicite, les fichiers publiés
+        # resteraient dans le groupe de la source (www-data).
+        self.assertIn("--chown=saec81s7b:saec81s7b", command)
+        self.assertEqual(command[-2:], [f"{self.tenants / 'saec81s7'}/", f"{destination}/"])
         self.assertTrue(all(str(self.root) in argument
                             for argument in command if argument.startswith("/")))
+        # Le répertoire daté, créé avant la copie, n'est pas couvert par --chown.
+        self.assertEqual(run.call_args_list[1].args[0],
+                         ["chown", "saec81s7b:saec81s7b", str(destination)])
 
     def test_scheduled_hook_runs_daily_after_the_global_backup(self):
         self.assertIn("30 3 * * *", CRON)
