@@ -101,6 +101,7 @@ class HostingCredentialTests(unittest.TestCase):
             server_ip="192.168.56.10",
             secret_root=self.root / "secrets",
             ssh_config=self.root / "ssh" / "sshd_config",
+            tls_root=self.root / "tls",
         )
         config.zone_file.parent.mkdir(parents=True, exist_ok=True)
         config.zone_file.write_text(ZONE, encoding="utf-8")

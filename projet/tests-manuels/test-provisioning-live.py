@@ -197,6 +197,22 @@ def policy_path(config: dict[str, object], key: str, default: str) -> Path:
     return Path(policy_text(config, key, default))
 
 
+def redirect_problem(status: str, target: str, fqdn: str) -> str | None:
+    """Motif de refus de la redirection HTTP → HTTPS, ou None si elle est correcte."""
+    if status.strip() != "301":
+        return f"http answered {status.strip() or 'aucun statut'} instead of 301"
+    if target.strip().rstrip("/") != f"https://{fqdn}":
+        return f"http redirected to {target.strip() or 'nowhere'} instead of https://{fqdn}/"
+    return None
+
+
+def certificate_san_problem(openssl_output: str, fqdn: str) -> str | None:
+    """Le certificat doit couvrir le nom du site, sinon le HTTPS est un faux-semblant."""
+    if f"DNS:{fqdn}" not in openssl_output:
+        return f"certificate does not cover {fqdn}: {' '.join(openssl_output.split())[:200]!r}"
+    return None
+
+
 def path_chain(path: Path) -> list[Path]:
     """Composants de `path`, du plus haut au plus bas, pour localiser un refus d'accès."""
     return list(reversed([path, *path.parents]))
@@ -329,7 +345,7 @@ def root_config() -> dict[str, object]:
     require(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600,
             "root-owned helper policy must have mode 0600")
     reader = "import json,sys; c=json.load(open(sys.argv[1], encoding='utf-8')); " \
-             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root','mail_root')}))"
+             "print(json.dumps({k:c.get(k) for k in ('enabled','server_ip','local_zone','test_mode','test_database_name','zone_file','web_root','apache_sites','secret_root','mail_root','tls_root')}))"
     output = require_command_ok(["sudo", "python3", "-c", reader, str(POLICY)],
                                 "cannot safely read root-owned helper policy")
     data = json.loads(output)
@@ -455,6 +471,7 @@ def preflight() -> tuple[dict[str, object], int, int, str]:
         secret_root / f"{TEST_DB}.json",
         secret_root / f"{mailbox_user}.mail.json",
         secret_root / f"{host_user}.canary-label",
+        policy_path(config, "tls_root", "/etc/sae/tenant-tls") / host_user,
         policy_path(config, "mail_root", "/var/mail/sae") / mailbox_user,
     ):
         require(command(["sudo", "test", "!", "-e", str(path)]).returncode == 0,
@@ -483,6 +500,7 @@ def run_live_suite() -> None:
     apache_sites = policy_path(config, "apache_sites", "/etc/apache2/sites-available")
     secret_root = policy_path(config, "secret_root", "/etc/sae/tenant-secrets")
     mail_root = policy_path(config, "mail_root", "/var/mail/sae")
+    tls_root = policy_path(config, "tls_root", "/etc/sae/tenant-tls")
     account = f"saec{client_id}s{service_id}"
     mailbox_account = f"{account}m1"
 
@@ -532,20 +550,51 @@ def run_live_suite() -> None:
         )
     finally:
         fixture_path.unlink(missing_ok=True)
+    # CDC §5 « visibilité https:// » : le port 80 ne sert plus le site, il redirige.
+    certificate = Path(str(hosting.get("certificate", "")))
+    require(str(certificate).startswith(str(tls_root)) and certificate.is_file(),
+            f"hosting result does not expose a site certificate under {tls_root}")
     http = command(["curl", "--silent", "--show-error", "--max-time", "10", "--resolve",
-                    f"{host_fqdn}:80:{LAB_IP}", "--write-out", "\n%{http_code}",
+                    f"{host_fqdn}:80:{LAB_IP}", "--write-out", "\n%{http_code} %{redirect_url}",
                     f"http://{host_fqdn}/"])
     require(http.returncode == 0,
-            "live hosting vhost did not serve its isolated HTTP fixture "
+            "live hosting vhost did not answer plain HTTP "
             f"(curl exit {http.returncode}): {' '.join((http.stderr or '').split())[:200]}")
-    page, _, status = http.stdout.rpartition("\n")
-    require(status.strip() == "200",
-            f"tenant vhost answered HTTP {status.strip()} instead of 200; "
-            f"served page: {page.strip()[:160]!r}")
-    require(marker in page,
-            "hosting HTTP response did not contain the unique canary marker; "
-            f"served page: {page.strip()[:160]!r}")
-    print("PASS: live hosting canary (account, quota applied, vhost, DNS and HTTP verified)")
+    *_, http_tail = http.stdout.rstrip("\n").splitlines() or [""]
+    status, _, target = http_tail.partition(" ")
+    problem = redirect_problem(status, target, host_fqdn)
+    require(problem is None, f"hosting HTTP does not enforce HTTPS: {problem}")
+    print(f"PASS: live hosting HTTP redirects to HTTPS (301 → https://{host_fqdn}/)")
+
+    # `--cacert` : la chaîne est vérifiée contre le certificat du site lui-même, donc
+    # un SAN absent ou un certificat d'un autre site fait échouer le contrôle.
+    secure = command(["curl", "--fail", "--silent", "--show-error", "--max-time", "10",
+                      "--resolve", f"{host_fqdn}:443:{LAB_IP}", "--cacert", str(certificate),
+                      "--write-out", "\n%{http_code}", f"https://{host_fqdn}/"])
+    require(secure.returncode == 0,
+            "live hosting vhost did not serve the site over HTTPS with its own certificate "
+            f"(curl exit {secure.returncode}): {' '.join((secure.stderr or '').split())[:200]}")
+    secure_page, _, secure_status = secure.stdout.rpartition("\n")
+    require(secure_status.strip() == "200",
+            f"tenant vhost answered HTTPS {secure_status.strip()} instead of 200; "
+            f"served page: {secure_page.strip()[:160]!r}")
+    require(marker in secure_page,
+            "HTTPS response did not contain the unique canary marker; "
+            f"served page: {secure_page.strip()[:160]!r}")
+    alternative = require_command_ok(
+        ["sudo", "openssl", "x509", "-in", str(certificate), "-noout", "-ext", "subjectAltName"],
+        "cannot read the tenant certificate")
+    san_problem = certificate_san_problem(alternative, host_fqdn)
+    require(san_problem is None, san_problem or "")
+    for path, expected, label in ((certificate.parent, "0:0:700", "certificate directory"),
+                                  (certificate.parent / "key.pem", "0:0:600", "private key"),
+                                  (certificate, "0:0:644", "certificate")):
+        observed = require_command_ok(["sudo", "stat", "-c", "%u:%g:%a", str(path)],
+                                      f"cannot inspect the {label} permissions")
+        require(observed == expected,
+                f"{label} {path} must be root {expected.split(':')[-1]}, got {observed}")
+    print("PASS: live hosting HTTPS (site certificate covers the name, private key root 0600)")
+    print("PASS: live hosting canary (account, quota applied, vhost, DNS, HTTP→HTTPS and HTTPS verified)")
 
     # CDC §4.3 : « un compte et un espace d'hébergement (login / mot de passe
     # fourni au client) », et §3.3 accès par SFTP. Le mot de passe n'est jamais

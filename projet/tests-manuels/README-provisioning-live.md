@@ -110,6 +110,26 @@ deleted. The canary therefore checks, in this order:
 `repquota` inserts a flag column (`--`, `+`…) between the user name and the
 values, and not every version prints it, so the parser tolerates both layouts.
 
+## HTTPS on hosted sites
+
+The CDC asks for `https://` visibility (§5), so a hosted site is no longer served
+in clear: the `*:80` vhost only issues `Redirect permanent / https://<fqdn>/`, and
+the site itself lives in a `*:443` vhost. Each site gets its own self-signed
+certificate (SAN = its own name) under `<tls_root>/<account>/`: directory `0700`
+root, private key `0600` root, certificate `0644`. Apache reads the key as root at
+startup; no other account can. The lab has no public domain, so a public CA is out
+of scope — but the certificate is *per site*, so one site's certificate never
+covers another's name. A certificate that does not cover the name is regenerated
+on the next provisioning (a site recreated under another label must not inherit a
+wrong SAN).
+
+The canary checks three things, because any one of them alone can lie:
+HTTP answers `301` to `https://<fqdn>/` (not 200 with the page), the HTTPS request
+succeeds with `--cacert <site certificate>` — chain **and** hostname verification,
+so a wrong or missing SAN fails — and the served page carries the canary marker.
+No HSTS header is sent: with a self-signed certificate it would lock a client's
+browser out of the site.
+
 ## Why the SFTP check lists `/public/` explicitly
 
 `ForceCommand internal-sftp -d /public` sets the session's default directory. An

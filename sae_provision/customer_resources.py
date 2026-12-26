@@ -97,6 +97,7 @@ class ProvisionConfig:
     test_mode: bool = False
     test_database_name: str | None = None
     mail_root: Path = Path("/var/mail/sae")
+    tls_root: Path = Path("/etc/sae/tenant-tls")
 
     def __post_init__(self) -> None:
         if type(self.test_mode) is not bool:
@@ -122,7 +123,8 @@ class ProvisionConfig:
             raise ProvisioningError("Configured local DNS zone is invalid.")
         if any(not path.is_absolute() for path in (self.web_root, self.apache_sites,
                                                     self.zone_file, self.secret_root,
-                                                    self.ssh_config, self.mail_root)):
+                                                    self.ssh_config, self.mail_root,
+                                                    self.tls_root)):
             raise ProvisioningError("Provisioning paths must be absolute.")
         if self.database_cli not in {"mariadb", "mysql"}:
             raise ProvisioningError("Only the approved local SQL client is supported.")
@@ -157,6 +159,7 @@ class ProvisionConfig:
                 test_mode=data.get("test_mode", False),
                 test_database_name=data.get("test_database_name"),
                 mail_root=Path(policy_text(data, "mail_root", "/var/mail/sae")),
+                tls_root=Path(policy_text(data, "tls_root", "/etc/sae/tenant-tls")),
             )
             ipaddress.ip_address(config.server_ip)
         except (KeyError, TypeError, ValueError) as error:
@@ -223,7 +226,7 @@ class LocalTenantProvisioner:
     # compte ou le chroot restent à moitié provisionnés.
     REQUIRED_COMMANDS = {
         "hosting": ("useradd", "chpasswd", "passwd", "setfacl", "setquota",
-                    "apache2ctl", "a2ensite", "sshd", "systemctl"),
+                    "apache2ctl", "a2enmod", "a2ensite", "openssl", "sshd", "systemctl"),
         "local-domain": ("named-checkzone", "rndc"),
         "mailbox": ("useradd", "chpasswd", "setquota", "systemctl"),
         "mailbox-password-reset": ("chpasswd",),
@@ -294,6 +297,39 @@ class LocalTenantProvisioner:
         temporary.chmod(mode)
         temporary.replace(path)
 
+    def _issue_tenant_certificate(self, fqdn: str, account: str) -> tuple[Path, Path]:
+        """Certificat auto-signé propre au site hébergé (clé root 0600).
+
+        Cahier des charges §5 : la visibilité `https://` fait partie des exigences
+        de sécurité. Un certificat public n'est pas demandé (le labo n'a pas de
+        domaine public) ; chaque site reçoit donc son propre certificat avec son
+        nom dans le SAN, ce qui rend le HTTPS utilisable et vérifiable sans
+        mélanger les sites entre eux. La clé privée reste root 0600 : Apache la lit
+        au démarrage, aucun autre compte ne peut y accéder.
+        """
+        directory = self.config.tls_root / account
+        certificate = directory / "cert.pem"
+        key = directory / "key.pem"
+        if not self.dry_run:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._run("chown", "root:root", str(directory))
+        self._run("chmod", "700", str(directory))
+        keep = False
+        if not self.dry_run and certificate.is_file() and key.is_file():
+            # Un certificat existant n'est conservé que s'il couvre bien ce nom :
+            # un site recréé sous un autre label ne doit pas hériter d'un SAN faux.
+            alternative = self._run("openssl", "x509", "-in", str(certificate), "-noout",
+                                    "-ext", "subjectAltName", check=False)
+            keep = f"DNS:{fqdn}" in alternative
+        if not keep:
+            self._run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                      "-sha256", "-days", "365", "-subj", f"/CN={fqdn}",
+                      "-addext", f"subjectAltName=DNS:{fqdn}",
+                      "-keyout", str(key), "-out", str(certificate))
+        self._run("chmod", "600", str(key))
+        self._run("chmod", "644", str(certificate))
+        return certificate, key
+
     def provision_hosting(self, request: ProvisionRequest) -> dict[str, object]:
         """Compte d'hébergement + espace web + quota + vhost + DNS + accès SFTP.
 
@@ -328,17 +364,36 @@ class LocalTenantProvisioner:
             # setquota uses 1 KiB blocks. A quota is never silently skipped.
             blocks = str(request.quota_mb * 1024)
             self._run("setquota", "-u", user, blocks, blocks, "0", "0", "/")
+        certificate, key = self._issue_tenant_certificate(fqdn, user)
+        self._run("a2enmod", "ssl")
         self._write(vhost, (
+            # CDC §5 (visibilité `https://`) : le port 80 ne sert plus le site, il
+            # redirige. Pas de HSTS : le certificat est auto-signé et une politique
+            # stricte enfermerait le navigateur du client hors du site.
             f"<VirtualHost *:80>\n    ServerName {fqdn}\n"
+            f"    Redirect permanent / https://{fqdn}/\n"
+            f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
+            f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
+            "</VirtualHost>\n"
+            "\n"
+            f"<VirtualHost *:443>\n    ServerName {fqdn}\n"
             f"    DocumentRoot {document_root}\n"
             f"    <Directory {document_root}>\n        Options -Indexes +FollowSymLinks\n"
             "        AllowOverride None\n        Require all granted\n    </Directory>\n"
+            "    SSLEngine on\n"
+            f"    SSLCertificateFile {certificate}\n"
+            f"    SSLCertificateKeyFile {key}\n"
+            "    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1\n"
             f"    ErrorLog ${{APACHE_LOG_DIR}}/{vhost_name}_error.log\n"
             f"    CustomLog ${{APACHE_LOG_DIR}}/{vhost_name}_access.log combined\n"
             "</VirtualHost>\n"
         ))
         self._run("apache2ctl", "configtest")
         self._run("a2ensite", vhost_name)
+        # `configtest` avant activation ne valide pas le site : il n'est chargé
+        # qu'après `a2ensite`. On revalide donc une fois le lien créé, pour ne pas
+        # recharger Apache avec une configuration refusée.
+        self._run("apache2ctl", "configtest")
         self._run("systemctl", "reload", "apache2")
         self._add_local_dns(fqdn)
         self._configure_sftp_access(user, root)
@@ -369,6 +424,8 @@ class LocalTenantProvisioner:
             "hostname": fqdn,
             "sftp_host": fqdn,
             "sftp_path": "/public",
+            "https_url": f"https://{fqdn}/",
+            "certificate": str(certificate),
             "quota_mb": request.quota_mb,
         }
         if password:

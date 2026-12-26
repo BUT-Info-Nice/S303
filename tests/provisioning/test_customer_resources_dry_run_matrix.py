@@ -43,6 +43,7 @@ class CustomerResourceDryRunMatrixTests(unittest.TestCase):
                     zone_file=root / "bind" / "db.dataminer.sae.fr",
                     server_ip="192.168.56.50",
                     secret_root=root / "secrets",
+                    tls_root=root / "tls",
                 )
                 payload = {
                     "version": 1,

@@ -37,6 +37,31 @@ class ListingParsingTests(unittest.TestCase):
         self.assertEqual(canary.parse_listing(".\n..\n"), set())
 
 
+class RedirectTests(unittest.TestCase):
+    def test_permanent_redirect_to_the_https_url_is_accepted(self):
+        self.assertIsNone(canary.redirect_problem("301", "https://c1-s2-host.dataminer.sae.fr/",
+                                                  "c1-s2-host.dataminer.sae.fr"))
+
+    def test_serving_the_site_over_http_is_refused(self):
+        problem = canary.redirect_problem("200", "", "h.dataminer.sae.fr")
+        self.assertIn("instead of 301", problem)
+
+    def test_redirect_to_another_host_is_refused(self):
+        problem = canary.redirect_problem("301", "https://autre.example/", "h.dataminer.sae.fr")
+        self.assertIn("instead of https://h.dataminer.sae.fr/", problem)
+
+
+class CertificateSanTests(unittest.TestCase):
+    SAN = "X509v3 Subject Alternative Name:\n    DNS:c1-s2-host.dataminer.sae.fr\n"
+
+    def test_certificate_covering_the_name_is_accepted(self):
+        self.assertIsNone(canary.certificate_san_problem(self.SAN, "c1-s2-host.dataminer.sae.fr"))
+
+    def test_certificate_without_the_name_is_refused(self):
+        problem = canary.certificate_san_problem(self.SAN, "autre.dataminer.sae.fr")
+        self.assertIn("does not cover", problem)
+
+
 class PolicyValueTests(unittest.TestCase):
     def test_null_key_falls_back_to_the_default(self):
         # `mail_root` existe dans la politique mais vaut null : sans ce garde-fou,

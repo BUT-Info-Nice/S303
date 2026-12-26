@@ -62,6 +62,7 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             server_ip="192.168.56.10",
             secret_root=root / "secrets",
             ssh_config=root / "sshd_config",
+            tls_root=root / "tls",
         )
 
     def test_rejects_unknown_resource_and_malformed_ids(self):
@@ -102,6 +103,82 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             self.assertIn("apache2ctl", command_names)
             self.assertIn("named-checkzone", command_names)
             self.assertTrue(all("shell" not in call[0] for call in runner.calls))
+
+    def test_hosting_serves_https_and_redirects_plain_http(self):
+        # CDC §5 « visibilité https:// » : le site hébergé doit être servi en TLS et
+        # le port 80 ne doit plus le servir en clair.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.zone_file.parent.mkdir(parents=True)
+            config.zone_file.write_text(
+                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
+                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
+                "@ IN NS ns.dataminer.sae.fr.\n",
+                encoding="utf-8",
+            )
+            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                result = LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("hosting")
+                )
+            vhost = (config.apache_sites / "sae-saec81s7.conf").read_text(encoding="utf-8")
+            self.assertIn("<VirtualHost *:443>", vhost)
+            self.assertIn("SSLEngine on", vhost)
+            self.assertIn("Redirect permanent / https://c81-s7.dataminer.sae.fr/", vhost)
+            self.assertIn(f"SSLCertificateFile {root / 'tls' / 'saec81s7' / 'cert.pem'}", vhost)
+            self.assertNotIn("DocumentRoot", vhost.split("<VirtualHost *:443>")[0],
+                             "le port 80 ne doit plus servir le site en clair")
+            self.assertEqual(result["https_url"], "https://c81-s7.dataminer.sae.fr/")
+            commands = [call[0] for call in runner.calls]
+            openssl = next(command for command in commands if command[:3] == ("openssl", "req", "-x509"))
+            self.assertIn("-addext", openssl)
+            self.assertIn("subjectAltName=DNS:c81-s7.dataminer.sae.fr", openssl)
+            self.assertIn(("a2enmod", "ssl"), commands)
+            self.assertIn(("chmod", "700", str(root / "tls" / "saec81s7")), commands)
+            self.assertIn(("chmod", "600", str(root / "tls" / "saec81s7" / "key.pem")), commands)
+            self.assertIn(("chmod", "644", str(root / "tls" / "saec81s7" / "cert.pem")), commands)
+
+    def test_existing_certificate_is_kept_only_when_it_covers_the_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.zone_file.parent.mkdir(parents=True)
+            config.zone_file.write_text(
+                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
+                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
+                "@ IN NS ns.dataminer.sae.fr.\n",
+                encoding="utf-8",
+            )
+            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+            directory = config.tls_root / "saec81s7"
+            directory.mkdir(parents=True)
+            (directory / "cert.pem").write_text("-----BEGIN CERTIFICATE-----\n", encoding="utf-8")
+            (directory / "key.pem").write_text("-----BEGIN PRIVATE KEY-----\n", encoding="utf-8")
+
+            class SanRunner(FakeRunner):
+                def __init__(self, san: str):
+                    super().__init__()
+                    self.san = san
+
+                def __call__(self, args, **kwargs):
+                    result = super().__call__(args, **kwargs)
+                    if args[:2] == ("openssl", "x509"):
+                        return subprocess.CompletedProcess(args, 0, self.san, "")
+                    return result
+
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0):
+                matching = SanRunner("X509v3 Subject Alternative Name:\n    DNS:c81-s7.dataminer.sae.fr\n")
+                LocalTenantProvisioner(config, runner=matching).provision(self.request("hosting"))
+                stale = SanRunner("X509v3 Subject Alternative Name:\n    DNS:autre.dataminer.sae.fr\n")
+                LocalTenantProvisioner(config, runner=stale).provision(self.request("hosting"))
+            self.assertFalse([c for c in matching.calls if c[0][:2] == ("openssl", "req")],
+                             "un certificat qui couvre le nom ne doit pas être régénéré")
+            self.assertTrue([c for c in stale.calls if c[0][:2] == ("openssl", "req")],
+                            "un certificat qui ne couvre pas le nom doit être remplacé")
 
     def test_database_uses_generated_identifiers_and_keeps_secret_root_only(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -45,6 +45,7 @@ if [[ -n $LABEL ]]; then
 fi
 
 CHROOT=$WEB_ROOT/$ACCOUNT
+TLS_ROOT=/etc/sae/tenant-tls
 VHOST=$APACHE_SITES/sae-$ACCOUNT.conf
 VHOST_NAME=sae-$ACCOUNT
 
@@ -162,6 +163,14 @@ if command -v psql >/dev/null && id postgres >/dev/null 2>&1; then
     else
         printf 'ABSENT  rôle PostgreSQL %s\n' "$BASE"
     fi
+fi
+
+# 1d. Certificat HTTPS du site hébergé (clé privée root uniquement)
+if [[ -d $TLS_ROOT/$BASE ]]; then
+    act "certificat du site $TLS_ROOT/$BASE"
+    [[ $APPLY == 1 ]] && rm -rf -- "$TLS_ROOT/$BASE"
+else
+    printf 'ABSENT  certificat du site %s\n' "$TLS_ROOT/$BASE"
 fi
 
 # 2. Vhost Apache
