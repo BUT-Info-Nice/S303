@@ -577,6 +577,38 @@ grep -nE 'HM:|VMX|VT-x|NEM' "$(dirname "$CFG")/Logs/VBox.log" | tail -20
 (`Starting`, `PoweredOff`, `Aborted`) et les erreurs COM, mais pas le verdict sur
 VT-x. Ce verdict est dans `VBox.log`, sur les lignes `HM:` et `VMXON`.
 
+### Décoder le refus dans `VBox.log`
+
+Relevé du 26/12/2026, VirtualBox 7.1.18 :
+
+```
+HM: HMR3Init: VT-x w/ nested paging and unrestricted guest execution hw support
+HM: Host MSR_IA32_FEATURE_CONTROL = 0x5
+HM: Failed to initialize VT-x: VERR_VMX_IN_VMX_ROOT_MODE
+VMSetError: VMMR3/HM.cpp(1187) int hmR3InitFinalizeR0(PVM); rc=VERR_VMX_IN_VMX_ROOT_MODE
+```
+
+La deuxième ligne décide de la suite. `IA32_FEATURE_CONTROL` (MSR `0x3a`) se lit
+ainsi : bit 0 = verrou, bit 1 = VMXON autorisé en SMX, bit 2 = VMXON autorisé
+**hors** SMX. `0x5` vaut verrou + hors-SMX autorisé : VT-x **est** activé côté
+firmware, et « activez VT-x dans le BIOS » est une fausse piste. `0x1` (verrou
+sans autorisation hors SMX) désigne au contraire un réglage BIOS/UEFI.
+
+La première ligne montre que VirtualBox voit VT-x et ses extensions. L'échec est
+donc dans le `VMXON` lui-même, qui ne peut refuser que si le processeur est déjà
+en mode racine. Reste à savoir si VT-x est réellement occupé à cet instant — le
+chargement de `kvm_intel` répond, sans toucher à VirtualBox :
+
+```bash
+sudo modprobe kvm_intel && echo "VMXON accepté : VT-x libre" || echo "VMXON refusé"
+sudo dmesg | tail -3
+sudo modprobe -r kvm_intel kvm
+```
+
+Si `kvm_intel` se charge, VT-x est libre et le détenteur est VirtualBox lui-même
+(état racine laissé par une VM avortée) : recharger `vboxdrv`. S'il échoue,
+`dmesg` nomme le processeur concerné, et la panne est en dessous de VirtualBox.
+
 S'il n'y a plus rien à perdre, recharger le module de VirtualBox remet le
 compteur à zéro sans redémarrer la machine. **Cela arrête les VM en cours** :
 sauvegarder leur état d'abord (`VBoxManage controlvm sae-server savestate`).
