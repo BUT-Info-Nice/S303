@@ -7,9 +7,12 @@ accepted. Tests inject a runner and temporary roots; they never touch host servi
 """
 from __future__ import annotations
 
+import ctypes
+import errno
 import ipaddress
 import json
 import os
+import pwd
 import re
 import secrets
 import subprocess
@@ -20,6 +23,113 @@ from typing import Callable
 
 SFTP_REGION_BEGIN = "# BEGIN SAE managed tenant SFTP accounts"
 SFTP_REGION_END = "# END SAE managed tenant SFTP accounts"
+
+
+# --- Quotas : le noyau comme arbitre (quotactl) ------------------------------
+# Mesuré sur `sae-server` le 26/12/2026 : `setquota -u <compte> 51200 51200 0 0 /`
+# rend 0 et n'applique rien de lisible, `quota -u` et `repquota` répondent « no
+# limited resources used », alors qu'une écriture réelle du compte s'arrête pile à
+# 50 Mio (`sda1: write failed, user block limit reached`) : la limite existe donc,
+# mais ni la commande d'écriture ni les commandes de lecture ne sont fiables ici.
+# `quotactl()` l'est : la limite qu'il pose a été relue par le noyau et a
+# réellement contraint l'écriture. Le helper pose donc la limite par l'appel
+# système et la relit de la même façon ; les commandes ne servent que de repli.
+Q_GETQUOTA = 0x800007
+Q_SETQUOTA = 0x800008
+_USRQUOTA = 0
+_SUBCMDSHIFT = 8
+
+
+def _qcmd(command: int, quota_type: int = _USRQUOTA) -> int:
+    """Encodage du noyau : `QCMD(cmd, type) = (cmd << 8) | type`."""
+    return (command << _SUBCMDSHIFT) | (quota_type & 0xFF)
+
+
+class _Dqblk(ctypes.Structure):
+    """`struct dqblk` v2 de linux/quota.h (limites de blocs exprimées en octets)."""
+
+    _fields_ = [
+        ("dqb_bhardlimit", ctypes.c_uint64),
+        ("dqb_bsoftlimit", ctypes.c_uint64),
+        ("dqb_curspace", ctypes.c_uint64),
+        ("dqb_ihardlimit", ctypes.c_uint64),
+        ("dqb_isoftlimit", ctypes.c_uint64),
+        ("dqb_curinodes", ctypes.c_uint64),
+        ("dqb_btime", ctypes.c_uint64),
+        ("dqb_itime", ctypes.c_uint64),
+        ("dqb_valid", ctypes.c_uint32),
+    ]
+
+
+def _quotactl_function():
+    """`quotactl` de la libc, ou `None` si elle n'est pas résolvable."""
+    try:
+        function = ctypes.CDLL("libc.so.6", use_errno=True).quotactl
+    except (OSError, AttributeError):
+        return None
+    function.restype = ctypes.c_int
+    function.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p)
+    return function
+
+
+def quota_device(mount: str = "/") -> str:
+    """Périphérique portant `mount` : `quotactl` attend un nom de périphérique."""
+    try:
+        result = subprocess.run(["findmnt", "-no", "SOURCE", "-T", mount],
+                                capture_output=True, text=True, check=False, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return mount
+    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    return lines[0] if lines else mount
+
+
+def quota_blocks(uid: int, device: str | None = None) -> list[str] | None:
+    """Limites souple/stricte (Kio) que le noyau rapporte, `None` si illisibles."""
+    function = _quotactl_function()
+    if function is None:
+        return None
+    dqblk = _Dqblk()
+    ctypes.set_errno(0)
+    code = function(_qcmd(Q_GETQUOTA), (device or quota_device()).encode(), uid,
+                    ctypes.byref(dqblk))
+    if code != 0:
+        return None
+    if dqblk.dqb_bsoftlimit == 0 and dqblk.dqb_bhardlimit == 0:
+        return None
+    return [str(dqblk.dqb_bsoftlimit // 1024), str(dqblk.dqb_bhardlimit // 1024)]
+
+
+def quota_enforce(user: str, quota_mb: int, device: str | None = None) -> tuple[bool, str]:
+    """Pose la limite par `quotactl` et la relit par `quotactl`.
+
+    Rend `(prouvé, explication)`. `prouvé` n'est vrai que si le noyau rapporte
+    lui-même les deux limites attendues après l'écriture — jamais sur la seule
+    valeur de retour de l'appel, qui peut réussir sans effet.
+    """
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+    except KeyError:
+        return False, f"compte inconnu ({user})"
+    function = _quotactl_function()
+    if function is None:
+        return False, "quotactl indisponible"
+    blocks = quota_mb * 1024  # blocs de 1 Kio
+    target = device or quota_device()
+    dqblk = _Dqblk()
+    dqblk.dqb_bsoftlimit = blocks * 1024
+    dqblk.dqb_bhardlimit = blocks * 1024
+    ctypes.set_errno(0)
+    code = function(_qcmd(Q_SETQUOTA), target.encode(), uid, ctypes.byref(dqblk))
+    failure = ctypes.get_errno()
+    if code != 0:
+        name = errno.errorcode.get(failure, str(failure))
+        return False, f"Q_SETQUOTA uid {uid} : {name}"
+    reread = quota_blocks(uid, target)
+    expected = [str(blocks), str(blocks)]
+    if reread == expected:
+        return True, f"quotactl : {blocks} Kio souple/stricte relus par le noyau (uid {uid})"
+    return False, (f"quotactl : relu {reread or 'rien'} au lieu de {blocks} Kio "
+                   f"(uid {uid}, {target})")
 
 
 class ProvisioningError(RuntimeError):
@@ -339,15 +449,15 @@ class LocalTenantProvisioner:
             return
 
     def _apply_quota(self, user: str, quota_mb: int) -> None:
-        """Pose le quota de l'offre puis le relit ; une absence persistante échoue.
+        """Pose le quota de l'offre et le fait prouver par le noyau.
 
-        Le 26/12/2026 sur `sae-server`, `quota -u` ne montrait aucun quota après
-        `setquota` alors que la limite était bien appliquée (voir `_sync_quota`).
-        La lecture est donc faite après une synchronisation, et si elle échoue
-        encore la tentative est rejouée en purgeant d'abord l'enregistrement de
-        l'uid (`setquota … 0 0 0 0`), au cas où un reste hérité masquerait
-        l'écriture. Si le quota manque toujours, le provisioning refuse — il
-        n'annonce jamais un quota absent.
+        Sur `sae-server` (26/12/2026), `setquota` rend 0 sans effet lisible et
+        `quota -u`/`repquota` ne montrent rien, alors que la limite *contraint*
+        réellement l'écriture. La pose et la relecture passent donc par
+        `quotactl()`, seul canal fiable mesuré ici ; les commandes restent le
+        repli quand l'appel n'est pas disponible (autre système, compte inconnu,
+        `quotactl` refusé). Dans les deux cas, le provisioning refuse plutôt que
+        d'annoncer un quota non prouvé.
         """
         blocks = str(quota_mb * 1024)  # blocs de 1 Kio
         if self.dry_run:
@@ -356,7 +466,10 @@ class LocalTenantProvisioner:
             self._run("quotasync", "-u", "/")
             self._run("quota", "-u", user)
             return
-        readings: list[str] = []
+        enforced, evidence = quota_enforce(user, quota_mb)
+        if enforced:
+            return
+        readings: list[str] = [evidence]
         for attempt in ("première", "seconde"):
             if attempt == "seconde":
                 # Un enregistrement hérité (même uid) peut empêcher l'écriture.
@@ -376,7 +489,8 @@ class LocalTenantProvisioner:
                 f"({' '.join(getattr(self, '_last_quota_output', '').split())[:160] or 'aucune sortie'})")
         raise ProvisioningError(
             f"The {quota_mb} MiB quota of {user} was not applied after two attempts "
-            f"(expected {blocks} KiB soft/hard, read {readings[0]} then {readings[1]})."
+            f"(expected {blocks} KiB soft/hard; quotactl: {readings[0]}; "
+            f"setquota then quota -u: {readings[1]} then {readings[2]})."
         )
 
     def _write(self, path: Path, content: str, mode: int = 0o640) -> None:

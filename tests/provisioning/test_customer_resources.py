@@ -166,6 +166,66 @@ class CustomerResourceProvisioningTests(unittest.TestCase):
             self.assertIn(("setquota", "-u", "saec81s7", "51200", "51200", "0", "0", "/"),
                           [call[0] for call in runner.calls])
 
+    def test_a_quota_proven_by_the_kernel_skips_the_unreliable_commands(self):
+        """Quand `quotactl` prouve la limite, `setquota` et `quota` ne sont pas appelés.
+
+        Sur `sae-server` ces commandes rendent 0 / « no limited resources used »
+        sans rapport avec l'état réel : s'en servir comme preuve ferait refuser un
+        quota que le noyau applique déjà.
+        """
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.zone_file.parent.mkdir(parents=True)
+            config.zone_file.write_text(
+                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
+                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
+                "@ IN NS ns.dataminer.sae.fr.\n",
+                encoding="utf-8",
+            )
+            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+            runner = FakeRunner()
+            proven = (True, "quotactl : 51200 Kio souple/stricte relus par le noyau")
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0), \
+                    patch("sae_provision.customer_resources.quota_enforce", return_value=proven) as enforce:
+                result = LocalTenantProvisioner(config, runner=runner).provision(
+                    self.request("hosting"))
+            self.assertEqual(result["backup_account"], "saec81s7b")
+            # Deux comptes quotatés : hébergement et sauvegarde, tous deux par le noyau.
+            self.assertEqual(sorted(call.args[0] for call in enforce.call_args_list),
+                             ["saec81s7", "saec81s7b"])
+            names = [call[0][0] for call in runner.calls]
+            self.assertNotIn("setquota", names,
+                             "la preuve du noyau doit dispenser des commandes de quota")
+            self.assertNotIn("quota", names)
+
+    def test_a_quota_neither_proven_nor_read_is_refused(self):
+        """Ni le noyau ni les commandes ne montrent la limite : refus, jamais d'annonce."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = self.config(root)
+            config.zone_file.parent.mkdir(parents=True)
+            config.zone_file.write_text(
+                "$TTL 86400\n@ IN SOA ns.dataminer.sae.fr. hostmaster.dataminer.sae.fr. (\n"
+                "        2026122301 ; serial\n        3600 600 604800 86400 )\n"
+                "@ IN NS ns.dataminer.sae.fr.\n",
+                encoding="utf-8",
+            )
+            config.ssh_config.parent.mkdir(parents=True, exist_ok=True)
+            config.ssh_config.write_text("Port 22\n", encoding="utf-8")
+            runner = FakeRunner()
+            with patch("sae_provision.customer_resources.os.geteuid", return_value=0), \
+                    patch("sae_provision.customer_resources.quota_enforce",
+                          return_value=(False, "Q_SETQUOTA uid 996 : EPERM")), \
+                    patch.object(LocalTenantProvisioner, "_read_quota", return_value=None):
+                with self.assertRaises(ProvisioningError) as caught:
+                    LocalTenantProvisioner(config, runner=runner).provision(
+                        self.request("hosting"))
+            message = str(caught.exception)
+            self.assertIn("was not applied", message)
+            self.assertIn("quotactl: Q_SETQUOTA uid 996 : EPERM", message)
+
     def test_hosting_serves_https_and_redirects_plain_http(self):
         # CDC §5 « visibilité https:// » : le site hébergé doit être servi en TLS et
         # le port 80 ne doit plus le servir en clair.

@@ -18,8 +18,10 @@ mandatory.
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import imaplib
+import importlib.util
 import ipaddress
 import json
 import os
@@ -373,6 +375,41 @@ def quota_user_limits(output: str) -> list[str] | None:
     return None
 
 
+def quota_probe():
+    """Charge `sonde-quotactl.py` (même dossier) et rend son module."""
+    path = Path(__file__).with_name("sonde-quotactl.py")
+    spec = importlib.util.spec_from_file_location("sonde_quotactl", path)
+    if spec is None or spec.loader is None:
+        raise LiveTestError(f"cannot load the quota probe from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def kernel_quota(user: str) -> list[str] | None:
+    """Limites relues par le noyau (`quotactl`), sans passer par les commandes.
+
+    Sur cet hôte, `repquota` et `quota -u` répondent « no limited resources used »
+    alors que la limite contraint l'écriture (arrêt à 50 Mio, 26/12/2026) : les
+    commandes lisent un état qui ne reflète pas les limites en mémoire. La lecture
+    du noyau, elle, est celle que le noyau applique — c'est donc elle qui fait foi
+    ici, les commandes ne servant que de preuve secondaire.
+    """
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+    except KeyError:
+        return None
+    module = quota_probe()
+    device = module.device_for("/")
+    dqblk = module.Dqblk()
+    code, _ = module.quotactl(module.Q_GETQUOTA, device, uid, ctypes.byref(dqblk))
+    if code != 0:
+        return None
+    if dqblk.dqb_bsoftlimit == 0 and dqblk.dqb_bhardlimit == 0:
+        return None
+    return [str(dqblk.dqb_bsoftlimit // 1024), str(dqblk.dqb_bhardlimit // 1024)]
+
+
 def sync_quotas() -> None:
     """Force l'écriture des limites en mémoire avant toute mesure.
 
@@ -703,11 +740,12 @@ def run_live_suite() -> None:
     hosting_table = require_command_ok(["sudo", "repquota", "-u", "/"],
                                        "cannot read the hosting quota table")
     hosting_limits = quota_limits(hosting_table, account)
-    if hosting_limits != [hosting_blocks, hosting_blocks]:
+    hosting_kernel = kernel_quota(account)
+    if [hosting_blocks, hosting_blocks] not in (hosting_limits, hosting_kernel):
         per_user, evidence = quota_for_user(account)
         raise LiveTestError(
             f"hosting quota soft/hard is {hosting_limits} KiB instead of {hosting_blocks} KiB "
-            f"(quota -u: {per_user} — {evidence})")
+            f"(kernel quotactl: {hosting_kernel} — quota -u: {per_user} — {evidence})")
     acl = require_command_ok(["sudo", "getfacl", "-p", str(document_root)],
                              "cannot inspect the hosted document root ACL")
     require("user:www-data:rwx" in acl,
@@ -817,12 +855,13 @@ def run_live_suite() -> None:
     backup_table = require_command_ok(["sudo", "repquota", "-u", "/"],
                                       "cannot read the backup quota table")
     backup_limits = quota_limits(backup_table, backup_account)
+    backup_kernel = kernel_quota(backup_account)
     backup_per_user, backup_evidence = quota_for_user(backup_account)
-    if backup_limits != [hosting_blocks, hosting_blocks] \
-            and backup_per_user != [hosting_blocks, hosting_blocks]:
+    expected = [hosting_blocks, hosting_blocks]
+    if expected not in (backup_limits, backup_kernel, backup_per_user):
         raise LiveTestError(
             f"backup quota soft/hard is {backup_limits} KiB instead of {hosting_blocks} KiB "
-            f"(quota -u: {backup_per_user} — {backup_evidence})")
+            f"(kernel quotactl: {backup_kernel} — quota -u: {backup_per_user} — {backup_evidence})")
     print("PASS: live client backup space (reserved outside the web root, dedicated "
           "read-only account, quota applied, six-month retention)")
 
@@ -927,8 +966,10 @@ def run_live_suite() -> None:
     quota_line = require_command_ok(["sudo", "repquota", "-u", "/"],
                                     "cannot read the mailbox quota table")
     limits = quota_limits(quota_line, mailbox_account)
-    require(limits == [blocks, blocks],
-            f"mailbox quota soft/hard is {limits} KiB instead of {blocks} KiB")
+    mailbox_kernel = kernel_quota(mailbox_account)
+    require([blocks, blocks] in (limits, mailbox_kernel),
+            f"mailbox quota soft/hard is {limits} KiB instead of {blocks} KiB "
+            f"(kernel quotactl: {mailbox_kernel})")
     # PROV-40 : l'adresse et le mot de passe doivent ouvrir une vraie session de
     # messagerie. Le mot de passe n'est jamais journalisé ; seule la forme de login
     # acceptée par le serveur est affichée.

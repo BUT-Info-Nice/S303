@@ -67,5 +67,29 @@ class QuotaDiagnosticSourceTests(unittest.TestCase):
         self.assertIn("quotactl", self.source)
 
 
+class LiveCanaryQuotaSourceTests(unittest.TestCase):
+    """Le canari juge les quotas sur la lecture du noyau, pas sur les commandes."""
+
+    def setUp(self):
+        self.source = (ROOT / "projet/tests-manuels/test-provisioning-live.py").read_text(
+            encoding="utf-8")
+
+    def test_it_reads_the_kernel_through_the_probe(self):
+        self.assertIn("def kernel_quota(", self.source)
+        self.assertIn("sonde-quotactl.py", self.source)
+        self.assertIn("Q_GETQUOTA", self.source)
+
+    def test_the_three_quotas_accept_the_kernel_reading(self):
+        # Hébergement, espace de sauvegarde et boîte aux lettres : chacun doit
+        # accepter la lecture du noyau, seule fiable sur cet hôte.
+        for variable in ("hosting_kernel", "backup_kernel", "mailbox_kernel"):
+            self.assertIn(variable, self.source)
+        self.assertIn("kernel quotactl:", self.source)
+
+    def test_it_still_synchronises_before_measuring(self):
+        self.assertIn("def sync_quotas(", self.source)
+        self.assertGreaterEqual(self.source.count("sync_quotas()"), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

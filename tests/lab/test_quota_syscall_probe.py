@@ -117,3 +117,47 @@ class PrivilegeGuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HelperQuotaCallTests(unittest.TestCase):
+    """Le helper pose la limite par le même appel système que la sonde.
+
+    `setquota` rend 0 sans effet visible sur `sae-server` : le helper ne peut donc
+    pas fonder sa garantie dessus. Ces tests figent l'encodage et la structure
+    partagés avec la sonde — si l'un dérive, la limite serait posée sur autre
+    chose que ce que le noyau applique.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT))
+        import sae_provision.customer_resources as module
+        self.helper = module
+        self.probe = load_module()
+
+    def tearDown(self):
+        if str(ROOT) in sys.path:
+            sys.path.remove(str(ROOT))
+
+    def test_the_helper_encodes_commands_like_the_probe(self):
+        self.assertEqual(self.helper._qcmd(self.helper.Q_GETQUOTA),
+                         self.probe.qcmd(self.probe.Q_GETQUOTA))
+        self.assertEqual(self.helper._qcmd(self.helper.Q_SETQUOTA),
+                         self.probe.qcmd(self.probe.Q_SETQUOTA))
+        self.assertEqual(self.helper._qcmd(self.helper.Q_GETQUOTA),
+                         self.helper._qcmd(self.helper.Q_GETQUOTA, 0))
+
+    def test_the_helper_dqblk_matches_the_kernel_layout(self):
+        import ctypes
+        self.assertEqual(ctypes.sizeof(self.helper._Dqblk),
+                         ctypes.sizeof(self.probe.Dqblk))
+        self.assertEqual(ctypes.sizeof(self.helper._Dqblk), 72)
+
+    def test_an_unknown_account_is_refused_before_any_write(self):
+        enforced, evidence = self.helper.quota_enforce("saecompte-inexistant-42", 50)
+        self.assertFalse(enforced)
+        self.assertIn("compte inconnu", evidence)
+
+    def test_reading_never_raises_without_quota_support(self):
+        # Sans quota actif (sandbox, conteneur), la lecture doit rendre None.
+        limits = self.helper.quota_blocks(0, device="/")
+        self.assertTrue(limits is None or isinstance(limits, list))

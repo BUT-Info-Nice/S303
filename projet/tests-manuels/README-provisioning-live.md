@@ -107,7 +107,7 @@ nothing at all, it only fails for system-range uids (then the helper must quote
 by uid, or the offer must create `<account>b` outside the system range), or it
 works and the failed run left a residual account to compare.
 
-### The quota is applied — and the readings lied
+### The quota is applied — and both the command and the readings lied
 
 The enforcement probe settled it on 26/12/2026:
 
@@ -118,19 +118,31 @@ dd : 52428800 octets (50 MiB) copiés
 ```
 
 The kernel stopped the write exactly at 50 MiB, so the quota **was** applied, while
-`quota -u` and `repquota` answered “no limited resources used”. Cause: `/` is
-mounted with the `quota` option (journaled quotas, `quotaon -p` prints “is on” and
-exits 1) — limits live in memory and reach `/aquota.user` lazily. Both readings
-were looking at that cache.
+`setquota` had returned 0 without a visible effect and `quota -u` / `repquota`
+answered “no limited resources used”. `/` is mounted with the `quota` option
+(journaled quotas, `quotaon -p` prints “is on” and exits 1): limits live in memory
+and reach `/aquota.user` lazily. Neither the writing command nor the reading
+commands are trustworthy here.
 
-Consequences, all now in the code:
+The kernel is, so everything goes through `quotactl()` now:
 
-- the helper's `_apply_quota()` calls `quotasync -u /` before concluding that a
-  limit is missing, and still refuses if it is absent after the sync;
-- the canary calls `sync_quotas()` before *each* quota measurement (hosting,
-  backup space, mailbox) instead of reading a cache;
-- `sonde-quotactl.py --eprouver` remains the referee: it writes 60 MiB as the
+- `customer_resources.py` sets the limit with `Q_SETQUOTA` and **re-reads it with
+  `Q_GETQUOTA`** before declaring success; a quota that the kernel does not echo
+  back is still a refusal, never an announcement. `setquota` + `quotasync` +
+  `quota -u` remain only as a fallback when the syscall is unavailable;
+- the canary judges the three quotas (hosting, backup space, mailbox) on
+  `kernel_quota()`, a `Q_GETQUOTA` read through `sonde-quotactl.py`, and keeps
+  `sync_quotas()` + `repquota` as secondary evidence in the failure message;
+- `sonde-quotactl.py --eprouver` stays the referee: it writes 60 MiB as the
   account and checks that the quota actually stops it.
+
+Quick check on a host, without a full canary (any existing tenant account works):
+
+```
+sudo python3 -c "import sys; sys.path.insert(0, '/usr/local/lib/sae-python'); \
+from sae_provision.customer_resources import quota_enforce, quota_blocks; \
+print(quota_enforce('saec9096s7022b', 50)); print(quota_blocks(996))"
+```
 
 ## What a successful live run creates
 
