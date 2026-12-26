@@ -564,8 +564,18 @@ s'est arrêtée en « Avortée ». Le journal de la VM nomme l'état observé :
 ```bash
 VBoxManage list runningvms
 tail -40 ~/.config/VirtualBox/VBoxSVC.log
-tail -60 "$HOME/VirtualBox VMs/sae-client/Logs/VBox.log"   # lignes HM: et VMXON
+
+# Le journal qui tranche est celui de la VM, à côté de son .vbox : les VM créées
+# par ce dépôt vivent sous cahier-des-charges/scripts/vms/<nom>/, pas sous
+# ~/VirtualBox VMs. CfgFile donne le chemin réel, quel que soit l'emplacement.
+CFG=$(VBoxManage showvminfo "sae-client" --machinereadable |
+        sed -n 's/^CfgFile="\(.*\)"$/\1/p')
+grep -nE 'HM:|VMX|VT-x|NEM' "$(dirname "$CFG")/Logs/VBox.log" | tail -20
 ```
+
+`VBoxSVC.log` est le journal du service : il montre les changements d'état
+(`Starting`, `PoweredOff`, `Aborted`) et les erreurs COM, mais pas le verdict sur
+VT-x. Ce verdict est dans `VBox.log`, sur les lignes `HM:` et `VMXON`.
 
 S'il n'y a plus rien à perdre, recharger le module de VirtualBox remet le
 compteur à zéro sans redémarrer la machine. **Cela arrête les VM en cours** :
