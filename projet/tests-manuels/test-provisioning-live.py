@@ -408,7 +408,11 @@ def run_live_suite() -> None:
 
     # Preuve SFTP réelle : mot de passe transmis via l'entrée standard de curl
     # (jamais en argument), listing chrooté sur /public.
-    sftp_config = (f'user = "{account}:{password}"\nlist-only\n'
+    # `insecure` (--insecure) : le canari se connecte depuis la VM vers elle-même,
+    # root n'a pas de known_hosts pour ce nom ; la vérification de clé d'hôte
+    # n'apporte rien ici, et la preuve porte sur le mot de passe, le chroot et le
+    # contenu listé.
+    sftp_config = (f'user = "{account}:{password}"\nlist-only\ninsecure\n'
                    f'url = "sftp://{host_fqdn}/"\n')
     sftp = command(["curl", "--fail", "--silent", "--show-error", "--config", "-"],
                    input_text=sftp_config)
@@ -418,7 +422,10 @@ def run_live_suite() -> None:
     elif "Unsupported protocol" in (sftp.stderr or "") or "not built-in" in (sftp.stderr or ""):
         print("SKIP: this curl has no SFTP support; SFTP login not exercised")
     else:
-        raise LiveTestError("tenant SFTP login failed (initial password or sshd configuration)")
+        detail = " ".join((sftp.stderr or "").split()).replace(password, "***")[:300]
+        raise LiveTestError(
+            f"tenant SFTP login failed (curl exit {sftp.returncode}, initial password or sshd "
+            f"configuration): {detail or '(stderr vide)'}")
 
     database = call_helper({
         "version": 1, "kind": "database", "client_id": client_id,
