@@ -27,17 +27,43 @@ tcp LISTEN 0 511 *:443 *:* users:(("apache2",pid=1))
 
 
 def run_script(extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Rejoue le script avec un scénario entièrement fixé par le test.
+
+    Les variables `SAE_*` du shell appelant sont retirées : un opérateur qui a
+    exporté `SAE_LAB_MODE=shared` / `SAE_LAB_SHARED_ACK=YES` pour un canari
+    changerait sinon le profil du script, et ces tests échoueraient sur l'hôte
+    (`F..F.`, `1 != 2`) alors que le code est sain. Le profil testé est donc
+    toujours `disposable`, sauf demande explicite du cas de test.
+    """
     with tempfile.TemporaryDirectory() as temporary:
         fixture = Path(temporary) / "ss.txt"
         fixture.write_text(LISTENERS, encoding="utf-8")
-        env = {**os.environ, "SAE_LAB_SS_FILE": str(fixture),
-               "SAE_LAB_IP": "192.168.56.10", "SAE_LAB_ALLOW_NAT_FREE": "1",
-               **extra_env}
+        env = {key: value for key, value in os.environ.items() if not key.startswith("SAE_")}
+        env.update({"SAE_LAB_SS_FILE": str(fixture), "SAE_LAB_IP": "192.168.56.10",
+                    "SAE_LAB_ALLOW_NAT_FREE": "1", "SAE_LAB_MODE": "disposable"})
+        env.update(extra_env)
         return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
                               env=env, timeout=120, check=False)
 
 
 class SafeLabListenerTests(unittest.TestCase):
+    def test_ambient_lab_profile_does_not_change_the_scenario(self):
+        # Régression : sur `sae-server`, un `export SAE_LAB_MODE=shared` resté dans
+        # le shell faisait échouer deux cas alors que le script était correct.
+        ambient = {"SAE_LAB_MODE": "shared", "SAE_LAB_SHARED_ACK": "YES"}
+        saved = {key: os.environ.get(key) for key in ambient}
+        try:
+            os.environ.update(ambient)
+            result = run_script({})
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        self.assertIn("DNS/HTTP listener outside loopback/lab address", result.stderr)
+        self.assertEqual(result.returncode, 1)
+
     def test_lab_address_is_served_by_explicit_and_wildcard_sockets(self):
         result = run_script({})
         self.assertIn("PASS: DNS joignable sur 192.168.56.10:53", result.stdout)

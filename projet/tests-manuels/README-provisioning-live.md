@@ -251,6 +251,18 @@ setquota apache2ctl a2ensite sshd systemctl`; local domain:
 from the `acl` package) stops the run **before** any account, chroot, vhost or
 record is created. A full lab install pulls `acl` with the other packages.
 
+## Ambient `SAE_LAB_*` variables
+
+`test-vbox-safe.sh` and the live canary read the lab profile from `SAE_LAB_*`.
+Those variables are meant to be passed **on the command line** (`SAE_LAB_MODE=shared
+SAE_LAB_SHARED_ACK=YES sudo … python3 …`). If they are `export`ed in the operator's
+shell instead, they leak into supposedly disposable runs: on 26/12/2026 an exported
+`SAE_LAB_MODE=shared` made two listener tests of `tests/lab/test_safe_lab_listeners.py`
+fail (`F..F.`, `1 != 2`) while the script was correct. The test harness now strips
+every ambient `SAE_*` variable before replaying the script, and a regression test
+asserts that an exported profile cannot change the scenario. If a lab command behaves
+unexpectedly, check `env | grep ^SAE_` first.
+
 ## Preconditions
 
 The helper policy is installed disabled by default (`--install-customer-provisioner-only`);
