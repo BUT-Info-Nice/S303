@@ -65,7 +65,14 @@ def call_helper(request: dict[str, object]) -> dict[str, object]:
         ["sudo", "-n", "-u", "www-data", "sudo", "-n", HELPER],
         input_text=json.dumps(request, separators=(",", ":")) + "\n",
     )
-    require(result.returncode == 0, f"helper rejected/failed a live canary (exit {result.returncode}); output withheld")
+    if result.returncode != 0:
+        # stderr ne contient qu'un message d'erreur (les secrets ne sortent que par
+        # le JSON de succès sur stdout, lui seul reste masqué).
+        detail = " ".join((result.stderr or "").split())[:500] or "(stderr vide)"
+        raise LiveTestError(
+            f"helper rejected/failed a live canary (exit {result.returncode}); "
+            f"stderr: {detail}; stdout withheld (credentials)"
+        )
     try:
         response = json.loads(result.stdout)
     except ValueError as error:
