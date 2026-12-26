@@ -328,6 +328,13 @@ Safe suite only (no real resource creation):
 
 ```bash
 cd ~/S303
+# Hôte dédié (profil par défaut) : BIND/Apache lancés à la main, mail arrêté.
+python3 projet/tests-manuels/test-provisioning-all.py
+
+# Hôte partagé — le cas de `sae-server`, qui sert aussi le site, le mail, Docker
+# et XRDP : les contrôles de démarrage des services et d'écoutes hors boucle
+# locale deviennent informatifs, tous les garde-fous de provisioning restent.
+export SAE_LAB_MODE=shared SAE_LAB_SHARED_ACK=YES
 python3 projet/tests-manuels/test-provisioning-all.py
 ```
 

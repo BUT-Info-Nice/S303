@@ -69,6 +69,15 @@ finish() {
                 "$status" >&2
         fi
         printf '\nAucune ressource n’a été créée. Corrige les points ci-dessus puis relance ce script.\n' >&2
+        if [[ $LAB_MODE == disposable ]]; then
+            # Sur un hôte qui rend déjà d'autres services (site, mail, Docker, XRDP),
+            # les contrôles de profil échouent par construction : ce n'est pas une
+            # régression, c'est le mauvais profil. Le dire évite de « corriger » un
+            # hôte partagé en désactivant des services qui doivent tourner.
+            printf 'Indice : si cet hôte rend aussi d’autres services (site, mail, Docker, XRDP),\n' >&2
+            printf 'relance avec le profil partagé : SAE_LAB_MODE=shared SAE_LAB_SHARED_ACK=YES\n' >&2
+            printf 'les contrôles de services et d’écoutes y deviennent informatifs, tous les garde-fous restent.\n' >&2
+        fi
         exit 1
     fi
     if (( status != 0 )); then
