@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from headed_display import DisplayUnavailable, ensure_display
 from test_card_isolated_db.terminal import orange
 
 try:
@@ -139,7 +140,7 @@ def stop_front(process: subprocess.Popen | None) -> None:
         process.wait(timeout=5)
 
 
-def run_case(case: str, base: str) -> None:
+def run_case(case: str, base: str, headless: bool = True, slow_mo: int = 0) -> None:
     cart: dict[str, dict] = {}
     calls: list[tuple[str, str]] = []
     def api(route: Route) -> None:
@@ -201,7 +202,7 @@ def run_case(case: str, base: str) -> None:
             route.fulfill(status=404, content_type="application/json", body='{"error":"Route fixture inconnue."}')
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        browser = playwright.chromium.launch(headless=headless, slow_mo=slow_mo)
         context = browser.new_context()
         context.route("**/api/**", api)
         page = context.new_page()
@@ -278,7 +279,28 @@ def run_case(case: str, base: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tests", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument(
+        "--headed",
+        action="store_true",
+        help="Afficher le navigateur (démonstration). Sans DISPLAY, relance sous `xvfb-run -a`.",
+    )
+    parser.add_argument(
+        "--slow-mo", type=int, default=0, metavar="MS", help="Ralentir les actions Playwright."
+    )
     args = parser.parse_args()
+    try:
+        wrapped = ensure_display(
+            args.headed, echo=lambda message: print(f"    {message}", flush=True)
+        )
+    except DisplayUnavailable as error:
+        message = (
+            f"BLOQUÉ REG UI — --headed sans serveur graphique ({error}) : installez `xvfb` "
+            "(`sudo apt install -y xvfb`) ou retirez --headed; aucune ressource créée."
+        )
+        print(orange(message, sys.stderr), file=sys.stderr)
+        return 2
+    if wrapped is not None:
+        return wrapped
     php = shutil.which("php")
     if not php:
         message = (
@@ -295,7 +317,7 @@ def main() -> int:
         for case in args.tests:
             print(f"\n===== {case} UI fixture =====", flush=True)
             try:
-                run_case(case, base)
+                run_case(case, base, headless=not args.headed, slow_mo=args.slow_mo)
                 print(f"OK {case} — interface checkout / état d’erreur contrôlé")
             except Exception as error:
                 failures.append(case)

@@ -574,6 +574,9 @@ Commande principale, depuis la racine du dépôt; elle lance la vérification au
 ```bash
 # Campagne automatisée (adapter --admin NOM si sudo mysql n'est pas disponible)
 .venv-playwright/bin/python tests/browser/run_reg_suite.py --admin-via-sudo
+
+# Même campagne en navigateur visible (démonstration) :
+.venv-playwright/bin/python tests/browser/run_reg_suite.py --admin-via-sudo --headed --slow-mo 300
 ```
 
 Si l’utilisateur MySQL local n’est pas accessible via `sudo`, utiliser `--admin NOM_UTILISATEUR` à la place; le mot de passe est demandé de manière masquée. Les bases temporaires sont créées par les runners isolés. Ne jamais exécuter sur la base de production.
@@ -603,8 +606,13 @@ python tests/browser/test_first_order_billing.py --self-check
 # sans activation du venv (Debian PEP 668) :
 .venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo
 
-# Démonstration visible sans écran : la relance sous xvfb-run est automatique
-.venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo --headed
+# démonstration visible : sans écran, relance automatique sous xvfb-run (paquet xvfb)
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py \
+    --admin-via-sudo --headed --slow-mo 300
+
+# option historique sans effet : facture détaillée + périodicité par ligne sont
+# déjà bloquantes (la commande reste valable, code de sortie identique)
+.venv-playwright/bin/python tests/browser/test_first_order_billing.py --admin-via-sudo --strict
 
 # FACT ciblés, dont contrôle PDF/autorisation selon le scénario
 python tests/browser/run_fact_suite.py --tests FACT-07 FACT-09
@@ -638,7 +646,7 @@ sudo /usr/local/sbin/sae-backup.sh
 | REG-17 | Inclus avec REG-01 dans `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-17`; la base et le compte test sont jetables, un client sentinelle vérifie la préservation des données hors campagne. |
 | REG-18 | `python tests/browser/test_reg_lifecycle.py --admin-via-sudo --tests REG-18`; crée un schéma isolé legacy non vide, applique les migrations du dépôt et vérifie tables, colonnes et données préexistantes. Aucune VM ni base partagée n’est touchée. |
 
-**Lecture des commandes :** les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
+**Lecture des commandes :** `--headed` (et `--slow-mo MS`) est reconnu par `run_reg_suite.py` et par les composants navigateur qui l'exposent (`test_first_order_billing.py`, `test_reg_lifecycle.py`, `test_reg_checkout_ui.py`); sans `DISPLAY`/`WAYLAND_DISPLAY`, le test se relance automatiquement sous `xvfb-run -a` (paquet `xvfb`) et, si `xvfb-run` manque, sort en orange « BLOQUÉ » (code 2) sans créer de ressource. La campagne applique l'option à REG UI checkout, ORD-26 et REG-01/17/18; les suites AUTH/CART/ORD/FACT restent headless. Les options `--admin-via-sudo` utilisent `sudo mysql` pour créer des schémas jetables et ne doivent pas viser une base de production. Une sortie orange `NON LIVRÉ` n’est réservée qu’à une vraie fonctionnalité absente; une sortie rouge indique un échec reproductible. Le paiement bancaire réel reste hors périmètre et ne doit pas être simulé comme une intégration acquise.
 
 ### 7.14 Tests API automatisés — API
 

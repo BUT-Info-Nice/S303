@@ -26,6 +26,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from headed_display import DisplayUnavailable, ensure_display
 from test_card_isolated_db.terminal import orange, red
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -206,7 +207,7 @@ def create_identity(db: DisposableDB, email: str, name: str):
     return int(db.sql(f"SELECT id FROM clients WHERE email='{email}'"))
 
 
-def run_reg01_and_17(db: DisposableDB) -> None:
+def run_reg01_and_17(db: DisposableDB, headless: bool = True, slow_mo: int = 0) -> None:
     suffix = db.name.rsplit("_", 1)[1]
     email = f"reg-{suffix}@example.invalid"
     client_id = create_identity(db, email, "REG disposable journey")
@@ -241,7 +242,7 @@ def run_reg01_and_17(db: DisposableDB) -> None:
         except ImportError as error:
             raise BlockedPrerequisite("Playwright requis : pip install playwright && python -m playwright install chromium") from error
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=headless, slow_mo=slow_mo)
             context = browser.new_context()
             page = context.new_page()
             page.goto(f"http://127.0.0.1:{web_port}/espace-client", wait_until="domcontentloaded")
@@ -448,7 +449,32 @@ def main() -> int:
     auth = parser.add_mutually_exclusive_group(required=True)
     auth.add_argument("--admin", metavar="USER", help="Compte MySQL admin TCP; mot de passe via CART_ADMIN_DB_PASS ou prompt masqué.")
     auth.add_argument("--admin-via-sudo", action="store_true", help="Utiliser sudo mysql (socket local).")
+    parser.add_argument(
+        "--headed",
+        action="store_true",
+        help="Afficher le navigateur (démonstration). Sans DISPLAY, relance sous `xvfb-run -a`.",
+    )
+    parser.add_argument(
+        "--slow-mo", type=int, default=0, metavar="MS", help="Ralentir les actions Playwright."
+    )
     args = parser.parse_args()
+    try:
+        wrapped = ensure_display(
+            args.headed, echo=lambda message: print(f"    {message}", flush=True)
+        )
+    except DisplayUnavailable as error:
+        print(
+            orange(
+                f"BLOQUÉ REG lifecycle — --headed sans serveur graphique ({error}) : "
+                "installez `xvfb` (`sudo apt install -y xvfb`) ou retirez --headed; "
+                "aucune ressource créée.",
+                sys.stderr,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    if wrapped is not None:
+        return wrapped
     php, mysql = shutil.which("php"), shutil.which("mysql")
     if not php or not mysql:
         print(orange("BLOQUÉ — PHP CLI et client mysql requis; aucune ressource créée.", sys.stderr),
@@ -464,7 +490,7 @@ def main() -> int:
             db = DisposableDB(admin_cmd, admin_env, mysql, host, port)
             try:
                 db.create()
-                run_reg01_and_17(db)
+                run_reg01_and_17(db, headless=not args.headed, slow_mo=args.slow_mo)
             finally:
                 db.close()
         if "REG-18" in selected:
