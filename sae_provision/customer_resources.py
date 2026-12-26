@@ -17,6 +17,7 @@ import re
 import secrets
 import subprocess
 from dataclasses import dataclass
+from datetime import date as calendar_date
 from pathlib import Path
 from typing import Callable
 
@@ -138,6 +139,32 @@ def quota_confirms(user: str, quota_mb: int, device: str | None = None) -> tuple
                    f"(ou {blocks * LIMIT_UNIT_KIB} octets)")
 
 
+BACKUP_SPACE_MAX_SNAPSHOTS = 90
+BACKUP_SPACE_MAX_FILES = 20000
+BACKUP_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+
+
+def backup_account(account: str) -> str:
+    """Compte système propriétaire de l'espace de sauvegarde (`<compte>b`)."""
+    return f"{account}b"
+
+
+def is_snapshot_name(name: str) -> bool:
+    """Vrai si le nom est une **date réelle** au format AAAA-MM-JJ.
+
+    Un dossier `2026-13-45` a la forme d'une date sans en être une : l'annoncer
+    comme un instantané afficherait au client une date impossible, et ferait passer
+    un dossier créé à la main pour une sauvegarde du cron.
+    """
+    if not BACKUP_DAY.fullmatch(name):
+        return False
+    try:
+        calendar_date.fromisoformat(name)
+    except ValueError:
+        return False
+    return True
+
+
 class ProvisioningError(RuntimeError):
     """A tenant resource could not be safely provisioned."""
 
@@ -159,7 +186,7 @@ class ProvisionRequest:
             raise ProvisioningError("Unsupported provisioning request.")
         kind = payload.get("kind")
         if kind not in {"hosting", "database", "mailbox", "mailbox-password-reset",
-                        "local-domain", "suspension"}:
+                        "local-domain", "suspension", "backup-space"}:
             raise ProvisioningError("Resource type is not supported by the local lab provider.")
         client_id = payload.get("client_id")
         service_id = payload.get("service_id")
@@ -1028,6 +1055,75 @@ class LocalTenantProvisioner:
             blocks[current] = "\n".join(buffer) + "\n"
         return blocks
 
+    def describe_backup_space(self, request: ProvisionRequest) -> dict[str, object]:
+        """Décrit l'espace de sauvegarde d'un service — lecture seule, aucun secret.
+
+        Cahier des charges §4.2 : le client doit accéder à *son* espace. L'espace
+        vit sous `/var/backups/sae/clients/<compte>` en `0700 root`, donc lisible
+        par le seul helper : l'interface ne peut pas lire le disque elle-même, et
+        ne doit pas en recevoir le chemin. Le compte est **dérivé** du couple
+        (client, service) comme partout ailleurs : l'appelant ne fournit jamais de
+        chemin, et un identifiant d'un autre client ne peut pas désigner son espace.
+
+        Un espace absent n'est pas une erreur : c'est `present: false`, pour que
+        l'interface distingue « aucune sauvegarde encore » d'un helper en échec.
+        Aucun nom de fichier n'est renvoyé : seule la forme de l'instantané (date,
+        nombre de fichiers, octets) est publiée, ce qui suffit à l'écran et reste
+        inutile à qui voudrait cartographier le contenu du client.
+        """
+        self._require_root()
+        account = self.username(request)
+        space = self.config.backup_root / account
+        snapshots: list[dict[str, object]] = []
+        if space.is_dir():
+            entries = sorted(
+                (entry for entry in space.iterdir()
+                 if entry.is_dir() and is_snapshot_name(entry.name)),
+                key=lambda entry: entry.name,
+                reverse=True,
+            )
+            for entry in entries[:BACKUP_SPACE_MAX_SNAPSHOTS]:
+                files, total = self._tree_size(entry)
+                snapshots.append({
+                    "date": entry.name,
+                    "files": files,
+                    "bytes": total,
+                    # Une arborescence tronquée est signalée : le total affiché
+                    # serait sinon présenté comme exact alors qu'il est partiel.
+                    "complete": files < BACKUP_SPACE_MAX_FILES,
+                })
+        return {
+            "kind": "backup-space",
+            "account": backup_account(account),
+            "hosting_account": account,
+            "present": space.is_dir(),
+            "read_only": True,
+            "retention_days": int(self.config.backup_retention_days),
+            "latest": snapshots[0]["date"] if snapshots else None,
+            "snapshots": snapshots,
+        }
+
+    @staticmethod
+    def _tree_size(directory: Path) -> tuple[int, int]:
+        """Nombre de fichiers et octets d'un instantané, bornés.
+
+        La borne évite qu'un espace anormalement gros ne bloque le helper : au-delà,
+        le compte s'arrête et `complete` passe à faux plutôt que de mentir sur un
+        total partiel.
+        """
+        files = 0
+        total = 0
+        for root, _directories, names in os.walk(directory):
+            for name in names:
+                files += 1
+                try:
+                    total += os.lstat(os.path.join(root, name)).st_size
+                except OSError:
+                    continue
+                if files >= BACKUP_SPACE_MAX_FILES:
+                    return files, total
+        return files, total
+
     def provision_local_domain(self, request: ProvisionRequest) -> dict[str, str]:
         self._require_root()
         fqdn = self._local_fqdn(request.local_name)
@@ -1248,7 +1344,7 @@ class LocalTenantProvisioner:
 
     def provision(self, request: ProvisionRequest) -> dict[str, object]:
         if request.kind not in {"hosting", "database", "mailbox", "mailbox-password-reset",
-                                "local-domain", "suspension"}:
+                                "local-domain", "suspension", "backup-space"}:
             raise ProvisioningError("Unsupported provisioning kind.")
         # Ordre volontaire : le privilège d'abord (on ne sonde pas le système en
         # tant que simple utilisateur), puis la complétude des outils, et seulement
@@ -1267,6 +1363,8 @@ class LocalTenantProvisioner:
             return self.provision_local_domain(request)
         if request.kind == "suspension":
             return self.provision_suspension(request)
+        if request.kind == "backup-space":
+            return self.describe_backup_space(request)
         raise ProvisioningError("Unsupported provisioning kind.")
 
 

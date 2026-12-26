@@ -243,6 +243,17 @@
                 <div id="mailboxes-list" aria-live="polite"><p class="muted">Chargement des boîtes mail…</p></div>
               </div>
             </section>
+            <section class="card mt-4 mb-4" id="sauvegardes" aria-labelledby="backups-title">
+              <div class="c-head"><b id="backups-title">Mes sauvegardes</b></div>
+              <div class="c-body">
+                <p class="muted">
+                  Chaque service dispose d’un espace réservé, copié une fois par jour et conservé six mois.
+                  L’accès est un compte SFTP en lecture seule, propre au service : la restauration se fait
+                  en récupérant les fichiers par ce compte, il n’y a pas de bouton de restauration ici.
+                </p>
+                <div id="backups-list" aria-live="polite"><p class="muted">Chargement des sauvegardes…</p></div>
+              </div>
+            </section>
             <div class="row mt-4 mb-4">
               <a class="btn btn-primary btn-md" href="/offres">Découvrir les offres</a>
             </div>
@@ -356,6 +367,7 @@
     <script src="/assets/js/api/resources/notifications.js?v=client-center-1"></script>
     <script src="/assets/js/api/resources/invoices.js"></script>
     <script src="/assets/js/api/resources/mailboxes.js?v=mailbox-reset-1"></script>
+    <script src="/assets/js/api/resources/backups.js?v=client-backup-1"></script>
     <script src="/assets/js/api/resources/search.js"></script>
     <script src="/assets/js/app/theme.js"></script>
     <script src="/assets/js/app/search.js"></script>
@@ -367,9 +379,10 @@
     <script src="/assets/js/pages/dashboard/dom.js?v=quota-bar-scale-1"></script>
     <script src="/assets/js/pages/dashboard/services.js?v=invoice-action-gap-1"></script>
     <script src="/assets/js/pages/dashboard/mailboxes.js?v=mailbox-reset-1"></script>
+    <script src="/assets/js/pages/dashboard/backups.js?v=client-backup-1"></script>
     <script src="/assets/js/pages/dashboard/notifications.js?v=notification-ui-2"></script>
     <script src="/assets/js/pages/dashboard/dashboard.js"></script>
     <script src="/assets/js/pages/dashboard/load.js?v=client-notifications-1"></script>
-    <script src="/assets/js/pages/dashboard.js?v=mailbox-list-1"></script>
+    <script src="/assets/js/pages/dashboard.js?v=client-backup-1"></script>
   </body>
 </html>

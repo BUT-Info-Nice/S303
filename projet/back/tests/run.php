@@ -28,6 +28,7 @@ require __DIR__ . '/SchemaParityTest.php';
 require __DIR__ . '/SgbdTest.php';
 require __DIR__ . '/HostingCredentialsTest.php';
 require __DIR__ . '/ServiceStateTest.php';
+require __DIR__ . '/BackupSpaceTest.php';
 // Tests d'intégration (avec base de données si disponible)
 require __DIR__ . '/IntegrationTest.php';
 
@@ -43,6 +44,7 @@ $suites = [
     new SgbdTest(),
     new HostingCredentialsTest(),
     new ServiceStateTest(),
+    new BackupSpaceTest(),
     new IntegrationTest(),
 ];
 

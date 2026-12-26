@@ -32,6 +32,26 @@ final class SystemProvisioningGateway
         return self::call($payload);
     }
 
+    /**
+     * Décrit l'espace de sauvegarde d'un service — lecture seule, aucun secret.
+     *
+     * Ce n'est pas un provisionnement : rien n'est créé, rien n'est modifié, et le
+     * helper ne renvoie que des agrégats (dates, nombre de fichiers, octets). La
+     * passerelle reste néanmoins fail-closed : hors mode système, elle refuse au
+     * lieu de laisser croire à un espace qui n'existe pas. Le verrou de paiement
+     * simulé ne s'applique pas ici, puisque aucune ressource n'est créée.
+     */
+    public static function backupSpace(array $payload): array
+    {
+        if (!self::enabled()) {
+            throw new RuntimeException('La description des sauvegardes exige le mode système.');
+        }
+        if (($payload['kind'] ?? null) !== 'backup-space') {
+            throw new RuntimeException('Seule la description de l\'espace de sauvegarde est acceptée par ce point d\'entrée.');
+        }
+        return self::call($payload);
+    }
+
     public static function provision(array $payload, bool $passwordReset = false): array
     {
         if (!self::enabled()) {
