@@ -125,6 +125,37 @@ TABLES: dict[str, TableInfo] = {
         },
         "Table ajoutée pour la gestion des avoirs; elle est également créée par la migration de facturation.",
     ),
+    "facture_lignes": TableInfo(
+        "Détail facturé : une ligne par service et par période (mois d’abonnement, année de domaine).",
+        "facture_id référence factures.id en cascade; offre_id désigne l’offre vendue sans FK SQL déclarée.",
+        {
+            "id": "Identifiant auto-incrémenté et clé primaire.",
+            "facture_id": "Facture portée par la ligne; obligatoire.",
+            "offre_id": "Offre facturée, référence logique vers offres.",
+            "description": "Libellé de la ligne, 240 caractères au plus.",
+            "qte": "Quantité facturée; 1 par défaut.",
+            "prix_unitaire_ht": "Prix unitaire hors taxes en DECIMAL(10,2).",
+            "total_ht": "Total hors taxes de la ligne en DECIMAL(10,2).",
+            "periode": "Périodicité contrôlée: mensuel ou annuel.",
+            "duree_mois": "Durée couverte par la ligne, exprimée en mois.",
+            "options": "Options complémentaires au format texte, facultatif.",
+            "created_at": "Date/heure d’insertion automatique.",
+        },
+        "La suppression d’une facture supprime ses lignes: le détail ne survit pas à l’en-tête.",
+    ),
+    "client_notifications": TableInfo(
+        "Notifications affichées dans l’espace client; elles ne déclenchent aucun envoi de courriel.",
+        "client_id référence clients.id en cascade; deux index servent la liste et le compteur de non-lues.",
+        {
+            "id": "Identifiant BIGINT auto-incrémenté et clé primaire.",
+            "client_id": "Client destinataire de la notification.",
+            "title": "Titre affiché, 160 caractères au plus.",
+            "message": "Corps de la notification, 2000 caractères au plus.",
+            "created_at": "Date/heure de création; indexée avec client_id pour la liste.",
+            "read_at": "Date de lecture, NULL tant que la notification est non lue.",
+        },
+        "idx_client_notifications_unread (client_id, read_at) rend le comptage des non-lues direct.",
+    ),
     "admin_audit_log": TableInfo(
         "Journal d’audit des opérations d’administration.",
         "Table autonome: entity/entity_id désignent l’objet audité sans FK vers une table métier.",
@@ -184,7 +215,7 @@ def print_schema_intro() -> None:
     print("5. Les clés primaires identifient les lignes; AUTO_INCREMENT génère les identifiants entiers.")
     print("6. NOT NULL, DEFAULT, UNIQUE, ENUM, index et FOREIGN KEY imposent des règles au niveau SQL.")
     print("7. Les INSERT de démonstration et UPDATE de caractéristiques sont exécutés après les CREATE TABLE.")
-    print("\nOrdre du fichier : clients → offres → commandes → commande_lignes → services → domaines → factures → avoirs → tables admin → pages_recherche.")
+    print("\nOrdre du fichier : clients → offres → commandes → commande_lignes → services → domaines → factures → facture_lignes → avoirs → client_notifications → tables admin → pages_recherche.")
     print("Attention : offres, commande_lignes, services et factures.commande_id ont des liens métier qui ne sont pas tous des clés étrangères SQL.")
 
 
