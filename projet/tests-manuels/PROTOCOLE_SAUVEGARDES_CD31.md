@@ -227,6 +227,28 @@ l'opérateur, pas un bouton client.
 
 ---
 
+## Audit en une passe
+
+Avant de rejouer un test, constater l'état de la chaîne :
+
+```bash
+cd ~/S303 && sudo bash projet/tests-manuels/audit-sauvegardes.sh
+```
+
+Le script est **en lecture seule** : il ne crée, ne modifie et ne supprime rien,
+et ne lit aucun mot de passe. Il ne s'arrête pas au premier écart ; il parcourt
+huit sections (système et pile web, mode de provisionnement, helper privilégié,
+copie quotidienne, espaces réservés, politique et rétention, application
+déployée, API), imprime pour chaque contrôle l'attendu et le constaté, puis rend
+la liste des écarts avec leur remède. Code retour `1` s'il reste au moins un
+écart, `0` sinon, `2` s'il n'est pas lancé en root.
+
+Pour contrôler aussi la réponse réelle de l'API, fournir une session :
+
+```bash
+sudo SAE_AUDIT_COOKIE="PHPSESSID=…" bash projet/tests-manuels/audit-sauvegardes.sh
+```
+
 ## Remise en état constatée sur `sae-server`, 26/12/2026
 
 Quatre manques mesurés sur la VM de service, qui expliquent l'écran vide :
