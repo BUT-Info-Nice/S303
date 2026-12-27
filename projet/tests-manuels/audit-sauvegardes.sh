@@ -99,10 +99,11 @@ for pool in /etc/php/*/fpm/pool.d/*.conf; do
     info "pool FPM $pool : $(grep -h 'SAE_PROVISIONING_MODE' "$pool" | tr -s ' ')"
   fi
 done
-if timeout 20 apache2ctl -S 2>/dev/null | grep -q 'datamining.sae.fr'; then
-  ok "un vhost Apache sert datamining.sae.fr : $(timeout 20 apache2ctl -S 2>/dev/null | grep -m1 'datamining.sae.fr' | sed 's/^ *//')"
+vhosts="$(timeout 20 apache2ctl -S 2>&1)"
+if grep -q 'datamining.sae.fr' <<<"$vhosts"; then
+  ok "un vhost Apache sert datamining.sae.fr : $(grep -m1 'datamining.sae.fr' <<<"$vhosts" | sed 's/^ *//')"
 else
-  info "datamining.sae.fr absent de apache2ctl -S (alias dans un autre vhost ?)"
+  info "datamining.sae.fr absent de apache2ctl -S (le site peut être servi par une autre pile)"
 fi
 
 # -------------------------------------------------------------- 3. helper root
@@ -166,9 +167,8 @@ if [[ -f "$LOG_FILE" ]]; then
 else
   info "aucun journal : la copie n'a jamais tourné sur cette machine"
 fi
-will_run="$(systemctl list-timers --all 2>/dev/null | grep -c 'sae\|backup' 2>/dev/null || true)"
-will_run="${will_run:-0}"
-info "minuteries systemd liées : $will_run (cron.d est le mécanisme attendu)"
+timers="$(systemctl list-timers --all 2>/dev/null | grep -E 'sae|backup' | tr -s ' ' | cut -d' ' -f6- | paste -sd', ' -)"
+info "minuteries systemd liées : ${timers:-aucune} (cron.d reste le mécanisme attendu)"
 command -v cron >/dev/null 2>&1 && ok "cron installé" || ko "cron absent : la tâche ne partira pas" "apt install cron && systemctl enable --now cron"
 if systemctl is-active --quiet cron 2>/dev/null; then ok "service cron actif"
 else ko "service cron inactif" "systemctl enable --now cron"; fi
@@ -205,10 +205,13 @@ for account in "${accounts[@]}"; do
   fi
   if getent passwd "${account}b" >/dev/null; then
     ok "compte de sauvegarde ${account}b présent (shell : $(getent passwd "${account}b" | cut -d: -f7))"
-    if timeout 10 sshd -T -C "user=${account}b,host=localhost,addr=127.0.0.1" 2>/dev/null | grep -qi 'internal-sftp'; then
+    sftp_config="$(timeout 10 sshd -T -C "user=${account}b,host=localhost,addr=127.0.0.1,laddr=127.0.0.1,lport=22" 2>/dev/null)"
+    if grep -qiE 'forcecommand.*internal-sftp|subsystem sftp internal-sftp' <<<"$sftp_config"; then
       ok "accès ${account}b : SFTP forcé (internal-sftp)"
+    elif [[ -z "$sftp_config" ]]; then
+      info "accès ${account}b : sshd -T n'a rien rendu (OpenSSH absent ou configuration illisible)"
     else
-      info "accès ${account}b : pas de ForceCommand internal-sftp constaté"
+      info "accès ${account}b : pas de SFTP forcé dans la configuration effective — voir _configure_sftp_access"
     fi
   else
     ko "$account : compte ${account}b absent" "recréer le compte par le provisionnement (il porte l'accès SFTP)"
@@ -247,18 +250,35 @@ section "6. Politique et rétention"
 if [[ -f "$POLICY_FILE" ]]; then
   perms="$(stat -c '%a' "$POLICY_FILE")"
   [[ "$perms" == "600" ]] && ok "$POLICY_FILE (mode 600)" || info "$POLICY_FILE en mode $perms (attendu 600)"
-  days="$(python3 - "$POLICY_FILE" <<'PY' 2>/dev/null
+  policy="$(python3 - "$POLICY_FILE" <<'POLICY_READER' 2>/dev/null
 import json, sys
 try:
     with open(sys.argv[1]) as handle:
-        print(json.load(handle).get("backup_retention_days", ""))
+        data = json.load(handle)
 except Exception:
-    print("")
-PY
+    raise SystemExit(0)
+if not isinstance(data, dict):
+    raise SystemExit(0)
+print("enabled " + str(data.get("enabled", "absent")).lower())
+print("retention " + str(data.get("backup_retention_days", "absent")))
+POLICY_READER
 )"
-  if [[ "$days" == "180" ]]; then ok "rétention lue : $days jours"
-  elif [[ -n "$days" ]]; then ko "rétention lue : $days jours, attendu 180" "corriger backup_retention_days dans $POLICY_FILE"
-  else info "rétention illisible dans $POLICY_FILE"; fi
+  if [[ -z "$policy" ]]; then
+    ko "politique illisible (JSON invalide) : $POLICY_FILE" \
+       "valider avec : python3 -m json.tool $POLICY_FILE"
+  else
+    while read -r key value; do
+      case "$key:$value" in
+        enabled:true)  ok "provisionnement système activé (enabled: true)" ;;
+        enabled:false) info "provisionnement système désactivé (enabled: false) : la lecture des espaces reste permise, la création non" ;;
+        enabled:*)     info "enabled: $value (valeur inattendue, attendu true ou false)" ;;
+        retention:absent) info "clé backup_retention_days absente : le paquet applique 180 jours par défaut" ;;
+        retention:180) ok "rétention lue : 180 jours" ;;
+        retention:*)   ko "rétention lue : $value jours, attendu 180" \
+                          "corriger backup_retention_days dans $POLICY_FILE" ;;
+      esac
+    done <<<"$policy"
+  fi
 else
   info "$POLICY_FILE absent : la rétention retombe sur la valeur du paquet (180)"
 fi
