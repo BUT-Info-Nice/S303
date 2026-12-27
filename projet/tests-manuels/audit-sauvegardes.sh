@@ -18,15 +18,23 @@ set -uo pipefail
 APP_ROOT="${SAE_APP_ROOT:-/var/www/sae}"
 BACKUP_ROOT="${SAE_BACKUP_ROOT:-/var/backups/sae/clients}"
 TENANT_ROOT="${SAE_TENANT_ROOT:-/var/www/sae/tenants}"
-HELPER="/usr/local/sbin/sae-provision-customer"
-SHIM="/usr/local/sbin/sae-client-backup.sh"
-CRON_FILE="/etc/cron.d/sae-client-backup"
-LOG_FILE="/var/log/sae-client-backup.log"
-POLICY_FILE="/etc/sae/customer-provisioning.json"
-PYLIB="/usr/local/lib/sae-python/sae_provision"
-VHOST="/etc/apache2/sites-available/sae.conf"
+# Les chemins sont surchargeables pour pouvoir auditer une arborescence de
+# test, ou rejouer l'audit sur une machine où l'application vit ailleurs.
+HELPER="${SAE_AUDIT_HELPER:-/usr/local/sbin/sae-provision-customer}"
+SHIM="${SAE_AUDIT_SHIM:-/usr/local/sbin/sae-client-backup.sh}"
+CRON_FILE="${SAE_AUDIT_CRON:-/etc/cron.d/sae-client-backup}"
+LOG_FILE="${SAE_AUDIT_LOG:-/var/log/sae-client-backup.log}"
+POLICY_FILE="${SAE_AUDIT_POLICY:-/etc/sae/customer-provisioning.json}"
+PYLIB="${SAE_AUDIT_PYLIB:-/usr/local/lib/sae-python/sae_provision}"
+VHOST="${SAE_AUDIT_VHOST:-/etc/apache2/sites-available/sae.conf}"
 SITE_URL="${SAE_AUDIT_URL:-https://datamining.sae.fr}"
 COOKIE="${SAE_AUDIT_COOKIE:-}"
+
+# Aucune commande auditée ne doit attendre une entrée : le helper privilégié lit
+# du JSON sur stdin et resterait bloqué sur un terminal interactif. On coupe
+# l'entrée une fois pour toutes, et chaque appel externe qui pourrait attendre
+# est borné par `timeout`.
+exec 0</dev/null
 
 OK=0
 KO=0
@@ -67,7 +75,7 @@ info "Debian : $(cat /etc/debian_version 2>/dev/null || echo inconnu)"
 if command -v php >/dev/null 2>&1; then info "PHP CLI : $(php -r 'echo PHP_VERSION;' 2>/dev/null)"
 else ko "php absent du PATH" "installer php-cli" ; fi
 if command -v apache2ctl >/dev/null 2>&1; then
-  local_mods="$(apache2ctl -M 2>/dev/null)"
+  local_mods="$(timeout 20 apache2ctl -M 2>/dev/null)"
   if grep -q 'php_module' <<<"$local_mods"; then info "PHP en module Apache (SetEnv lisible par getenv)"
   elif grep -q 'proxy_fcgi' <<<"$local_mods"; then info "PHP en FPM : la variable doit être dans le pool (env[...])"
   else ko "ni php_module ni proxy_fcgi" "PHP ne semble pas branché sur Apache"; fi
@@ -91,15 +99,27 @@ for pool in /etc/php/*/fpm/pool.d/*.conf; do
     info "pool FPM $pool : $(grep -h 'SAE_PROVISIONING_MODE' "$pool" | tr -s ' ')"
   fi
 done
-if apache2ctl -S 2>/dev/null | grep -q 'datamining.sae.fr'; then
-  ok "un vhost Apache sert datamining.sae.fr : $(apache2ctl -S 2>/dev/null | grep -m1 'datamining.sae.fr' | sed 's/^ *//')"
+if timeout 20 apache2ctl -S 2>/dev/null | grep -q 'datamining.sae.fr'; then
+  ok "un vhost Apache sert datamining.sae.fr : $(timeout 20 apache2ctl -S 2>/dev/null | grep -m1 'datamining.sae.fr' | sed 's/^ *//')"
 else
   info "datamining.sae.fr absent de apache2ctl -S (alias dans un autre vhost ?)"
 fi
 
 # -------------------------------------------------------------- 3. helper root
 section "3. Helper privilégié (lecture des espaces)"
-have "$HELPER" "755" "écrire le helper (sae_provision) ou relancer l'installateur serveur"
+if [[ -x "$HELPER" ]]; then
+  helper_mode="$(stat -c '%a' "$HELPER")"
+  case "$helper_mode" in
+    750|755) ok "$HELPER (mode $helper_mode)" ;;
+    *) ko "$HELPER : mode $helper_mode, attendu 750 (posé par le paquet) ou 755" \
+         "sudo chmod 750 $HELPER" ;;
+  esac
+  writable="$(find "$HELPER" -perm /022 -print -quit)"
+  [[ -z "$writable" ]] && ok "helper non inscriptible par le groupe ni par les autres" \
+    || ko "le helper est inscriptible par un tiers" "sudo chmod 750 $HELPER"
+else
+  ko "absent ou non exécutable : $HELPER" "écrire le helper (sae_provision) ou relancer l'installateur serveur"
+fi
 if [[ -e "$HELPER" ]]; then
   owner="$(stat -c '%U:%G' "$HELPER")"
   [[ "$owner" == "root:root" ]] && ok "propriétaire du helper : $owner" \
@@ -120,10 +140,13 @@ if grep -rls 'sae-provision-customer' /etc/sudoers.d/ >/dev/null 2>&1; then
 else
   ko "aucune règle sudoers ne nomme le helper" "www-data ne peut pas appeler le helper"
 fi
-if sudo -n -u www-data sudo -n "$HELPER" >/dev/null 2>&1; then
-  ok "www-data peut appeler le helper sans mot de passe"
+# On lit la règle, on n'exécute pas le helper : il lit un JSON sur stdin et
+# resterait en attente. `sudo -l` répond sans rien lancer.
+if timeout 10 sudo -n -l -U www-data "$HELPER" >/dev/null 2>&1; then
+  ok "www-data est autorisé par sudoers sur le helper (règle lue, helper non exécuté)"
 else
-  info "appel du helper par www-data non concluant sans entrée (le helper attend un JSON sur stdin) — vérifier la règle NOPASSWD"
+  ko "sudo -l ne confirme pas le droit de www-data sur le helper" \
+     "vérifier /etc/sudoers.d/sae-provision-customer (visudo -cf) et la ligne NOPASSWD"
 fi
 
 # ------------------------------------------------------- 4. copie quotidienne
@@ -182,7 +205,7 @@ for account in "${accounts[@]}"; do
   fi
   if getent passwd "${account}b" >/dev/null; then
     ok "compte de sauvegarde ${account}b présent (shell : $(getent passwd "${account}b" | cut -d: -f7))"
-    if sshd -T -C "user=${account}b,host=localhost,addr=127.0.0.1" 2>/dev/null | grep -qi 'internal-sftp'; then
+    if timeout 10 sshd -T -C "user=${account}b,host=localhost,addr=127.0.0.1" 2>/dev/null | grep -qi 'internal-sftp'; then
       ok "accès ${account}b : SFTP forcé (internal-sftp)"
     else
       info "accès ${account}b : pas de ForceCommand internal-sftp constaté"
@@ -197,7 +220,8 @@ for account in "${accounts[@]}"; do
     newest="${snaps[-1]}"
     oldest="${snaps[0]}"
     files="$(find "$space/$newest" -type f | wc -l)"
-    bytes="$(du -sb "$space/$newest" 2>/dev/null | cut -f1)"
+    bytes="$(timeout 20 du -sb "$space/$newest" 2>/dev/null | cut -f1)"
+    bytes="${bytes:-0}"
     ok "$account : ${#snaps[@]} instantané(s), du $oldest au $newest (dernier : $files fichier(s), $bytes octets)"
     age_days=$(( ( $(date +%s) - $(date -d "$newest" +%s) ) / 86400 ))
     if (( age_days > 2 )); then

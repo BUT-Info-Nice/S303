@@ -235,8 +235,12 @@ Avant de rejouer un test, constater l'état de la chaîne :
 cd ~/S303 && sudo bash projet/tests-manuels/audit-sauvegardes.sh
 ```
 
-Le script est **en lecture seule** : il ne crée, ne modifie et ne supprime rien,
-et ne lit aucun mot de passe. Il ne s'arrête pas au premier écart ; il parcourt
+Le script est **en lecture seule** et **non interactif** : il ne crée, ne
+modifie et ne supprime rien, ne lit aucun mot de passe, ferme son entrée
+standard avant le premier contrôle et borne par `timeout` tout appel susceptible
+d'attendre. C'est une correction du 26/12 : la première version exécutait le
+helper privilégié pour vérifier le droit sudo, or ce helper lit du JSON sur
+`stdin` — l'audit se figeait là, sans message. Il ne s'arrête pas au premier écart ; il parcourt
 huit sections (système et pile web, mode de provisionnement, helper privilégié,
 copie quotidienne, espaces réservés, politique et rétention, application
 déployée, API), imprime pour chaque contrôle l'attendu et le constaté, puis rend

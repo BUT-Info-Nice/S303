@@ -60,6 +60,32 @@ class ScriptShapeTests(unittest.TestCase):
         self.assertIn("exit 2", self.source)
 
 
+class NoBlockingTests(unittest.TestCase):
+    """L'audit ne doit jamais rester en attente — c'est ce qui l'a fait geler."""
+
+    def setUp(self):
+        self.source = SCRIPT.read_text(encoding="utf-8")
+
+    def test_stdin_is_closed_before_any_check(self):
+        self.assertIn("exec 0</dev/null", self.source)
+
+    def test_the_helper_is_never_executed(self):
+        # Le helper lit du JSON sur stdin : l'exécuter, c'est se figer.
+        self.assertNotIn('-u www-data sudo -n "$HELPER"', self.source)
+        self.assertIn('sudo -n -l -U www-data "$HELPER"', self.source)
+
+    def test_every_sudo_call_is_non_interactive(self):
+        # On retire les chaînes entre guillemets : un remède conseillé à
+        # l'utilisateur (« sudo chmod … ») n'est pas un appel du script.
+        for line in self.source.splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            code = re.sub(r'"[^"]*"', "", line)
+            if re.search(r"(^|[;&|(]\s*)sudo\s", code):
+                self.assertIn(" -n", code, f"appel sudo sans -n : {line.strip()}")
+        self.assertNotIn("sudo -u www-data sudo", self.source)
+
+
 class ScriptBehaviourTests(unittest.TestCase):
     """Exécution réelle dans un espace vide, si l'on peut simuler root."""
 
@@ -107,6 +133,29 @@ class ScriptBehaviourTests(unittest.TestCase):
         self.run_audit()
         self.assertFalse((self.root / "backups").exists(), "aucun espace ne doit être créé")
         self.assertFalse((self.root / "app").exists(), "aucune application ne doit être créée")
+
+    def test_a_helper_that_reads_stdin_does_not_block_the_audit(self):
+        marker = self.root / "helper-executed"
+        stub = self.root / "helper-qui-bloque"
+        stub.write_text(f'#!/usr/bin/env bash\ntouch "{marker}"\nsleep 300\n', encoding="utf-8")
+        stub.chmod(0o755)
+        progress = subprocess.run(
+            [*self.prefix, "bash", str(SCRIPT)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={
+                **os.environ,
+                "SAE_APP_ROOT": str(self.root / "app"),
+                "SAE_BACKUP_ROOT": str(self.root / "backups"),
+                "SAE_TENANT_ROOT": str(self.root / "tenants"),
+                "SAE_AUDIT_URL": "http://127.0.0.1:9",
+                "SAE_AUDIT_HELPER": str(stub),
+            },
+        )
+        self.assertEqual(progress.returncode, 1)
+        self.assertIn("BILAN", progress.stdout)
+        self.assertFalse(marker.exists(), "le helper n'aurait pas dû être exécuté")
 
     def test_it_does_not_stop_at_the_first_finding(self):
         completed = self.run_audit()
